@@ -556,6 +556,10 @@ summary:focus-visible {
 .platform-evidence-context span, .platform-evidence-context small { color: var(--platform-muted); }
 .platform-evidence-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.55rem; }
 .platform-evidence-actions button { min-height: 2.75rem; padding: 0.65rem; border: 1px solid var(--platform-blue); border-radius: 0.55rem; color: var(--platform-navy); background: #fff; font: inherit; font-weight: 750; cursor: pointer; }
+.platform-evidence-drop { padding: 0.8rem; border: 2px dashed var(--platform-blue); border-radius: 0.75rem; }
+.platform-evidence-drop label { display: block; margin-top: 0.45rem; }
+.platform-evidence-drop input { display: block; max-width: 100%; }
+.platform-evidence-capture [data-evidence-camera-preview]:not([hidden]) { display: block; width: 100%; max-height: 20rem; border-radius: 0.45rem; background: #102f45; }
 .platform-evidence-capture { padding: 1rem; border: 2px solid var(--platform-blue); border-radius: 0.75rem; background: #fff; }
 .platform-evidence-capture textarea, .platform-evidence-file { display: block; width: 100%; margin-top: 0.45rem; }
 .platform-evidence-file { padding: 0.75rem; border: 1px dashed var(--platform-blue); border-radius: 0.55rem; font-weight: 700; }

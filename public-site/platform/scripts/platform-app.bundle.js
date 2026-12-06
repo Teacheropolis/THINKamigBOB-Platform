@@ -2874,6 +2874,8 @@ async function loadLessonStepsFromService(state = session.read()) {
 }
 var oneTimeClassroomCodes = null;
 var evidenceDraft = null;
+var evidenceCamera = null;
+var evidenceSaving = false;
 var evidenceNotice = "";
 var teacherEvidenceFilter = "All";
 var teacherEvidenceSelection = PILOT_TEACHER_EVIDENCE[0]?.id ?? "";
@@ -4055,9 +4057,19 @@ function evidenceCaptureMarkup() {
         ${["Photo", "Screenshot", "Video", "Reflection", "More Evidence"].map((type) => `<button type="button" data-action="evidence-start" data-evidence-type="${type}">${type}</button>`).join("")}
         <button class="platform-button platform-button-secondary" type="button" data-action="evidence-open-log">Open Evidence Log</button>
       </div>
+      <div class="platform-evidence-drop" tabindex="0">
+        Drop a file from Files here, or press Ctrl+V to paste an image.
+        <label>Browse files<input data-evidence-file type="file"></label>
+      </div>
       ${draft ? `<section class="platform-evidence-capture" aria-labelledby="evidence-capture-title">
-        <p class="platform-stem-work-label">Capture</p><h4 id="evidence-capture-title">Add ${escapeHtml2(draft.type)}</h4>
-        ${needsFile ? `<label class="platform-evidence-file">Choose ${draft.type.toLowerCase()}<input data-evidence-file type="file" accept="${inputAccept}" ${draft.type === EVIDENCE_TYPES.PHOTO ? 'capture="environment"' : ""}></label>` : `<label for="evidence-reflection">What did you try, notice, or change?</label><textarea id="evidence-reflection" data-evidence-reflection maxlength="600" rows="4">${escapeHtml2(draft.detail || "")}</textarea>`}
+        <p class="platform-stem-work-label">Capture</p><h4 id="evidence-capture-title" tabindex="-1">Add ${escapeHtml2(draft.type)}</h4>
+        ${needsFile ? `<label class="platform-evidence-file">Choose ${draft.type.toLowerCase()}<input data-evidence-file type="file" accept="${inputAccept}"></label>` : `<label for="evidence-reflection">What did you try, notice, or change?</label><textarea id="evidence-reflection" data-evidence-reflection maxlength="600" rows="4">${escapeHtml2(draft.detail || "")}</textarea>`}
+        ${isCameraEvidence(draft.type) && !draft.hasSelection ? `<div data-evidence-camera>
+          <video data-evidence-camera-preview autoplay muted playsinline hidden aria-label="Live camera preview"></video>
+          <p data-evidence-camera-status role="status"></p>
+          <button type="button" data-action="evidence-camera-capture" hidden>${draft.type === EVIDENCE_TYPES.PHOTO ? "Take Photo" : "Start Recording"}</button>
+          <button type="button" data-action="evidence-camera-open">Open Camera</button>
+        </div>` : ""}
         <div class="platform-evidence-preview" data-evidence-preview>
           ${draft.previewUrl ? draft.type === EVIDENCE_TYPES.VIDEO ? `<video src="${draft.previewUrl}" controls></video>` : draft.type === EVIDENCE_TYPES.MORE ? `<p><strong>${escapeHtml2(draft.fileName)}</strong><br>${escapeHtml2(draft.detail)}</p>` : `<img src="${draft.previewUrl}" alt="Preview of evidence ready to save">` : `<p>${draft.detail ? escapeHtml2(draft.detail) : "Your preview will appear here before anything is saved."}</p>`}
         </div>
@@ -6723,6 +6735,138 @@ async function openTeacherLiveEvidence(evidenceId) {
   if (result.ok) teacherLiveEvidencePreviewUrl = URL.createObjectURL(result.blob);
   renderTeacherLiveEvidence();
   document.querySelector(".platform-live-evidence-preview")?.focus();
+}
+function isCameraEvidence(type) {
+  return type === EVIDENCE_TYPES.PHOTO || type === EVIDENCE_TYPES.VIDEO;
+}
+function releaseEvidenceCamera() {
+  const camera = evidenceCamera;
+  evidenceCamera = null;
+  if (!camera) return;
+  clearTimeout(camera.timer);
+  if (camera.recorder?.state === "recording") camera.recorder.stop();
+  camera.stream?.getTracks().forEach((track) => track.stop());
+}
+function resetEvidenceDraft(type) {
+  releaseEvidenceCamera();
+  if (evidenceDraft?.previewUrl) URL.revokeObjectURL(evidenceDraft.previewUrl);
+  evidenceDraft = type ? { type, detail: "", fileName: "", file: null, previewUrl: "", hasSelection: false } : null;
+}
+function stageEvidenceFile(file, type) {
+  const image = file.type.startsWith("image/");
+  const video = file.type.startsWith("video/");
+  if (!type) type = image ? EVIDENCE_TYPES.PHOTO : video ? EVIDENCE_TYPES.VIDEO : EVIDENCE_TYPES.MORE;
+  if (type === EVIDENCE_TYPES.VIDEO && !video || [EVIDENCE_TYPES.PHOTO, EVIDENCE_TYPES.SCREENSHOT].includes(type) && !image) {
+    const error = document.querySelector("[data-evidence-error]");
+    if (error) {
+      error.hidden = false;
+      error.textContent = type === EVIDENCE_TYPES.VIDEO ? "Choose a video file." : "Choose an image file.";
+    }
+    return;
+  }
+  resetEvidenceDraft(type);
+  evidenceNotice = "";
+  evidenceDraft.fileName = file.name;
+  evidenceDraft.file = file;
+  evidenceDraft.detail = `${file.name} \xB7 ${Math.max(1, Math.round(file.size / 1024))} KB`;
+  evidenceDraft.previewUrl = URL.createObjectURL(file);
+  evidenceDraft.hasSelection = true;
+  renderEvidenceFoundation();
+  document.querySelector("#evidence-capture-title")?.focus({ preventScroll: true });
+}
+async function openEvidenceCamera() {
+  releaseEvidenceCamera();
+  const panel = document.querySelector("[data-evidence-camera]");
+  const draft = evidenceDraft;
+  if (!panel || !draft) return;
+  const video = panel.querySelector("video");
+  const status = panel.querySelector("[data-evidence-camera-status]");
+  const capture = panel.querySelector('[data-action="evidence-camera-capture"]');
+  const retry = panel.querySelector('[data-action="evidence-camera-open"]');
+  const camera = { video, capture, status, draft, retry };
+  evidenceCamera = camera;
+  capture.hidden = true;
+  retry.hidden = true;
+  status.textContent = "Opening camera\u2026";
+  try {
+    const recording = draft.type === EVIDENCE_TYPES.VIDEO;
+    if (!navigator.mediaDevices?.getUserMedia || recording && !window.MediaRecorder) throw new Error("Camera unavailable");
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: recording });
+    if (evidenceCamera !== camera || !panel.isConnected || panel.closest('[aria-disabled="true"]')) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    camera.stream = stream;
+    video.srcObject = stream;
+    video.hidden = false;
+    await video.play();
+    if (evidenceCamera !== camera) return;
+    status.textContent = recording ? "Record up to 30 seconds." : "";
+    capture.hidden = false;
+  } catch {
+    if (evidenceCamera !== camera) return;
+    releaseEvidenceCamera();
+    video.hidden = true;
+    retry.hidden = false;
+    status.textContent = "Camera unavailable. Check camera permissions or choose a file.";
+  }
+}
+function captureEvidenceMedia() {
+  const camera = evidenceCamera;
+  if (!camera?.stream || !camera.video.videoWidth) return;
+  const { video, draft, capture, status, retry } = camera;
+  if (draft.type === EVIDENCE_TYPES.PHOTO) {
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d").drawImage(video, 0, 0);
+    canvas.toBlob((blob) => {
+      if (evidenceCamera === camera && blob) stageEvidenceFile(new File([blob], `Photo-${Date.now()}.jpg`, { type: "image/jpeg" }), draft.type);
+    }, "image/jpeg", 0.9);
+    return;
+  }
+  if (camera.recorder?.state === "recording") {
+    camera.recorder.stop();
+    return;
+  }
+  try {
+    const chunks = [];
+    const recorder = new MediaRecorder(camera.stream);
+    camera.recorder = recorder;
+    recorder.addEventListener("dataavailable", (event) => {
+      if (event.data.size) chunks.push(event.data);
+    });
+    recorder.addEventListener("stop", () => {
+      if (evidenceCamera !== camera) return;
+      const mime = recorder.mimeType || chunks[0]?.type || "video/webm";
+      if (chunks.length) {
+        const extension = mime.startsWith("video/mp4") ? "mp4" : "webm";
+        stageEvidenceFile(new File(chunks, `Video-${Date.now()}.${extension}`, { type: mime }), draft.type);
+      } else {
+        releaseEvidenceCamera();
+        capture.hidden = true;
+        video.hidden = true;
+        retry.hidden = false;
+        status.textContent = "No video was captured. Open the camera again or choose a video file.";
+      }
+    }, { once: true });
+    recorder.addEventListener("error", () => {
+      if (evidenceCamera !== camera) return;
+      releaseEvidenceCamera();
+      capture.hidden = true;
+      video.hidden = true;
+      retry.hidden = false;
+      status.textContent = "Recording stopped unexpectedly. Open the camera again or choose a video file.";
+    }, { once: true });
+    recorder.start();
+    capture.textContent = "Stop Recording";
+    status.textContent = "Recording\u2026";
+    camera.timer = setTimeout(() => {
+      if (recorder.state === "recording") recorder.stop();
+    }, 3e4);
+  } catch {
+    status.textContent = "Recording could not start. Try again or choose a video file.";
+  }
 }
 async function saveEvidenceDraft() {
   const error = document.querySelector("[data-evidence-error]");
@@ -11944,10 +12088,12 @@ ${item.limerick}`)].join("\n\n");
     return;
   }
   if (action.dataset.action === "evidence-start") {
-    evidenceDraft = { type: action.dataset.evidenceType, detail: "", fileName: "", file: null, previewUrl: "", hasSelection: false };
+    if (evidenceSaving) return;
+    resetEvidenceDraft(action.dataset.evidenceType);
     evidenceNotice = "";
     renderEvidenceFoundation();
     document.querySelector("#evidence-capture-title")?.focus();
+    if (isCameraEvidence(evidenceDraft.type)) void openEvidenceCamera();
     return;
   }
   if (action.dataset.action === "evidence-teacher-launch") {
@@ -11993,16 +12139,25 @@ ${item.limerick}`)].join("\n\n");
     document.querySelector(".platform-teacher-evidence-detail")?.focus();
     return;
   }
+  if (action.dataset.action === "evidence-camera-open") {
+    void openEvidenceCamera();
+    return;
+  }
+  if (action.dataset.action === "evidence-camera-capture") {
+    captureEvidenceMedia();
+    return;
+  }
   if (action.dataset.action === "evidence-retake") {
-    if (evidenceDraft?.previewUrl) URL.revokeObjectURL(evidenceDraft.previewUrl);
-    evidenceDraft = { ...evidenceDraft, detail: "", fileName: "", file: null, previewUrl: "", hasSelection: false };
+    if (evidenceSaving || !evidenceDraft) return;
+    resetEvidenceDraft(evidenceDraft.type);
     evidenceNotice = "Ready for another capture. Nothing was saved.";
     renderEvidenceFoundation();
+    if (isCameraEvidence(evidenceDraft.type)) void openEvidenceCamera();
     return;
   }
   if (action.dataset.action === "evidence-cancel") {
-    if (evidenceDraft?.previewUrl) URL.revokeObjectURL(evidenceDraft.previewUrl);
-    evidenceDraft = null;
+    if (evidenceSaving) return;
+    resetEvidenceDraft();
     evidenceNotice = "Capture canceled. Nothing was saved.";
     renderEvidenceFoundation();
     return;
@@ -12013,11 +12168,24 @@ ${item.limerick}`)].join("\n\n");
     return;
   }
   if (action.dataset.action === "evidence-save") {
-    void saveEvidenceDraft();
+    if (evidenceSaving) return;
+    evidenceSaving = true;
+    action.disabled = true;
+    void saveEvidenceDraft().catch(() => {
+      const error = document.querySelector("[data-evidence-error]");
+      if (error) {
+        error.hidden = false;
+        error.textContent = "Evidence could not be saved. Try again.";
+      }
+    }).finally(() => {
+      evidenceSaving = false;
+      action.disabled = false;
+    });
     return;
   }
   if (action.dataset.action === "sign-out") {
     stopVoiceMeter();
+    if (!evidenceSaving) resetEvidenceDraft();
     storeLessonTimerDisplayOpen(false);
     lessonTimer.clear();
     session.signOut();
@@ -12309,6 +12477,10 @@ function renderGoogleConnectionPreview() {
   if (region) region.outerHTML = googleConnectionPreviewMarkup();
 }
 function render() {
+  if (evidenceCamera) {
+    releaseEvidenceCamera();
+    evidenceNotice = "Camera closed. Select Photo or Video to open it again.";
+  }
   const requestedRoute = currentRoute();
   if (!knownRoutes.has(requestedRoute)) return navigate(ROUTES.WELCOME, { replace: true });
   if (requestedRoute === ROUTES.PREVIEW_CLASSROOM_DEMO) {
@@ -12746,10 +12918,33 @@ root.addEventListener("dragstart", (event) => {
   event.dataTransfer.effectAllowed = "move";
   event.dataTransfer.setData("text/plain", student.dataset.groupStudentId);
 });
+function evidenceDropTarget(event) {
+  return event.dataTransfer?.types.includes("Files") && event.target.closest("[data-evidence-foundation]");
+}
 root.addEventListener("dragover", (event) => {
+  const vault = evidenceDropTarget(event);
+  if (vault) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = evidenceSaving || vault.matches('[aria-disabled="true"]') ? "none" : "copy";
+    return;
+  }
   if (event.target.closest("[data-group-drop-row-id]")) event.preventDefault();
 });
 root.addEventListener("drop", (event) => {
+  const vault = evidenceDropTarget(event);
+  if (vault) {
+    event.preventDefault();
+    if (evidenceSaving || vault.matches('[aria-disabled="true"]')) return;
+    const [file] = event.dataTransfer.files;
+    if (file) {
+      stageEvidenceFile(file);
+      if (event.dataTransfer.files.length > 1) {
+        evidenceNotice = "One file is ready. Save it, then add the next file.";
+        document.querySelector(".platform-evidence-notice").textContent = evidenceNotice;
+      }
+    }
+    return;
+  }
   const dropzone = event.target.closest("[data-group-drop-row-id]");
   const studentId = event.dataTransfer?.getData("text/plain");
   if (!dropzone || !studentId) return;
@@ -12820,14 +13015,14 @@ root.addEventListener("change", (event) => {
   }
   const doNowImage = event.target.closest?.("[data-do-now-image]");
   if (doNowImage) {
-    const file2 = doNowImage.files?.[0];
-    if (file2?.type.startsWith("image/") && file2.size <= 6 * 1024 * 1024) {
+    const file = doNowImage.files?.[0];
+    if (file?.type.startsWith("image/") && file.size <= 6 * 1024 * 1024) {
       const reader = new FileReader();
       reader.addEventListener("load", () => {
         doNowDraft.image = String(reader.result);
         openDoNowEditor(doNowDraft);
       }, { once: true });
-      reader.readAsDataURL(file2);
+      reader.readAsDataURL(file);
     }
     return;
   }
@@ -12844,9 +13039,9 @@ root.addEventListener("change", (event) => {
   }
   const pixelProjectFile = event.target.closest("[data-pixel-project-file]");
   if (pixelProjectFile) {
-    const file2 = pixelProjectFile.files?.[0];
+    const file = pixelProjectFile.files?.[0];
     pixelStudio.sourceFrames = [];
-    if (file2) void openPixelProjectFile(file2);
+    if (file) void openPixelProjectFile(file);
     pixelProjectFile.value = "";
     return;
   }
@@ -12893,9 +13088,9 @@ root.addEventListener("change", (event) => {
   }
   const whiteboardBackgroundImage = event.target.closest("[data-whiteboard-background-image]");
   if (whiteboardBackgroundImage) {
-    const file2 = whiteboardBackgroundImage.files?.[0];
-    if (!file2) return;
-    if (!String(file2.type).startsWith("image/") || file2.size > 6 * 1024 * 1024) {
+    const file = whiteboardBackgroundImage.files?.[0];
+    if (!file) return;
+    if (!String(file.type).startsWith("image/") || file.size > 6 * 1024 * 1024) {
       setWhiteboardStatus("Choose a background image no larger than 6 MB.");
       whiteboardBackgroundImage.value = "";
       return;
@@ -12913,7 +13108,7 @@ root.addEventListener("change", (event) => {
       }, { once: true });
       image.src = String(reader.result);
     }, { once: true });
-    reader.readAsDataURL(file2);
+    reader.readAsDataURL(file);
     whiteboardBackgroundImage.value = "";
     return;
   }
@@ -13157,9 +13352,9 @@ root.addEventListener("change", (event) => {
   }
   const whiteboardImage = event.target.closest("[data-whiteboard-image]");
   if (whiteboardImage) {
-    const file2 = whiteboardImage.files?.[0];
-    if (!file2) return;
-    if (!String(file2.type).startsWith("image/") || file2.size > 3 * 1024 * 1024) {
+    const file = whiteboardImage.files?.[0];
+    if (!file) return;
+    if (!String(file.type).startsWith("image/") || file.size > 3 * 1024 * 1024) {
       setWhiteboardStatus("Choose an image file no larger than 3 MB.");
       whiteboardImage.value = "";
       return;
@@ -13183,7 +13378,7 @@ root.addEventListener("change", (event) => {
       };
       image.src = String(reader.result);
     };
-    reader.readAsDataURL(file2);
+    reader.readAsDataURL(file);
     whiteboardImage.value = "";
     return;
   }
@@ -13419,15 +13614,13 @@ root.addEventListener("change", (event) => {
     renderTeacherEvidenceReview();
     return;
   }
-  const file = event.target.closest("[data-evidence-file]")?.files?.[0];
-  if (file && evidenceDraft) {
-    if (evidenceDraft.previewUrl) URL.revokeObjectURL(evidenceDraft.previewUrl);
-    evidenceDraft.fileName = file.name;
-    evidenceDraft.file = file;
-    evidenceDraft.detail = `${file.name} \xB7 ${Math.max(1, Math.round(file.size / 1024))} KB`;
-    evidenceDraft.previewUrl = URL.createObjectURL(file);
-    evidenceDraft.hasSelection = true;
-    renderEvidenceFoundation();
+  const evidenceInput = event.target.closest("[data-evidence-file]");
+  if (evidenceInput) {
+    const [file] = evidenceInput.files;
+    evidenceInput.value = "";
+    if (file && !evidenceSaving && !evidenceInput.closest('[aria-disabled="true"]')) {
+      stageEvidenceFile(file, evidenceInput.closest(".platform-evidence-capture") ? evidenceDraft?.type : void 0);
+    }
     return;
   }
   handleTodaysMissionEdit(event);
@@ -13790,6 +13983,16 @@ document.addEventListener("paste", (event) => {
     }
   }
   const typingTarget = event.target instanceof Element && event.target.closest("textarea, [contenteditable='true'], input");
+  const vault = document.querySelector('[data-evidence-foundation]:not([aria-disabled="true"])');
+  if (vault && !openWhiteboard && !typingTarget && !evidenceSaving) {
+    const image = [...event.clipboardData?.files || []].find((file) => file.type.startsWith("image/")) || [...event.clipboardData?.items || []].find((item) => item.kind === "file" && item.type.startsWith("image/"))?.getAsFile();
+    if (image) {
+      event.preventDefault();
+      stageEvidenceFile(image, EVIDENCE_TYPES.SCREENSHOT);
+      document.querySelector("#evidence-capture-title")?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+  }
   if (!openWhiteboard || typingTarget) return;
   const imageItem = [...event.clipboardData?.items || []].find((item) => item.type.startsWith("image/"));
   const blob = imageItem?.getAsFile();
@@ -13803,6 +14006,7 @@ document.addEventListener("paste", (event) => {
     pasteWhiteboardClipboard();
   }
 });
+window.addEventListener("pagehide", releaseEvidenceCamera);
 async function startPlatform() {
   if (productionIdentityConfig.enabled) {
     const result = await productionIdentity.session();
