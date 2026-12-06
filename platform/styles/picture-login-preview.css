@@ -8,14 +8,17 @@ h1, h2 { line-height: 1.12; }
 h1 { margin: .25rem 0 .5rem; }
 h2 { margin-bottom: .25rem; }
 [data-picture-status] { min-height: 1.5em; margin-top: 0; }
-.picture-scene { display: grid; position: relative; min-height: 10rem; margin-top: 1rem; border: 2px solid #306275; border-radius: .8rem; background: linear-gradient(#d1edf9 70%, #b2d4bc 70%); }
-.picture-scene[data-place="moon"], .picture-scene[data-place="spaceship"] { background: linear-gradient(#27395f 70%, #69758d 70%); }
-.picture-scene[data-place="beach"], .picture-scene[data-place="island"], .picture-scene[data-place="desert"] { background: linear-gradient(#c7eef8 70%, #ead49e 70%); }
-.picture-scene-place { position: absolute; inset: .5rem .75rem auto auto; }
-.picture-scene-characters { display: flex; align-items: end; justify-content: center; gap: .6rem; padding: .4rem; }
-.picture-scene-characters .picture-bob { width: 9rem; }
-.picture-bob { display: block; flex: none; width: 4.2rem; aspect-ratio: 1; background: url("../assets/images/picture-login/bob-costumes.webp") no-repeat; background-size: 500% 500%; }
-.picture-icon { display: block; font: 2.35rem/1.15 system-ui, sans-serif; }
+.picture-scene { display: grid; position: relative; isolation: isolate; overflow: hidden; min-height: 12rem; width: min(100%, 32rem); margin: 1rem auto 0; border: 2px solid #306275; border-radius: .8rem; background: linear-gradient(#d1edf9 70%, #b2d4bc 70%); }
+.picture-scene[data-place]:not([data-place=""]) { aspect-ratio: 1; }
+.picture-scene > .picture-place { position: absolute; z-index: -1; inset: auto 0 0; width: 100%; }
+.picture-scene-characters { display: flex; align-items: end; justify-content: center; gap: .3rem; padding: .65rem .5rem; }
+.picture-scene-characters .picture-bob { width: clamp(7rem, 36%, 11rem); }
+.picture-scene-characters .picture-pet { width: clamp(4rem, 22%, 7rem); }
+.picture-bob, .picture-pet, .picture-place { display: block; flex: none; width: 4.2rem; aspect-ratio: 1; background-repeat: no-repeat; }
+.picture-bob { background-image: url("../assets/images/picture-login/bob-costumes.webp"); }
+.picture-pet, .picture-place { background-size: 400% 400%; }
+.picture-pet { background-image: url("../assets/images/picture-login/pets.webp"); }
+.picture-place { background-image: url("../assets/images/picture-login/places.webp"); border-radius: .3rem; }
 .picture-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.7rem), 1fr)); gap: .5rem; margin-bottom: .75rem; }
 button { min-height: 2.6rem; padding: .45rem .75rem; border: 2px solid #1c617b; border-radius: .65rem; background: #fff; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .picture-options button { display: grid; justify-items: center; align-content: center; gap: .25rem; min-height: 4.3rem; font-size: .86rem; }

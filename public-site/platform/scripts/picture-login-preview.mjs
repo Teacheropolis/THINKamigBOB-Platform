@@ -5,19 +5,19 @@ const COSTUMES = [
   ["Rock Star Bob", 13], ["Pilot Bob", 14],
 ];
 const PETS = [
-  ["owl", "🦉"], ["fox", "🦊"], ["turtle", "🐢"], ["octopus", "🐙"], ["penguin", "🐧"],
-  ["rabbit", "🐇"], ["giraffe", "🦒"], ["dolphin", "🐬"], ["koala", "🐨"], ["monkey", "🐒"],
-  ["zebra", "🦓"], ["panda", "🐼"], ["otter", "🦦"], ["frog", "🐸"], ["eagle", "🦅"], ["beaver", "🦫"],
+  ["owl"], ["fox"], ["turtle"], ["octopus"], ["penguin"],
+  ["rabbit"], ["giraffe"], ["dolphin"], ["koala"], ["monkey"],
+  ["zebra"], ["panda"], ["otter"], ["frog"], ["eagle"], ["beaver"],
 ];
 const PLACES = [
-  ["treehouse", "🏡", "in the treehouse"], ["beach", "🏖️", "at the beach"],
-  ["library", "📚", "in the library"], ["moon", "🌕", "on the moon"],
-  ["castle", "🏰", "at the castle"], ["garden", "🌻", "in the garden"],
-  ["cave", "🪨", "in the cave"], ["island", "🏝️", "on the island"],
-  ["mountain", "🏔️", "on the mountain"], ["museum", "🏛️", "at the museum"],
-  ["waterfall", "🏞️", "at the waterfall"], ["playground", "🛝", "at the playground"],
-  ["desert", "🏜️", "in the desert"], ["forest", "🌲", "in the forest"],
-  ["lighthouse", "🌊", "at the lighthouse"], ["spaceship", "🚀", "in the spaceship"],
+  ["treehouse", "in the treehouse"], ["beach", "at the beach"],
+  ["library", "in the library"], ["moon", "on the moon"],
+  ["castle", "at the castle"], ["garden", "in the garden"],
+  ["cave", "in the cave"], ["island", "on the island"],
+  ["mountain", "on the mountain"], ["museum", "at the museum"],
+  ["waterfall", "at the waterfall"], ["playground", "at the playground"],
+  ["desert", "in the desert"], ["forest", "in the forest"],
+  ["lighthouse", "at the lighthouse"], ["spaceship", "in the spaceship"],
 ];
 
 const groups = [
@@ -26,9 +26,26 @@ const groups = [
   { title: "Pick a place", options: PLACES },
 ];
 
-const sprite = (cell) => `<span class="picture-bob" aria-hidden="true" style="background-position:${cell % 5 * 25}% ${Math.floor(cell / 5) * 25}%"></span>`;
-const icon = (symbol) => `<span class="picture-icon" aria-hidden="true">${symbol}</span>`;
-const optionArt = (group, option) => group === 0 ? sprite(option[1]) : icon(option[1]);
+const bobRows = [
+  [0, 143, [0, 131, 269, 399, 520, 660]],
+  [146, 268, [0, 143, 255, 394, 527, 660]],
+  [272, 395, [0, 127, 248, 387, 526, 660]],
+];
+
+function bobArt(cell) {
+  const column = cell % 5;
+  const [top, bottom, boundaries] = bobRows[Math.floor(cell / 5)];
+  const left = boundaries[column];
+  const width = boundaries[column + 1] - left;
+  const height = bottom - top;
+  return `<span class="picture-bob" aria-hidden="true" style="aspect-ratio:${width}/${height};background-size:${660 / width * 100}% ${660 / height * 100}%;background-position:${left / (660 - width) * 100}% ${top / (660 - height) * 100}%"></span>`;
+}
+
+function tileArt(kind, index) {
+  return `<span class="picture-${kind}" aria-hidden="true" style="background-position:${index % 4 / 3 * 100}% ${Math.floor(index / 4) / 3 * 100}%"></span>`;
+}
+
+const optionArt = (group, option, index) => group === 0 ? bobArt(option[1]) : tileArt(group === 1 ? "pet" : "place", index);
 
 const panel = document.querySelector("[data-picture-panel]");
 const scene = document.querySelector("[data-picture-scene]");
@@ -44,7 +61,7 @@ function showChoices({ focus = false } = {}) {
   const pet = PETS[selections[1]];
   const place = PLACES[selections[2]];
   scene.dataset.place = place?.[0] || "";
-  scene.innerHTML = `<div class="picture-scene-place">${place ? icon(place[1]) : ""}</div><div class="picture-scene-characters">${costume ? sprite(costume[1]) : ""}${pet ? icon(pet[1]) : ""}</div>`;
+  scene.innerHTML = `${place ? tileArt("place", selections[2]) : ""}<div class="picture-scene-characters">${costume ? bobArt(costume[1]) : ""}${pet ? tileArt("pet", selections[1]) : ""}</div>`;
   if (!group) {
     title.textContent = practicePicture ? "How did you do?" : "Remember your Secret Picture";
     if (practicePicture) {
@@ -52,13 +69,13 @@ function showChoices({ focus = false } = {}) {
       status.textContent = correct ? "You rebuilt your Secret Picture!" : "That picture was different. Try again.";
       panel.innerHTML = '<button type="button" data-picture-retry>Try Again</button> <button type="button" data-picture-reset>Make a New Picture</button>';
     } else {
-      status.textContent = `${costume[0]} and the ${pet[0]} ${place[2]}.`;
+      status.textContent = `${costume[0]} and the ${pet[0]} ${place[1]}.`;
       panel.innerHTML = '<button type="button" data-picture-practice>Practice My Sign-In</button> <button type="button" data-picture-back>Back</button>';
     }
   } else {
     title.textContent = `${step + 1}. ${group.title}`;
     status.textContent = practicePicture ? "Rebuild the picture you just made." : "Choose one picture.";
-    panel.innerHTML = `<div class="picture-options">${group.options.map((option, index) => `<button type="button" data-picture-choice="${index}" aria-pressed="${selections[step] === index}">${optionArt(step, option)}<span>${option[0]}</span></button>`).join("")}</div>${step ? '<button type="button" data-picture-back>Back</button>' : ""}`;
+    panel.innerHTML = `<div class="picture-options">${group.options.map((option, index) => `<button type="button" data-picture-choice="${index}" aria-pressed="${selections[step] === index}">${optionArt(step, option, index)}<span>${option[0]}</span></button>`).join("")}</div>${step ? '<button type="button" data-picture-back>Back</button>' : ""}`;
   }
   if (focus) title.focus();
 }
