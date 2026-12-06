@@ -1,0 +1,23 @@
+:root { color-scheme: light; font: 18px/1.45 system-ui, sans-serif; color: #102f45; background: #183844; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { width: min(100% - 1.5rem, 54rem); margin: 1rem auto; padding: clamp(1rem, 4vw, 2rem); background: #fffaf0; border-radius: 1rem; }
+header p { margin: 0; }
+header p:first-child { color: #5b481f; font-weight: 800; }
+h1, h2 { line-height: 1.12; }
+h1 { margin: .25rem 0 .5rem; }
+h2 { margin-bottom: .25rem; }
+[data-picture-status] { min-height: 1.5em; margin-top: 0; }
+.picture-scene { display: grid; position: relative; min-height: 10rem; margin-top: 1rem; border: 2px solid #306275; border-radius: .8rem; background: linear-gradient(#d1edf9 70%, #b2d4bc 70%); }
+.picture-scene[data-place="moon"], .picture-scene[data-place="spaceship"] { background: linear-gradient(#27395f 70%, #69758d 70%); }
+.picture-scene[data-place="beach"], .picture-scene[data-place="island"], .picture-scene[data-place="desert"] { background: linear-gradient(#c7eef8 70%, #ead49e 70%); }
+.picture-scene-place { position: absolute; inset: .5rem .75rem auto auto; }
+.picture-scene-characters { display: flex; align-items: end; justify-content: center; gap: .6rem; padding: .4rem; }
+.picture-scene-characters .picture-bob { width: 9rem; }
+.picture-bob { display: block; flex: none; width: 4.2rem; aspect-ratio: 1; background: url("../assets/images/picture-login/bob-costumes.webp") no-repeat; background-size: 500% 500%; }
+.picture-icon { display: block; font: 2.35rem/1.15 system-ui, sans-serif; }
+.picture-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.7rem), 1fr)); gap: .5rem; margin-bottom: .75rem; }
+button { min-height: 2.6rem; padding: .45rem .75rem; border: 2px solid #1c617b; border-radius: .65rem; background: #fff; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.picture-options button { display: grid; justify-items: center; align-content: center; gap: .25rem; min-height: 4.3rem; font-size: .86rem; }
+button:hover, button[aria-pressed="true"] { background: #e5f4fc; }
+button:focus-visible, h2:focus-visible { outline: 3px solid #ac5906; outline-offset: 3px; }

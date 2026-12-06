@@ -4385,6 +4385,7 @@ function classroomSetupMarkup() {
   const classroom = oneTimeClassroomCodes;
   return `<section id="teacher-create-classroom" class="platform-command-card platform-classroom-setup platform-manage-step" aria-labelledby="classroom-setup-title" data-classroom-setup data-manage-step="1">
     <div class="platform-manage-step-heading"><span aria-hidden="true">1</span><div><p class="platform-command-label">Start here</p><h3 id="classroom-setup-title">Create a Class &amp; Add Students</h3><p>Give the class a name, then type or paste one student name per line.</p></div></div>
+    <a class="platform-button platform-button-secondary" href="./picture-login-preview.html" target="_blank" rel="noopener">Preview Bob\u2019s Secret Picture</a>
     <form data-form="production-classroom-setup" novalidate>
       <label for="production-classroom-name">Class name</label>
       <input id="production-classroom-name" name="name" maxlength="100"${productionIdentityConfig.enabled ? "" : " disabled"} required placeholder="Example: STEM Lab \u2014 Period 2">

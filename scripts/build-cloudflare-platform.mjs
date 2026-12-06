@@ -13,12 +13,14 @@ for (const directory of ["assets", "data", "scripts", "styles"]) {
   await cp(path.join(source, directory), path.join(destination, directory), { recursive: true });
 }
 
+await cp(path.join(source, "picture-login-preview.html"), path.join(destination, "picture-login-preview.html"));
+
 const sourceIndex = await readFile(path.join(source, "index.html"), "utf8");
 const publicIndex = sourceIndex
   .replace('name="thinkamigbob-production-identity" content="disabled"', 'name="thinkamigbob-production-identity" content="enabled"')
   .replace('name="thinkamigbob-student-access" content="disabled"', 'name="thinkamigbob-student-access" content="enabled"')
   .replace('name="thinkamigbob-google-signin-client-id" content=""', `name="thinkamigbob-google-signin-client-id" content="${publicClientId}"`)
-  .replace('./scripts/platform-app.mjs?v=teacher-class-picker-1', './scripts/platform-app.bundle.js?v=teacher-class-picker-1');
+  .replace('./scripts/platform-app.mjs?v=bob-picture-preview-1', './scripts/platform-app.bundle.js?v=bob-picture-preview-1');
 
 if (!publicIndex.includes('name="thinkamigbob-student-access" content="enabled"')) {
   throw new Error("student-access-must-be-enabled");
