@@ -5409,18 +5409,19 @@ function studentDashboardView(state) {
   const finishMarkup = assignedReflection || `<section class="platform-student-finish platform-student-zone platform-student-zone-review platform-student-trail-stop platform-student-trail-stop-right" aria-labelledby="reflection-check-title"><p class="platform-student-section-label">Step 4</p><div class="platform-student-step-heading"><img src="./assets/images/student-path/captains-log-brass-badge.png" alt=""><h2 id="reflection-check-title">Captain\u2019s Log</h2></div><p>Mission complete for today!</p></section>`;
   const rawStudentName = productionStudentDisplayLabel || student?.displayName || "Student";
   const studentName = escapeHtml2(rawStudentName);
-  const className = escapeHtml2(classRecord?.displayName ?? "Class not selected");
+  const className = escapeHtml2(classRecord?.displayName ?? "STEM Class");
   return shell(`
     <div class="platform-student-home">
       ${state.studentId === "student-preview-1" ? `<aside class="platform-student-preview-banner"><div><strong>Student Preview \u2014 No Sign-In Code</strong><p>You are viewing fictional student Ada Rivera in Preview STEM Class. Work completed here is only preview data in this browser.</p></div><a class="platform-button platform-button-secondary" href="#${ROUTES.WELCOME}">Exit Student Preview</a></aside>` : ""}
       ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
-      ${studentClassLimerickMarkup(state.classId)}
-
-      <aside class="platform-student-pomodoro-status" data-student-pomodoro-status aria-live="polite">
-        <span class="platform-student-pomodoro-dot" data-student-pomodoro-color="${timerPhase?.color ?? "default"}" aria-hidden="true"></span>
-        <div><strong data-student-pomodoro-phase>${escapeHtml2(timerPhase?.name ?? "Today\u2019s Engineering Time")}</strong><small>Current class phase</small></div>
-        <b data-student-pomodoro-time>${formatLessonTime(timerState.remainingSeconds)}</b>
-      </aside>
+      <div class="platform-student-header-tools">
+        ${studentClassLimerickMarkup(state.classId)}
+        <aside class="platform-student-pomodoro-status" data-student-pomodoro-status aria-live="polite">
+          <span class="platform-student-pomodoro-dot" data-student-pomodoro-color="${timerPhase?.color ?? "default"}" aria-hidden="true"></span>
+          <div><strong data-student-pomodoro-phase>${escapeHtml2(timerPhase?.name ?? "Today\u2019s Engineering Time")}</strong><small>Current class phase</small></div>
+          <b data-student-pomodoro-time>${formatLessonTime(timerState.remainingSeconds)}</b>
+        </aside>
+      </div>
 
       <section class="platform-student-quest-map" aria-labelledby="student-quest-map-title">
         <div class="platform-student-quest-map-heading">
@@ -10262,12 +10263,22 @@ async function handleClick(event) {
     return;
   }
   const action = event.target.closest("[data-action]");
-  if (!action) return;
-  if (action.dataset.promptLocked === "true") {
-    event.preventDefault();
-    document.querySelector("#reflection-check-title")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    return;
+  const sectionLink = event.target.closest('a[href^="#"]:not([href^="#/"]):not([target])');
+  if (sectionLink) {
+    const destination = document.getElementById(sectionLink.hash.slice(1));
+    const gated = sectionLink.dataset.promptLocked === "true" || destination?.closest(".is-captains-log-locked");
+    if (destination || gated) {
+      event.preventDefault();
+      const section = gated ? document.getElementById("reflection-check-title") : destination;
+      if (section) {
+        section.setAttribute("tabindex", "-1");
+        section.focus({ preventScroll: true });
+        section.scrollIntoView({ block: "start" });
+      }
+      if (gated) return;
+    }
   }
+  if (!action) return;
   if (action.dataset.action === "start-due-captains-log") {
     const reminder = document.querySelector("[data-student-captains-log-reminder]");
     if (reminder) reminder.hidden = true;

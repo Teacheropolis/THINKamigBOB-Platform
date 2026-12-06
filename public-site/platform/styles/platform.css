@@ -277,6 +277,7 @@ summary:focus-visible {
   background-color: #1b363d;
   background-image:
     linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(7, 16, 25, 0.2)),
+    url("../../assets/student-platform-industrial-background.png"),
     url("../../assets/images/student-platform/student-platform-industrial-background.png");
   background-attachment: fixed;
   background-position: center center;
@@ -428,6 +429,8 @@ summary:focus-visible {
 .platform-student-nameplate-customizer select { min-width: 0; padding: .45rem; font-size: .82rem; }
 .platform-student-nameplate-customizer input[type="color"] { width: 100%; min-height: 2.3rem; padding: .15rem; }
 .platform-student-nameplate-customizer > p:last-child { margin: .35rem 0 0; color: var(--platform-muted); font-size: .72rem; font-weight: 750; text-align: right; }
+.platform-student-header-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-start; gap: .75rem 1rem; min-width: 0; }
+.platform-student-header-tools > * { max-width: 100%; }
 .platform-student-class-limerick { margin: 0; border: 2px solid #aa7911; border-radius: 1rem; background: linear-gradient(145deg, #fff8df, #f2d584); box-shadow: 0 .45rem 1rem rgba(7,27,39,.16); }
 .platform-student-class-limerick > summary { cursor: pointer; padding: .8rem 1rem; color: var(--platform-navy); font-family: "Roboto Slab", Rockwell, Georgia, serif; font-size: 1rem; font-weight: 900; }
 .platform-student-class-limerick > div { display: flex; align-items: end; justify-content: space-between; gap: 1rem; padding: 0 1rem 1rem; }
@@ -437,7 +440,7 @@ summary:focus-visible {
 .platform-student-goal { grid-column: span 7; padding: clamp(1rem, 2.5vw, 1.4rem); border-top: 5px solid var(--platform-green) !important; }
 .platform-student-goal > p:last-child, .platform-student-reflection > p:last-child { margin: 0.35rem 0 0; color: var(--platform-muted); }
 .platform-student-goal-name { margin: 0.55rem 0 0; color: var(--platform-navy); font-size: clamp(1rem, 2.5vw, 1.35rem); font-weight: 800; }
-.platform-student-trail-stop { scroll-margin-top: 1.25rem; }
+.platform-student-trail-stop, .platform-student-trail-stop [tabindex="-1"] { scroll-margin-top: 1.25rem; }
 .platform-student-home > .platform-student-trail-stop-left { grid-column: 1 / 11; }
 .platform-student-home > .platform-student-trail-stop-right { grid-column: 3 / 13; }
 .platform-student-trail-arrow { position: relative; display: flex; grid-column: 1 / -1; min-height: 7rem; align-items: center; gap: .75rem; color: #fff; text-decoration: none; }
@@ -852,7 +855,7 @@ summary:focus-visible {
 .platform-captains-log-choice-task > div > ul > li p { margin: 0.1rem 0 0; }
 .platform-captains-log-student-timeline { padding: 0.65rem; border-radius: 0.6rem; background: #e9f6fb; }
 .platform-captains-log-student-timeline p { margin: 0.25rem 0 0; }
-.platform-student-pomodoro-status { position: sticky; top: 0.5rem; z-index: 18; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.65rem; max-width: 48rem; margin: 0.65rem auto 1rem; padding: 0.65rem 0.9rem; border: 3px solid #b98413; border-radius: 999px; background: rgba(15,48,69,0.96); color: #fff; box-shadow: 0 8px 18px rgba(9,31,45,0.25); }
+.platform-student-pomodoro-status { position: sticky; top: 0.5rem; z-index: 18; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.65rem; max-width: 48rem; margin: 0; padding: 0.65rem 0.9rem; border: 3px solid #b98413; border-radius: 999px; background: rgba(15,48,69,0.96); color: #fff; box-shadow: 0 8px 18px rgba(9,31,45,0.25); }
 .platform-student-pomodoro-status small { display: block; color: #d9edf4; }
 .platform-student-pomodoro-status b { font-size: clamp(1.05rem,3vw,1.5rem); font-variant-numeric: tabular-nums; }
 .platform-student-pomodoro-dot { width: 1.15rem; height: 1.15rem; border: 2px solid #fff; border-radius: 50%; background: #6c8492; }
