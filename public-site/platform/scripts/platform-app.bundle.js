@@ -47,9 +47,6 @@ function findClassByCode(code) {
 function getClassById(classId) {
   return classes.find((classRecord) => classRecord.id === classId) ?? null;
 }
-function getClassForTeacher(teacherId) {
-  return classes.find((classRecord) => classRecord.teacherId === teacherId) ?? null;
-}
 function getClassesForTeacher(teacherId) {
   return classes.filter((classRecord) => classRecord.teacherId === teacherId);
 }
@@ -2809,7 +2806,10 @@ function setProductionTeacherClasses(classrooms = [], preferredClassId = "") {
   classSetupProfiles = createBrowserClassSetupProfiles(window, productionTeacherClasses.map((item) => item.id));
   const saved = preferredClassId || window.sessionStorage.getItem(PRODUCTION_CURRENT_CLASS_KEY) || "";
   const selected = productionTeacherClasses.some((item) => item.id === saved) ? saved : productionTeacherClasses[0]?.id || "";
-  if (selected) window.sessionStorage.setItem(PRODUCTION_CURRENT_CLASS_KEY, selected);
+  if (selected) {
+    window.sessionStorage.setItem(PRODUCTION_CURRENT_CLASS_KEY, selected);
+    classSetupProfiles.select(selected);
+  }
 }
 function lessonResourceForService(resource = {}, fallbackTitle = "Lesson resource") {
   const mediaType = String(resource.mediaType || "webpage");
@@ -2861,6 +2861,8 @@ async function loadLessonStepsFromService(state = session.read()) {
   const classId = state.role === PLATFORM_ROLES.STUDENT ? state.classId : currentTeacherClass(state.teacherId)?.id;
   if (!classId) return { ok: false, error: "class-not-selected" };
   const result = state.role === PLATFORM_ROLES.STUDENT ? await classroomLesson.studentSteps() : await classroomLesson.teacherSteps(classId);
+  const active = session.read();
+  if (state.role === PLATFORM_ROLES.TEACHER && (active.teacherId !== state.teacherId || currentTeacherClass(active.teacherId)?.id !== classId)) return result;
   if (!result.ok) {
     classroomLessonServiceNotice = "The secure classroom service is temporarily unavailable.";
     return result;
@@ -3666,14 +3668,21 @@ function memoSegmentsMarkup(state) {
 function currentEvidenceActivity() {
   return todaysMission.read().title || PILOT_ACTIVITY;
 }
+function teacherClassOptions(teacherId) {
+  return productionIdentityConfig.enabled && teacherId !== "teacher-preview-1" ? productionTeacherClasses : getClassesForTeacher(teacherId);
+}
+function teacherClassLabel(classroom) {
+  return classroom.periodLabel ? `${classroom.periodLabel} \u2014 ${classroom.displayName}` : classroom.displayName;
+}
+function teacherClassSelectMarkup(teacherId) {
+  const selected = currentTeacherClass(teacherId);
+  const classes2 = teacherClassOptions(teacherId);
+  return `<select data-current-teacher-class${classes2.length ? "" : " disabled"}>${classes2.length ? classes2.map((item) => `<option value="${escapeHtml2(item.id)}"${item.id === selected?.id ? " selected" : ""}>${escapeHtml2(teacherClassLabel(item))}</option>`).join("") : "<option>No classes available</option>"}</select>`;
+}
 function currentTeacherClass(teacherId) {
-  if (productionIdentityConfig.enabled && productionTeacherClasses.length) {
-    const selected2 = window.sessionStorage.getItem(PRODUCTION_CURRENT_CLASS_KEY);
-    return productionTeacherClasses.find((item) => item.id === selected2) ?? productionTeacherClasses[0];
-  }
-  const classes2 = getClassesForTeacher(teacherId);
-  const selected = classSetupProfiles.read().currentClassId;
-  return classes2.find((item) => item.id === selected) ?? classes2[0] ?? getClassForTeacher(teacherId);
+  const classes2 = teacherClassOptions(teacherId);
+  const selected = productionIdentityConfig.enabled && teacherId !== "teacher-preview-1" ? window.sessionStorage.getItem(PRODUCTION_CURRENT_CLASS_KEY) : classSetupProfiles.read().currentClassId;
+  return classes2.find((item) => item.id === selected) ?? classes2[0];
 }
 function preserveCurrentClassSetup(classId) {
   if (!classId) return;
@@ -3748,14 +3757,14 @@ var TEACHER_WEBPAGE_CATALOG = Object.freeze([
   { category: "Tools", title: "STEM Builder", detail: "Open the THINKamigBOB design-and-build workspace.", url: "../index.html" }
 ]);
 function classSetupSharingMarkup(teacherId, location) {
-  const classes2 = getClassesForTeacher(teacherId);
+  const classes2 = teacherClassOptions(teacherId);
   const current = currentTeacherClass(teacherId);
   return `<section class="platform-class-setup-sharing${location === "manage" ? " platform-manage-step" : ""}" data-class-sharing-location="${location}"${location === "manage" ? ' data-manage-step="3"' : ""} aria-labelledby="class-sharing-${location}">
     ${location === "manage" ? `<div class="platform-manage-step-heading"><span aria-hidden="true">3</span><div>` : ""}<p class="platform-command-label">Reuse classroom settings</p>
     <h3 id="class-sharing-${location}">Share Classroom Setup</h3>
     ${location === "manage" ? `<p>Save time by copying only the settings you choose.</p></div></div>` : ""}
-    <label>Current class<select data-current-teacher-class>${classes2.map((item) => `<option value="${item.id}"${item.id === current?.id ? " selected" : ""}>${escapeHtml2(item.periodLabel)} \u2014 ${escapeHtml2(item.displayName)}</option>`).join("")}</select></label>
-    <fieldset><legend>Apply to</legend>${classes2.filter((item) => item.id !== current?.id).map((item) => `<label><input type="checkbox" data-class-setup-target value="${item.id}"> ${escapeHtml2(item.periodLabel)} \u2014 ${escapeHtml2(item.displayName)}</label>`).join("")}<label><input type="checkbox" data-class-setup-all> All other classes</label></fieldset>
+    <label>Current class${teacherClassSelectMarkup(teacherId)}</label>
+    <fieldset><legend>Apply to</legend>${classes2.filter((item) => item.id !== current?.id).map((item) => `<label><input type="checkbox" data-class-setup-target value="${escapeHtml2(item.id)}"> ${escapeHtml2(teacherClassLabel(item))}</label>`).join("")}<label><input type="checkbox" data-class-setup-all> All other classes</label></fieldset>
     <fieldset><legend>Copy only</legend><label><input type="checkbox" data-class-setup-component="timer" checked> Timer schedule, Pomodoro phases, and sounds</label><label><input type="checkbox" data-class-setup-component="memo" checked> Teacher Memo and presentation formatting</label><label><input type="checkbox" data-class-setup-component="resources" checked> Today\u2019s resource slots and audiences</label><label><input type="checkbox" data-class-setup-component="reflection" checked> What I Learned Today Requirement</label></fieldset>
     <button type="button" data-action="apply-class-setup">Apply Selected Setup</button>
     <p data-class-setup-status role="status" aria-live="polite">Nothing is copied until you confirm.</p>
@@ -4225,7 +4234,7 @@ function shell(content, { title, eyebrow = "Platform Foundation", subtitle = "",
         </nav>
       ` : signedIn ? '<button class="platform-button platform-button-quiet" type="button" data-action="sign-out">Sign out</button>' : ""}
     </header>
-    ${teacherContext ? `<aside class="platform-teacher-context" aria-label="Current teacher and class"><span><small>Teacher</small><strong>${escapeHtml2(teacherContext.teacherName)}</strong></span><span><small>Current class</small><strong>${escapeHtml2(teacherContext.className)}</strong></span><span><small>Current period</small><strong>${escapeHtml2(teacherContext.periodLabel)}</strong></span></aside>` : ""}
+    ${teacherContext ? `<aside class="platform-teacher-context" aria-label="Current teacher and class"><span><small>Teacher</small><strong>${escapeHtml2(teacherContext.teacherName)}</strong></span><label class="platform-teacher-class-picker"><small>Current class</small>${teacherClassSelectMarkup(session.read().teacherId)}</label><span><small>Current period</small><strong>${escapeHtml2(teacherContext.periodLabel)}</strong></span></aside>` : ""}
     <main id="platform-main" class="platform-main" tabindex="-1">
       <div class="platform-page-heading">
         <p class="platform-eyebrow">${escapeHtml2(eyebrow)}</p>
@@ -6689,10 +6698,13 @@ async function submitProductionClassroom(form, data) {
   }
   const result = await productionIdentity.createClassroom({ name, studentLabels: parsed.labels });
   if (!result.ok) return showFormError(form, result.reason === "student-label-already-used" ? "One or more student labels are already used in another class. Generate the NameBobs again or edit the repeated label." : "The classroom could not be created. Sign in again or try later.");
+  preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
   oneTimeClassroomCodes = result.value.classroom;
-  setProductionTeacherClasses([productionClassRecord(result.value.classroom), ...productionTeacherClasses], result.value.classroom.classId);
-  const region = document.querySelector("[data-classroom-setup]");
-  if (region) region.outerHTML = classroomSetupMarkup();
+  const { classId, name: className, students: students2 } = oneTimeClassroomCodes;
+  const newClass = { classId, name: className, studentLabels: students2.map((student) => student.displayLabel) };
+  setProductionTeacherClasses([newClass, ...productionTeacherClasses], classId);
+  activateClassSetup(classId);
+  render();
   document.querySelector("#classroom-code-sheet-title")?.focus();
 }
 async function launchEvidencePilot() {
@@ -13577,10 +13589,19 @@ root.addEventListener("change", (event) => {
   }
   const currentClass = event.target.closest("[data-current-teacher-class]");
   if (currentClass) {
-    const previousId = classSetupProfiles.read().currentClassId;
+    const state = session.read();
+    const classId = currentClass.value;
+    const previousId = currentTeacherClass(state.teacherId)?.id;
+    if (classId === previousId || !teacherClassOptions(state.teacherId).some((item) => item.id === classId)) return;
     preserveCurrentClassSetup(previousId);
-    classSetupProfiles.select(currentClass.value);
-    activateClassSetup(currentClass.value);
+    classSetupProfiles.select(classId);
+    if (productionIdentityConfig.enabled && state.teacherId !== "teacher-preview-1") {
+      window.sessionStorage.setItem(PRODUCTION_CURRENT_CLASS_KEY, classId);
+      void loadLessonStepsFromService(state).then(() => {
+        if (currentTeacherClass(session.read().teacherId)?.id === classId) render();
+      });
+    }
+    activateClassSetup(classId);
     render();
     return;
   }
