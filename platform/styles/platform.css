@@ -456,7 +456,6 @@ summary:focus-visible {
 .platform-student-finish { padding: clamp(1rem, 2.5vw, 1.4rem); }
 .platform-student-show { padding: clamp(1rem, 2.5vw, 1.4rem); }
 .platform-student-show > p { margin: .3rem 0 .75rem; }
-.platform-student-show .platform-evidence-log,
 .platform-student-show .platform-evidence-boundary { display: none; }
 .platform-student-later { grid-column: 1 / -1; padding: 1rem; border: 2px solid #91a3ab; border-radius: 1rem; background: rgba(247,251,252,.96); }
 .platform-student-later > summary { cursor: pointer; color: var(--platform-navy); font-size: 1.15rem; font-weight: 900; }

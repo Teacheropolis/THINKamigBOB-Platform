@@ -211,6 +211,7 @@ let evidenceDraft = null;
 let evidenceCamera = null;
 let evidenceSaving = false;
 let evidenceNotice = "";
+let evidenceLogOpen = false;
 let teacherEvidenceFilter = "All";
 let teacherEvidenceSelection = PILOT_TEACHER_EVIDENCE[0]?.id ?? "";
 let evidenceTeacherRuntimeKey = "";
@@ -1362,7 +1363,7 @@ function evidenceCaptureMarkup() {
       <div class="platform-evidence-context"><span>Current activity</span><strong>${activity}</strong><small>Added automatically to new evidence</small></div>
       <div class="platform-evidence-actions" aria-label="Add evidence">
         ${["Photo", "Screenshot", "Video", "Reflection", "More Evidence"].map((type) => `<button type="button" data-action="evidence-start" data-evidence-type="${type}">${type}</button>`).join("")}
-        <button class="platform-button platform-button-secondary" type="button" data-action="evidence-open-log">Open Evidence Log</button>
+        <button class="platform-button platform-button-secondary" type="button" data-action="evidence-open-log" aria-controls="student-evidence-log" aria-expanded="${evidenceLogOpen}">${evidenceLogOpen ? "Close Evidence Log" : "Open Evidence Log"}</button>
       </div>
       <div class="platform-evidence-drop" tabindex="0">
         Drop a file from Files here, or press Ctrl+V to paste an image.
@@ -1384,8 +1385,8 @@ function evidenceCaptureMarkup() {
         <p class="platform-error" data-evidence-error role="alert" hidden></p>
       </section>` : ""}
       <p class="platform-evidence-notice" role="status" aria-live="polite">${escapeHtml(evidenceNotice)}</p>
-      <section class="platform-evidence-log" id="student-evidence-log" aria-labelledby="evidence-log-title">
-        <div><p class="platform-stem-work-label">Fictional pilot data</p><h4 id="evidence-log-title">Evidence Timeline</h4></div>
+      <section class="platform-evidence-log" id="student-evidence-log" aria-labelledby="evidence-log-title"${evidenceLogOpen ? "" : " hidden"}>
+        <div><p class="platform-stem-work-label">Fictional pilot data</p><h4 id="evidence-log-title" tabindex="-1">Evidence Timeline</h4></div>
         <ol>${items.map((item) => `<li><span class="platform-evidence-type">${escapeHtml(item.type)}</span><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.activity)} · ${escapeHtml(item.time)}</p><small>${escapeHtml(item.detail)}</small></div></li>`).join("")}</ol>
       </section>
       <p class="platform-evidence-boundary">Fictional pilot only. Photo and Screenshot use the teacher-owned Drive when the local pilot service is running; all other evidence remains in this browser session.</p>
@@ -7299,8 +7300,16 @@ async function handleClick(event) {
     return;
   }
   if (action.dataset.action === "evidence-open-log") {
-    document.querySelector("#student-evidence-log")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    document.querySelector("#evidence-log-title")?.focus();
+    const log = document.getElementById("student-evidence-log");
+    if (!log) return;
+    evidenceLogOpen = log.hidden;
+    log.hidden = !evidenceLogOpen;
+    action.setAttribute("aria-expanded", String(evidenceLogOpen));
+    action.textContent = evidenceLogOpen ? "Close Evidence Log" : "Open Evidence Log";
+    if (evidenceLogOpen) {
+      document.getElementById("evidence-log-title")?.focus({ preventScroll: true });
+      log.scrollIntoView({ block: "nearest" });
+    }
     return;
   }
   if (action.dataset.action === "evidence-save") {
@@ -7320,6 +7329,7 @@ async function handleClick(event) {
     return;
   }
   if (action.dataset.action === "sign-out") {
+    evidenceLogOpen = false;
     stopVoiceMeter();
     if (!evidenceSaving) resetEvidenceDraft();
     storeLessonTimerDisplayOpen(false);
