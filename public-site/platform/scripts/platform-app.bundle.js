@@ -900,10 +900,10 @@ function normalizeText(value) {
 }
 function sanitizeState4(value) {
   if (!value || typeof value !== "object" || value.version !== 1) return emptyState2();
-  const title = normalizeText(value.title);
+  const title2 = normalizeText(value.title);
   const focus = normalizeText(value.focus);
-  if (!title || title.length > TODAYS_MISSION_TITLE_MAX_CHARACTERS || !focus || focus.length > TODAYS_MISSION_FOCUS_MAX_CHARACTERS || !VALID_AVAILABILITY.has(value.builder) || !VALID_AVAILABILITY.has(value.workshop)) return emptyState2();
-  return { version: 1, title, focus, builder: value.builder, workshop: value.workshop };
+  if (!title2 || title2.length > TODAYS_MISSION_TITLE_MAX_CHARACTERS || !focus || focus.length > TODAYS_MISSION_FOCUS_MAX_CHARACTERS || !VALID_AVAILABILITY.has(value.builder) || !VALID_AVAILABILITY.has(value.workshop)) return emptyState2();
+  return { version: 1, title: title2, focus, builder: value.builder, workshop: value.workshop };
 }
 function createTodaysMissionStore({ storage } = {}) {
   let memoryState = emptyState2();
@@ -926,9 +926,9 @@ function createTodaysMissionStore({ storage } = {}) {
   }
   return Object.freeze({
     read,
-    save({ title, focus, builder, workshop } = {}) {
+    save({ title: title2, focus, builder, workshop } = {}) {
       const current = read();
-      const cleanTitle = normalizeText(title);
+      const cleanTitle = normalizeText(title2);
       const cleanFocus = normalizeText(focus);
       if (!cleanTitle) return { ok: false, reason: "missing-title", state: current };
       if (cleanTitle.length > TODAYS_MISSION_TITLE_MAX_CHARACTERS) {
@@ -1241,14 +1241,14 @@ function createEvidenceFoundation({ storage } = {}) {
     timeline() {
       return [...readSaved(), ...PILOT_EVIDENCE];
     },
-    save({ type, title, activity, detail }) {
+    save({ type, title: title2, activity, detail }) {
       if (!Object.values(EVIDENCE_TYPES).includes(type) || !String(detail || "").trim()) {
         return { ok: false, reason: "missing-evidence" };
       }
       const next = [{
         id: `session-${Date.now()}`,
         type,
-        title: String(title || type).trim(),
+        title: String(title2 || type).trim(),
         activity: String(activity || PILOT_ACTIVITY).trim(),
         time: "Saved just now",
         detail: String(detail).trim()
@@ -1618,6 +1618,12 @@ function createProductionIdentityClient({ fetchImpl = globalThis.fetch, enabled 
     studentEntry({ classCode, studentCode }) {
       return request("/api/auth/v1/student", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ classCode, studentCode }) });
     },
+    studentPictureEntry(credentials) {
+      return request("/api/auth/v1/student-picture", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(credentials) });
+    },
+    setClassPictureLogin({ classId, enabled: enabled2 }) {
+      return request("/api/classrooms/v1", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ classId, enabled: enabled2 }) });
+    },
     createClassroom({ name, studentLabels }) {
       return request("/api/classrooms/v1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, studentLabels }) });
     },
@@ -1647,11 +1653,11 @@ async function requestJson2(fetchImpl, url, options = {}) {
 function createClassroomLessonClient({ serviceOrigin = "", fetchImpl = fetch } = {}) {
   const endpoint = `${String(serviceOrigin).replace(/\/$/, "")}/api/classrooms/v1/lesson-steps`;
   return Object.freeze({
-    saveStep({ classId, step }) {
+    saveStep({ classId, step: step2 }) {
       return requestJson2(fetchImpl, endpoint, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ classId, step })
+        body: JSON.stringify({ classId, step: step2 })
       });
     },
     teacherSteps(classId) {
@@ -2169,10 +2175,10 @@ function createClassResourceSharing({ storage, now = () => Date.now() }) {
     const exceptionRows = exceptionsEnabled ? current.audienceRows.slice(1) : [];
     return updateAudienceRows(classId, [primary, ...exceptionRows], { assignmentMode: mode, exceptionsEnabled: Boolean(exceptionsEnabled) });
   };
-  const setGroupRows = (classId, groups = [], audienceType = "teacher-group") => {
+  const setGroupRows = (classId, groups2 = [], audienceType = "teacher-group") => {
     const current = classState(classId);
     const nonGroups = current.audienceRows.filter((row) => !["teacher-group", "random-group"].includes(row.audienceType));
-    const rows = groups.map((group, index) => normalizeAudienceRow({
+    const rows = groups2.map((group, index) => normalizeAudienceRow({
       id: group.id || `group-${now()}-${index}`,
       audienceType,
       audienceIds: group.audienceIds,
@@ -2186,9 +2192,9 @@ function createClassResourceSharing({ storage, now = () => Date.now() }) {
     const current = classState(classId);
     const cleanName2 = String(name || "").trim().slice(0, 60);
     if (!cleanName2) return { ok: false, reason: "missing-name" };
-    const groups = current.audienceRows.filter((row) => ["teacher-group", "random-group"].includes(row.audienceType)).map((row) => ({ name: row.audienceLabel, audienceIds: [...row.audienceIds] }));
-    if (!groups.length) return { ok: false, reason: "missing-groups" };
-    const preset = { id: `group-set-${now()}`, name: cleanName2, groups };
+    const groups2 = current.audienceRows.filter((row) => ["teacher-group", "random-group"].includes(row.audienceType)).map((row) => ({ name: row.audienceLabel, audienceIds: [...row.audienceIds] }));
+    if (!groups2.length) return { ok: false, reason: "missing-groups" };
+    const preset = { id: `group-set-${now()}`, name: cleanName2, groups: groups2 };
     const savedGroupSets = [preset, ...current.savedGroupSets.filter((item) => item.name !== cleanName2)].slice(0, 20);
     update(classId, { savedGroupSets });
     return { ok: true, preset };
@@ -2270,7 +2276,7 @@ function createActivityDirections({ storage, now = () => Date.now() }) {
     writeAll(state);
     return read(classId);
   };
-  const setTitle = (classId, title) => write(classId, { ...read(classId), title });
+  const setTitle = (classId, title2) => write(classId, { ...read(classId), title: title2 });
   const replaceCards = (classId, cards) => write(classId, { ...read(classId), cards: Array.isArray(cards) ? cards : [] });
   const saveCard = (classId, input = {}) => {
     const current = read(classId);
@@ -2284,10 +2290,10 @@ function createActivityDirections({ storage, now = () => Date.now() }) {
     write(classId, { ...current, cards });
     return { ok: true, card };
   };
-  const changeStatus = (classId, cardId, status) => {
+  const changeStatus = (classId, cardId, status2) => {
     const current = read(classId), index = current.cards.findIndex((item) => item.id === cardId);
     if (index < 0) return { ok: false, reason: "missing-card" };
-    const cards = current.cards.map((item, itemIndex) => itemIndex === index ? { ...item, status, updatedAt: now(), releasedAt: status === "released" ? now() : null } : item);
+    const cards = current.cards.map((item, itemIndex) => itemIndex === index ? { ...item, status: status2, updatedAt: now(), releasedAt: status2 === "released" ? now() : null } : item);
     write(classId, { ...current, cards });
     return { ok: true, card: cards[index] };
   };
@@ -2569,8 +2575,8 @@ function createWeeklyReflections({ storage, now = () => /* @__PURE__ */ new Date
     return { ok: all.captainLogLibrary.length !== before.length };
   };
   const responses = (classId, studentId) => readAll().responses?.[`${classWeek(classId)}|${studentId}`] ?? [];
-  const recordActivity = (classId, title) => {
-    const cleanTitle = String(title ?? "").trim().slice(0, 120);
+  const recordActivity = (classId, title2) => {
+    const cleanTitle = String(title2 ?? "").trim().slice(0, 120);
     if (!classId || !cleanTitle) return { ok: false };
     const all = readAll();
     const current = all.activities?.[classId] ?? [];
@@ -2585,7 +2591,7 @@ function createWeeklyReflections({ storage, now = () => /* @__PURE__ */ new Date
     const recent = (readAll().activities?.[classId] ?? []).filter((entry) => entry && typeof entry.title === "string" && Number.isFinite(entry.sharedAt) && entry.sharedAt >= start && entry.sharedAt <= currentTime);
     return [...new Map(recent.map((entry) => [entry.title.toLowerCase(), entry])).values()];
   };
-  const status = (classId, studentId) => {
+  const status2 = (classId, studentId) => {
     const required = requirement(classId);
     const completed = responses(classId, studentId).length;
     const remaining = Math.max(0, required - completed);
@@ -2593,7 +2599,7 @@ function createWeeklyReflections({ storage, now = () => /* @__PURE__ */ new Date
   };
   const submit = (classId, studentId, value) => {
     const response = normalizeResponse(value);
-    const current = status(classId, studentId);
+    const current = status2(classId, studentId);
     if (!classId || !studentId || !response || current.remaining === 0) return { ok: false };
     const all = readAll();
     const key = `${classWeek(classId)}|${studentId}`;
@@ -2602,10 +2608,146 @@ function createWeeklyReflections({ storage, now = () => /* @__PURE__ */ new Date
     if (!followUps.length) return { ok: false };
     all.responses = { ...all.responses ?? {}, [key]: [...list, { ...response, followUps, submittedAt: new Date(now()).toISOString() }] };
     write(all);
-    return { ok: true, status: status(classId, studentId) };
+    return { ok: true, status: status2(classId, studentId) };
   };
-  return { requirement, setRequirement, activeCaptainLogWeek, setActiveCaptainLogWeek, captainLogPlan, captainLogChoices, captainLogObligations, recordStudentVisit, captainLogWeekPlan, saveCaptainLogWeekPlan, copyCaptainLogWeekPlan, captainLogAvailableToday, saveCaptainLogPlan, captainLogLibrary, saveCaptainLogPrompt, deleteCaptainLogPrompt, activities, recordActivity, responses, status, submit };
+  return { requirement, setRequirement, activeCaptainLogWeek, setActiveCaptainLogWeek, captainLogPlan, captainLogChoices, captainLogObligations, recordStudentVisit, captainLogWeekPlan, saveCaptainLogWeekPlan, copyCaptainLogWeekPlan, captainLogAvailableToday, saveCaptainLogPlan, captainLogLibrary, saveCaptainLogPrompt, deleteCaptainLogPrompt, activities, recordActivity, responses, status: status2, submit };
 }
+
+// platform/scripts/picture-login-preview.mjs
+var COSTUMES = [
+  ["Astronaut Bob", 0],
+  ["Pirate Bob", 1],
+  ["Wizard Bob", 2],
+  ["Detective Bob", 3],
+  ["Chef Bob", 4],
+  ["Firefighter Bob", 5],
+  ["Scientist Bob", 7],
+  ["Inventor Bob", 8],
+  ["Gardener Bob", 9],
+  ["Mail Carrier Bob", 10],
+  ["Reader Bob", 11],
+  ["Artist Bob", 12],
+  ["Rock Star Bob", 13],
+  ["Pilot Bob", 14]
+];
+var PETS = [
+  ["owl"],
+  ["fox"],
+  ["turtle"],
+  ["octopus"],
+  ["penguin"],
+  ["rabbit"],
+  ["giraffe"],
+  ["dolphin"],
+  ["koala"],
+  ["monkey"],
+  ["zebra"],
+  ["panda"],
+  ["otter"],
+  ["frog"],
+  ["eagle"],
+  ["beaver"]
+];
+var PLACES = [
+  ["treehouse", "in the treehouse"],
+  ["beach", "at the beach"],
+  ["library", "in the library"],
+  ["moon", "on the moon"],
+  ["castle", "at the castle"],
+  ["garden", "in the garden"],
+  ["cave", "in the cave"],
+  ["island", "on the island"],
+  ["mountain", "on the mountain"],
+  ["museum", "at the museum"],
+  ["waterfall", "at the waterfall"],
+  ["playground", "at the playground"],
+  ["desert", "in the desert"],
+  ["forest", "in the forest"],
+  ["lighthouse", "at the lighthouse"],
+  ["spaceship", "in the spaceship"]
+];
+var groups = [
+  { title: "Dress Bob", options: COSTUMES },
+  { title: "Pick Bob\u2019s pet", options: PETS },
+  { title: "Pick a place", options: PLACES }
+];
+var bobSheet = { width: 1536, height: 1024 };
+var bobRows = [
+  [0, 344, [0, 300, 608, 916, 1208, 1536]],
+  [345, 657, [0, 345, 603, 915, 1201, 1536]],
+  [665, 974, [0, 310, 608, 915, 1248, 1536]]
+];
+function bobArt(cell) {
+  const column = cell % 5;
+  const [top, bottom, boundaries] = bobRows[Math.floor(cell / 5)];
+  const left = boundaries[column];
+  const width = boundaries[column + 1] - left;
+  const height = bottom - top;
+  const horizontalSize = 100 * bobSheet.width / width;
+  const verticalSize = 100 * bobSheet.height / height;
+  const horizontalPosition = 100 * left / (bobSheet.width - width);
+  const verticalPosition = 100 * top / (bobSheet.height - height);
+  return `<span class="picture-bob" aria-hidden="true" style="aspect-ratio:${width}/${height};background-size:${horizontalSize}% ${verticalSize}%;background-position:${horizontalPosition}% ${verticalPosition}%"></span>`;
+}
+function tileArt(kind, index) {
+  return `<span class="picture-${kind}" aria-hidden="true" style="background-position:${index % 4 / 3 * 100}% ${Math.floor(index / 4) / 3 * 100}%"></span>`;
+}
+var optionArt = (group, option, index) => group === 0 ? bobArt(option[1]) : tileArt(group === 1 ? "pet" : "place", index);
+function studentPictureChoicesMarkup() {
+  return groups.map((group, category) => `<details class="platform-picture-category"${category === 0 ? " open" : ""}>
+    <summary>${category + 1}. ${group.title}<span data-picture-selected></span></summary>
+    <div class="platform-picture-options">${group.options.map((option, index) => `<label><input type="radio" name="picture-${category}" value="${category === 0 ? option[1] : index}" data-picture-label="${option[0]}">${optionArt(category, option, index)}<span>${option[0]}</span></label>`).join("")}</div>
+  </details>`).join("");
+}
+var panel = document.querySelector("[data-picture-panel]");
+var scene = document.querySelector("[data-picture-scene]");
+var title = document.querySelector("[data-picture-title]");
+var status = document.querySelector("[data-picture-status]");
+var selections = [];
+var practicePicture = null;
+var step = 0;
+function showChoices({ focus = false } = {}) {
+  const group = groups[step];
+  const costume = COSTUMES[selections[0]];
+  const pet = PETS[selections[1]];
+  const place = PLACES[selections[2]];
+  scene.dataset.place = place?.[0] || "";
+  scene.innerHTML = `${place ? tileArt("place", selections[2]) : ""}<div class="picture-scene-characters">${costume ? bobArt(costume[1]) : ""}${pet ? tileArt("pet", selections[1]) : ""}</div>`;
+  if (!group) {
+    title.textContent = practicePicture ? "How did you do?" : "Remember your Secret Picture";
+    if (practicePicture) {
+      const correct = practicePicture.every((choice, index) => choice === selections[index]);
+      status.textContent = correct ? "You rebuilt your Secret Picture!" : "That picture was different. Try again.";
+      panel.innerHTML = '<button type="button" data-picture-retry>Try Again</button> <button type="button" data-picture-reset>Make a New Picture</button>';
+    } else {
+      status.textContent = `${costume[0]} and the ${pet[0]} ${place[1]}.`;
+      panel.innerHTML = '<button type="button" data-picture-practice>Practice My Sign-In</button> <button type="button" data-picture-back>Back</button>';
+    }
+  } else {
+    title.textContent = `${step + 1}. ${group.title}`;
+    status.textContent = practicePicture ? "Rebuild the picture you just made." : "Choose one picture.";
+    panel.innerHTML = `<div class="picture-options">${group.options.map((option, index) => `<button type="button" data-picture-choice="${index}" aria-pressed="${selections[step] === index}">${optionArt(step, option, index)}<span>${option[0]}</span></button>`).join("")}</div>${step ? '<button type="button" data-picture-back>Back</button>' : ""}`;
+  }
+  if (focus) title.focus();
+}
+panel?.addEventListener("click", (event) => {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.hasAttribute("data-picture-choice")) {
+    selections[step] = Number(button.dataset.pictureChoice);
+    step += 1;
+  } else if (button.hasAttribute("data-picture-back")) {
+    step -= 1;
+    selections.length = step;
+  } else {
+    if (button.hasAttribute("data-picture-practice")) practicePicture = [...selections];
+    if (button.hasAttribute("data-picture-reset")) practicePicture = null;
+    selections = [];
+    step = 0;
+  }
+  showChoices({ focus: true });
+});
+if (panel) showChoices();
 
 // platform/scripts/automatic-visuals.mjs
 var AUTOMATIC_VISUAL_CATALOG = Object.freeze([
@@ -2624,8 +2766,8 @@ function words(value) {
 function altFromName(name) {
   return `${name.replace(/[-_]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())} visual support`;
 }
-function matchAutomaticVisual({ title = "", detail = "", type = "" } = {}) {
-  const query = new Set(words(`${title} ${detail}`));
+function matchAutomaticVisual({ title: title2 = "", detail = "", type = "" } = {}) {
+  const query = new Set(words(`${title2} ${detail}`));
   let best = null;
   for (const item2 of AUTOMATIC_VISUAL_CATALOG) {
     const matches = [.../* @__PURE__ */ new Set([...words(item2.name), ...item2.tags])].filter((word) => query.has(word)).length;
@@ -2836,16 +2978,16 @@ function lessonStepForService(card, order = 0) {
     order
   };
 }
-function lessonStepFromService(step = {}) {
+function lessonStepFromService(step2 = {}) {
   return {
-    id: step.id,
-    title: step.title,
-    directions: step.directions,
-    resources: (step.resources || []).map(lessonResourceFromService),
-    status: step.status === "released" ? "released" : "draft",
-    createdAt: Number(step.updatedAt) || Date.now(),
-    updatedAt: Number(step.updatedAt) || Date.now(),
-    releasedAt: Number(step.releasedAt) || null
+    id: step2.id,
+    title: step2.title,
+    directions: step2.directions,
+    resources: (step2.resources || []).map(lessonResourceFromService),
+    status: step2.status === "released" ? "released" : "draft",
+    createdAt: Number(step2.updatedAt) || Date.now(),
+    updatedAt: Number(step2.updatedAt) || Date.now(),
+    releasedAt: Number(step2.releasedAt) || null
   };
 }
 async function saveLessonStepToService(classId, card) {
@@ -3499,8 +3641,8 @@ function saveDoNowDraft(show = false) {
   const editor = document.querySelector("[data-do-now-editor]");
   updateDoNowDraftFromEditor(editor);
   if (!doNowDraft.classIds?.length) {
-    const status2 = editor?.querySelector("[data-do-now-status]");
-    if (status2) status2.textContent = "Choose at least one class for this post.";
+    const status3 = editor?.querySelector("[data-do-now-status]");
+    if (status3) status3.textContent = "Choose at least one class for this post.";
     return;
   }
   doNowDraft.classId = doNowDraft.classIds[0];
@@ -3509,8 +3651,8 @@ function saveDoNowDraft(show = false) {
   posts.unshift(structuredClone(doNowDraft));
   writeDoNowPosts(posts);
   if (show) showDoNow(doNowDraft);
-  const status = editor?.querySelector("[data-do-now-status]");
-  if (status) status.textContent = show ? "Saved and showing on the classroom display now." : "Do Now Post saved for this class.";
+  const status2 = editor?.querySelector("[data-do-now-status]");
+  if (status2) status2.textContent = show ? "Saved and showing on the classroom display now." : "Do Now Post saved for this class.";
 }
 function currentClassPlanMarkup(classId, teacherId) {
   const resourceState = classResourceSharing.read(classId);
@@ -3529,7 +3671,7 @@ function currentClassPlanMarkup(classId, teacherId) {
   const timerVisual = effectiveTimerSchedule.pomodoroEnabled ? presentationTimerVisualState(timer) : currentTimerVisualState(timer);
   const timerPhase = timerVisual.active ? timerVisual.phase : null;
   const timerBody = `<div class="platform-current-plan-timer-widget" data-class-timer-kind="${effectiveTimerSchedule.pomodoroEnabled ? "pomodoro" : "standard"}"><div class="platform-current-plan-timer-wheel" data-timer-ring data-active-phases="${timerPhase ? "true" : "false"}" style="${timerRingStyle(timerVisual)}"><output data-timer-remaining data-timer-phase-color="${timerPhase?.color ?? "default"}">${formatLessonTime(timer.remainingSeconds)}</output></div><div class="platform-current-plan-timer-details"><strong data-timer-phase-name>${escapeHtml2(timerPhase?.name ?? "Class Timer")}</strong><span data-current-plan-timer>${escapeHtml2(timer.status)} \xB7 ${formatLessonTime(timer.remainingSeconds)}</span><small data-current-plan-timer-mode>${effectiveTimerSchedule.pomodoroEnabled ? "Class Pomodoro Timer \xB7 phases are active." : "Standard class timer."}</small></div><div class="platform-current-plan-timer-controls" aria-label="Live timer controls"><button type="button" data-action="timer-subtract-minute">\u2212 1 min</button><button type="button" data-action="timer-add-minute">+ 1 min</button><button type="button" data-action="timer-start-or-resume">Start</button><button type="button" data-action="timer-pause">Pause</button><button type="button" data-action="timer-end">End</button><button type="button" data-action="timer-reset">Reset</button></div></div>`;
-  const card = (key, title, body, className = "", actionLabel = "Edit", live = false, editAction = "open-current-plan-editor") => `<article class="${className}" data-plan-card="${key}"${live ? ` data-live="true"` : ""}><button type="button" class="platform-current-plan-card-title" data-action="${editAction}" data-current-plan-editor="${key}">${title}<span aria-hidden="true">${actionLabel} \u203A</span></button>${body}</article>`;
+  const card = (key, title2, body, className = "", actionLabel = "Edit", live = false, editAction = "open-current-plan-editor") => `<article class="${className}" data-plan-card="${key}"${live ? ` data-live="true"` : ""}><button type="button" class="platform-current-plan-card-title" data-action="${editAction}" data-current-plan-editor="${key}">${title2}<span aria-hidden="true">${actionLabel} \u203A</span></button>${body}</article>`;
   const lessonDetails = `<details class="platform-current-plan-details"><summary>View Lesson Details and Live Status</summary><div class="platform-current-plan-grid">${card("activities", "Assigned activities", `<p class="platform-current-plan-status">${uniqueResources.length ? uniqueResources.map((item) => escapeHtml2(item.title)).join(" \u2022 ") : "Not set"}</p>`, "platform-current-plan-textured", "Edit", uniqueResources.length > 0)}${card("access", "Students can work in", `<p class="platform-current-plan-status">${access.length ? access.map(escapeHtml2).join(" \u2022 ") : "Not set"}</p>`, "platform-current-plan-textured", "Edit", access.length > 0)}${card("message", "Current message", `<p class="platform-current-plan-status">${memo.text ? escapeHtml2(memo.text) : "Not set"}</p>`, "platform-current-plan-textured", "Edit", Boolean(memo.text))}${card("whiteboard", "Latest whiteboard", `${latestBoard ? `<img src="${escapeHtml2(latestBoard.displayImage || latestBoard.image)}" alt="Thumbnail of ${escapeHtml2(latestBoard.title)}"><p>${escapeHtml2(latestBoard.title)} \xB7 ${new Date(latestBoard.savedAt).toLocaleDateString()}</p>` : `<p>No saved whiteboard history yet.</p>`}`, "platform-current-plan-whiteboard platform-current-plan-textured")}${card("voice", "Live Voice Meter", liveVoiceBody, "platform-current-plan-live-voice-card", "History", voiceIsOn)}</div></details>`;
   return `<div id="teacher-live-lesson-dashboard" class="platform-current-class-plan-stack"><section class="platform-current-class-plan platform-current-class-plan-compact" aria-label="Run today\u2019s class controls">${lessonDetails}${presentationToolControls}<div class="platform-current-plan-featured">${card("timer", "Today\u2019s Class Timer", timerBody, "platform-current-plan-timer-card", "Edit Schedule", timer.status === LESSON_TIMER_STATES.RUNNING || timer.status === LESSON_TIMER_STATES.PAUSED, "open-class-schedule-quick")}</div><div class="platform-current-plan-modal" data-current-plan-modal data-current-class-id="${escapeHtml2(classId)}" data-current-teacher-id="${escapeHtml2(teacherId)}" hidden><div class="platform-current-plan-modal-backdrop" data-action="close-current-plan-editor"></div><section role="dialog" aria-modal="true" aria-labelledby="current-plan-editor-title"><header><h3 id="current-plan-editor-title">Quick edit</h3><button type="button" data-action="close-current-plan-editor" aria-label="Close quick editor">\xD7</button></header><div data-current-plan-editor-content></div><button class="platform-return-current-plan" type="button" data-action="return-current-plan">Return to Today\u2019s Class Plan</button></section></div></section></div>`;
 }
@@ -3628,11 +3770,11 @@ function teacherAssignedResearchLinksText(research) {
 function parseTeacherAssignedResearchLinks(value) {
   const links = [];
   for (const line of String(value || "").split(/\r?\n/).map((item) => item.trim()).filter(Boolean).slice(0, 6)) {
-    const separator = line.indexOf("|"), title = separator >= 0 ? line.slice(0, separator).trim() : "Approved research resource", rawUrl = (separator >= 0 ? line.slice(separator + 1) : line).trim();
+    const separator = line.indexOf("|"), title2 = separator >= 0 ? line.slice(0, separator).trim() : "Approved research resource", rawUrl = (separator >= 0 ? line.slice(separator + 1) : line).trim();
     try {
       const url = new URL(rawUrl);
       if (url.protocol !== "https:") throw new Error();
-      links.push({ title: title.slice(0, 80) || "Approved research resource", url: url.href });
+      links.push({ title: title2.slice(0, 80) || "Approved research resource", url: url.href });
     } catch {
       return { ok: false, reason: `Check this link: ${rawUrl}` };
     }
@@ -3647,12 +3789,12 @@ function readTeacherResearchLinkBank() {
     return [];
   }
 }
-function writeTeacherResearchLinkBank(groups) {
-  window.localStorage.setItem(TEACHER_RESEARCH_LINK_BANK_KEY, JSON.stringify(groups.slice(0, 24)));
+function writeTeacherResearchLinkBank(groups2) {
+  window.localStorage.setItem(TEACHER_RESEARCH_LINK_BANK_KEY, JSON.stringify(groups2.slice(0, 24)));
 }
-function teacherResearchLinkBankMarkup(groups, assignedResearch) {
-  if (!groups.length) return `<p class="platform-research-bank-empty">No saved link groups yet. Create one below for a topic you expect to use again.</p>`;
-  return groups.map((group) => {
+function teacherResearchLinkBankMarkup(groups2, assignedResearch) {
+  if (!groups2.length) return `<p class="platform-research-bank-empty">No saved link groups yet. Create one below for a topic you expect to use again.</p>`;
+  return groups2.map((group) => {
     const isAssigned = group.title === assignedResearch.topic && group.links.length === assignedResearch.links.length && group.links.every((link, index) => link.url === assignedResearch.links[index]?.url);
     return `<article class="platform-research-bank-card">
       <div><h4>${escapeHtml2(group.title)}</h4>${group.topic ? `<p>${escapeHtml2(group.topic)}</p>` : ""}<small>${group.links.length} approved link${group.links.length === 1 ? "" : "s"}</small></div>
@@ -3852,15 +3994,15 @@ function classResourceTeacherMarkup(classId) {
     <button class="platform-return-current-plan" type="button" data-action="return-to-current-class-plan">Return to Today\u2019s Class Plan</button>
   </section>`;
 }
-function directionResourceMarkup(resource, title) {
-  if (resource.mediaType === "image") return `<img class="platform-direction-image" src="${escapeHtml2(resource.url)}" alt="Visual for ${escapeHtml2(title)}">`;
+function directionResourceMarkup(resource, title2) {
+  if (resource.mediaType === "image") return `<img class="platform-direction-image" src="${escapeHtml2(resource.url)}" alt="Visual for ${escapeHtml2(title2)}">`;
   if (resource.mediaType === "google-slides") {
     const previewUrl = resource.url.replace(/\/edit(?:\?.*)?$/i, "/preview").replace(/\/view(?:\?.*)?$/i, "/preview");
-    return `<iframe class="platform-direction-embed" src="${escapeHtml2(previewUrl)}" title="${escapeHtml2(title)} slides" loading="lazy" allowfullscreen></iframe>`;
+    return `<iframe class="platform-direction-embed" src="${escapeHtml2(previewUrl)}" title="${escapeHtml2(title2)} slides" loading="lazy" allowfullscreen></iframe>`;
   }
   if (resource.mediaType === "youtube") {
     const match = resource.url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/))([A-Za-z0-9_-]{6,})/i);
-    if (match) return `<iframe class="platform-direction-embed" src="https://www.youtube-nocookie.com/embed/${escapeHtml2(match[1])}" title="${escapeHtml2(title)} video" loading="lazy" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
+    if (match) return `<iframe class="platform-direction-embed" src="https://www.youtube-nocookie.com/embed/${escapeHtml2(match[1])}" title="${escapeHtml2(title2)} video" loading="lazy" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
   }
   const fallbackLabels = { pdf: "PDF", youtube: "video", builder: "Builder", "mission-activity": "mission activity", "side-path": "Side Path", webpage: "webpage" };
   return `<a class="platform-button platform-button-secondary" href="${escapeHtml2(resource.url)}" target="_blank" rel="noopener noreferrer">Open ${escapeHtml2(resource.title || fallbackLabels[resource.mediaType] || "resource")}</a>`;
@@ -4212,8 +4354,8 @@ function googleConnectionPreviewMarkup() {
     <p class="platform-evidence-boundary">Preview only. No OAuth token, Google identity, school account, or Drive file is created or stored.</p>
   </div>`;
 }
-function shell(content, { title, eyebrow = "Platform Foundation", subtitle = "", headingAction = "", signedIn = false, teacherContext = null } = {}) {
-  document.title = `${title} | THINKamigBOB`;
+function shell(content, { title: title2, eyebrow = "Platform Foundation", subtitle = "", headingAction = "", signedIn = false, teacherContext = null } = {}) {
+  document.title = `${title2} | THINKamigBOB`;
   const activeTeacherRoute = currentRoute();
   return `
     <header class="platform-header">
@@ -4238,7 +4380,7 @@ function shell(content, { title, eyebrow = "Platform Foundation", subtitle = "",
     <main id="platform-main" class="platform-main" tabindex="-1">
       <div class="platform-page-heading">
         <p class="platform-eyebrow">${escapeHtml2(eyebrow)}</p>
-        <h1>${escapeHtml2(title)}</h1>
+        <h1>${escapeHtml2(title2)}</h1>
         ${subtitle || headingAction ? `<div class="platform-page-heading-bottom">
           ${subtitle ? `<p class="platform-page-subtitle">${escapeHtml2(subtitle)}</p>` : ""}
           ${headingAction}
@@ -4343,6 +4485,20 @@ function teacherRecoveryView() {
     </section>
   `, { title: "Password Recovery", eyebrow: "Future account service" });
 }
+function studentPictureEntryMarkup() {
+  return `<details class="platform-panel platform-picture-entry">
+    <summary>Sign in with Bob\u2019s Secret Picture</summary>
+    <form data-form="production-picture-entry" novalidate>
+      <label>What are you doing?<select name="mode" data-picture-entry-mode><option value="sign-in">Sign in with my picture</option><option value="setup">Set or reset my picture with my private code</option></select></label>
+      <label>Class code<input name="classCode" autocomplete="off" autocapitalize="characters" maxlength="32"></label>
+      <label data-picture-roster-name>Your name or Bob Name<input name="studentLabel" autocomplete="off" maxlength="80"></label>
+      <label data-picture-private-code hidden>Private student code<input name="studentCode" type="password" autocomplete="off" maxlength="32"></label>
+      ${studentPictureChoicesMarkup()}
+      <p class="platform-error" data-error role="alert" tabindex="-1" hidden></p>
+      <button class="platform-button platform-button-primary" type="submit">Open Student Dashboard</button>
+    </form>
+  </details>`;
+}
 function studentEntryView() {
   const access = `<details><summary>Show development class code</summary><p><code>${escapeHtml2(DEVELOPMENT_FIXTURE_ACCESS.classCode)}</code></p></details>`;
   return shell(`
@@ -4363,6 +4519,7 @@ function studentEntryView() {
         <button class="platform-button platform-button-primary" type="submit"${productionIdentityConfig.studentEnabled ? "" : " disabled"}>Open Student Dashboard</button>
         <p class="platform-entry-status">${productionIdentityConfig.studentEnabled ? "Ready for your teacher-provided codes." : "Student sign-in is not open yet. Continue with the fictional pilot entry beside this preview."}</p>
       </form>
+      ${productionIdentityConfig.studentEnabled ? studentPictureEntryMarkup() : ""}
       <form class="platform-panel platform-form" data-form="student-entry" novalidate>
         <p class="platform-context-label">Local fictional pilot</p>
         <button class="platform-button platform-button-primary platform-preview-entry-button" type="button" data-action="open-student-preview">Open Student Preview \u2014 No Codes</button>
@@ -4383,9 +4540,16 @@ function studentEntryView() {
 }
 function classroomSetupMarkup() {
   const classroom = oneTimeClassroomCodes;
+  const currentClass = currentTeacherClass(session.read().teacherId);
   return `<section id="teacher-create-classroom" class="platform-command-card platform-classroom-setup platform-manage-step" aria-labelledby="classroom-setup-title" data-classroom-setup data-manage-step="1">
     <div class="platform-manage-step-heading"><span aria-hidden="true">1</span><div><p class="platform-command-label">Start here</p><h3 id="classroom-setup-title">Create a Class &amp; Add Students</h3><p>Give the class a name, then type or paste one student name per line.</p></div></div>
     <a class="platform-button platform-button-secondary" href="./picture-login-preview.html" target="_blank" rel="noopener">Preview Bob\u2019s Secret Picture</a>
+    ${productionIdentityConfig.enabled && currentClass ? `<form data-form="class-picture-login">
+      <h4>Sign-in for ${escapeHtml2(currentClass.displayName)}</h4>
+      <label>Picture login<select name="pictureLogin"><option value="off"${currentClass.pictureLoginEnabled ? "" : " selected"}>Private code only</option><option value="on"${currentClass.pictureLoginEnabled ? " selected" : ""}>Allow Secret Picture sign-in</option></select></label>
+      <button type="submit">Save Sign-In Setting</button>
+      <p role="status" data-picture-setting-status>Students use the name or Bob Name on this class roster. They need their private code to set or reset a picture.</p>
+    </form>` : ""}
     <form data-form="production-classroom-setup" novalidate>
       <label for="production-classroom-name">Class name</label>
       <input id="production-classroom-name" name="name" maxlength="100"${productionIdentityConfig.enabled ? "" : " disabled"} required placeholder="Example: STEM Lab \u2014 Period 2">
@@ -4593,11 +4757,11 @@ function saveQuickClassTimerSchedule(form) {
     pomodoroEnabled: data.get("pomodoroEnabled") === "yes",
     phases: existing.phases.map((phase, index) => ({ ...phase, name: String(phaseNames[index] ?? phase.name), startMinute: Number(phaseStarts[index] ?? phase.startMinute) }))
   });
-  const status = form.querySelector("[data-class-timer-schedule-status]");
+  const status2 = form.querySelector("[data-class-timer-schedule-status]");
   const error = form.querySelector("[data-class-timer-schedule-error]");
   if (result.ok) {
     preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
-    if (status) status.textContent = `${result.schedule.pomodoroEnabled ? "Pomodoro timer" : "Standard timer"} saved automatically at ${result.schedule.durationMinutes} minutes.`;
+    if (status2) status2.textContent = `${result.schedule.pomodoroEnabled ? "Pomodoro timer" : "Standard timer"} saved automatically at ${result.schedule.durationMinutes} minutes.`;
     if (error) {
       error.textContent = "";
       error.hidden = true;
@@ -4681,8 +4845,8 @@ function syncPresentationTimerViewControls(documentRef = document) {
     tool.style.setProperty("--timer-warning-start", `${visual.warningStartPercent ?? 70}%`);
     tool.style.setProperty("--timer-red-start", `${visual.redStartPercent ?? 80}%`);
   });
-  documentRef.querySelectorAll("[data-timer-view-status]").forEach((status) => {
-    status.textContent = mode === "pomodoro" ? "Showing today\u2019s Pomodoro wheel." : "Showing today\u2019s solid-color timer.";
+  documentRef.querySelectorAll("[data-timer-view-status]").forEach((status2) => {
+    status2.textContent = mode === "pomodoro" ? "Showing today\u2019s Pomodoro wheel." : "Showing today\u2019s solid-color timer.";
   });
 }
 function currentTimerVisualState(timerState, scheduledState = classTimerSchedule.activeOccurrence()) {
@@ -4707,8 +4871,8 @@ function syncActivitySideTimerPresentation() {
     documentRef.querySelectorAll("[data-activity-side-timer-output]").forEach((output) => {
       output.textContent = formatLessonTime(timer.remainingSeconds);
     });
-    documentRef.querySelectorAll("[data-activity-side-timer-status]").forEach((status) => {
-      status.textContent = timer.status === "complete" ? "Time is up" : timer.status === "running" ? "Activity timer running" : timer.status === "paused" ? "Activity timer paused" : "Ready for a class activity";
+    documentRef.querySelectorAll("[data-activity-side-timer-status]").forEach((status2) => {
+      status2.textContent = timer.status === "complete" ? "Time is up" : timer.status === "running" ? "Activity timer running" : timer.status === "paused" ? "Activity timer paused" : "Ready for a class activity";
     });
     documentRef.querySelectorAll('[data-action="activity-side-timer-start"]').forEach((button) => {
       button.disabled = timer.status === "running";
@@ -5767,13 +5931,13 @@ function openClassroomPresentationWindow() {
   const classroomUrl = new URL(window.location.href);
   classroomUrl.searchParams.set("classroomDisplay", "1");
   classroomPresentationWindow = window.open(classroomUrl.href, "thinkamigbob-classroom-view");
-  const status = document.querySelector("[data-classroom-window-status]");
+  const status2 = document.querySelector("[data-classroom-window-status]");
   if (!classroomPresentationWindow) {
-    if (status) status.textContent = "The Classroom Display was blocked. Allow new tabs for this platform, then try again.";
+    if (status2) status2.textContent = "The Classroom Display was blocked. Allow new tabs for this platform, then try again.";
     return;
   }
   classroomPresentationWindow.addEventListener("load", () => syncClassroomPresentationWindow(), { once: true });
-  if (status) status.textContent = "Classroom Display opened in a separate browser tab or window.";
+  if (status2) status2.textContent = "Classroom Display opened in a separate browser tab or window.";
   return;
   const clone = source.cloneNode(true);
   clone.hidden = false;
@@ -5781,7 +5945,7 @@ function openClassroomPresentationWindow() {
   const stylesheetLinks = [...document.querySelectorAll('link[rel="stylesheet"]')].map((link) => link.href).filter(Boolean).map((href) => `<link rel="stylesheet" href="${escapeHtml2(href)}">`).join("");
   classroomPresentationWindow = window.open("", "thinkamigbob-classroom-view");
   if (!classroomPresentationWindow) {
-    if (status) status.textContent = "The Classroom Display was blocked. Allow new tabs for this platform, then try again.";
+    if (status2) status2.textContent = "The Classroom Display was blocked. Allow new tabs for this platform, then try again.";
     return;
   }
   classroomPresentationWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Classroom View \xB7 THINKamigBOB</title>${stylesheetLinks}<style>html,body{margin:0;min-height:100%;overflow:hidden}#platform-second-window-display{display:grid!important}</style></head><body class="platform-app"><details class="platform-classroom-window-controls" aria-label="Classroom Display window controls"><summary>Display</summary><div class="platform-classroom-window-options"><button type="button" data-action="fullscreen-classroom-display">Full Screen</button><details class="platform-classroom-split-control"><summary>Split Screen</summary><div><label>Webpage address<input type="url" data-classroom-companion-url inputmode="url" placeholder="Paste a webpage link"></label><button type="button" data-action="split-screen-classroom-display">Show Side by Side</button></div></details><span data-classroom-display-layout-status role="status"></span></div></details>${clone.outerHTML}</body></html>`);
@@ -5906,7 +6070,7 @@ function openClassroomPresentationWindow() {
     event.preventDefault();
     classroomPresentationWindow.close();
     classroomPresentationWindow = null;
-    if (status) status.textContent = "Classroom Display closed.";
+    if (status2) status2.textContent = "Classroom Display closed.";
   });
   syncClassroomPresentationWindow();
   applyClassroomBobDisplay();
@@ -5914,7 +6078,7 @@ function openClassroomPresentationWindow() {
   if (scheduledPost) showDoNow(scheduledPost);
   else if (readLiveDoNow()) syncDoNowPresentation();
   classroomPresentationWindow.focus();
-  if (status) status.textContent = "Classroom Display opened in a separate browser tab or window.";
+  if (status2) status2.textContent = "Classroom Display opened in a separate browser tab or window.";
 }
 function standaloneClassroomDisplayRequested() {
   return new URLSearchParams(window.location.search).get("classroomDisplay") === "1";
@@ -6262,53 +6426,53 @@ async function handleSubmit(event) {
   event.preventDefault();
   const data = new FormData(form);
   if (form.dataset.form === "teacher-research-link-bank") {
-    const title = String(data.get("title") || "").trim(), topic = String(data.get("topic") || "").trim(), parsed = parseTeacherAssignedResearchLinks(data.get("links")), status = form.querySelector("[data-research-bank-status]");
-    if (!title) {
-      if (status) status.textContent = "Enter a title for this link group.";
+    const title2 = String(data.get("title") || "").trim(), topic = String(data.get("topic") || "").trim(), parsed = parseTeacherAssignedResearchLinks(data.get("links")), status2 = form.querySelector("[data-research-bank-status]");
+    if (!title2) {
+      if (status2) status2.textContent = "Enter a title for this link group.";
       return;
     }
     if (!parsed.ok) {
-      if (status) status.textContent = `${parsed.reason}. Use a complete secure address beginning with https://.`;
+      if (status2) status2.textContent = `${parsed.reason}. Use a complete secure address beginning with https://.`;
       return;
     }
     if (!parsed.links.length) {
-      if (status) status.textContent = "Add at least one approved link to this group.";
+      if (status2) status2.textContent = "Add at least one approved link to this group.";
       return;
     }
-    const groups = readTeacherResearchLinkBank();
-    if (groups.length >= 24) {
-      if (status) status.textContent = "The link bank is full. Delete an older group before adding another.";
+    const groups2 = readTeacherResearchLinkBank();
+    if (groups2.length >= 24) {
+      if (status2) status2.textContent = "The link bank is full. Delete an older group before adding another.";
       return;
     }
-    groups.unshift({ id: `research-${Date.now()}`, title: title.slice(0, 80), topic: topic.slice(0, 140), links: parsed.links });
-    writeTeacherResearchLinkBank(groups);
+    groups2.unshift({ id: `research-${Date.now()}`, title: title2.slice(0, 80), topic: topic.slice(0, 140), links: parsed.links });
+    writeTeacherResearchLinkBank(groups2);
     render();
     return;
   }
   if (form.dataset.form === "teacher-assigned-research") {
-    const state = session.read(), classId = currentTeacherClass(state.teacherId)?.id, topic = String(data.get("topic") || "").trim(), parsed = parseTeacherAssignedResearchLinks(data.get("links")), status = form.querySelector("[data-assigned-research-status]");
+    const state = session.read(), classId = currentTeacherClass(state.teacherId)?.id, topic = String(data.get("topic") || "").trim(), parsed = parseTeacherAssignedResearchLinks(data.get("links")), status2 = form.querySelector("[data-assigned-research-status]");
     if (!classId || !topic) {
-      if (status) status.textContent = "Enter a research topic before saving.";
+      if (status2) status2.textContent = "Enter a research topic before saving.";
       return;
     }
     if (!parsed.ok) {
-      if (status) status.textContent = `${parsed.reason}. Use a complete secure address beginning with https://.`;
+      if (status2) status2.textContent = `${parsed.reason}. Use a complete secure address beginning with https://.`;
       return;
     }
     if (!parsed.links.length) {
-      if (status) status.textContent = "Add at least one approved link before saving.";
+      if (status2) status2.textContent = "Add at least one approved link before saving.";
       return;
     }
     writeTeacherAssignedResearch(classId, { topic: topic.slice(0, 140), links: parsed.links });
-    if (status) status.textContent = `${parsed.links.length} approved link${parsed.links.length === 1 ? "" : "s"} saved in this browser for the current class.`;
+    if (status2) status2.textContent = `${parsed.links.length} approved link${parsed.links.length === 1 ? "" : "s"} saved in this browser for the current class.`;
     return;
   }
   if (form.dataset.form === "weekly-reflection-requirement") {
     const state = session.read();
     const classId = currentTeacherClass(state.teacherId)?.id;
     const result = weeklyReflections.setRequirement(classId, Number(data.get("required")));
-    const status = form.querySelector("[data-weekly-reflection-teacher-status]");
-    if (status) status.textContent = result.ok ? `Saved: ${result.required} response${result.required === 1 ? "" : "s"} required this week.` : "Choose a requirement from 0 to 5.";
+    const status2 = form.querySelector("[data-weekly-reflection-teacher-status]");
+    if (status2) status2.textContent = result.ok ? `Saved: ${result.required} response${result.required === 1 ? "" : "s"} required this week.` : "Choose a requirement from 0 to 5.";
     return;
   }
   if (form.dataset.form === "captains-log-plan") {
@@ -6319,8 +6483,8 @@ async function handleSubmit(event) {
     const prompt = promptId === "custom" ? String(data.get("prompt") || "").trim() : String(selected?.prompt || data.get("prompt") || "").trim();
     const result = weeklyReflections.saveCaptainLogPlan(classId, { promptId, prompt, week: Number(data.get("week")), schedule: data.get("schedule"), required: Number(data.get("required")) });
     if (result.ok && data.get("saveToLibrary") === "on") weeklyReflections.saveCaptainLogPrompt(prompt);
-    const status = form.querySelector("[data-captains-log-status]");
-    if (status) status.textContent = result.ok ? `Saved: Week ${result.plan.week} \xB7 ${result.plan.schedule} \xB7 ${result.plan.required} log${result.plan.required === 1 ? "" : "s"} this week.` : "Add a prompt and choose a week, day, and number of logs.";
+    const status2 = form.querySelector("[data-captains-log-status]");
+    if (status2) status2.textContent = result.ok ? `Saved: Week ${result.plan.week} \xB7 ${result.plan.schedule} \xB7 ${result.plan.required} log${result.plan.required === 1 ? "" : "s"} this week.` : "Add a prompt and choose a week, day, and number of logs.";
     if (result.ok) render();
     return;
   }
@@ -6335,8 +6499,8 @@ async function handleSubmit(event) {
     });
     const requestedGoal = Number(data.get("required"));
     const result = weeklyReflections.saveCaptainLogWeekPlan(classId, { week: Number(data.get("week")), days, required: requestedGoal });
-    const status = form.querySelector("[data-captains-log-status]");
-    if (status) status.textContent = result.ok ? `Saved: students complete ${result.plan.required} of ${CAPTAINS_LOG_WEEKDAYS.filter((day) => days[day].enabled).length} available Captain\u2019s Logs in Week ${result.plan.week}.` : result.reason === "goal-exceeds-prompts" ? `Add more prompts or lower the weekly goal. Students cannot complete ${requestedGoal} different logs with fewer available prompts.` : result.reason === "goal-below-assigned" ? "Raise the weekly goal or change some assigned-day prompts to student choices." : "Every selected prompt needs text.";
+    const status2 = form.querySelector("[data-captains-log-status]");
+    if (status2) status2.textContent = result.ok ? `Saved: students complete ${result.plan.required} of ${CAPTAINS_LOG_WEEKDAYS.filter((day) => days[day].enabled).length} available Captain\u2019s Logs in Week ${result.plan.week}.` : result.reason === "goal-exceeds-prompts" ? `Add more prompts or lower the weekly goal. Students cannot complete ${requestedGoal} different logs with fewer available prompts.` : result.reason === "goal-below-assigned" ? "Raise the weekly goal or change some assigned-day prompts to student choices." : "Every selected prompt needs text.";
     if (result.ok) render();
     return;
   }
@@ -6392,6 +6556,23 @@ async function handleSubmit(event) {
     void submitProductionStudentEntry(form, data);
     return;
   }
+  if (form.dataset.form === "production-picture-entry") {
+    void submitStudentPicture(form, data);
+    return;
+  }
+  if (form.dataset.form === "class-picture-login") {
+    const current = currentTeacherClass(session.read().teacherId);
+    if (!current) return;
+    const status2 = form.querySelector("[data-picture-setting-status]");
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    const enabled = data.get("pictureLogin") === "on";
+    const result = await productionIdentity.setClassPictureLogin({ classId: current.id, enabled });
+    button.disabled = false;
+    if (result.ok) current.pictureLoginEnabled = result.value.pictureLoginEnabled;
+    status2.textContent = result.ok ? `Sign-in setting saved for ${current.displayName}.` : "Could not save the sign-in setting. Try again.";
+    return;
+  }
   if (form.dataset.form === "production-classroom-setup") {
     void submitProductionClassroom(form, data);
     return;
@@ -6399,9 +6580,9 @@ async function handleSubmit(event) {
   if (form.dataset.form === "evidence-governance") {
     const result = evidenceGovernance.save({ retention: data.get("retention"), deletionAuthority: data.get("deletionAuthority"), recovery: data.get("recovery"), exportRule: data.get("exportRule") });
     const error = form.querySelector("[data-evidence-governance-error]");
-    const status = form.querySelector("[data-evidence-governance-status]");
+    const status2 = form.querySelector("[data-evidence-governance-status]");
     if (!result.ok) {
-      if (status) status.textContent = "";
+      if (status2) status2.textContent = "";
       if (error) {
         error.hidden = false;
         error.textContent = result.reason === "storage-unavailable" ? "The draft could not be saved in this browser." : "Choose every governance safeguard before saving the draft.";
@@ -6412,9 +6593,9 @@ async function handleSubmit(event) {
       error.hidden = true;
       error.textContent = "";
     }
-    if (status) {
-      status.dataset.state = "saved";
-      status.textContent = "Governance draft saved for this browser session. It is not an enforced policy.";
+    if (status2) {
+      status2.dataset.state = "saved";
+      status2.textContent = "Governance draft saved for this browser session. It is not an enforced policy.";
     }
     renderGovernanceSimulation();
     return;
@@ -6461,7 +6642,7 @@ async function handleSubmit(event) {
   if (form.dataset.form === "evidence-drive-setup") {
     const result = evidenceDriveSetup.prepare({ folderName: data.get("folderName"), privacyConfirmed: data.get("privacyConfirmed") === "yes" });
     const error = form.querySelector("[data-evidence-drive-error]");
-    const status = form.querySelector("[data-evidence-drive-status]");
+    const status2 = form.querySelector("[data-evidence-drive-status]");
     if (!result.ok) {
       if (error) {
         error.hidden = false;
@@ -6473,9 +6654,9 @@ async function handleSubmit(event) {
       error.hidden = true;
       error.textContent = "";
     }
-    if (status) {
-      status.dataset.state = "prepared";
-      status.textContent = `Future setup prepared for \u201C${result.value.folderName}.\u201D Production administrator OAuth is still required.`;
+    if (status2) {
+      status2.dataset.state = "prepared";
+      status2.textContent = `Future setup prepared for \u201C${result.value.folderName}.\u201D Production administrator OAuth is still required.`;
     }
     return;
   }
@@ -6622,9 +6803,9 @@ async function handleSubmit(event) {
       image: data.get("memoImage")
     });
     const error = form.querySelector("[data-teacher-memo-error]");
-    const status = form.querySelector("[data-teacher-memo-status]");
+    const status2 = form.querySelector("[data-teacher-memo-status]");
     if (!result.ok) {
-      if (status) status.textContent = "";
+      if (status2) status2.textContent = "";
       if (error) {
         error.textContent = result.reason === "too-long" ? `Keep the class message to ${TEACHER_MEMO_MAX_CHARACTERS} characters or fewer.` : "Enter a class message before saving.";
         error.hidden = false;
@@ -6636,9 +6817,9 @@ async function handleSubmit(event) {
       error.hidden = true;
     }
     syncTeacherMemoPresentation();
-    if (status) {
-      status.dataset.state = "saved";
-      status.textContent = "Saved for refresh and Student Display.";
+    if (status2) {
+      status2.dataset.state = "saved";
+      status2.textContent = "Saved for refresh and Student Display.";
     }
   }
   if (form.dataset.form === "todays-mission") {
@@ -6650,7 +6831,7 @@ async function handleSubmit(event) {
       workshop: form.elements.workshop.checked ? TODAYS_MISSION_AVAILABILITY.AVAILABLE : TODAYS_MISSION_AVAILABILITY.NOT_PART
     });
     const error = form.querySelector("[data-todays-mission-error]");
-    const status = form.querySelector("[data-todays-mission-status]");
+    const status2 = form.querySelector("[data-todays-mission-status]");
     const messages = {
       "missing-title": "Enter a mission title before saving.",
       "title-too-long": "Keep the mission title to 80 characters or fewer.",
@@ -6660,7 +6841,7 @@ async function handleSubmit(event) {
       "missing-workshop": "Choose whether Workshop is part of today's mission."
     };
     if (!result.ok) {
-      if (status) status.textContent = "";
+      if (status2) status2.textContent = "";
       if (error) {
         error.textContent = messages[result.reason] ?? "Today's Mission could not be saved.";
         error.hidden = false;
@@ -6675,9 +6856,9 @@ async function handleSubmit(event) {
     const classId = currentTeacherClass(state.teacherId)?.id;
     if (classId) weeklyReflections.recordActivity(classId, result.state.title);
     syncTodaysMissionPresentation();
-    if (status) {
-      status.dataset.state = "saved";
-      status.textContent = "Today\u2019s Plan is saved for this class and Student Display.";
+    if (status2) {
+      status2.dataset.state = "saved";
+      status2.textContent = "Today\u2019s Plan is saved for this class and Student Display.";
     }
   }
 }
@@ -6688,6 +6869,27 @@ async function submitProductionStudentEntry(form, data) {
   const result = await productionIdentity.studentEntry({ classCode, studentCode });
   if (!result.ok) return showFormError(form, result.reason === "classroom-entry-not-recognized" ? "Those classroom codes were not recognized." : "Classroom entry is unavailable. Ask your teacher for help.");
   window.location.assign(result.value.redirect);
+}
+async function submitStudentPicture(form, data) {
+  const mode = data.get("mode");
+  const classCode = String(data.get("classCode") || "").trim();
+  const studentLabel = String(data.get("studentLabel") || "").trim();
+  const studentCode = String(data.get("studentCode") || "").trim();
+  const fields = [0, 1, 2].map((index) => data.get(`picture-${index}`));
+  if (!classCode || (mode === "setup" ? !studentCode : !studentLabel) || fields.some((value) => value === null)) {
+    return showFormError(form, "Fill in your sign-in details and pick a costume, a pet, and a place.");
+  }
+  const button = form.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  button.disabled = true;
+  const result = await productionIdentity.studentPictureEntry({ mode, classCode, studentLabel, studentCode: mode === "setup" ? studentCode : "", picture: fields.map(Number) });
+  button.disabled = false;
+  if (result.ok) {
+    window.location.assign(result.value.redirect);
+    return;
+  }
+  const message = result.status === 429 ? "Too many attempts. Wait a minute and try again." : result.status === 401 ? mode === "setup" ? "Picture setup did not work. Check your codes and ask whether your teacher turned it on." : "Picture sign-in did not work. Check your details or use your private code to reset the picture." : "Picture sign-in is unavailable. You can still use your private code.";
+  showFormError(form, message);
 }
 async function submitProductionClassroom(form, data) {
   const name = String(data.get("name") || "").trim();
@@ -6709,13 +6911,13 @@ async function submitProductionClassroom(form, data) {
   document.querySelector("#classroom-code-sheet-title")?.focus();
 }
 async function launchEvidencePilot() {
-  const status = document.querySelector("[data-evidence-launch-status]");
+  const status2 = document.querySelector("[data-evidence-launch-status]");
   const keyInput = document.querySelector("[data-evidence-teacher-key]");
   evidenceTeacherRuntimeKey = keyInput?.value.trim() || evidenceTeacherRuntimeKey;
-  if (status) status.textContent = "Launching the fictional evidence activity\u2026";
+  if (status2) status2.textContent = "Launching the fictional evidence activity\u2026";
   const result = await evidenceUploadClient.publishLaunch({ teacherKey: evidenceTeacherRuntimeKey, activity: currentEvidenceActivity() });
   if (keyInput) keyInput.value = "";
-  if (status) status.textContent = result.ok ? `Launched: ${result.launch.activity}. Fictional students can now save Photo and Screenshot evidence to the pilot Drive folder.` : `Launch not completed (${result.reason}). Check that the local pilot service is running and paste its current teacher key.`;
+  if (status2) status2.textContent = result.ok ? `Launched: ${result.launch.activity}. Fictional students can now save Photo and Screenshot evidence to the pilot Drive folder.` : `Launch not completed (${result.reason}). Check that the local pilot service is running and paste its current teacher key.`;
 }
 function renderTeacherLiveEvidence() {
   const region = document.querySelector("[data-live-evidence-inbox]");
@@ -6791,23 +6993,23 @@ function stageEvidenceFile(file, type) {
 }
 async function openEvidenceCamera() {
   releaseEvidenceCamera();
-  const panel = document.querySelector("[data-evidence-camera]");
+  const panel2 = document.querySelector("[data-evidence-camera]");
   const draft = evidenceDraft;
-  if (!panel || !draft) return;
-  const video = panel.querySelector("video");
-  const status = panel.querySelector("[data-evidence-camera-status]");
-  const capture = panel.querySelector('[data-action="evidence-camera-capture"]');
-  const retry = panel.querySelector('[data-action="evidence-camera-open"]');
-  const camera = { video, capture, status, draft, retry };
+  if (!panel2 || !draft) return;
+  const video = panel2.querySelector("video");
+  const status2 = panel2.querySelector("[data-evidence-camera-status]");
+  const capture = panel2.querySelector('[data-action="evidence-camera-capture"]');
+  const retry = panel2.querySelector('[data-action="evidence-camera-open"]');
+  const camera = { video, capture, status: status2, draft, retry };
   evidenceCamera = camera;
   capture.hidden = true;
   retry.hidden = true;
-  status.textContent = "Opening camera\u2026";
+  status2.textContent = "Opening camera\u2026";
   try {
     const recording = draft.type === EVIDENCE_TYPES.VIDEO;
     if (!navigator.mediaDevices?.getUserMedia || recording && !window.MediaRecorder) throw new Error("Camera unavailable");
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: recording });
-    if (evidenceCamera !== camera || !panel.isConnected || panel.closest('[aria-disabled="true"]')) {
+    if (evidenceCamera !== camera || !panel2.isConnected || panel2.closest('[aria-disabled="true"]')) {
       stream.getTracks().forEach((track) => track.stop());
       return;
     }
@@ -6816,20 +7018,20 @@ async function openEvidenceCamera() {
     video.hidden = false;
     await video.play();
     if (evidenceCamera !== camera) return;
-    status.textContent = recording ? "Record up to 30 seconds." : "";
+    status2.textContent = recording ? "Record up to 30 seconds." : "";
     capture.hidden = false;
   } catch {
     if (evidenceCamera !== camera) return;
     releaseEvidenceCamera();
     video.hidden = true;
     retry.hidden = false;
-    status.textContent = "Camera unavailable. Check camera permissions or choose a file.";
+    status2.textContent = "Camera unavailable. Check camera permissions or choose a file.";
   }
 }
 function captureEvidenceMedia() {
   const camera = evidenceCamera;
   if (!camera?.stream || !camera.video.videoWidth) return;
-  const { video, draft, capture, status, retry } = camera;
+  const { video, draft, capture, status: status2, retry } = camera;
   if (draft.type === EVIDENCE_TYPES.PHOTO) {
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth;
@@ -6862,7 +7064,7 @@ function captureEvidenceMedia() {
         capture.hidden = true;
         video.hidden = true;
         retry.hidden = false;
-        status.textContent = "No video was captured. Open the camera again or choose a video file.";
+        status2.textContent = "No video was captured. Open the camera again or choose a video file.";
       }
     }, { once: true });
     recorder.addEventListener("error", () => {
@@ -6871,16 +7073,16 @@ function captureEvidenceMedia() {
       capture.hidden = true;
       video.hidden = true;
       retry.hidden = false;
-      status.textContent = "Recording stopped unexpectedly. Open the camera again or choose a video file.";
+      status2.textContent = "Recording stopped unexpectedly. Open the camera again or choose a video file.";
     }, { once: true });
     recorder.start();
     capture.textContent = "Stop Recording";
-    status.textContent = "Recording\u2026";
+    status2.textContent = "Recording\u2026";
     camera.timer = setTimeout(() => {
       if (recorder.state === "recording") recorder.stop();
     }, 3e4);
   } catch {
-    status.textContent = "Recording could not start. Try again or choose a video file.";
+    status2.textContent = "Recording could not start. Try again or choose a video file.";
   }
 }
 async function saveEvidenceDraft() {
@@ -7002,8 +7204,8 @@ function refreshWhiteboardLibraryOptions(selectedId = "") {
   select.innerHTML = `<option value="">Choose a saved board</option>${boards.map((board) => `<option value="${escapeHtml2(board.id)}"${board.id === selectedId ? " selected" : ""}>${escapeHtml2(board.title)} \xB7 ${escapeHtml2(whiteboardScheduleLabel(board))}${board.studentDisplay ? " \xB7 Student Display" : ""}</option>`).join("")}`;
 }
 function setWhiteboardStatus(message) {
-  const status = document.querySelector("[data-whiteboard-status]");
-  if (status) status.textContent = message;
+  const status2 = document.querySelector("[data-whiteboard-status]");
+  if (status2) status2.textContent = message;
   const pixelStatus = document.querySelector("[data-pixel-status]");
   if (pixelStatus) pixelStatus.textContent = message;
 }
@@ -7059,8 +7261,8 @@ function whiteboardStudentDisplayImage(canvas = whiteboardCanvas()) {
 function serializableWhiteboardObjects() {
   return whiteboardObjects.map(({ element, ...object }) => object);
 }
-function newWhiteboardPage(title = "") {
-  return { id: globalThis.crypto?.randomUUID?.() ?? `page-${Date.now()}-${Math.random()}`, title: title || `Page ${whiteboardPages.length + 1}`, objects: [] };
+function newWhiteboardPage(title2 = "") {
+  return { id: globalThis.crypto?.randomUUID?.() ?? `page-${Date.now()}-${Math.random()}`, title: title2 || `Page ${whiteboardPages.length + 1}`, objects: [] };
 }
 function syncCurrentWhiteboardPage() {
   if (!whiteboardPages.length) whiteboardPages = [newWhiteboardPage("Page 1")];
@@ -7120,8 +7322,8 @@ function saveWhiteboard(canvas = whiteboardCanvas()) {
     window.sessionStorage.setItem(WHITEBOARD_VIEW_SESSION_KEY, JSON.stringify({ gridUnit: whiteboardGridUnit, rulerUnit: whiteboardRulerUnit, zoom: whiteboardZoom, ruler: whiteboardRuler, title: whiteboardDrawingTitle, controlsDock: whiteboardControlsDock, controlsHidden: whiteboardControlsHidden, pageDock: whiteboardPageDock, background: { type: whiteboardBackground.type, color1: whiteboardBackground.color1, color2: whiteboardBackground.color2, imageSrc: whiteboardBackground.imageSrc } }));
     renderWhiteboardPageStrip();
   } catch {
-    const status = document.querySelector("[data-whiteboard-status]");
-    if (status) status.textContent = "The board is working, but this browser could not save a recovery copy.";
+    const status2 = document.querySelector("[data-whiteboard-status]");
+    if (status2) status2.textContent = "The board is working, but this browser could not save a recovery copy.";
   }
 }
 function pushWhiteboardHistory() {
@@ -9704,8 +9906,8 @@ function mountWhiteboard() {
         if (other !== menu) other.removeAttribute("open");
       });
       const bounds = menu.querySelector("summary")?.getBoundingClientRect();
-      const panel = menu.querySelector(":scope > div");
-      if (bounds && panel) {
+      const panel2 = menu.querySelector(":scope > div");
+      if (bounds && panel2) {
         const panelWidth = Math.min(menu.matches("[data-whiteboard-more-menu]") ? 448 : 240, window.innerWidth - 16);
         menu.style.setProperty("--quick-menu-left", `${Math.max(8, Math.min(window.innerWidth - panelWidth - 8, bounds.left))}px`);
         menu.style.setProperty("--quick-menu-top", `${bounds.bottom - 1}px`);
@@ -10115,8 +10317,8 @@ function stopVoiceMeter(message = "Voice Meter stopped. No audio was saved.") {
   document.querySelectorAll('[data-action="voice-meter-stop"]').forEach((button) => {
     button.disabled = true;
   });
-  const status = document.querySelector("[data-voice-meter-status]");
-  if (status) status.textContent = message;
+  const status2 = document.querySelector("[data-voice-meter-status]");
+  if (status2) status2.textContent = message;
   document.querySelectorAll("[data-live-voice-status]").forEach((label) => {
     label.dataset.state = "off";
     label.innerHTML = `<span aria-hidden="true"></span> Voice Meter is off`;
@@ -10128,12 +10330,12 @@ function stopVoiceMeter(message = "Voice Meter stopped. No audio was saved.") {
   refreshCurrentClassPlan();
 }
 async function startVoiceMeter() {
-  const status = document.querySelector("[data-voice-meter-status]");
+  const status2 = document.querySelector("[data-voice-meter-status]");
   if (!navigator.mediaDevices?.getUserMedia) {
-    if (status) status.textContent = "Voice Meter is not supported in this browser. Open the platform in Chrome.";
+    if (status2) status2.textContent = "Voice Meter is not supported in this browser. Open the platform in Chrome.";
     return;
   }
-  if (status) status.textContent = "Requesting microphone permission\u2026";
+  if (status2) status2.textContent = "Requesting microphone permission\u2026";
   try {
     voiceMeterStream = await navigator.mediaDevices.getUserMedia({ audio: true });
     voiceBobStateChangedAt = 0;
@@ -10155,7 +10357,7 @@ async function startVoiceMeter() {
     document.querySelectorAll('[data-action="voice-meter-stop"]').forEach((button) => {
       button.disabled = false;
     });
-    if (status) status.textContent = "Voice Meter is listening. Audio is analyzed live and never saved.";
+    if (status2) status2.textContent = "Voice Meter is listening. Audio is analyzed live and never saved.";
     document.querySelectorAll("[data-live-voice-status]").forEach((label) => {
       label.dataset.state = "on";
       label.innerHTML = `<span aria-hidden="true"></span> Voice Meter is on and listening`;
@@ -10187,12 +10389,12 @@ async function startVoiceMeter() {
 async function startReflectionDictation(button) {
   const form = button.closest('[data-form="weekly-reflection"]');
   const field = form?.elements.explanation;
-  const status = form?.querySelector("[data-reflection-speech-status]");
+  const status2 = form?.querySelector("[data-reflection-speech-status]");
   const stopButton = form?.querySelector('[data-action="reflection-dictate-stop"]');
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!form || !field || !status) return;
+  if (!form || !field || !status2) return;
   if (!Recognition) {
-    status.textContent = "Speak Answer is not supported in this browser. Open the platform in Chrome or type your answer.";
+    status2.textContent = "Speak Answer is not supported in this browser. Open the platform in Chrome or type your answer.";
     return;
   }
   if (reflectionRecognition) {
@@ -10201,7 +10403,7 @@ async function startReflectionDictation(button) {
   }
   button.disabled = true;
   button.setAttribute("aria-pressed", "true");
-  status.textContent = "Requesting microphone permission\u2026";
+  status2.textContent = "Requesting microphone permission\u2026";
   try {
     if (navigator.mediaDevices?.getUserMedia) {
       const permissionStream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -10210,7 +10412,7 @@ async function startReflectionDictation(button) {
   } catch {
     button.disabled = false;
     button.setAttribute("aria-pressed", "false");
-    status.textContent = "Microphone permission is blocked. Allow microphone access in the browser, then try again.";
+    status2.textContent = "Microphone permission is blocked. Allow microphone access in the browser, then try again.";
     return;
   }
   const recognition = new Recognition();
@@ -10221,17 +10423,17 @@ async function startReflectionDictation(button) {
   recognition.maxAlternatives = 1;
   button.hidden = true;
   if (stopButton) stopButton.hidden = false;
-  status.textContent = "Start speaking now \u2014 listening.";
+  status2.textContent = "Start speaking now \u2014 listening.";
   recognition.onresult = (event) => {
     const spoken = Array.from(event.results ?? []).filter((result) => result.isFinal !== false).map((result) => String(result?.[0]?.transcript ?? "").trim()).filter(Boolean).join(" ");
     if (!spoken) return;
     field.value = `${answerBeforeListening}${answerBeforeListening ? " " : ""}${spoken}`.slice(0, 500);
     field.focus();
-    status.textContent = "Your spoken answer was added. Check it before submitting.";
+    status2.textContent = "Your spoken answer was added. Check it before submitting.";
   };
   recognition.onerror = (event) => {
     const permissionError = event.error === "not-allowed" || event.error === "service-not-allowed";
-    status.textContent = permissionError ? "Microphone permission is blocked. Allow microphone access in the browser, then try again." : "I couldn't hear that. Try again or type your answer.";
+    status2.textContent = permissionError ? "Microphone permission is blocked. Allow microphone access in the browser, then try again." : "I couldn't hear that. Try again or type your answer.";
   };
   recognition.onend = () => {
     reflectionRecognition = null;
@@ -10239,7 +10441,7 @@ async function startReflectionDictation(button) {
     button.hidden = false;
     if (stopButton) stopButton.hidden = true;
     button.setAttribute("aria-pressed", "false");
-    if (status.textContent === "Start speaking now \u2014 listening.") status.textContent = "Listening stopped. No words were added; try again or type your answer.";
+    if (status2.textContent === "Start speaking now \u2014 listening.") status2.textContent = "Listening stopped. No words were added; try again or type your answer.";
   };
   try {
     recognition.start();
@@ -10249,22 +10451,22 @@ async function startReflectionDictation(button) {
     button.hidden = false;
     if (stopButton) stopButton.hidden = true;
     button.setAttribute("aria-pressed", "false");
-    status.textContent = "Speak Answer could not start. Try Chrome or type your answer.";
+    status2.textContent = "Speak Answer could not start. Try Chrome or type your answer.";
   }
 }
 function closeQuickMessageBoard() {
-  const panel = document.querySelector("[data-message-board-quick-panel]");
+  const panel2 = document.querySelector("[data-message-board-quick-panel]");
   const home = document.querySelector("[data-message-board-home]");
   const board = document.querySelector("#teacher-message-board");
   if (home && board) home.append(board);
-  if (panel) panel.hidden = true;
+  if (panel2) panel2.hidden = true;
 }
 function closeQuickClassSchedule() {
-  const panel = document.querySelector("[data-class-schedule-quick-panel]");
+  const panel2 = document.querySelector("[data-class-schedule-quick-panel]");
   const storage = document.querySelector("[data-class-schedule-storage]");
   const schedule = document.querySelector("#teacher-class-schedule");
   if (storage && schedule) storage.append(schedule);
-  if (panel) panel.hidden = true;
+  if (panel2) panel2.hidden = true;
 }
 async function handleClick(event) {
   const lockedRegion = event.target.closest(".is-captains-log-locked");
@@ -10313,17 +10515,17 @@ async function handleClick(event) {
   if (action.dataset.action === "generate-namebobs") {
     const form = action.closest('[data-form="production-classroom-setup"]');
     const textarea = form?.elements.studentLabels;
-    const status = form?.querySelector("[data-namebob-status]");
+    const status2 = form?.querySelector("[data-namebob-status]");
     if (!textarea) return;
     const usedLabels = productionTeacherClasses.flatMap((classroom) => Array.isArray(classroom.studentLabels) ? classroom.studentLabels : []);
     const generated = generateNameBobs(textarea.value, { usedLabels });
     if (!generated.labels.length) {
-      if (status) status.textContent = "Enter or paste at least one student first name.";
+      if (status2) status2.textContent = "Enter or paste at least one student first name.";
       textarea.focus();
       return;
     }
     textarea.value = generated.labels.join("\n");
-    if (status) status.textContent = `${generated.labels.length} unique NameBob${generated.labels.length === 1 ? "" : "s"} generated. Review or edit them before creating the class.`;
+    if (status2) status2.textContent = `${generated.labels.length} unique NameBob${generated.labels.length === 1 ? "" : "s"} generated. Review or edit them before creating the class.`;
     textarea.focus();
     return;
   }
@@ -10331,18 +10533,18 @@ async function handleClick(event) {
     const form = action.closest('[data-form="production-classroom-setup"]');
     const textarea = form?.elements.studentLabels;
     const retryInput = form?.elements.retryName;
-    const status = form?.querySelector("[data-namebob-status]");
+    const status2 = form?.querySelector("[data-namebob-status]");
     if (!textarea || !retryInput) return;
     const usedLabels = productionTeacherClasses.flatMap((classroom) => Array.isArray(classroom.studentLabels) ? classroom.studentLabels : []);
     const result = retryNameBob(retryInput.value, textarea.value.split(/\r?\n/), { usedLabels });
     if (!result.ok) {
-      if (status) status.textContent = result.reason === "student-not-found" ? "That first name is not in the generated list. Check the spelling and try again." : "Enter one student's first name to retry it.";
+      if (status2) status2.textContent = result.reason === "student-not-found" ? "That first name is not in the generated list. Check the spelling and try again." : "Enter one student's first name to retry it.";
       retryInput.focus();
       return;
     }
     textarea.value = result.labels.join("\n");
     retryInput.value = "";
-    if (status) status.textContent = `${result.firstName}'s new NameBob is ${result.label}. Retry again or keep it.`;
+    if (status2) status2.textContent = `${result.firstName}'s new NameBob is ${result.label}. Retry again or keep it.`;
     retryInput.focus();
     return;
   }
@@ -10350,12 +10552,12 @@ async function handleClick(event) {
     const form = action.closest('[data-form="production-classroom-setup"]');
     const textarea = form?.elements.studentLabels;
     const output = form?.querySelector("[data-namebob-limerick-output]");
-    const status = form?.querySelector("[data-namebob-status]");
+    const status2 = form?.querySelector("[data-namebob-status]");
     if (!textarea || !output) return;
     const result = generateAllNameBobLimericks(textarea.value.split(/\r?\n/));
     if (!result.ok) {
       output.hidden = true;
-      if (status) status.textContent = "Enter or paste the class names first.";
+      if (status2) status2.textContent = "Enter or paste the class names first.";
       textarea.focus();
       return;
     }
@@ -10363,21 +10565,21 @@ async function handleClick(event) {
 ${result.limerick}`, ...result.studentLimericks.map((item) => `${item.label}
 ${item.limerick}`)].join("\n\n");
     output.hidden = false;
-    if (status) status.textContent = `Created one class limerick and ${result.studentLimericks.length} student limericks.`;
+    if (status2) status2.textContent = `Created one class limerick and ${result.studentLimericks.length} student limericks.`;
     action.focus();
     return;
   }
   if (action.dataset.action === "open-student-quest-step") {
     const map = action.closest(".platform-student-quest-map");
     map?.querySelectorAll(".platform-student-quest-stop").forEach((stop, index) => {
-      const status = stop.querySelector("[data-student-quest-status]");
+      const status2 = stop.querySelector("[data-student-quest-status]");
       stop.classList.toggle("is-current", stop === action);
       if (stop === action) {
         stop.setAttribute("aria-current", "step");
-        if (status) status.textContent = "You are here";
+        if (status2) status2.textContent = "You are here";
       } else {
         stop.removeAttribute("aria-current");
-        if (status) status.textContent = index < Number(action.querySelector(".platform-student-quest-number")?.textContent || 1) - 1 ? "Visited" : index === 3 ? "Finish here" : index === 2 ? "Then" : "Next";
+        if (status2) status2.textContent = index < Number(action.querySelector(".platform-student-quest-number")?.textContent || 1) - 1 ? "Visited" : index === 3 ? "Finish here" : index === 2 ? "Then" : "Next";
       }
     });
     return;
@@ -10430,16 +10632,16 @@ ${item.limerick}`)].join("\n\n");
     return;
   }
   if (action.dataset.action === "read-student-launches") {
-    const status = action.closest(".platform-school-start-launcher")?.querySelector("[data-student-launch-listen-status]");
+    const status2 = action.closest(".platform-school-start-launcher")?.querySelector("[data-student-launch-listen-status]");
     if (!("speechSynthesis" in window)) {
-      if (status) status.textContent = "Listening is not available on this device.";
+      if (status2) status2.textContent = "Listening is not available on this device.";
       return;
     }
     if (window.speechSynthesis.speaking) {
       window.speechSynthesis.cancel();
       action.setAttribute("aria-pressed", "false");
       action.textContent = "Listen";
-      if (status) status.textContent = "Reading stopped.";
+      if (status2) status2.textContent = "Reading stopped.";
       return;
     }
     const sidePathWords = action.dataset.sidePathAssigned === "true" ? "Current Side Path. Open your assigned directions." : "Current Side Path is not assigned yet.";
@@ -10448,11 +10650,11 @@ ${item.limerick}`)].join("\n\n");
     message.onend = () => {
       action.setAttribute("aria-pressed", "false");
       action.textContent = "Listen";
-      if (status) status.textContent = "Choose the tool you need.";
+      if (status2) status2.textContent = "Choose the tool you need.";
     };
     action.setAttribute("aria-pressed", "true");
     action.textContent = "\u25A0 Stop";
-    if (status) status.textContent = "Reading the choices aloud.";
+    if (status2) status2.textContent = "Reading the choices aloud.";
     window.speechSynthesis.speak(message);
     return;
   }
@@ -10476,8 +10678,8 @@ ${item.limerick}`)].join("\n\n");
     updateDoNowDraftFromEditor(action.closest("[data-do-now-editor]"));
     doNowDraft = { ...structuredClone(doNowDraft), id: `do-now-${Date.now()}`, title: `${doNowDraft.title} \u2014 Copy`, savedAt: Date.now(), live: false };
     openDoNowEditor(doNowDraft);
-    const status = document.querySelector("[data-do-now-status]");
-    if (status) status.textContent = "Copy created. Change it as needed, then save it.";
+    const status2 = document.querySelector("[data-do-now-status]");
+    if (status2) status2.textContent = "Copy created. Change it as needed, then save it.";
     return;
   }
   if (action.dataset.action === "hide-do-now") {
@@ -10559,14 +10761,14 @@ ${item.limerick}`)].join("\n\n");
     return;
   }
   if (action.dataset.action === "open-assigned-research") {
-    const state = session.read(), approved = readTeacherAssignedResearch(state.classId).links.find((link) => link.url === action.dataset.researchUrl), status = action.closest(".platform-assigned-research")?.querySelector("[data-assigned-research-student-status]");
+    const state = session.read(), approved = readTeacherAssignedResearch(state.classId).links.find((link) => link.url === action.dataset.researchUrl), status2 = action.closest(".platform-assigned-research")?.querySelector("[data-assigned-research-student-status]");
     if (!approved) {
-      if (status) status.textContent = "This resource is not currently approved by your teacher.";
+      if (status2) status2.textContent = "This resource is not currently approved by your teacher.";
       return;
     }
     const width = Math.max(480, Math.floor(screen.availWidth / 2)), height = screen.availHeight, researchWindow = window.open(approved.url, "thinkamigbob-assigned-research", `popup=yes,width=${width},height=${height},left=${width},top=0,resizable=yes`);
     if (!researchWindow) {
-      if (status) status.textContent = "The browser blocked the research window. Allow pop-ups for this platform, then try again.";
+      if (status2) status2.textContent = "The browser blocked the research window. Allow pop-ups for this platform, then try again.";
       return;
     }
     try {
@@ -10574,7 +10776,7 @@ ${item.limerick}`)].join("\n\n");
       window.resizeTo(width, height);
     } catch {
     }
-    if (status) status.textContent = `${approved.title} opened. Your browser may ask you to place the windows side by side.`;
+    if (status2) status2.textContent = `${approved.title} opened. Your browser may ask you to place the windows side by side.`;
     const closedCheck = window.setInterval(() => {
       if (!researchWindow.closed) return;
       window.clearInterval(closedCheck);
@@ -10583,7 +10785,7 @@ ${item.limerick}`)].join("\n\n");
         window.resizeTo(screen.availWidth, screen.availHeight);
       } catch {
       }
-      if (status?.isConnected) status.textContent = "The research resource closed. The platform is ready to use full screen again.";
+      if (status2?.isConnected) status2.textContent = "The research resource closed. The platform is ready to use full screen again.";
     }, 1e3);
     return;
   }
@@ -10610,13 +10812,13 @@ ${item.limerick}`)].join("\n\n");
   if (action.dataset.action === "open-current-plan-editor") {
     const modal = action.closest(".platform-current-class-plan")?.querySelector("[data-current-plan-modal]") ?? document.querySelector("[data-current-plan-modal]");
     const content = modal?.querySelector("[data-current-plan-editor-content]");
-    const title = modal?.querySelector("#current-plan-editor-title");
+    const title2 = modal?.querySelector("#current-plan-editor-title");
     const state = session.read();
     const classId = modal?.dataset.currentClassId || currentTeacherClass(state.teacherId)?.id || state.classId;
     const teacherId = modal?.dataset.currentTeacherId || state.teacherId;
-    if (!modal || !content || !title || !classId) return;
+    if (!modal || !content || !title2 || !classId) return;
     const labels = { activities: "Edit Assigned Activities", access: "Student Resource Access", message: "Edit Current Message", timer: "Adjust Today\u2019s Timer", whiteboard: "Latest Whiteboard", voice: "Voice Meter History" };
-    title.textContent = labels[action.dataset.currentPlanEditor] || "Quick edit";
+    title2.textContent = labels[action.dataset.currentPlanEditor] || "Quick edit";
     content.innerHTML = currentClassPlanEditorMarkup(action.dataset.currentPlanEditor, classId, teacherId);
     modal.dataset.editorCategory = action.dataset.currentPlanEditor;
     modal.hidden = false;
@@ -10655,8 +10857,8 @@ ${item.limerick}`)].join("\n\n");
     const modal = action.closest("[data-current-plan-modal]");
     const value = modal?.querySelector("[data-current-plan-message]")?.value ?? "";
     const result = teacherMemo.save(value);
-    const status = modal?.querySelector("[data-current-plan-editor-status]");
-    if (status) status.textContent = result.ok ? "Message saved and displayed." : value.trim() ? `Keep the message to ${TEACHER_MEMO_MAX_CHARACTERS} characters or fewer.` : "Type a message before saving.";
+    const status2 = modal?.querySelector("[data-current-plan-editor-status]");
+    if (status2) status2.textContent = result.ok ? "Message saved and displayed." : value.trim() ? `Keep the message to ${TEACHER_MEMO_MAX_CHARACTERS} characters or fewer.` : "Type a message before saving.";
     if (result.ok) syncTeacherMemoPresentation();
     return;
   }
@@ -10665,9 +10867,9 @@ ${item.limerick}`)].join("\n\n");
     syncTeacherMemoPresentation();
     const modal = action.closest("[data-current-plan-modal]");
     const field = modal?.querySelector("[data-current-plan-message]");
-    const status = modal?.querySelector("[data-current-plan-editor-status]");
+    const status2 = modal?.querySelector("[data-current-plan-editor-status]");
     if (field) field.value = "";
-    if (status) status.textContent = "Message cleared.";
+    if (status2) status2.textContent = "Message cleared.";
     return;
   }
   if (["open-message-board-quick", "open-whiteboard", "open-today-timer-tools"].includes(action.dataset.action)) closeCurrentClassPlanEditor();
@@ -10682,16 +10884,16 @@ ${item.limerick}`)].join("\n\n");
     return;
   }
   if (action.dataset.action === "open-class-readiness") {
-    const panel = document.querySelector("[data-form='class-readiness']");
-    if (panel) {
+    const panel2 = document.querySelector("[data-form='class-readiness']");
+    if (panel2) {
       const state = session.read();
       const classId = currentTeacherClass(state.teacherId)?.id;
-      const goals = panel.querySelector("[data-quick-goals]");
+      const goals = panel2.querySelector("[data-quick-goals]");
       if (classId && goals?.dataset.goalsMode === "automatic") goals.outerHTML = todaysGoalInputsMarkup(classId);
       closeQuickMessageBoard();
       closeQuickClassSchedule();
-      panel.hidden = false;
-      panel.querySelector(`[data-readiness-setting="${action.dataset.readinessFocus}"]`)?.focus();
+      panel2.hidden = false;
+      panel2.querySelector(`[data-readiness-setting="${action.dataset.readinessFocus}"]`)?.focus();
     }
     return;
   }
@@ -10749,28 +10951,28 @@ ${item.limerick}`)].join("\n\n");
   }
   if (action.dataset.action === "open-message-board-quick") {
     const settings = document.querySelector("[data-form='class-readiness']");
-    const panel = document.querySelector("[data-message-board-quick-panel]");
-    const host = panel?.querySelector("[data-message-board-quick-host]");
+    const panel2 = document.querySelector("[data-message-board-quick-panel]");
+    const host = panel2?.querySelector("[data-message-board-quick-host]");
     const board = document.querySelector("#teacher-message-board");
     if (settings) settings.hidden = true;
     closeQuickClassSchedule();
-    if (panel && host && board) {
-      panel.hidden = false;
+    if (panel2 && host && board) {
+      panel2.hidden = false;
       host.append(board);
     }
     return;
   }
   if (action.dataset.action === "open-class-schedule-quick") {
     const settings = document.querySelector("[data-form='class-readiness']");
-    const panel = document.querySelector("[data-class-schedule-quick-panel]");
-    const host = panel?.querySelector("[data-class-schedule-quick-host]");
+    const panel2 = document.querySelector("[data-class-schedule-quick-panel]");
+    const host = panel2?.querySelector("[data-class-schedule-quick-host]");
     const schedule = document.querySelector("#teacher-class-schedule");
     if (settings) settings.hidden = true;
     closeQuickMessageBoard();
-    if (panel && host && schedule) {
-      panel.hidden = false;
+    if (panel2 && host && schedule) {
+      panel2.hidden = false;
       host.append(schedule);
-      panel.scrollIntoView({ behavior: "smooth", block: "start" });
+      panel2.scrollIntoView({ behavior: "smooth", block: "start" });
       schedule.querySelector('[name="durationMinutes"]')?.focus({ preventScroll: true });
     }
     return;
@@ -10786,8 +10988,8 @@ ${item.limerick}`)].join("\n\n");
     return;
   }
   if (action.dataset.action === "close-class-readiness") {
-    const panel = document.querySelector("[data-form='class-readiness']");
-    if (panel) panel.hidden = true;
+    const panel2 = document.querySelector("[data-form='class-readiness']");
+    if (panel2) panel2.hidden = true;
     return;
   }
   if (action.dataset.action === "add-quick-goal") {
@@ -10878,8 +11080,8 @@ ${item.limerick}`)].join("\n\n");
     form.elements.type.value = action.dataset.resourceType;
     form.elements.title.value = action.dataset.resourceTitle;
     form.elements.url.value = action.dataset.resourceUrl;
-    const status = form.querySelector("[data-class-resource-status]");
-    if (status) status.textContent = `Selected: ${action.dataset.resourceTitle}. Choose Save for Later or Show on Student Page.`;
+    const status2 = form.querySelector("[data-class-resource-status]");
+    if (status2) status2.textContent = `Selected: ${action.dataset.resourceTitle}. Choose Save for Later or Show on Student Page.`;
     form.elements.title.focus();
     return;
   }
@@ -10891,8 +11093,8 @@ ${item.limerick}`)].join("\n\n");
     form.elements.url.value = "";
     const customFields = form.querySelector("[data-custom-resource-fields]");
     if (customFields) customFields.open = true;
-    const status = form.querySelector("[data-class-resource-status]");
-    if (status) status.textContent = "Enter the page name and address below. Students will not see it until you choose Show on Student Page.";
+    const status2 = form.querySelector("[data-class-resource-status]");
+    if (status2) status2.textContent = "Enter the page name and address below. Students will not see it until you choose Show on Student Page.";
     form.elements.title.focus();
     return;
   }
@@ -10903,8 +11105,8 @@ ${item.limerick}`)].join("\n\n");
     if (!classId || !region) return;
     const result = classResourceSharing.addSlot(classId, action.dataset.resourceRowId);
     region.outerHTML = classResourceTeacherMarkup(classId);
-    const status = document.querySelector("[data-class-resource-status]");
-    if (status && result.ok) status.textContent = `Slot ${result.slotCount} added. Choose another resource when ready.`;
+    const status2 = document.querySelector("[data-class-resource-status]");
+    if (status2 && result.ok) status2.textContent = `Slot ${result.slotCount} added. Choose another resource when ready.`;
     return;
   }
   if (action.dataset.action === "remove-resource-slot") {
@@ -10914,8 +11116,8 @@ ${item.limerick}`)].join("\n\n");
     if (!classId || !region) return;
     const result = classResourceSharing.removeSlot(classId, action.dataset.resourceRowId);
     region.outerHTML = classResourceTeacherMarkup(classId);
-    const status = document.querySelector("[data-class-resource-status]");
-    if (status) status.textContent = result.ok ? `Empty Slot ${result.slotCount + 1} deleted.` : "Uncheck the resource in the last slot before deleting that slot.";
+    const status2 = document.querySelector("[data-class-resource-status]");
+    if (status2) status2.textContent = result.ok ? `Empty Slot ${result.slotCount + 1} deleted.` : "Uncheck the resource in the last slot before deleting that slot.";
     return;
   }
   if (action.dataset.action === "edit-resource-slot") {
@@ -10969,9 +11171,9 @@ ${item.limerick}`)].join("\n\n");
     const requestedSize = Number(region.querySelector("[data-random-group-size]")?.value);
     const size = Math.max(1, Math.min(roster.length || 1, Number.isFinite(requestedSize) ? requestedSize : 3));
     const groupCount = Math.max(1, Math.ceil(roster.length / size));
-    const groups = Array.from({ length: groupCount }, (_, index) => ({ name: `Random Group ${index + 1}`, audienceIds: [] }));
-    roster.forEach((student, index) => groups[index % groupCount].audienceIds.push(student.id));
-    classResourceSharing.setGroupRows(classId, groups, "random-group");
+    const groups2 = Array.from({ length: groupCount }, (_, index) => ({ name: `Random Group ${index + 1}`, audienceIds: [] }));
+    roster.forEach((student, index) => groups2[index % groupCount].audienceIds.push(student.id));
+    classResourceSharing.setGroupRows(classId, groups2, "random-group");
     region.outerHTML = classResourceTeacherMarkup(classId);
     return;
   }
@@ -10983,8 +11185,8 @@ ${item.limerick}`)].join("\n\n");
     const result = classResourceSharing.saveGroupSet(classId, region.querySelector("[data-group-set-name]")?.value);
     if (result.ok) region.outerHTML = classResourceTeacherMarkup(classId);
     else {
-      const status = region.querySelector("[data-class-resource-status]");
-      if (status) status.textContent = "Name the group settings and create at least one group before saving.";
+      const status2 = region.querySelector("[data-class-resource-status]");
+      if (status2) status2.textContent = "Name the group settings and create at least one group before saving.";
     }
     return;
   }
@@ -11033,8 +11235,8 @@ ${item.limerick}`)].join("\n\n");
     }).filter(Boolean);
     classResourceSharing.replaceActive(classId, [...retained, ...selectedPages]);
     region.outerHTML = classResourceTeacherMarkup(classId);
-    const status = document.querySelector("[data-class-resource-status]");
-    if (status) status.textContent = selected.length ? `${selected.length} webpage${selected.length === 1 ? " is" : "s are"} now available to students.` : "Catalog webpages were removed from the student page.";
+    const status2 = document.querySelector("[data-class-resource-status]");
+    if (status2) status2.textContent = selected.length ? `${selected.length} webpage${selected.length === 1 ? " is" : "s are"} now available to students.` : "Catalog webpages were removed from the student page.";
     return;
   }
   if (action.dataset.action === "whiteboard-quick-tool") {
@@ -11549,9 +11751,9 @@ ${item.limerick}`)].join("\n\n");
   if (action.dataset.action === "whiteboard-show-students") {
     const canvas = whiteboardCanvas();
     if (!canvas) return;
-    const title = document.querySelector("[data-whiteboard-title]")?.value.trim() || "Whiteboard";
+    const title2 = document.querySelector("[data-whiteboard-title]")?.value.trim() || "Whiteboard";
     const currentMemo = teacherMemo.read();
-    const result = teacherMemo.save(title, { ...currentMemo, image: whiteboardStudentDisplayImage(canvas) });
+    const result = teacherMemo.save(title2, { ...currentMemo, image: whiteboardStudentDisplayImage(canvas) });
     if (!result.ok || !result.state.image) {
       setWhiteboardStatus("The board could not be prepared for the Student Display. Try exporting it as a PNG.");
       return;
@@ -11612,13 +11814,13 @@ ${item.limerick}`)].join("\n\n");
   }
   if (action.dataset.action === "whiteboard-page-rename-save") {
     const rename = document.querySelector("[data-whiteboard-page-rename]");
-    const title = rename?.querySelector("[data-whiteboard-page-name]")?.value.trim().slice(0, 40);
-    if (title) {
-      whiteboardPages[whiteboardCurrentPageIndex].title = title;
+    const title2 = rename?.querySelector("[data-whiteboard-page-name]")?.value.trim().slice(0, 40);
+    if (title2) {
+      whiteboardPages[whiteboardCurrentPageIndex].title = title2;
       rename.hidden = true;
       renderWhiteboardPageStrip();
       saveWhiteboard();
-      setWhiteboardStatus(`Page renamed to ${title}.`);
+      setWhiteboardStatus(`Page renamed to ${title2}.`);
     }
     return;
   }
@@ -11657,8 +11859,8 @@ ${item.limerick}`)].join("\n\n");
   if (action.dataset.action === "whiteboard-save-named") {
     const canvas = whiteboardCanvas();
     const titleField = document.querySelector("[data-whiteboard-title]");
-    const title = titleField?.value.trim();
-    if (!canvas || !title) {
+    const title2 = titleField?.value.trim();
+    if (!canvas || !title2) {
       setWhiteboardStatus("Add a board name before saving.");
       return;
     }
@@ -11673,18 +11875,18 @@ ${item.limerick}`)].join("\n\n");
       setWhiteboardStatus("Choose a weekly schedule or specific date for automatic Student Display use.");
       return;
     }
-    whiteboardDrawingTitle = title;
+    whiteboardDrawingTitle = title2;
     renderWhiteboardObjects(canvas);
     syncCurrentWhiteboardPage();
     const boards = readWhiteboardLibrary();
-    const board = { id: globalThis.crypto?.randomUUID?.() ?? `board-${Date.now()}`, title, classId: document.querySelector("[data-whiteboard-class]")?.value ?? "all", scheduleType, day: scheduleType === "weekly" ? document.querySelector("[data-whiteboard-day]")?.value ?? WEEKDAYS[0] : "", date: scheduleType === "date" ? date : "", studentDisplay, gridUnit: whiteboardGridUnit, rulerUnit: whiteboardRulerUnit, ruler: structuredClone(whiteboardRuler), background: { type: whiteboardBackground.type, color1: whiteboardBackground.color1, color2: whiteboardBackground.color2, imageSrc: whiteboardBackground.imageSrc }, image: whiteboardSnapshot(canvas), displayImage: studentDisplay ? whiteboardStudentDisplayImage(canvas) : "", objects: serializableWhiteboardObjects(), pages: structuredClone(whiteboardPages), currentPageIndex: whiteboardCurrentPageIndex, savedAt: Date.now() };
+    const board = { id: globalThis.crypto?.randomUUID?.() ?? `board-${Date.now()}`, title: title2, classId: document.querySelector("[data-whiteboard-class]")?.value ?? "all", scheduleType, day: scheduleType === "weekly" ? document.querySelector("[data-whiteboard-day]")?.value ?? WEEKDAYS[0] : "", date: scheduleType === "date" ? date : "", studentDisplay, gridUnit: whiteboardGridUnit, rulerUnit: whiteboardRulerUnit, ruler: structuredClone(whiteboardRuler), background: { type: whiteboardBackground.type, color1: whiteboardBackground.color1, color2: whiteboardBackground.color2, imageSrc: whiteboardBackground.imageSrc }, image: whiteboardSnapshot(canvas), displayImage: studentDisplay ? whiteboardStudentDisplayImage(canvas) : "", objects: serializableWhiteboardObjects(), pages: structuredClone(whiteboardPages), currentPageIndex: whiteboardCurrentPageIndex, savedAt: Date.now() };
     boards.unshift(board);
     if (!writeWhiteboardLibrary(boards)) {
       setWhiteboardStatus("This board is too large for browser storage. Export it as a PNG instead.");
       return;
     }
     refreshWhiteboardLibraryOptions(board.id);
-    setWhiteboardStatus(`Saved \u201C${title}\u201D for later use.`);
+    setWhiteboardStatus(`Saved \u201C${title2}\u201D for later use.`);
     refreshCurrentClassPlan();
     return;
   }
@@ -11731,8 +11933,8 @@ ${item.limerick}`)].join("\n\n");
       saveWhiteboard();
     });
     renderWhiteboardObjects();
-    const title = document.querySelector("[data-whiteboard-title]");
-    if (title) title.value = board.title;
+    const title2 = document.querySelector("[data-whiteboard-title]");
+    if (title2) title2.value = board.title;
     const scheduleType = document.querySelector("[data-whiteboard-schedule-type]");
     const weekday = document.querySelector("[data-whiteboard-day]");
     const date = document.querySelector("[data-whiteboard-date]");
@@ -11761,9 +11963,9 @@ ${item.limerick}`)].join("\n\n");
   if (action.dataset.action === "whiteboard-export") {
     const canvas = whiteboardCanvas();
     if (!canvas) return;
-    const title = document.querySelector("[data-whiteboard-title]")?.value.trim() || "classroom-whiteboard";
+    const title2 = document.querySelector("[data-whiteboard-title]")?.value.trim() || "classroom-whiteboard";
     const link = document.createElement("a");
-    link.download = `${title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "classroom-whiteboard"}.png`;
+    link.download = `${title2.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "classroom-whiteboard"}.png`;
     link.href = whiteboardSnapshot(canvas);
     link.click();
     setWhiteboardStatus("Whiteboard exported as a PNG image.");
@@ -11959,8 +12161,8 @@ ${item.limerick}`)].join("\n\n");
   }
   if (action.dataset.action === "reflection-dictate-stop") {
     reflectionRecognition?.stop();
-    const status = action.closest("form")?.querySelector("[data-reflection-speech-status]");
-    if (status) status.textContent = "Stopping\u2026";
+    const status2 = action.closest("form")?.querySelector("[data-reflection-speech-status]");
+    if (status2) status2.textContent = "Stopping\u2026";
     return;
   }
   if (action.dataset.action === "open-manage-classes-section") {
@@ -12060,8 +12262,8 @@ ${item.limerick}`)].join("\n\n");
     if (["prepare-class-resource", "push-class-resource"].includes(action.dataset.action)) {
       const result2 = classResourceSharing.prepare(classId, { type: form.elements.type.value, title: form.elements.title.value, url: form.elements.url.value, release: form.elements.release.value });
       if (!result2.ok) {
-        const status = region.querySelector("[data-class-resource-status]");
-        if (status) status.textContent = "Add a title and a safe http(s) or platform resource address.";
+        const status2 = region.querySelector("[data-class-resource-status]");
+        if (status2) status2.textContent = "Add a title and a safe http(s) or platform resource address.";
         return;
       }
     }
@@ -12071,8 +12273,8 @@ ${item.limerick}`)].join("\n\n");
     if (action.dataset.action === "remove-saved-resource") classResourceSharing.removeSaved(classId, action.dataset.resourceId);
     region.outerHTML = classResourceTeacherMarkup(classId);
     if (!result.ok && result.reason === "tray-full") {
-      const status = document.querySelector("[data-class-resource-status]");
-      if (status) status.textContent = "Every current slot is full. Choose Add an Additional Slot, replace a slot, or uncheck a resource.";
+      const status2 = document.querySelector("[data-class-resource-status]");
+      if (status2) status2.textContent = "Every current slot is full. Choose Add an Additional Slot, replace a slot, or uncheck a resource.";
     }
     return;
   }
@@ -12238,8 +12440,8 @@ ${item.limerick}`)].join("\n\n");
     void pb002jClasswide.handleWithdraw();
   }
   if (action.dataset.action === "reserved-nav") {
-    const status = document.querySelector("#teacher-nav-status");
-    if (status) status.textContent = `${action.dataset.label}: Coming in future build.`;
+    const status2 = document.querySelector("#teacher-nav-status");
+    if (status2) status2.textContent = `${action.dataset.label}: Coming in future build.`;
   }
   if (action.dataset.action === "select-student") {
     const state = session.read();
@@ -12303,20 +12505,20 @@ ${item.limerick}`)].join("\n\n");
     teacherMemo.clear();
     syncTeacherMemoPresentation();
     const error = document.querySelector("[data-teacher-memo-error]");
-    const status = document.querySelector("[data-teacher-memo-status]");
+    const status2 = document.querySelector("[data-teacher-memo-status]");
     if (error) {
       error.textContent = "";
       error.hidden = true;
     }
-    if (status) {
-      status.dataset.state = "empty";
-      status.textContent = "Memo cleared. No memo is currently saved.";
+    if (status2) {
+      status2.dataset.state = "empty";
+      status2.textContent = "Memo cleared. No memo is currently saved.";
     }
   }
   if (action.dataset.action === "apply-memo-format") {
     if (!applyMemoFormatToSelection()) {
-      const status = document.querySelector("[data-teacher-memo-status]");
-      if (status) status.textContent = "Highlight some memo text, then apply formatting.";
+      const status2 = document.querySelector("[data-teacher-memo-status]");
+      if (status2) status2.textContent = "Highlight some memo text, then apply formatting.";
     }
   }
   if (action.dataset.action === "apply-class-setup") {
@@ -12328,8 +12530,8 @@ ${item.limerick}`)].join("\n\n");
     const components = Object.fromEntries([...section?.querySelectorAll("[data-class-setup-component]") ?? []].map((input) => [input.dataset.classSetupComponent, input.checked]));
     const targetNames = pilotTeacherClasses.filter((item) => targets.includes(item.id)).map((item) => item.periodLabel).join(", ");
     if (!targets.length || !components.timer && !components.memo && !components.resources && !components.reflection) {
-      const status2 = section?.querySelector("[data-class-setup-status]");
-      if (status2) status2.textContent = "Choose at least one class and one setup type.";
+      const status3 = section?.querySelector("[data-class-setup-status]");
+      if (status3) status3.textContent = "Choose at least one class and one setup type.";
       return;
     }
     if (!window.confirm(`Apply the selected setup to ${targetNames}? Unselected settings will remain unchanged.`)) return;
@@ -12339,16 +12541,16 @@ ${item.limerick}`)].join("\n\n");
       const required = weeklyReflections.requirement(currentId);
       targets.forEach((classId) => weeklyReflections.setRequirement(classId, required));
     }
-    const status = section?.querySelector("[data-class-setup-status]");
-    if (status) status.textContent = `Setup copied to ${targetNames}.`;
+    const status2 = section?.querySelector("[data-class-setup-status]");
+    if (status2) status2.textContent = `Setup copied to ${targetNames}.`;
   }
   if (action.dataset.action === "save-message-to-library") {
-    const title = document.querySelector("[data-message-library-title]")?.value ?? "";
+    const title2 = document.querySelector("[data-message-library-title]")?.value ?? "";
     const memo = teacherMemo.read();
-    const result = messageLibrary.save({ title, ...memo });
+    const result = messageLibrary.save({ title: title2, ...memo });
     if (!result.ok) {
-      const status = document.querySelector("[data-message-library-status]");
-      if (status) status.textContent = result.reason === "limit" ? "The 20-message library is full." : "Add a title and save a memo first.";
+      const status2 = document.querySelector("[data-message-library-status]");
+      if (status2) status2.textContent = result.reason === "limit" ? "The 20-message library is full." : "Add a title and save a memo first.";
       return;
     }
     render();
@@ -12363,8 +12565,8 @@ ${item.limerick}`)].join("\n\n");
       style: region?.querySelector("[data-class-message-style]")?.value ?? "bold"
     });
     if (!result.ok) {
-      const status = region?.querySelector("[data-class-message-status]");
-      if (status) status.textContent = result.reason === "limit" ? "The shared library is full. Delete an older message first." : "Add both a message title and message text.";
+      const status2 = region?.querySelector("[data-class-message-status]");
+      if (status2) status2.textContent = result.reason === "limit" ? "The shared library is full. Delete an older message first." : "Add both a message title and message text.";
       return;
     }
     render();
@@ -12395,8 +12597,8 @@ ${item.limerick}`)].join("\n\n");
     const targets = [...section.querySelectorAll("[data-captains-log-copy-target]:checked")].map((input) => input.value);
     const editorWeek = Number(section.dataset.captainsLogEditorWeek);
     const result = weeklyReflections.copyCaptainLogWeekPlan(classId, targets, CAPTAINS_LOG_WEEKDAYS, editorWeek);
-    const status = section.querySelector("[data-captains-log-copy-status]");
-    if (status) status.textContent = result.ok ? `Copied the five-day plan to ${result.copied} class${result.copied === 1 ? "" : "es"}.` : "Choose at least one other class.";
+    const status2 = section.querySelector("[data-captains-log-copy-status]");
+    if (status2) status2.textContent = result.ok ? `Copied the five-day plan to ${result.copied} class${result.copied === 1 ? "" : "es"}.` : "Choose at least one other class.";
     return;
   }
   if (action.dataset.action === "save-message-assignments") {
@@ -12428,16 +12630,16 @@ ${item.limerick}`)].join("\n\n");
     const titleCount = document.querySelector("[data-todays-mission-title-count]");
     const focusCount = document.querySelector("[data-todays-mission-focus-count]");
     const error = document.querySelector("[data-todays-mission-error]");
-    const status = document.querySelector("[data-todays-mission-status]");
+    const status2 = document.querySelector("[data-todays-mission-status]");
     if (titleCount) titleCount.textContent = "0";
     if (focusCount) focusCount.textContent = "0";
     if (error) {
       error.textContent = "";
       error.hidden = true;
     }
-    if (status) {
-      status.dataset.state = "empty";
-      status.textContent = "Today\u2019s Plan cleared. No plan is currently saved.";
+    if (status2) {
+      status2.dataset.state = "empty";
+      status2.textContent = "Today\u2019s Plan cleared. No plan is currently saved.";
     }
     closeTodaysMissionClearConfirmation({ restoreFocus: false });
   }
@@ -12454,8 +12656,8 @@ ${item.limerick}`)].join("\n\n");
       bringSmartboardToolForward(chart);
       chart.focus?.();
     }
-    const status = document.querySelector("[data-classroom-window-status]");
-    if (status && chart) status.textContent = "The AMIG Anchor Chart is showing on the Classroom Display.";
+    const status2 = document.querySelector("[data-classroom-window-status]");
+    if (status2 && chart) status2.textContent = "The AMIG Anchor Chart is showing on the Classroom Display.";
   }
   if (action.dataset.action === "open-timer-display") {
     syncStudentDisplayPresentation();
@@ -12656,25 +12858,25 @@ function closeTodaysMissionClearConfirmation({ restoreFocus = true } = {}) {
 function handleTodaysMissionEdit(event) {
   const missionForm = event.target.closest('[data-form="todays-mission"]');
   if (missionForm) {
-    const title = missionForm.elements.title?.value ?? "";
-    const focus = title;
+    const title2 = missionForm.elements.title?.value ?? "";
+    const focus = title2;
     const builder = missionForm.elements.builder.checked ? TODAYS_MISSION_AVAILABILITY.AVAILABLE : TODAYS_MISSION_AVAILABILITY.NOT_PART;
     const workshop = missionForm.elements.workshop.checked ? TODAYS_MISSION_AVAILABILITY.AVAILABLE : TODAYS_MISSION_AVAILABILITY.NOT_PART;
     const saved = todaysMission.read();
     const titleCount = missionForm.querySelector("[data-todays-mission-title-count]");
     const focusCount = missionForm.querySelector("[data-todays-mission-focus-count]");
     const error = missionForm.querySelector("[data-todays-mission-error]");
-    const status = missionForm.querySelector("[data-todays-mission-status]");
-    if (titleCount) titleCount.textContent = String(title.length);
+    const status2 = missionForm.querySelector("[data-todays-mission-status]");
+    if (titleCount) titleCount.textContent = String(title2.length);
     if (focusCount) focusCount.textContent = String(focus.length);
     if (error) {
       error.textContent = "";
       error.hidden = true;
     }
-    if (status) {
-      const hasUnsavedChanges = title.trim() !== saved.title || focus.trim() !== saved.focus || builder !== saved.builder || workshop !== saved.workshop;
-      status.dataset.state = hasUnsavedChanges ? "unsaved" : saved.title ? "saved" : "empty";
-      status.textContent = hasUnsavedChanges ? "Unsaved changes. Save before refreshing or opening Student Display." : saved.title ? "Today\u2019s Plan is saved for this class and Student Display." : "No plan has been prepared for this class today.";
+    if (status2) {
+      const hasUnsavedChanges = title2.trim() !== saved.title || focus.trim() !== saved.focus || builder !== saved.builder || workshop !== saved.workshop;
+      status2.dataset.state = hasUnsavedChanges ? "unsaved" : saved.title ? "saved" : "empty";
+      status2.textContent = hasUnsavedChanges ? "Unsaved changes. Save before refreshing or opening Student Display." : saved.title ? "Today\u2019s Plan is saved for this class and Student Display." : "No plan has been prepared for this class today.";
     }
     return true;
   }
@@ -12760,7 +12962,7 @@ async function toggleClassroomDisplayFullscreen(button) {
   const displayWindow = button?.ownerDocument?.defaultView;
   const displayDocument = button?.ownerDocument;
   if (!displayWindow || !displayDocument) return;
-  const status = displayDocument.querySelector("[data-classroom-display-layout-status]");
+  const status2 = displayDocument.querySelector("[data-classroom-display-layout-status]");
   if (displayDocument.body.classList.contains("platform-classroom-presentation-mode") || displayDocument.fullscreenElement) return exitClassroomDisplayFullscreen(displayDocument);
   displayDocument.body.classList.add("platform-classroom-presentation-mode");
   displayDocument.body.dataset.classroomRestoreWindow = JSON.stringify({
@@ -12779,9 +12981,9 @@ async function toggleClassroomDisplayFullscreen(button) {
   }
   try {
     await displayDocument.documentElement.requestFullscreen({ navigationUI: "hide" });
-    if (status) status.textContent = "Classroom Display is full screen.";
+    if (status2) status2.textContent = "Classroom Display is full screen.";
   } catch {
-    if (status) status.textContent = "The Classroom Display window was expanded to fill the smartboard.";
+    if (status2) status2.textContent = "The Classroom Display window was expanded to fill the smartboard.";
   }
 }
 async function exitClassroomDisplayFullscreen(displayDocument) {
@@ -12805,8 +13007,8 @@ async function exitClassroomDisplayFullscreen(displayDocument) {
   delete displayDocument.body.dataset.classroomRestoreWindow;
   const exitButton = displayDocument.querySelector("[data-action='exit-classroom-fullscreen']");
   if (exitButton) exitButton.hidden = true;
-  const status = displayDocument.querySelector("[data-classroom-display-layout-status]");
-  if (status) status.textContent = "Full-screen presentation mode closed.";
+  const status2 = displayDocument.querySelector("[data-classroom-display-layout-status]");
+  if (status2) status2.textContent = "Full-screen presentation mode closed.";
 }
 function smartboardToolSource(name) {
   if (classroomPresentationWindow && !classroomPresentationWindow.closed) {
@@ -12845,7 +13047,7 @@ function openSmartboardToolPopout(sourceTool) {
     syncSmartboardToolPopout(name);
     return existing;
   }
-  const title = sourceTool.querySelector("header strong")?.textContent?.trim() || "Presentation Tool";
+  const title2 = sourceTool.querySelector("header strong")?.textContent?.trim() || "Presentation Tool";
   const styles = [...document.querySelectorAll('link[rel="stylesheet"]')].map((link) => `<link rel="stylesheet" href="${escapeHtml2(link.href)}">`).join("");
   const clone = sourceTool.cloneNode(true);
   clone.hidden = false;
@@ -12856,7 +13058,7 @@ function openSmartboardToolPopout(sourceTool) {
   const popout = sourceWindow.open("", `thinkamigbob-tool-${name}`, "popup=yes,width=520,height=640,resizable=yes");
   if (!popout) return null;
   smartboardToolPopouts.set(name, popout);
-  popout.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml2(title)} \xB7 THINKamigBOB</title>${styles}<style>html,body{margin:0;min-height:100%;background:#dce9ee}.platform-smartboard-tool{position:relative!important;inset:auto!important;display:grid!important;width:auto!important;min-height:calc(100vh - 1rem);max-height:none!important;margin:.5rem}.platform-smartboard-resize-handle,.platform-floating-tool-switcher{display:none!important}</style></head><body class="platform-app">${clone.outerHTML}</body></html>`);
+  popout.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml2(title2)} \xB7 THINKamigBOB</title>${styles}<style>html,body{margin:0;min-height:100%;background:#dce9ee}.platform-smartboard-tool{position:relative!important;inset:auto!important;display:grid!important;width:auto!important;min-height:calc(100vh - 1rem);max-height:none!important;margin:.5rem}.platform-smartboard-resize-handle,.platform-floating-tool-switcher{display:none!important}</style></head><body class="platform-app">${clone.outerHTML}</body></html>`);
   popout.document.close();
   popout.document.addEventListener("click", (event) => {
     const action = event.target.closest("[data-action]");
@@ -12996,6 +13198,23 @@ root.addEventListener("drop", (event) => {
   region.outerHTML = classResourceTeacherMarkup(classId);
 });
 root.addEventListener("change", (event) => {
+  const pictureMode = event.target.closest("[data-picture-entry-mode]");
+  if (pictureMode) {
+    const setup = pictureMode.value === "setup";
+    const form = pictureMode.form;
+    form.querySelector("[data-picture-roster-name]").hidden = setup;
+    form.querySelector("[data-picture-private-code]").hidden = !setup;
+    form.elements.studentCode.value = "";
+    form.querySelector("[data-error]").hidden = true;
+    return;
+  }
+  if (event.target.matches("[data-picture-label]")) {
+    const category = event.target.closest(".platform-picture-category");
+    category.querySelector("[data-picture-selected]").textContent = ` \xB7 ${event.target.dataset.pictureLabel}`;
+    const next = category.nextElementSibling;
+    if (next?.matches(".platform-picture-category")) next.open = true;
+    return;
+  }
   const studentNameplateControl = event.target.closest?.("[data-student-nameplate-control]");
   if (studentNameplateControl) {
     const nameplate = studentNameplateControl.closest("[data-student-nameplate]");
@@ -13021,8 +13240,8 @@ root.addEventListener("change", (event) => {
     const classId = currentTeacherClass(session.read().teacherId)?.id;
     if (classId) {
       const week = saveCurrentRotationWeek(classId, rotationWeek.value);
-      const status = rotationWeek.closest("form")?.querySelector("[data-class-timer-schedule-status]");
-      if (status) status.textContent = `Current Rotation Week saved as Week ${week}. Captain\u2019s Log and student activities now follow Week ${week}.`;
+      const status2 = rotationWeek.closest("form")?.querySelector("[data-class-timer-schedule-status]");
+      if (status2) status2.textContent = `Current Rotation Week saved as Week ${week}. Captain\u2019s Log and student activities now follow Week ${week}.`;
     }
     return;
   }
@@ -13243,16 +13462,16 @@ root.addEventListener("change", (event) => {
     if (!classId || !region) return;
     classResourceSharing.stop(classId, activeResourceToggle.dataset.resourceIndex, activeResourceToggle.dataset.resourceRowId);
     region.outerHTML = classResourceTeacherMarkup(classId);
-    const status = document.querySelector("[data-class-resource-status]");
-    if (status) status.textContent = "Resource removed from the student page.";
+    const status2 = document.querySelector("[data-class-resource-status]");
+    if (status2) status2.textContent = "Resource removed from the student page.";
     return;
   }
   const webpageSelection = event.target.closest("[data-webpage-selection]");
   if (webpageSelection) {
     const picker = webpageSelection.closest("[data-resource-picker-webpage]");
     const selectedCount = picker?.querySelectorAll("[data-webpage-selection]:checked").length ?? 0;
-    const status = webpageSelection.closest("[data-class-resource-teacher]")?.querySelector("[data-class-resource-status]");
-    if (status) status.textContent = `${selectedCount} webpage choice${selectedCount === 1 ? "" : "s"} selected. Choose Show Selected Pages to Students when ready.`;
+    const status2 = webpageSelection.closest("[data-class-resource-teacher]")?.querySelector("[data-class-resource-status]");
+    if (status2) status2.textContent = `${selectedCount} webpage choice${selectedCount === 1 ? "" : "s"} selected. Choose Show Selected Pages to Students when ready.`;
     return;
   }
   const webpageCategory = event.target.closest("[data-webpage-category]");
@@ -13434,8 +13653,8 @@ root.addEventListener("change", (event) => {
     } catch {
     }
     segmentActiveVoiceMeter(activity);
-    const status = document.querySelector("[data-voice-meter-status]");
-    if (status) status.textContent = result.ok ? `Expected level: ${result.level.label}.` : "Choose a supported voice level.";
+    const status2 = document.querySelector("[data-voice-meter-status]");
+    if (status2) status2.textContent = result.ok ? `Expected level: ${result.level.label}.` : "Choose a supported voice level.";
     document.querySelectorAll("[data-voice-meter-target]").forEach((select) => {
       select.value = result.level.key;
     });
@@ -13473,8 +13692,8 @@ root.addEventListener("change", (event) => {
     document.querySelectorAll("[data-voice-meter]").forEach((meter) => {
       meter.style.setProperty("--voice-threshold", `${activity.target}%`);
     });
-    const status = document.querySelector("[data-voice-meter-status]");
-    if (status) status.textContent = `${activity.label} selected. The louder-than-expected threshold is set automatically.`;
+    const status2 = document.querySelector("[data-voice-meter-status]");
+    if (status2) status2.textContent = `${activity.label} selected. The louder-than-expected threshold is set automatically.`;
     return;
   }
   const voiceStarGoal = event.target.closest("[data-voice-star-goal]");
@@ -13619,22 +13838,22 @@ root.addEventListener("change", (event) => {
       size: document.querySelector('[data-memo-format="size"]')?.value ?? "extra-large",
       style: document.querySelector('[data-memo-format="style"]')?.value ?? "bold"
     };
-    const status = document.querySelector("[data-teacher-memo-status]");
-    if (status) status.textContent = `New typing will use ${memoTypingFormat.color.replaceAll("-", " ")}, ${memoTypingFormat.size.replaceAll("-", " ")}, ${memoTypingFormat.style.replaceAll("-", " ")}. Highlight existing text and choose Apply to change it.`;
+    const status2 = document.querySelector("[data-teacher-memo-status]");
+    if (status2) status2.textContent = `New typing will use ${memoTypingFormat.color.replaceAll("-", " ")}, ${memoTypingFormat.size.replaceAll("-", " ")}, ${memoTypingFormat.style.replaceAll("-", " ")}. Highlight existing text and choose Apply to change it.`;
     return;
   }
   const memoImage = event.target.closest("[data-memo-image-file]")?.files?.[0];
   if (memoImage) {
-    const status = document.querySelector("[data-teacher-memo-status]");
+    const status2 = document.querySelector("[data-teacher-memo-status]");
     if (!String(memoImage.type).startsWith("image/") || memoImage.size > 500 * 1024) {
-      if (status) status.textContent = "Choose an image no larger than 500 KB.";
+      if (status2) status2.textContent = "Choose an image no larger than 500 KB.";
       return;
     }
     const reader = new FileReader();
     reader.addEventListener("load", () => {
       const hidden = document.querySelector('[name="memoImage"]');
       if (hidden) hidden.value = String(reader.result ?? "");
-      if (status) status.textContent = "Image ready. Save the memo to keep it.";
+      if (status2) status2.textContent = "Image ready. Save the memo to keep it.";
     }, { once: true });
     reader.readAsDataURL(memoImage);
     return;
@@ -13694,10 +13913,10 @@ root.addEventListener("beforeinput", (event) => {
   if (hidden) hidden.value = editor.innerText.slice(0, TEACHER_MEMO_MAX_CHARACTERS);
   const count = document.querySelector("[data-teacher-memo-count]");
   if (count) count.textContent = String(hidden?.value.length ?? 0);
-  const status = document.querySelector("[data-teacher-memo-status]");
-  if (status) {
-    status.dataset.state = "unsaved";
-    status.textContent = "Unsaved changes. Save before refreshing or opening Student Display.";
+  const status2 = document.querySelector("[data-teacher-memo-status]");
+  if (status2) {
+    status2.dataset.state = "unsaved";
+    status2.textContent = "Unsaved changes. Save before refreshing or opening Student Display.";
   }
 });
 root.addEventListener("input", (event) => {
@@ -13729,8 +13948,8 @@ root.addEventListener("input", (event) => {
     document.querySelectorAll("[data-voice-sensitivity-value]").forEach((output) => {
       output.textContent = `${sensitivity}%`;
     });
-    const status2 = document.querySelector("[data-voice-meter-status]");
-    if (status2) status2.textContent = sensitivity === 100 ? "Sensitivity is set to normal." : sensitivity < 100 ? "Sensitivity reduced for a louder room or microphone." : "Sensitivity increased for a quieter room or microphone.";
+    const status3 = document.querySelector("[data-voice-meter-status]");
+    if (status3) status3.textContent = sensitivity === 100 ? "Sensitivity is set to normal." : sensitivity < 100 ? "Sensitivity reduced for a louder room or microphone." : "Sensitivity increased for a quieter room or microphone.";
     return;
   }
   const quickGoal = event.target.closest('[name="todayGoal"]');
@@ -13829,8 +14048,8 @@ root.addEventListener("input", (event) => {
       const saved = classTimerSchedule.save({ ...currentSchedule, durationMinutes: duration, phases: recommendedTimerPhases(duration) });
       if (saved.ok) {
         preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
-        const status2 = form?.querySelector("[data-class-timer-schedule-status]");
-        if (status2) status2.textContent = `Class duration saved automatically at ${duration} minutes.`;
+        const status3 = form?.querySelector("[data-class-timer-schedule-status]");
+        if (status3) status3.textContent = `Class duration saved automatically at ${duration} minutes.`;
       }
     }
     if (Number.isInteger(duration) && duration >= MIN_LESSON_MINUTES && duration <= MAX_LESSON_MINUTES && lessonTimer.read().status === LESSON_TIMER_STATES.READY) {
@@ -13853,17 +14072,17 @@ root.addEventListener("input", (event) => {
   if (editor) field.value = editor.innerText.slice(0, TEACHER_MEMO_MAX_CHARACTERS);
   const count = document.querySelector("[data-teacher-memo-count]");
   const error = document.querySelector("[data-teacher-memo-error]");
-  const status = document.querySelector("[data-teacher-memo-status]");
+  const status2 = document.querySelector("[data-teacher-memo-status]");
   if (count) count.textContent = String(field.value.length);
   if (error) {
     error.textContent = "";
     error.hidden = true;
   }
-  if (status) {
+  if (status2) {
     const savedText = teacherMemo.read().text;
     const hasUnsavedChanges = field.value.trim() !== savedText;
-    status.dataset.state = hasUnsavedChanges ? "unsaved" : savedText ? "saved" : "empty";
-    status.textContent = hasUnsavedChanges ? "Unsaved changes. Save before refreshing or opening Student Display." : savedText ? "Saved for refresh and Student Display." : "No memo saved yet.";
+    status2.dataset.state = hasUnsavedChanges ? "unsaved" : savedText ? "saved" : "empty";
+    status2.textContent = hasUnsavedChanges ? "Unsaved changes. Save before refreshing or opening Student Display." : savedText ? "Saved for refresh and Student Display." : "No memo saved yet.";
   }
 });
 window.addEventListener("hashchange", () => {

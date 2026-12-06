@@ -5,6 +5,7 @@ import { PLATFORM_IDENTITY_INTERNAL_PATHS } from "./platform-auth-worker.mjs";
 
 const GOOGLE_PATH = "/api/auth/v1/google";
 const STUDENT_PATH = "/api/auth/v1/student";
+const STUDENT_PICTURE_PATH = "/api/auth/v1/student-picture";
 const SIGNOUT_PATH = "/api/auth/v1/signout";
 const SESSION_PATH = "/api/auth/v1/session";
 const HEALTH_PATH = "/api/auth/v1/health";
@@ -79,7 +80,7 @@ export function createPlatformIdentityWorker({ verifierFactory = (options) => cr
     async fetch(request, env) {
       const url = new URL(request.url);
       if (url.pathname === HEALTH_PATH && request.method === "GET") return json(200, { ok: true, productionReady: ready(env) });
-      if (![GOOGLE_PATH, STUDENT_PATH, SIGNOUT_PATH, SESSION_PATH, CLASSROOMS_PATH, LESSON_STEPS_PATH].includes(url.pathname)) return json(404, { error: "not-found" });
+      if (![GOOGLE_PATH, STUDENT_PATH, STUDENT_PICTURE_PATH, SIGNOUT_PATH, SESSION_PATH, CLASSROOMS_PATH, LESSON_STEPS_PATH].includes(url.pathname)) return json(404, { error: "not-found" });
       if (!ready(env)) return json(503, { status: "setup-required" });
       const origin = new URL(env.PLATFORM_ORIGIN).origin;
       try {
@@ -99,7 +100,7 @@ export function createPlatformIdentityWorker({ verifierFactory = (options) => cr
           return redirect(`${origin}/platform/index.html#/teacher/dashboard`, platformSessionCookie(result.value.token));
         }
 
-        if (url.pathname === STUDENT_PATH && request.method === "POST") {
+        if ([STUDENT_PATH, STUDENT_PICTURE_PATH].includes(url.pathname) && request.method === "POST") {
           if (env.STUDENT_ACCESS_ENABLED !== "true") return json(503, { status: "student-access-not-open" });
           if (request.headers.get("origin") !== origin) return json(403, { error: "same-origin-request-required" });
           let input;
@@ -107,7 +108,11 @@ export function createPlatformIdentityWorker({ verifierFactory = (options) => cr
           if (typeof env.STUDENT_ENTRY_RATE_LIMIT?.limit !== "function") return json(503, { status: "setup-required" });
           const rate = await env.STUDENT_ENTRY_RATE_LIMIT.limit({ key: `student-entry:${String(input.classCode || "").trim().toUpperCase().slice(0, 32)}` });
           if (!rate.success) return json(429, { error: "too-many-classroom-entry-attempts" }, { "retry-after": "60" });
-          const result = await internal(env.PLATFORM_AUTH, PLATFORM_IDENTITY_INTERNAL_PATHS.studentSession, { classCode: input.classCode, studentCode: input.studentCode }, request);
+          const picture = url.pathname === STUDENT_PICTURE_PATH;
+          const credentials = { classCode: input.classCode, studentCode: input.studentCode };
+          if (picture) Object.assign(credentials, { mode: input.mode, studentLabel: input.studentLabel, picture: input.picture });
+          const path = picture ? PLATFORM_IDENTITY_INTERNAL_PATHS.studentPicture : PLATFORM_IDENTITY_INTERNAL_PATHS.studentSession;
+          const result = await internal(env.PLATFORM_AUTH, path, credentials, request);
           if (!result.ok) return json(result.status === 401 ? 401 : 502, { error: result.status === 401 ? "classroom-entry-not-recognized" : "student-session-unavailable" });
           return json(201, { ok: true, redirect: `${origin}/platform/index.html#/student/dashboard` }, { "set-cookie": platformSessionCookie(result.value.token) });
         }
@@ -125,6 +130,14 @@ export function createPlatformIdentityWorker({ verifierFactory = (options) => cr
           const result = await internal(env.PLATFORM_AUTH, PLATFORM_IDENTITY_INTERNAL_PATHS.classrooms, { name: input.name, studentLabels: input.studentLabels }, request);
           if (!result.ok) return json(result.status, result.value);
           return json(201, result.value);
+        }
+
+        if (url.pathname === CLASSROOMS_PATH && request.method === "PATCH") {
+          if (request.headers.get("origin") !== origin) return json(403, { error: "same-origin-request-required" });
+          let input;
+          try { input = JSON.parse(await boundedText(request)); } catch { return json(400, { error: "invalid-json" }); }
+          const result = await internal(env.PLATFORM_AUTH, PLATFORM_IDENTITY_INTERNAL_PATHS.classrooms, { classId: input.classId, enabled: input.enabled }, request, "PATCH");
+          return json(result.status, result.value);
         }
 
         if (url.pathname === CLASSROOMS_PATH && request.method === "GET") {

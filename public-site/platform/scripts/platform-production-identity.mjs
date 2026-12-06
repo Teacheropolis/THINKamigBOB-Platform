@@ -34,6 +34,12 @@ export function createProductionIdentityClient({ fetchImpl = globalThis.fetch, e
     studentEntry({ classCode, studentCode }) {
       return request("/api/auth/v1/student", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ classCode, studentCode }) });
     },
+    studentPictureEntry(credentials) {
+      return request("/api/auth/v1/student-picture", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(credentials) });
+    },
+    setClassPictureLogin({ classId, enabled }) {
+      return request("/api/classrooms/v1", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ classId, enabled }) });
+    },
     createClassroom({ name, studentLabels }) {
       return request("/api/classrooms/v1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, studentLabels }) });
     },

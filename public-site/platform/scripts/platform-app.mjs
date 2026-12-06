@@ -70,6 +70,7 @@ import {
   reflectionActivityWindowStart,
   WEEKLY_REFLECTION_STORAGE_KEY,
 } from "./weekly-reflections.mjs";
+import { studentPictureChoicesMarkup } from "./picture-login-preview.mjs";
 import { matchAutomaticVisual } from "./automatic-visuals.mjs";
 import { createVoiceMeterStore, rmsToVoiceLevel, voiceMeterState, VOICE_METER_LEVELS } from "./voice-meter.mjs?v=preview-20261004-1";
 import { createWhiteboardObject, duplicateWhiteboardObject, hitTestObjects, moveWhiteboardObject, objectBounds, resizeWhiteboardObject } from "./whiteboard-objects.mjs";
@@ -1672,6 +1673,21 @@ function teacherRecoveryView() {
   `, { title: "Password Recovery", eyebrow: "Future account service" });
 }
 
+function studentPictureEntryMarkup() {
+  return `<details class="platform-panel platform-picture-entry">
+    <summary>Sign in with Bob’s Secret Picture</summary>
+    <form data-form="production-picture-entry" novalidate>
+      <label>What are you doing?<select name="mode" data-picture-entry-mode><option value="sign-in">Sign in with my picture</option><option value="setup">Set or reset my picture with my private code</option></select></label>
+      <label>Class code<input name="classCode" autocomplete="off" autocapitalize="characters" maxlength="32"></label>
+      <label data-picture-roster-name>Your name or Bob Name<input name="studentLabel" autocomplete="off" maxlength="80"></label>
+      <label data-picture-private-code hidden>Private student code<input name="studentCode" type="password" autocomplete="off" maxlength="32"></label>
+      ${studentPictureChoicesMarkup()}
+      <p class="platform-error" data-error role="alert" tabindex="-1" hidden></p>
+      <button class="platform-button platform-button-primary" type="submit">Open Student Dashboard</button>
+    </form>
+  </details>`;
+}
+
 function studentEntryView() {
   const access = `<details><summary>Show development class code</summary><p><code>${escapeHtml(DEVELOPMENT_FIXTURE_ACCESS.classCode)}</code></p></details>`;
   return shell(`
@@ -1692,6 +1708,7 @@ function studentEntryView() {
         <button class="platform-button platform-button-primary" type="submit"${productionIdentityConfig.studentEnabled ? "" : " disabled"}>Open Student Dashboard</button>
         <p class="platform-entry-status">${productionIdentityConfig.studentEnabled ? "Ready for your teacher-provided codes." : "Student sign-in is not open yet. Continue with the fictional pilot entry beside this preview."}</p>
       </form>
+      ${productionIdentityConfig.studentEnabled ? studentPictureEntryMarkup() : ""}
       <form class="platform-panel platform-form" data-form="student-entry" novalidate>
         <p class="platform-context-label">Local fictional pilot</p>
         <button class="platform-button platform-button-primary platform-preview-entry-button" type="button" data-action="open-student-preview">Open Student Preview — No Codes</button>
@@ -1713,9 +1730,16 @@ function studentEntryView() {
 
 function classroomSetupMarkup() {
   const classroom = oneTimeClassroomCodes;
+  const currentClass = currentTeacherClass(session.read().teacherId);
   return `<section id="teacher-create-classroom" class="platform-command-card platform-classroom-setup platform-manage-step" aria-labelledby="classroom-setup-title" data-classroom-setup data-manage-step="1">
     <div class="platform-manage-step-heading"><span aria-hidden="true">1</span><div><p class="platform-command-label">Start here</p><h3 id="classroom-setup-title">Create a Class &amp; Add Students</h3><p>Give the class a name, then type or paste one student name per line.</p></div></div>
     <a class="platform-button platform-button-secondary" href="./picture-login-preview.html" target="_blank" rel="noopener">Preview Bob’s Secret Picture</a>
+    ${productionIdentityConfig.enabled && currentClass ? `<form data-form="class-picture-login">
+      <h4>Sign-in for ${escapeHtml(currentClass.displayName)}</h4>
+      <label>Picture login<select name="pictureLogin"><option value="off"${currentClass.pictureLoginEnabled ? "" : " selected"}>Private code only</option><option value="on"${currentClass.pictureLoginEnabled ? " selected" : ""}>Allow Secret Picture sign-in</option></select></label>
+      <button type="submit">Save Sign-In Setting</button>
+      <p role="status" data-picture-setting-status>Students use the name or Bob Name on this class roster. They need their private code to set or reset a picture.</p>
+    </form>` : ""}
     <form data-form="production-classroom-setup" novalidate>
       <label for="production-classroom-name">Class name</label>
       <input id="production-classroom-name" name="name" maxlength="100"${productionIdentityConfig.enabled ? "" : " disabled"} required placeholder="Example: STEM Lab — Period 2">
@@ -3678,6 +3702,23 @@ async function handleSubmit(event) {
     void submitProductionStudentEntry(form, data);
     return;
   }
+  if (form.dataset.form === "production-picture-entry") {
+    void submitStudentPicture(form, data);
+    return;
+  }
+  if (form.dataset.form === "class-picture-login") {
+    const current = currentTeacherClass(session.read().teacherId);
+    if (!current) return;
+    const status = form.querySelector("[data-picture-setting-status]");
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    const enabled = data.get("pictureLogin") === "on";
+    const result = await productionIdentity.setClassPictureLogin({ classId: current.id, enabled });
+    button.disabled = false;
+    if (result.ok) current.pictureLoginEnabled = result.value.pictureLoginEnabled;
+    status.textContent = result.ok ? `Sign-in setting saved for ${current.displayName}.` : "Could not save the sign-in setting. Try again.";
+    return;
+  }
   if (form.dataset.form === "production-classroom-setup") {
     void submitProductionClassroom(form, data);
     return;
@@ -3960,6 +4001,30 @@ async function submitProductionStudentEntry(form, data) {
   const result = await productionIdentity.studentEntry({ classCode, studentCode });
   if (!result.ok) return showFormError(form, result.reason === "classroom-entry-not-recognized" ? "Those classroom codes were not recognized." : "Classroom entry is unavailable. Ask your teacher for help.");
   window.location.assign(result.value.redirect);
+}
+
+async function submitStudentPicture(form, data) {
+  const mode = data.get("mode");
+  const classCode = String(data.get("classCode") || "").trim();
+  const studentLabel = String(data.get("studentLabel") || "").trim();
+  const studentCode = String(data.get("studentCode") || "").trim();
+  const fields = [0, 1, 2].map((index) => data.get(`picture-${index}`));
+  if (!classCode || (mode === "setup" ? !studentCode : !studentLabel) || fields.some((value) => value === null)) {
+    return showFormError(form, "Fill in your sign-in details and pick a costume, a pet, and a place.");
+  }
+  const button = form.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  button.disabled = true;
+  const result = await productionIdentity.studentPictureEntry({ mode, classCode, studentLabel, studentCode: mode === "setup" ? studentCode : "", picture: fields.map(Number) });
+  button.disabled = false;
+  if (result.ok) {
+    window.location.assign(result.value.redirect);
+    return;
+  }
+  const message = result.status === 429 ? "Too many attempts. Wait a minute and try again."
+    : result.status === 401 ? (mode === "setup" ? "Picture setup did not work. Check your codes and ask whether your teacher turned it on." : "Picture sign-in did not work. Check your details or use your private code to reset the picture.")
+    : "Picture sign-in is unavailable. You can still use your private code.";
+  showFormError(form, message);
 }
 
 async function submitProductionClassroom(form, data) {
@@ -8137,6 +8202,24 @@ root.addEventListener("drop", (event) => {
 });
 
 root.addEventListener("change", (event) => {
+  const pictureMode = event.target.closest("[data-picture-entry-mode]");
+  if (pictureMode) {
+    const setup = pictureMode.value === "setup";
+    const form = pictureMode.form;
+    form.querySelector("[data-picture-roster-name]").hidden = setup;
+    form.querySelector("[data-picture-private-code]").hidden = !setup;
+    form.elements.studentCode.value = "";
+    form.querySelector("[data-error]").hidden = true;
+    return;
+  }
+  if (event.target.matches("[data-picture-label]")) {
+    const category = event.target.closest(".platform-picture-category");
+    category.querySelector("[data-picture-selected]").textContent = ` · ${event.target.dataset.pictureLabel}`;
+    const next = category.nextElementSibling;
+    if (next?.matches(".platform-picture-category")) next.open = true;
+    return;
+  }
+
   const studentNameplateControl = event.target.closest?.("[data-student-nameplate-control]");
   if (studentNameplateControl) {
     const nameplate = studentNameplateControl.closest("[data-student-nameplate]");

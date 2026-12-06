@@ -88,6 +88,12 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
   const db = requireDatabase(database);
   const lookupKey = codeKey(classroomCodeKey);
 
+  function pictureDigest(studentId, picture) {
+    const accepted = [new Set([0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14]), new Set(Array.from({ length: 16 }, (_, i) => i)), new Set(Array.from({ length: 16 }, (_, i) => i))];
+    if (!Array.isArray(picture) || picture.length !== accepted.length || !picture.every((choice, index) => accepted[index].has(choice))) return null;
+    return createHmac("sha256", lookupKey).update(JSON.stringify(["student-picture-v1", studentId, ...picture])).digest("base64url");
+  }
+
   function auditStatement({ eventType, actorRole, actorId, classId = null, occurredAt }) {
     return db.prepare(`INSERT INTO platform_audit_events (event_id, event_type, actor_role, actor_id, class_id, outcome, occurred_at)
       VALUES (?1, ?2, ?3, ?4, ?5, 'success', ?6)`)
@@ -206,16 +212,17 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
     },
 
     async listTeacherClassrooms({ teacherId }) {
-      const result = await primary(db).prepare(`SELECT c.class_id, c.class_name, c.status, COUNT(s.student_id) AS student_count,
+      const result = await primary(db).prepare(`SELECT c.class_id, c.class_name, c.status, COUNT(s.student_id) AS student_count, COALESCE(p.enabled, 0) AS picture_login_enabled,
           GROUP_CONCAT(CASE WHEN s.status = 'active' THEN s.display_label END, CHAR(31)) AS student_labels
         FROM platform_class_entry c
         JOIN platform_class_teachers t ON t.class_id = c.class_id
         LEFT JOIN platform_student_entries s ON s.class_id = c.class_id AND s.status = 'active'
+        LEFT JOIN platform_class_picture_login p ON p.class_id = c.class_id
         WHERE t.teacher_id = ?1 AND t.status = 'active'
         GROUP BY c.class_id, c.class_name, c.status
         ORDER BY c.created_at DESC
         LIMIT 50`).bind(clean(teacherId, "teacher-id")).all();
-      return Object.freeze((result?.results || []).map((row) => Object.freeze({ id: String(row.class_id), name: String(row.class_name), status: String(row.status), studentCount: Number(row.student_count) || 0, studentLabels: String(row.student_labels || "").split(String.fromCharCode(31)).filter(Boolean) })));
+      return Object.freeze((result?.results || []).map((row) => Object.freeze({ id: String(row.class_id), name: String(row.class_name), status: String(row.status), pictureLoginEnabled: row.picture_login_enabled === 1, studentCount: Number(row.student_count) || 0, studentLabels: String(row.student_labels || "").split(String.fromCharCode(31)).filter(Boolean) })));
     },
 
     async findOrCreateGoogleTeacher({ subject, hostedDomain = null }) {
@@ -247,6 +254,59 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
         LIMIT 1`).bind(classroomHash, studentHash).first();
       if (!row) return null;
       try { return Object.freeze({ studentId: clean(row.student_id, "student-id"), classId: clean(row.class_id, "class-id") }); } catch { return null; }
+    },
+
+    async setClassPictureLogin({ teacherId, classId, enabled }) {
+      if (typeof enabled !== "boolean") throw Object.assign(new Error("picture-setting-required"), { status: 400 });
+      const owner = clean(teacherId, "teacher-id");
+      const classroom = clean(classId, "class-id");
+      const result = await db.prepare(`INSERT INTO platform_class_picture_login (class_id, enabled)
+        SELECT c.class_id, ?3 FROM platform_class_entry c
+        JOIN platform_class_teachers t ON t.class_id = c.class_id
+        WHERE c.class_id = ?1 AND c.status = 'active' AND t.teacher_id = ?2 AND t.status = 'active'
+        ON CONFLICT(class_id) DO UPDATE SET enabled = excluded.enabled`)
+        .bind(classroom, owner, Number(enabled)).run();
+      if (!result.meta?.changes) throw Object.assign(new Error("teacher-class-authorization-required"), { status: 403 });
+      return enabled;
+    },
+
+    async setStudentPicture({ studentId, classId, picture }) {
+      const hash = pictureDigest(studentId, picture);
+      if (!hash) return false;
+      const result = await db.prepare(`INSERT INTO platform_student_picture_credentials (student_id, picture_hash, failed_attempts)
+        SELECT s.student_id, ?3, 0 FROM platform_student_entries s
+        JOIN platform_class_entry c ON c.class_id = s.class_id
+        JOIN platform_class_picture_login p ON p.class_id = c.class_id
+        WHERE s.student_id = ?1 AND s.class_id = ?2 AND s.status = 'active' AND c.status = 'active' AND p.enabled = 1
+        ON CONFLICT(student_id) DO UPDATE SET picture_hash = excluded.picture_hash, failed_attempts = 0`)
+        .bind(studentId, classId, hash).run();
+      return Boolean(result.meta?.changes);
+    },
+
+    async findStudentPictureEntry({ classCode, studentLabel, picture }) {
+      const code = String(classCode || "").trim().toUpperCase();
+      const name = String(studentLabel || "").trim().replace(/\s+/g, " ").normalize("NFKC").toLowerCase();
+      if (!/^[A-Z0-9-]{4,32}$/.test(code) || !name || name.length > 80) return null;
+      const classroomHash = createHmac("sha256", lookupKey).update(`class-code:${code}`).digest("base64url");
+      const result = await primary(db).prepare(`SELECT s.student_id, s.class_id, s.display_label
+        FROM platform_class_entry c JOIN platform_class_picture_login p ON p.class_id = c.class_id
+        JOIN platform_student_entries s ON s.class_id = c.class_id
+        WHERE c.class_code_hash = ?1 AND c.status = 'active' AND p.enabled = 1 AND s.status = 'active'
+        LIMIT 40`).bind(classroomHash).all();
+      const matches = (result.results || []).filter((row) => String(row.display_label).normalize("NFKC").toLowerCase() === name);
+      if (matches.length !== 1) return null;
+      const student = matches[0];
+      const hash = pictureDigest(student.student_id, picture);
+      if (!hash) return null;
+      const check = await db.prepare(`UPDATE platform_student_picture_credentials
+        SET failed_attempts = CASE WHEN picture_hash = ?3 THEN 0 ELSE failed_attempts + 1 END
+        WHERE student_id = ?1 AND failed_attempts < 5
+          AND EXISTS (SELECT 1 FROM platform_student_entries s
+            JOIN platform_class_entry c ON c.class_id = s.class_id
+            JOIN platform_class_picture_login p ON p.class_id = c.class_id
+            WHERE s.student_id = ?1 AND s.class_id = ?2 AND s.status = 'active' AND c.status = 'active' AND p.enabled = 1)
+        RETURNING failed_attempts`).bind(student.student_id, student.class_id, hash).first();
+      return check?.failed_attempts === 0 ? { studentId: student.student_id, classId: student.class_id } : null;
     },
 
     async createSession({ role, userId, classId = null, ttlMs = DEFAULT_SESSION_TTL_MS }) {

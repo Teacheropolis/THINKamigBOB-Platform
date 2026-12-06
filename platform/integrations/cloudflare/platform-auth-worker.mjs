@@ -6,6 +6,7 @@ const SESSION_PATH = "/internal/evidence/v1/session";
 const CLASS_PATH = "/internal/evidence/v1/authorize-class";
 const TEACHER_SESSION_PATH = "/internal/identity/v1/teacher-session";
 const STUDENT_SESSION_PATH = "/internal/identity/v1/student-session";
+const STUDENT_PICTURE_PATH = "/internal/identity/v1/student-picture";
 const REVOKE_SESSION_PATH = "/internal/identity/v1/revoke-session";
 const CLASSROOMS_PATH = "/internal/classroom/v1/classrooms";
 const LESSON_STEPS_PATH = "/internal/classroom/v1/lesson-steps";
@@ -38,7 +39,7 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
       const auditPolicy = evaluatePlatformAuditPolicy(env);
       const productionReady = env?.PRODUCTION_ENABLED === "true" && typeof env?.AUTH_DB?.prepare === "function" && Boolean(env?.CLASSROOM_CODE_HASH_KEY) && auditPolicy.ready;
       if (path === "/health") return json(200, { ok: true, productionReady });
-      if (![SESSION_PATH, CLASS_PATH, TEACHER_SESSION_PATH, STUDENT_SESSION_PATH, REVOKE_SESSION_PATH, CLASSROOMS_PATH, LESSON_STEPS_PATH, AUDIT_RETENTION_STATUS_PATH].includes(path)) return json(404, { error: "not-found" });
+      if (![SESSION_PATH, CLASS_PATH, TEACHER_SESSION_PATH, STUDENT_SESSION_PATH, STUDENT_PICTURE_PATH, REVOKE_SESSION_PATH, CLASSROOMS_PATH, LESSON_STEPS_PATH, AUDIT_RETENTION_STATUS_PATH].includes(path)) return json(404, { error: "not-found" });
       if (!productionReady) return json(503, { status: "setup-required" });
       try {
         const repository = repositoryFactory({ database: env.AUTH_DB, classroomCodeKey: env.CLASSROOM_CODE_HASH_KEY });
@@ -77,6 +78,27 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
           if (!student) return json(401, { error: "classroom-entry-not-recognized" });
           const issued = await repository.createSession({ role: "student", userId: student.studentId, classId: student.classId });
           return json(201, { token: issued.token, expiresAt: issued.expiresAt });
+        }
+
+        if (path === STUDENT_PICTURE_PATH && request.method === "POST") {
+          const input = await body(request);
+          let student;
+          if (input.mode === "setup") {
+            student = await repository.findStudentEntry({ classCode: input.classCode, studentCode: input.studentCode });
+            if (student && !(await repository.setStudentPicture({ ...student, picture: input.picture }))) student = null;
+          } else if (input.mode === "sign-in") {
+            student = await repository.findStudentPictureEntry({ classCode: input.classCode, studentLabel: input.studentLabel, picture: input.picture });
+          }
+          if (!student) return json(401, { error: "classroom-entry-not-recognized" });
+          const issued = await repository.createSession({ role: "student", userId: student.studentId, classId: student.classId });
+          return json(201, { token: issued.token, expiresAt: issued.expiresAt });
+        }
+
+        if (path === CLASSROOMS_PATH && request.method === "PATCH") {
+          if (session?.role !== "teacher") return json(401, { error: "authenticated-teacher-required" });
+          const input = await body(request);
+          const pictureLoginEnabled = await repository.setClassPictureLogin({ teacherId: session.id, classId: input.classId, enabled: input.enabled });
+          return json(200, { pictureLoginEnabled });
         }
 
         if (path === REVOKE_SESSION_PATH && request.method === "POST") {
@@ -139,4 +161,4 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
 
 export default createPlatformAuthWorker();
 
-export const PLATFORM_IDENTITY_INTERNAL_PATHS = Object.freeze({ session: SESSION_PATH, teacherSession: TEACHER_SESSION_PATH, studentSession: STUDENT_SESSION_PATH, revokeSession: REVOKE_SESSION_PATH, classrooms: CLASSROOMS_PATH, lessonSteps: LESSON_STEPS_PATH, auditRetentionStatus: AUDIT_RETENTION_STATUS_PATH });
+export const PLATFORM_IDENTITY_INTERNAL_PATHS = Object.freeze({ session: SESSION_PATH, teacherSession: TEACHER_SESSION_PATH, studentSession: STUDENT_SESSION_PATH, studentPicture: STUDENT_PICTURE_PATH, revokeSession: REVOKE_SESSION_PATH, classrooms: CLASSROOMS_PATH, lessonSteps: LESSON_STEPS_PATH, auditRetentionStatus: AUDIT_RETENTION_STATUS_PATH });

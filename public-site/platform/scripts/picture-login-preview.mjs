@@ -52,6 +52,13 @@ function tileArt(kind, index) {
 
 const optionArt = (group, option, index) => group === 0 ? bobArt(option[1]) : tileArt(group === 1 ? "pet" : "place", index);
 
+export function studentPictureChoicesMarkup() {
+  return groups.map((group, category) => `<details class="platform-picture-category"${category === 0 ? " open" : ""}>
+    <summary>${category + 1}. ${group.title}<span data-picture-selected></span></summary>
+    <div class="platform-picture-options">${group.options.map((option, index) => `<label><input type="radio" name="picture-${category}" value="${category === 0 ? option[1] : index}" data-picture-label="${option[0]}">${optionArt(category, option, index)}<span>${option[0]}</span></label>`).join("")}</div>
+  </details>`).join("");
+}
+
 const panel = document.querySelector("[data-picture-panel]");
 const scene = document.querySelector("[data-picture-scene]");
 const title = document.querySelector("[data-picture-title]");
@@ -85,7 +92,7 @@ function showChoices({ focus = false } = {}) {
   if (focus) title.focus();
 }
 
-panel.addEventListener("click", (event) => {
+panel?.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
   if (button.hasAttribute("data-picture-choice")) {
@@ -103,4 +110,4 @@ panel.addEventListener("click", (event) => {
   showChoices({ focus: true });
 });
 
-showChoices();
+if (panel) showChoices();

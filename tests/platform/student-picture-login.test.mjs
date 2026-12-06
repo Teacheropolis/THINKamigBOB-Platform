@@ -1,0 +1,112 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createPlatformAuthWorker } from "../../platform/integrations/cloudflare/platform-auth-worker.mjs";
+import { createPlatformAuthD1Repository } from "../../platform/integrations/cloudflare/platform-auth-d1-repository.mjs";
+import { createPlatformIdentityWorker } from "../../platform/integrations/cloudflare/platform-identity-worker.mjs";
+
+const origin = "https://classroom.example.org";
+
+function setup() {
+  const sql = new DatabaseSync(":memory:");
+  const migrations = new URL("../../platform/integrations/cloudflare/auth-migrations/", import.meta.url);
+  for (const name of readdirSync(migrations).sort()) sql.exec(readFileSync(new URL(name, migrations), "utf8"));
+  const db = {
+    prepare(statement) {
+      return {
+        bind(...values) {
+          const bindings = Object.fromEntries(values.map((value, index) => [String(index + 1), value]));
+          const query = sql.prepare(statement);
+          return {
+            first: () => query.get(bindings),
+            all: () => ({ results: query.all(bindings) }),
+            run: () => ({ meta: { changes: Number(query.run(bindings).changes) } }),
+          };
+        },
+      };
+    },
+    async batch(statements) {
+      sql.exec("BEGIN");
+      try {
+        const result = statements.map((statement) => statement.run());
+        sql.exec("COMMIT");
+        return result;
+      } catch (error) {
+        sql.exec("ROLLBACK");
+        throw error;
+      }
+    },
+  };
+  const key = Buffer.alloc(32, 4).toString("base64");
+  const auth = createPlatformAuthWorker();
+  const authEnv = {
+    PRODUCTION_ENABLED: "true",
+    AUTH_DB: db,
+    CLASSROOM_CODE_HASH_KEY: key,
+    AUDIT_POLICY_APPROVED: "true",
+    AUDIT_PURPOSE: "authentication-and-classroom-security",
+    AUDIT_AUTHORIZED_VIEWERS: "authorized-platform-security-operators",
+    AUDIT_RETENTION_DAYS: "30",
+    AUDIT_DELETION_ENFORCEMENT: "required",
+  };
+  const identity = createPlatformIdentityWorker();
+  const identityEnv = {
+    PRODUCTION_ENABLED: "true",
+    STUDENT_ACCESS_ENABLED: "true",
+    PLATFORM_ORIGIN: origin,
+    GOOGLE_SIGNIN_CLIENT_ID: "example-client",
+    ALLOWED_TEACHER_EMAILS: "teacher@example.org",
+    STUDENT_ENTRY_RATE_LIMIT: { async limit() { return { success: true }; } },
+    PLATFORM_AUTH: { fetch: (request) => auth.fetch(request, authEnv) },
+  };
+  function request(path, { method = "POST", body, cookie, requestOrigin = origin } = {}) {
+    const headers = new Headers({ origin: requestOrigin, "content-type": "application/json" });
+    if (cookie) headers.set("cookie", cookie);
+    return identity.fetch(new Request(origin + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), identityEnv);
+  }
+  return { sql, request, repository: createPlatformAuthD1Repository({ database: db, classroomCodeKey: key }) };
+}
+
+test("picture login works across sessions with class opt-in, ownership, and a bounded retry count", async () => {
+  const { sql, request, repository } = setup();
+  try {
+    const classroom = await repository.createClassroom({ teacherId: "teacher-one", name: "STEM", studentLabels: ["Avery Bob"] });
+    const other = await repository.createSession({ role: "teacher", userId: "teacher-two" });
+    const owner = await repository.createSession({ role: "teacher", userId: "teacher-one" });
+    const cookie = (session) => `__Host-thinkamigbob_session=${session.token}`;
+    const student = classroom.students[0];
+    const classCode = classroom.classCode;
+    const picture = [0, 2, 3];
+    const setting = (session, enabled) => request("/api/classrooms/v1", { method: "PATCH", cookie: cookie(session), body: { classId: classroom.classId, enabled } });
+    const enter = (body, requestOrigin) => request("/api/auth/v1/student-picture", { body: { classCode, ...body }, requestOrigin });
+    const enroll = { mode: "setup", studentCode: student.studentCode, picture };
+    const signin = { mode: "sign-in", studentLabel: "avery bob", picture };
+
+    assert.equal((await enter(enroll)).status, 401);
+    assert.equal((await setting(other, true)).status, 403);
+    assert.deepEqual(await (await setting(owner, true)).json(), { pictureLoginEnabled: true });
+    assert.equal((await enter(enroll, "https://other.example")).status, 403);
+    assert.equal((await enter({ ...enroll, studentCode: "WRONG1" })).status, 401);
+    assert.equal((await enter({ ...enroll, picture: [6, 2, 3] })).status, 401);
+    assert.equal((await enter(enroll)).status, 201);
+    const row = sql.prepare("SELECT picture_hash FROM platform_student_picture_credentials").get();
+    assert.match(row.picture_hash, /^[A-Za-z0-9_-]{43}$/);
+
+    const signedIn = await enter(signin);
+    assert.equal(signedIn.status, 201);
+    const studentCookie = signedIn.headers.get("set-cookie").split(";")[0];
+    const session = await request("/api/auth/v1/session", { method: "GET", cookie: studentCookie });
+    assert.deepEqual((await session.json()).student, { id: student.studentId, classId: classroom.classId });
+
+    for (let attempt = 0; attempt < 5; attempt++) assert.equal((await enter({ ...signin, picture: [1, 2, 3] })).status, 401);
+    assert.equal((await enter(signin)).status, 401);
+    assert.equal((await request("/api/auth/v1/student", { body: { classCode, studentCode: student.studentCode } })).status, 201);
+    assert.equal((await enter(enroll)).status, 201);
+    assert.equal((await enter(signin)).status, 201);
+    assert.equal((await setting(owner, false)).status, 200);
+    assert.equal((await enter(signin)).status, 401);
+  } finally {
+    sql.close();
+  }
+});
