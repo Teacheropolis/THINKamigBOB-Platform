@@ -26,10 +26,11 @@ const groups = [
   { title: "Pick a place", options: PLACES },
 ];
 
+const bobSheet = { width: 1536, height: 1024 };
 const bobRows = [
-  [0, 143, [0, 131, 269, 399, 520, 660]],
-  [146, 268, [0, 143, 255, 394, 527, 660]],
-  [272, 395, [0, 127, 248, 387, 526, 660]],
+  [0, 344, [0, 300, 608, 916, 1208, 1536]],
+  [345, 657, [0, 345, 603, 915, 1201, 1536]],
+  [665, 974, [0, 310, 608, 915, 1248, 1536]],
 ];
 
 function bobArt(cell) {
@@ -38,7 +39,11 @@ function bobArt(cell) {
   const left = boundaries[column];
   const width = boundaries[column + 1] - left;
   const height = bottom - top;
-  return `<span class="picture-bob" aria-hidden="true" style="aspect-ratio:${width}/${height};background-size:${660 / width * 100}% ${660 / height * 100}%;background-position:${left / (660 - width) * 100}% ${top / (660 - height) * 100}%"></span>`;
+  const horizontalSize = 100 * bobSheet.width / width;
+  const verticalSize = 100 * bobSheet.height / height;
+  const horizontalPosition = 100 * left / (bobSheet.width - width);
+  const verticalPosition = 100 * top / (bobSheet.height - height);
+  return `<span class="picture-bob" aria-hidden="true" style="aspect-ratio:${width}/${height};background-size:${horizontalSize}% ${verticalSize}%;background-position:${horizontalPosition}% ${verticalPosition}%"></span>`;
 }
 
 function tileArt(kind, index) {
