@@ -2646,3 +2646,119 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
     grid-template-columns: 1fr;
   }
 }
+
+.platform-teacher-mission-layout .platform-today-primary-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.platform-teacher-mission-workspace {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  color: #183146;
+}
+
+.platform-teacher-mission-route,
+.platform-teacher-machine-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.7rem;
+  margin-bottom: 0.8rem;
+}
+
+.platform-teacher-mission-route a,
+.platform-teacher-machine-grid label {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.7rem;
+  color: #183146;
+  background: #f8fafc;
+  border: 2px solid #a8bdcf;
+  border-radius: 0.65rem;
+  text-decoration: none;
+}
+
+.platform-teacher-mission-route a:hover {
+  border-color: #3b6e9c;
+}
+
+.platform-teacher-mission-route img {
+  width: 2.4rem;
+  height: 2.4rem;
+  object-fit: contain;
+}
+
+.platform-teacher-mission-route small,
+.platform-mission-work-list small {
+  display: block;
+}
+
+.platform-teacher-mission-step {
+  min-width: 0;
+  padding: clamp(0.75rem, 2vw, 1.25rem);
+  border: 1px solid #bfcedc;
+  border-radius: 0.8rem;
+  background: #fff;
+  scroll-margin-top: 1rem;
+}
+
+.platform-teacher-machine-grid label {
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+
+.platform-teacher-machine-grid label:has(input:checked) {
+  border-color: #7832ce;
+  box-shadow: 0 0 0.6rem #ae68f1;
+}
+
+.platform-teacher-machine-grid img {
+  width: min(100%, 7rem);
+  max-height: 2.3rem;
+  object-fit: contain;
+}
+
+.platform-teacher-machine-grid label span {
+  flex-basis: 100%;
+  font-size: 0.82rem;
+}
+
+#teacher-mission-data {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  border: 2px solid transparent;
+  border-radius: 0.6rem;
+  scroll-margin-top: 1rem;
+}
+
+#teacher-mission-data.is-highlighted {
+  border-color: #7832ce;
+}
+
+.platform-mission-work-list {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0;
+  list-style: none;
+}
+
+.platform-mission-work-list button {
+  text-align: left;
+}
+
+[data-mission-work-detail] img {
+  display: block;
+  max-width: min(100%, 24rem);
+}
+
+.platform-teacher-mission-step input[name="activity"] {
+  display: block;
+  max-width: 30rem;
+  width: 100%;
+}
+
+#platform-main.platform-main:has(> .platform-teacher-mission-layout) {
+  background: #eaf0f6;
+  color: #183146;
+}

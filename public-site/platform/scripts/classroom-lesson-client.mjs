@@ -8,7 +8,16 @@ async function requestJson(fetchImpl, url, options = {}) {
 
 export function createClassroomLessonClient({ serviceOrigin = "", fetchImpl = fetch } = {}) {
   const endpoint = `${String(serviceOrigin).replace(/\/$/, "")}/api/classrooms/v1/lesson-steps`;
+  const workspace = endpoint.replace(/lesson-steps$/, "mission-workspace");
   return Object.freeze({
+    workspace(query) {
+      return requestJson(fetchImpl, `${workspace}?${new URLSearchParams(query)}`).catch(() => ({ ok: false }));
+    },
+    saveWorkspace(value) {
+      return requestJson(fetchImpl, workspace, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(value),
+      }).catch(() => ({ ok: false }));
+    },
     saveStep({ classId, step }) {
       return requestJson(fetchImpl, endpoint, {
         method: "POST",

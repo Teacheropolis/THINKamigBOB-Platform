@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { classroomMissionWorkspace } from "../../platform/integrations/cloudflare/classroom-mission-workspace.mjs";
+import { CAPTAINS_LOG_WEEKDAYS, CAPTAINS_LOG_PRESET_PROMPTS } from "../../platform/scripts/weekly-reflections.mjs";
+
+test("mission settings, evidence, and Captain’s Log progress stay within verified classrooms", async () => {
+  const sql = new DatabaseSync(":memory:");
+  try {
+    sql.exec(`CREATE TABLE platform_class_entry (class_id TEXT PRIMARY KEY, status TEXT);
+      CREATE TABLE platform_student_entries (student_id TEXT PRIMARY KEY, class_id TEXT, display_label TEXT, status TEXT);
+      INSERT INTO platform_class_entry VALUES ('one', 'active'), ('two', 'active');
+      INSERT INTO platform_student_entries VALUES ('amy', 'one', 'Amy', 'active'), ('bo', 'one', 'Bo', 'active'), ('cy', 'two', 'Cy', 'active');`);
+    sql.exec(readFileSync(new URL("../../platform/integrations/cloudflare/auth-migrations/0009_classroom_mission_workspace.sql", import.meta.url), "utf8"));
+    const db = {
+      prepare(statement) {
+        const prepared = sql.prepare(statement);
+        return { bind(...values) {
+          const args = Object.fromEntries(values.map((value, index) => [String(index + 1), value]));
+          return {
+            first: async () => prepared.get(args),
+            all: async () => ({ results: prepared.all(args) }),
+            run: async () => ({ meta: prepared.run(args) }),
+          };
+        } };
+      },
+    };
+    const owner = { role: "teacher", id: "owner" }, other = { role: "teacher", id: "other" };
+    const amy = { role: "student", id: "amy", classId: "one" }, cy = { role: "student", id: "cy", classId: "two" };
+    const now = Date.UTC(2026, 11, 7, 13);
+    const repository = { teacherOwnsClass: async ({ teacherId, classId }) => teacherId === "owner" && classId === "one" };
+    const request = (session, query = {}, input = null) => classroomMissionWorkspace({
+      db, repository, session, method: input ? "POST" : "GET", query: new URLSearchParams(query), input, now,
+    });
+    const days = Object.fromEntries(CAPTAINS_LOG_WEEKDAYS.map((day, index) => [day, {
+      enabled: index === 0, assignment: day, promptId: CAPTAINS_LOG_PRESET_PROMPTS[index].id, prompt: CAPTAINS_LOG_PRESET_PROMPTS[index].prompt,
+    }]));
+    await request(owner, {}, { classId: "one", settings: { activity: "Paper tower", tools: ["dance"], plan: { week: 1, days, required: 1 }, activeWeek: 1 } });
+    await request(owner, {}, { classId: "one", settings: { goals: ["I can test my design."] } });
+    const studentView = await request(amy, { classId: "two" });
+    assert.equal(studentView.settings.activity, "Paper tower");
+    assert.deepEqual(studentView.settings.tools, ["dance"]);
+    assert.deepEqual(studentView.settings.goals, ["I can test my design."]);
+    assert.deepEqual((await request(cy, { classId: "one" })).settings, {});
+    await assert.rejects(() => request(other, { classId: "one" }), { status: 403 });
+    await assert.rejects(() => request(null, { classId: "one" }), { status: 401 });
+    const evidence = { id: "capture-1", classId: "two", kind: "evidence", type: "Photo", title: "Tower photo", thumbnail: "data:image/jpeg;base64,YQ==" };
+    await request(amy, {}, evidence);
+    await request(amy, {}, evidence);
+    await request(amy, {}, { id: "log-1", kind: "captains-log", prompt: days.Monday.prompt, response: { promptId: days.Monday.promptId, explanation: "I changed the base so it stands up." } });
+    const inbox = await request(owner, { classId: "one", since: now - 1000 });
+    assert.equal(inbox.work.length, 1);
+    assert.equal(inbox.work[0].student, "Amy");
+    assert.deepEqual(inbox.progress.map(({ completed }) => completed), [1, 0]);
+    const detail = await request(owner, { classId: "one", studentId: "amy", entryId: "capture-1" });
+    assert.equal(detail.entry.thumbnail, evidence.thumbnail);
+    const logInbox = await request(owner, { classId: "one", kind: "captains-log" });
+    assert.equal(logInbox.work.length, 1);
+    assert.equal((await request(amy, { studentId: "amy", entryId: "capture-1" })).entry, undefined);
+    assert.equal((await request(cy)).logs.length, 0);
+    await assert.rejects(() => request(amy, {}, { id: "bad", kind: "evidence", type: "Google Slides", title: "Slides", slidesUrl: "https://example.com/" }), { status: 400 });
+  } finally {
+    sql.close();
+  }
+});

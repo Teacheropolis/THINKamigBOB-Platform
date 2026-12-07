@@ -4,9 +4,10 @@ export const EVIDENCE_TYPES = Object.freeze({
   VIDEO: "Video",
   REFLECTION: "Reflection",
   MORE: "More Evidence",
+  SLIDES: "Google Slides",
 });
 
-export const PILOT_ACTIVITY = "Design a Bridge That Holds Weight";
+export const PILOT_ACTIVITY = "No activity set";
 
 export const PILOT_EVIDENCE = Object.freeze([
   { id: "pilot-3", type: "Reflection", title: "What changed after testing", activity: PILOT_ACTIVITY, time: "Today, 10:42 AM", detail: "I added triangle braces because the middle bent during our first test." },

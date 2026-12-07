@@ -287,5 +287,13 @@ export function createWeeklyReflections({ storage, now = () => new Date() }) {
     write(all);
     return { ok: true, status: status(classId, studentId) };
   };
-  return { requirement, setRequirement, activeCaptainLogWeek, setActiveCaptainLogWeek, captainLogPlan, captainLogChoices, captainLogObligations, recordStudentVisit, captainLogWeekPlan, saveCaptainLogWeekPlan, copyCaptainLogWeekPlan, captainLogAvailableToday, saveCaptainLogPlan, captainLogLibrary, saveCaptainLogPrompt, deleteCaptainLogPrompt, activities, recordActivity, responses, status, submit };
+  const mergeStudentLogs = (classId, studentId, logs) => {
+    if (!logs.length) return;
+    const all = readAll(), key = `${classWeek(classId)}|${studentId}`;
+    const merged = new Map((all.responses?.[key] ?? []).map((entry) => [entry.promptId, entry]));
+    for (const log of logs) if (!merged.has(log.promptId)) merged.set(log.promptId, log);
+    all.responses = { ...(all.responses ?? {}), [key]: [...merged.values()] };
+    write(all);
+  };
+  return { requirement, setRequirement, activeCaptainLogWeek, setActiveCaptainLogWeek, captainLogPlan, captainLogChoices, captainLogObligations, recordStudentVisit, captainLogWeekPlan, saveCaptainLogWeekPlan, copyCaptainLogWeekPlan, captainLogAvailableToday, saveCaptainLogPlan, captainLogLibrary, saveCaptainLogPrompt, deleteCaptainLogPrompt, activities, recordActivity, responses, status, submit, mergeStudentLogs };
 }

@@ -40,7 +40,7 @@ import {
 } from "./todays-mission.mjs";
 import { createPB002JClasswideClient } from "./pb-002j-classwide-client.mjs";
 import { createPB002JClasswideController } from "./pb-002j-classwide-controller.mjs";
-import { createEvidenceFoundation, EVIDENCE_TYPES, PILOT_ACTIVITY, PILOT_TEACHER_EVIDENCE } from "./evidence-foundation.mjs";
+import { createEvidenceFoundation, EVIDENCE_TYPES, PILOT_TEACHER_EVIDENCE } from "./evidence-foundation.mjs";
 import { createEvidenceDriveSetup, DRIVE_SETUP_STATUS, PILOT_DRIVE_DESTINATION } from "./evidence-drive-setup.mjs";
 import { createEvidenceUploadClient } from "./evidence-upload-client.mjs";
 import { createEvidenceGovernanceDraft, EVIDENCE_GOVERNANCE_OPTIONS, EVIDENCE_GOVERNANCE_STATUS } from "./evidence-governance.mjs";
@@ -215,11 +215,92 @@ async function saveLessonStepToService(classId, card) {
   return result;
 }
 
+const missionWorkspaceByClass = new Map();
+const pendingMissionWorkKey = "thinkamigbob.pending-mission-work.v1";
+
+function missionSettings(classId) {
+  if (!classId) return {};
+  if (missionWorkspaceByClass.has(classId)) return missionWorkspaceByClass.get(classId).settings ?? {};
+  const state = session.read();
+  if (productionIdentityConfig.enabled && !state.teacherId?.startsWith("teacher-preview") && !state.studentId?.startsWith("student-preview")) return {};
+  try { return JSON.parse(window.localStorage.getItem(`thinkamigbob.mission-settings.${classId}`) || "{}"); }
+  catch { return {}; }
+}
+
+async function saveMissionSettings(classId, patch) {
+  if (!classId) return false;
+  const state = session.read();
+  const current = missionSettings(classId);
+  const settings = { ...current, ...patch, plans: { ...current.plans, ...patch.plans } };
+  if (!productionIdentityConfig.enabled || state.teacherId === "teacher-preview-1") {
+    window.localStorage.setItem(`thinkamigbob.mission-settings.${classId}`, JSON.stringify(settings));
+    return true;
+  }
+  const result = await classroomLesson.saveWorkspace({ classId, settings: {
+    ...patch, ...(patch.plans ? { plan: Object.values(patch.plans)[0] } : {}),
+  } });
+  if (!result.ok) return false;
+  missionWorkspaceByClass.set(classId, { ...missionWorkspaceByClass.get(classId), settings });
+  return true;
+}
+
+function applyMissionSettings(classId, settings = {}) {
+  if (settings.activeWeek) weeklyReflections.setActiveCaptainLogWeek(classId, settings.activeWeek);
+  Object.values(settings.plans ?? {}).forEach((plan) => weeklyReflections.saveCaptainLogWeekPlan(classId, plan));
+}
+
+async function loadMissionWorkspace(classId, state) {
+  if (!productionIdentityConfig.enabled || !classId || state.teacherId === "teacher-preview-1" || state.studentId === "student-preview-1") return;
+  const query = { since: startOfLocalWeek(Date.now()) };
+  if (state.role === PLATFORM_ROLES.TEACHER) query.classId = classId;
+  const result = await classroomLesson.workspace(query);
+  const active = session.read();
+  if (active.role !== state.role || active.teacherId !== state.teacherId || active.studentId !== state.studentId ||
+      (state.role === PLATFORM_ROLES.TEACHER ? currentTeacherClass(active.teacherId)?.id : active.classId) !== classId) return;
+  if (!result.ok) {
+    missionWorkspaceByClass.set(classId, { ...missionWorkspaceByClass.get(classId), unavailable: true });
+    return;
+  }
+  missionWorkspaceByClass.set(classId, result);
+  applyMissionSettings(classId, result.settings);
+  if (state.role === PLATFORM_ROLES.STUDENT) weeklyReflections.mergeStudentLogs(classId, state.studentId, result.logs ?? []);
+}
+
+function pendingMissionWork() {
+  try { return JSON.parse(window.sessionStorage.getItem(pendingMissionWorkKey) || "[]"); }
+  catch { return []; }
+}
+
+async function syncMissionWork(state, entry) {
+  if (!productionIdentityConfig.enabled || state.studentId === "student-preview-1") return true;
+  if (entry) {
+    const row = { classId: state.classId, studentId: state.studentId, entry };
+    const entries = pendingMissionWork();
+    if (!entries.some((item) => item.classId === row.classId && item.studentId === row.studentId && item.entry.id === entry.id)) {
+      try { window.sessionStorage.setItem(pendingMissionWorkKey, JSON.stringify([...entries, row])); }
+      catch { return (await classroomLesson.saveWorkspace(entry)).ok; }
+    }
+  }
+  const rows = pendingMissionWork().filter((item) => item.classId === state.classId && item.studentId === state.studentId);
+  for (const row of rows) {
+    const active = session.read();
+    if (active.studentId !== state.studentId || active.classId !== state.classId) return false;
+    const result = await classroomLesson.saveWorkspace(row.entry);
+    if (!result.ok) return false;
+    window.sessionStorage.setItem(pendingMissionWorkKey, JSON.stringify(pendingMissionWork().filter((item) =>
+      item.classId !== row.classId || item.studentId !== row.studentId || item.entry.id !== row.entry.id)));
+  }
+  return true;
+}
+
 async function loadLessonStepsFromService(state = session.read()) {
   if (!productionIdentityConfig.enabled) return { ok: true, localPreview: true };
   const classId = state.role === PLATFORM_ROLES.STUDENT ? state.classId : currentTeacherClass(state.teacherId)?.id;
   if (!classId) return { ok: false, error: "class-not-selected" };
-  const result = state.role === PLATFORM_ROLES.STUDENT ? await classroomLesson.studentSteps() : await classroomLesson.teacherSteps(classId);
+  const [result] = await Promise.all([
+    state.role === PLATFORM_ROLES.STUDENT ? classroomLesson.studentSteps() : classroomLesson.teacherSteps(classId),
+    loadMissionWorkspace(classId, state),
+  ]);
   const active = session.read();
   if (state.role === PLATFORM_ROLES.TEACHER && (active.teacherId !== state.teacherId || currentTeacherClass(active.teacherId)?.id !== classId)) return result;
   if (!result.ok) { classroomLessonServiceNotice = "The secure classroom service is temporarily unavailable."; return result; }
@@ -972,7 +1053,11 @@ function currentEvidenceActivity() {
     const assignment = backupAssignments.get(state.classId);
     if (assignment?.status === "released") return assignment.title;
   }
-  return todaysMission.read().title || PILOT_ACTIVITY;
+  const classId = state.role === PLATFORM_ROLES.STUDENT ? state.classId : currentTeacherClass(state.teacherId)?.id;
+  const configured = missionSettings(classId).activity;
+  if (configured !== undefined) return configured;
+  if (productionIdentityConfig.enabled && state.role === PLATFORM_ROLES.STUDENT && state.studentId !== "student-preview-1") return "";
+  return todaysMission.read().title || "";
 }
 
 function teacherClassOptions(teacherId) {
@@ -1010,7 +1095,7 @@ function classReadiness(classId) {
 }
 
 function currentRotationWeek(classId) {
-  const saved = Number(classSetupProfiles.profile(classId)?.rotationWeek);
+  const saved = Number(missionSettings(classId).activeWeek ?? classSetupProfiles.profile(classId)?.rotationWeek);
   if (Number.isInteger(saved) && saved >= 1 && saved <= 7) return saved;
   return weeklyReflections.activeCaptainLogWeek(classId);
 }
@@ -1020,6 +1105,7 @@ function saveCurrentRotationWeek(classId, requestedWeek) {
   const profile = classSetupProfiles.profile(classId) ?? {};
   classSetupProfiles.save(classId, { ...profile, rotationWeek: week });
   weeklyReflections.setActiveCaptainLogWeek(classId, week);
+  void saveMissionSettings(classId, { activeWeek: week });
   return week;
 }
 
@@ -1354,14 +1440,15 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked 
   }
   const sidePathLaunches = [...sidePathsByUrl.values()].map(({ url, title }) =>
     `<a class="platform-school-start-launch-link platform-school-start-launch-link-side-path" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml(title || "Side Path")}</strong></a>`).join("");
-  const toolLaunches = STUDENT_WORKSHOP_TOOLS.map(({ name, url, description, theme, artwork = `${theme}-art` }) =>
+  const selectedTools = missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
+  const toolLaunches = STUDENT_WORKSHOP_TOOLS.filter(({ theme }) => selectedTools.includes(theme)).map(({ name, url, description, theme, artwork = `${theme}-art` }) =>
     `<a class="platform-school-start-launch-link platform-workshop-program platform-workshop-program-${theme}" href="${url}" target="_blank" rel="noopener noreferrer">
       <img class="platform-workshop-program-title" src="./assets/images/workshop-launcher/${theme}-title.webp" alt="${name}" loading="lazy">
       <img class="platform-workshop-program-art" src="./assets/images/workshop-launcher/${artwork}.webp" alt="" loading="lazy">
       <small>${description}</small>
     </a>`).join("");
   const researchMarkup = assignedResearch.topic || assignedResearch.links.length ? `<section class="platform-assigned-research platform-assigned-research-student" aria-labelledby="assigned-research-student-title"><p class="platform-student-section-label">Teacher links</p><h3 id="assigned-research-student-title">Research</h3>${assignedResearch.topic ? `<p>${escapeHtml(assignedResearch.topic)}</p>` : ""}${assignedResearch.links.length ? `<div class="platform-assigned-research-links">${assignedResearch.links.map((link) => `<button type="button" data-action="open-assigned-research" data-research-url="${escapeHtml(link.url)}">${escapeHtml(link.title)}</button>`).join("")}</div>` : ""}</section>` : "";
-  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? " aria-disabled=\"true\"" : ""}>${locked ? `<p class="platform-student-prompt-gate">🔒 Finish the Captain’s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step 2</p><h2 id="student-todays-lesson-title">Inventor’s Workshop</h2></div></div><p>Follow the mission orders. Use the machines you need.</p>${activityDirectionsStudentMarkup(classId)}<section class="platform-school-start-launcher platform-school-start-launcher-inline" aria-labelledby="school-start-launcher-title"><h3 id="school-start-launcher-title">Auxiliary Machines</h3><div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>
+  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? " aria-disabled=\"true\"" : ""}>${locked ? `<p class="platform-student-prompt-gate">🔒 Finish the Captain’s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step 2</p><h2 id="student-todays-lesson-title">Inventor’s Workshop</h2></div></div><p>Follow the mission orders. Use the machines you need.</p>${activityDirectionsStudentMarkup(classId)}<section class="platform-school-start-launcher platform-school-start-launcher-inline" aria-labelledby="school-start-launcher-title"><h3 id="school-start-launcher-title">Auxiliary Machines</h3>${toolLaunches ? `<div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>` : "<p>Your teacher hasn’t opened any machines.</p>"}
     <section aria-labelledby="student-side-paths-title">
       <h4 id="student-side-paths-title">Side Paths</h4>
       ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : "<p>No Side Paths assigned yet.</p>"}
@@ -1473,16 +1560,17 @@ function weeklyEvidenceMarkup(state) {
 }
 
 function evidenceCaptureMarkup() {
-  const activity = escapeHtml(currentEvidenceActivity());
-  const items = evidenceFoundation.timeline(session.read());
+  const activity = escapeHtml(currentEvidenceActivity() || "No activity set");
+  const items = evidenceFoundation.timeline(session.read()).filter((item) => !productionIdentityConfig.enabled || item.savedAt);
   const draft = evidenceDraft;
   const inputAccept = draft?.type === EVIDENCE_TYPES.VIDEO ? "video/*" : draft?.type === EVIDENCE_TYPES.MORE ? "*/*" : "image/*";
-  const needsFile = draft && draft.type !== EVIDENCE_TYPES.REFLECTION;
+  const needsFile = draft && ![EVIDENCE_TYPES.REFLECTION, EVIDENCE_TYPES.SLIDES].includes(draft.type);
   return `
     <div class="platform-evidence-workspace">
       <div class="platform-evidence-context"><span>Current activity</span><strong>${activity}</strong><small>Added automatically to new evidence</small></div>
       <div class="platform-evidence-actions" aria-label="Add evidence">
         ${["Photo", "Screenshot", "Video", "Reflection", "More Evidence"].map((type) => `<button type="button" data-action="evidence-start" data-evidence-type="${type}">${type}</button>`).join("")}
+        <button type="button" data-action="evidence-start" data-evidence-type="Google Slides">Google Slides</button>
         <button class="platform-button platform-button-secondary" type="button" data-action="evidence-open-log" aria-controls="student-evidence-log" aria-expanded="${evidenceLogOpen}">${evidenceLogOpen ? "Close Evidence Log" : "Open Evidence Log"}</button>
       </div>
       <div class="platform-evidence-drop" tabindex="0">
@@ -1491,7 +1579,7 @@ function evidenceCaptureMarkup() {
       </div>
       ${draft ? `<section class="platform-evidence-capture" aria-labelledby="evidence-capture-title">
         <p class="platform-stem-work-label">Capture</p><h4 id="evidence-capture-title" tabindex="-1">Add ${escapeHtml(draft.type)}</h4>
-        ${needsFile ? `<label class="platform-evidence-file">Choose ${draft.type.toLowerCase()}<input data-evidence-file type="file" accept="${inputAccept}"></label>` : `<label for="evidence-reflection">What did you try, notice, or change?</label><textarea id="evidence-reflection" data-evidence-reflection maxlength="600" rows="4">${escapeHtml(draft.detail || "")}</textarea>`}
+        ${needsFile ? `<label class="platform-evidence-file">Choose ${draft.type.toLowerCase()}<input data-evidence-file type="file" accept="${inputAccept}"></label>` : draft.type === EVIDENCE_TYPES.SLIDES ? `<div><a href="https://slides.google.com/create" target="_blank" rel="noopener noreferrer">Open a blank Google Slides presentation</a><label for="evidence-slides-link">Paste your presentation’s share link<input id="evidence-slides-link" data-evidence-slides-link type="url" maxlength="512" value="${escapeHtml(draft.detail || "")}"></label><p>Give your teacher access in Google Slides before saving the link.</p></div>` : `<label for="evidence-reflection">What did you try, notice, or change?</label><textarea id="evidence-reflection" data-evidence-reflection maxlength="600" rows="4">${escapeHtml(draft.detail || "")}</textarea>`}
         ${isCameraEvidence(draft.type) && !draft.hasSelection ? `<div data-evidence-camera>
           <video data-evidence-camera-preview autoplay muted playsinline hidden aria-label="Live camera preview"></video>
           <p data-evidence-camera-status role="status"></p>
@@ -1506,10 +1594,10 @@ function evidenceCaptureMarkup() {
       </section>` : ""}
       <p class="platform-evidence-notice" role="status" aria-live="polite">${escapeHtml(evidenceNotice)}</p>
       <section class="platform-evidence-log" id="student-evidence-log" aria-labelledby="evidence-log-title"${evidenceLogOpen ? "" : " hidden"}>
-        <div><p class="platform-stem-work-label">Fictional pilot data</p><h4 id="evidence-log-title" tabindex="-1">Evidence Timeline</h4></div>
+        <div>${productionIdentityConfig.enabled ? "" : '<p class="platform-stem-work-label">Fictional pilot data</p>'}<h4 id="evidence-log-title" tabindex="-1">Evidence Timeline</h4></div>
         <ol>${items.map((item) => `<li><span class="platform-evidence-type">${escapeHtml(item.type)}</span><div><strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.activity)} · ${escapeHtml(item.time)}</p><small>${escapeHtml(item.detail)}</small></div></li>`).join("")}</ol>
       </section>
-      <p class="platform-evidence-boundary">Fictional pilot only. Photo and Screenshot use the teacher-owned Drive when the local pilot service is running; all other evidence remains in this browser session.</p>
+      <p class="platform-evidence-boundary">${productionIdentityConfig.enabled ? "Your teacher can see evidence details and available previews. Google Slides access is managed in Google Drive." : "Fictional pilot only. Photo and Screenshot use the teacher-owned Drive when the local pilot service is running; all other evidence remains in this browser session."}</p>
     </div>`;
 }
 
@@ -1652,9 +1740,9 @@ function shell(content, { title, eyebrow = "Platform Foundation", subtitle = "",
       </a>
       ${teacherContext ? `
         <nav class="platform-teacher-menu" aria-label="Teacher tools">
-          <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_DASHBOARD ? " is-active" : ""}"><summary>Today</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Teacher Command Center</strong><a href="#${ROUTES.TEACHER_DASHBOARD}">Run Today’s Class</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-todays-resources">Today’s Resources</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-live-lesson-dashboard">Live Lesson Dashboard</a></div></details>
+          <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_DASHBOARD ? " is-active" : ""}"><summary>Today</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Teacher Command Center</strong><a href="#${ROUTES.TEACHER_DASHBOARD}">Run Today’s Class</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-workshop">Inventor’s Workshop</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-live-lesson-dashboard">Live Lesson Dashboard</a></div></details>
           <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_CLASSES ? " is-active" : ""}"><summary>Classes</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Manage Classes</strong><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-schedule">Class Schedule</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-sharing">Share Setup &amp; Messages</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-create-classroom">Create Classroom &amp; Add Students</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-setup-tools">Connections &amp; Safeguards</a></div></details>
-          <details class="platform-teacher-menu-category"><summary>Evidence</summary><div class="platform-teacher-menu-panel"><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-evidence-tools">Student Evidence</a></div></details>
+          <details class="platform-teacher-menu-category"><summary>Evidence</summary><div class="platform-teacher-menu-panel"><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-data">Student Evidence</a></div></details>
           <details class="platform-teacher-menu-category"><summary>Account</summary><div class="platform-teacher-menu-panel"><button type="button" data-action="reserved-nav" data-label="Settings">Settings</button><button type="button" data-action="sign-out">Sign Out</button></div></details>
         </nav>
       ` : signedIn ? '<button class="platform-button platform-button-quiet" type="button" data-action="sign-out">Sign out</button>' : ""}
@@ -2336,6 +2424,128 @@ function handleNamePickerAction(action, documentRef = document) {
   return true;
 }
 
+function missionGoalsMarkup(goals) {
+  return goals.length ? `<ul>${goals.map((goal) => `<li>${escapeHtml(goal)}</li>`).join("")}</ul>` : "<p>No goals set for this class.</p>";
+}
+
+function teacherMissionRouteMarkup(classId) {
+  const settings = missionSettings(classId);
+  const selected = settings.tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
+  const steps = activityDirections.releasedForStudents(classId);
+  const required = weeklyReflections.requirement(classId);
+  const progress = missionWorkspaceByClass.get(classId)?.progress;
+  const activity = currentEvidenceActivity();
+  const route = [
+    ["teacher-mission-briefing", "mission-briefing", "Mission Briefing", settings.goals?.[0] || "No goal set"],
+    ["teacher-mission-workshop", "inventors-workshop", "Inventor’s Workshop", `${selected.length} machines open · ${steps.length} released lesson steps`],
+    ["teacher-mission-evidence", "evidence-vault", "Evidence Vault", activity || "No activity set"],
+    ["teacher-mission-captains-log", "captains-log", "Captain’s Log", progress ? `${progress.filter((student) => student.completed < required).length} students still due · ${required} per student` : `${required} per student this week`],
+  ];
+  return `<nav class="platform-teacher-mission-route" aria-label="Mission route">
+    ${route.map(([id, icon, title, summary], index) =>
+      `<a href="#${id}"><img src="./assets/images/student-path/${icon}-brass-badge.png" alt="">
+        <span><strong>${index + 1}. ${title}</strong><small>${escapeHtml(summary)}</small></span></a>`).join("")}
+  </nav>`;
+}
+
+function teacherAuxiliaryMachinesMarkup(classId) {
+  const selected = missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
+  return `<section aria-labelledby="teacher-auxiliary-machines-title">
+    <h3 id="teacher-auxiliary-machines-title">Auxiliary Machines</h3>
+    <p>Check which machines students can open from Inventor’s Workshop.</p>
+    <form data-form="teacher-mission-tools">
+      <div class="platform-teacher-machine-grid">${STUDENT_WORKSHOP_TOOLS.map(({ name, theme }) =>
+        `<label><input type="checkbox" name="tool" value="${theme}"${selected.includes(theme) ? " checked" : ""}>
+          <img src="./assets/images/workshop-launcher/${theme}-title.webp" alt=""><span>${escapeHtml(name)}</span></label>`).join("")}</div>
+      <button type="submit">Save Auxiliary Machines</button>
+      <p data-mission-settings-status role="status"></p>
+    </form>
+  </section>`;
+}
+
+function missionWorkReviewMarkup(classId) {
+  const state = missionWorkspaceByClass.get(classId);
+  const progress = state?.progress;
+  const required = weeklyReflections.requirement(classId);
+  const remaining = progress?.filter((student) => student.completed < required) ?? [];
+  const kind = state?.filter === "captains-log" ? "captains-log" : "evidence";
+  return `<section id="teacher-mission-data" data-mission-work-review aria-labelledby="teacher-mission-data-title">
+    <h3 id="teacher-mission-data-title" tabindex="-1">Student Evidence &amp; Captain’s Log Data</h3>
+    <div class="platform-actions">
+      <button type="button" data-action="load-mission-data" data-kind="evidence" aria-pressed="${kind === "evidence"}">Evidence</button>
+      <button type="button" data-action="load-mission-data" data-kind="captains-log" aria-pressed="${kind === "captains-log"}">Captain’s Log Data</button>
+      <button type="button" data-action="load-mission-data" data-kind="${kind}" data-offset="${state?.offset ?? 0}">Refresh</button>
+    </div>
+    ${kind === "captains-log" && progress ? `<p><strong>${remaining.length} of ${progress.length} students still need to finish this week.</strong></p>
+      ${remaining.length ? `<ul>${remaining.map((student) => `<li>${escapeHtml(student.student)} · ${student.completed} of ${required} complete</li>`).join("")}</ul>` : ""}` : ""}
+    <p data-mission-work-status role="status">${state?.unavailable ? "The classroom service could not be reached." : !state?.work ? "Choose a view to load class data." : state.work.length ? "" : "No student entries in this view yet."}</p>
+    ${state?.work?.length ? `<ul class="platform-mission-work-list">${state.work.map((row) =>
+      `<li><button type="button" data-action="open-mission-work" data-entry-id="${escapeHtml(row.id)}" data-student-id="${escapeHtml(row.studentId)}">
+        <strong>${escapeHtml(row.student)}</strong> · ${escapeHtml(row.title || row.activity || "Captain’s Log")}
+        <small>${escapeHtml(new Date(row.savedAt).toLocaleString())}</small>
+      </button></li>`).join("")}</ul>` : ""}
+    <div class="platform-actions">
+      ${state?.offset ? `<button type="button" data-action="load-mission-data" data-kind="${kind}" data-offset="${state.offset - 40}">Previous entries</button>` : ""}
+      ${state?.work?.length === 40 ? `<button type="button" data-action="load-mission-data" data-kind="${kind}" data-offset="${(state.offset ?? 0) + 40}">More entries</button>` : ""}
+    </div>
+    <div data-mission-work-detail tabindex="-1"></div>
+  </section>`;
+}
+
+function missionWorkDetailMarkup(entry) {
+  const preview = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(entry.thumbnail || "")
+    ? `<img src="${entry.thumbnail}" alt="Student evidence preview">` : "";
+  const slides = /^https:\/\/docs\.google\.com\/presentation\/d\/[A-Za-z0-9_-]+(?:\/.*)?$/.test(entry.slidesUrl || "")
+    ? `<a href="${escapeHtml(entry.slidesUrl)}" target="_blank" rel="noopener noreferrer">Open Google Slides</a>` : "";
+  return `<h4>${escapeHtml(entry.title || entry.prompt || "Captain’s Log")}</h4>
+    <p>${escapeHtml(entry.activity || "No activity set")} · ${escapeHtml(new Date(entry.savedAt).toLocaleString())}</p>
+    ${preview}${slides}
+    ${entry.type && !preview && !slides && !entry.detail ? `<p>${escapeHtml(entry.type)} · no preview available</p>` : ""}
+    ${entry.detail || entry.explanation ? `<p>${escapeHtml(entry.detail || entry.explanation)}</p>` : ""}
+    ${entry.followUps?.length ? `<dl>${entry.followUps.map(({ question, answer }) => `<dt>${escapeHtml(question)}</dt><dd>${escapeHtml(answer)}</dd>`).join("")}</dl>` : ""}`;
+}
+
+function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBank, className) {
+  if (!classId) return "<p>Select a class to plan its mission.</p>";
+  const activity = currentEvidenceActivity();
+  const steps = activityDirections.releasedForStudents(classId);
+  const sidePaths = steps.flatMap(({ resources }) => resources ?? []).filter(({ mediaType, url }) => mediaType === "side-path" && url);
+  const progress = missionWorkspaceByClass.get(classId)?.progress;
+  const required = weeklyReflections.requirement(classId);
+  const remaining = progress?.filter((student) => student.completed < required).length;
+  return `<div class="platform-teacher-mission-workspace">
+    <section class="platform-teacher-mission-step" id="teacher-mission-briefing">
+      <h2>Mission Briefing</h2>
+      ${missionGoalsMarkup(missionSettings(classId).goals ?? [])}
+      <button type="button" data-action="open-class-readiness" data-readiness-focus="mission">Edit Today’s Plan</button>
+    </section>
+    <section class="platform-teacher-mission-step" id="teacher-mission-workshop">
+      <h2>Inventor’s Workshop</h2>
+      ${teacherAuxiliaryMachinesMarkup(classId)}
+      <h3>Side Paths</h3>
+      <p>Add a Side Path to a lesson step and release the step to show it here.</p>
+      ${sidePaths.length ? `<ul>${sidePaths.map(({ title }) => `<li>${escapeHtml(title || "Side Path")}</li>`).join("")}</ul>` : "<p>No Side Paths released with lesson steps.</p>"}
+      ${activityDirectionsStudentMarkup(classId)}
+      ${todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, className)}
+    </section>
+    <section class="platform-teacher-mission-step" id="teacher-mission-evidence">
+      <h2>Evidence Vault</h2>
+      <form data-form="teacher-evidence-activity">
+        <label>Current activity<input name="activity" maxlength="100" value="${escapeHtml(activity)}" placeholder="No activity set"></label>
+        <button type="submit">Save Activity</button>
+        <p data-mission-settings-status role="status"></p>
+      </form>
+      ${missionWorkReviewMarkup(classId)}
+    </section>
+    <section class="platform-teacher-mission-step" id="teacher-mission-captains-log">
+      <h2>Captain’s Log</h2>
+      ${remaining === undefined ? "" : `<p data-captains-progress>${remaining} of ${progress.length} students still need to finish this week.</p>`}
+      <button type="button" data-action="load-mission-data" data-kind="captains-log" data-jump-to-data>Teacher Data</button>
+      ${captainsLogPlannerMarkup(classId)}
+    </section>
+  </div>`;
+}
+
 function teacherDashboardView(state) {
   const teacher = getTeacherById(state.teacherId);
   const classRecord = currentTeacherClass(state.teacherId);
@@ -2381,9 +2591,10 @@ function teacherDashboardView(state) {
   const assignedResearch = readTeacherAssignedResearch(classRecord?.id);
   const researchLinkBank = readTeacherResearchLinkBank();
   return shell(`
-    <div class="platform-command-layout platform-command-layout-no-sidebar">
+    <div class="platform-command-layout platform-command-layout-no-sidebar platform-teacher-mission-layout">
       ${classroomDemoModeIsEnabled() ? `<aside class="platform-classroom-demo-banner"><div><p class="platform-command-label">Populated mock view</p><strong>Fictional classroom-use data is active</strong><span>Explore the dashboard as if this class has been using the platform.</span></div><a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_TEACHER}">Return to Regular Preview</a></aside>` : ""}
       <section class="platform-today-board" aria-label="Today">
+        ${classRecord ? teacherMissionRouteMarkup(classRecord.id) : ""}
         <section class="platform-teacher-overview platform-visual-zone platform-zone-today" aria-labelledby="teacher-overview-title">
           <div>
             <p class="platform-command-label">Teacher workspace</p>
@@ -2434,8 +2645,7 @@ function teacherDashboardView(state) {
               <p data-classroom-window-status role="status"></p>
             </div>
           </div>
-          ${todaysLessonTeacherMarkup(classRecord?.id, assignedResearch, researchLinkBank, className)}
-          ${captainsLogPlannerMarkup(classRecord?.id)}
+          ${teacherMissionWorkspaceMarkup(classRecord?.id, assignedResearch, researchLinkBank, className)}
           <section id="teacher-timer-card" class="platform-command-card platform-command-card-timer" hidden>
             <p class="platform-command-label">Class timing</p>
             <h3>Today’s Class Timer</h3>
@@ -3004,9 +3214,9 @@ function studentDashboardView(state) {
       <section class="platform-student-goal platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-left" aria-labelledby="current-goal-title">
         <p class="platform-student-section-label">Step 1</p>
         <div class="platform-student-step-heading"><img src="./assets/images/student-path/mission-briefing-brass-badge.png" alt=""><h2 id="current-goal-title">Mission Briefing</h2></div>
-        <div data-pb002j-current-goal>
-          <p class="platform-student-empty-state">Checking your goal…</p>
-        </div>
+        ${missionSettings(state.classId).goals
+          ? missionGoalsMarkup(missionSettings(state.classId).goals)
+          : '<div data-pb002j-current-goal><p class="platform-student-empty-state">Checking your goal…</p></div>'}
         ${weeklyEvidenceMarkup(state)}
         <div class="platform-student-captains-log-brief" data-captains-log-obligation="${promptGate ? "due" : "clear"}">
           <strong>Captain’s Log: ${reflectionStatus.remaining} prompt${reflectionStatus.remaining === 1 ? "" : "s"} left this week</strong>
@@ -3824,6 +4034,21 @@ async function handleSubmit(event) {
     if (status) status.textContent = result.ok ? `Saved: ${result.required} response${result.required === 1 ? "" : "s"} required this week.` : "Choose a requirement from 0 to 5.";
     return;
   }
+  if (["teacher-mission-tools", "teacher-evidence-activity"].includes(form.dataset.form)) {
+    const classId = currentTeacherClass(session.read().teacherId)?.id;
+    const button = form.querySelector('[type="submit"]');
+    if (button.disabled) return;
+    button.disabled = true;
+    const toolsForm = form.dataset.form === "teacher-mission-tools";
+    const patch = toolsForm ? { tools: data.getAll("tool") } : { activity: String(data.get("activity") ?? "").trim() };
+    const saved = await saveMissionSettings(classId, patch);
+    if (!form.isConnected) return;
+    button.disabled = false;
+    const status = form.querySelector("[data-mission-settings-status]");
+    status.textContent = saved ? "Saved for this class." : "Couldn’t save for this class. Try again.";
+    if (saved) document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
+    return;
+  }
   if (form.dataset.form === "captains-log-plan") {
     const state = session.read();
     const classId = currentTeacherClass(state.teacherId)?.id;
@@ -3850,7 +4075,11 @@ async function handleSubmit(event) {
     const result = weeklyReflections.saveCaptainLogWeekPlan(classId, { week: Number(data.get("week")), days, required: requestedGoal });
     const status = form.querySelector("[data-captains-log-status]");
     if (status) status.textContent = result.ok ? `Saved: students complete ${result.plan.required} of ${CAPTAINS_LOG_WEEKDAYS.filter((day) => days[day].enabled).length} available Captain’s Logs in Week ${result.plan.week}.` : result.reason === "goal-exceeds-prompts" ? `Add more prompts or lower the weekly goal. Students cannot complete ${requestedGoal} different logs with fewer available prompts.` : result.reason === "goal-below-assigned" ? "Raise the weekly goal or change some assigned-day prompts to student choices." : "Every selected prompt needs text.";
-    if (result.ok) render();
+    if (result.ok) {
+      const shared = await saveMissionSettings(classId, { plans: { [result.plan.week]: result.plan }, activeWeek: currentRotationWeek(classId) });
+      if (status && !shared) status.textContent = "Saved in this browser. Sharing with students failed. Try saving again.";
+      if (shared && form.isConnected && classId) document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
+    }
     return;
   }
   if (form.dataset.form === "weekly-reflection") {
@@ -3872,6 +4101,8 @@ async function handleSubmit(event) {
     }
     if (!form.checkValidity()) { form.reportValidity(); return; }
     const followUps = [...form.querySelectorAll("[data-coaching-question]")].map((label) => ({ dok: Number(label.dataset.dok), question: label.dataset.question, answer: label.querySelector("textarea")?.value }));
+    const submitButton = form.querySelector("[data-weekly-reflection-submit]");
+    if (submitButton?.disabled) return;
     const result = weeklyReflections.submit(state.classId, state.studentId, {
       activity: activityChoice === "__other__" ? data.get("activityOther") : activityChoice,
       promptId: data.get("promptId"),
@@ -3889,7 +4120,21 @@ async function handleSubmit(event) {
       if (error) { error.hidden = false; error.textContent = "Choose an answer for every question and explain your learning with at least 10 characters."; }
       return;
     }
-    render();
+    if (submitButton) submitButton.disabled = true;
+    const response = weeklyReflections.responses(state.classId, state.studentId).at(-1);
+    const plan = weeklyReflections.captainLogWeekPlan(state.classId);
+    const prompt = Object.values(plan.days).find((day) => day.promptId === response.promptId)?.prompt;
+    const synced = await syncMissionWork(state, {
+      id: `log-${startOfLocalWeek(Date.now())}-${String(response.promptId || "prompt").replace(/[^\w-]/g, "-")}`,
+      kind: "captains-log", savedAt: Date.parse(response.submittedAt), response, activity: response.activity, prompt,
+    });
+    if (form.isConnected) {
+      if (synced) render();
+      else {
+        const error = form.querySelector("[data-weekly-reflection-error]");
+        if (error) { error.hidden = false; error.textContent = "Your log was saved here. It will be shared when the classroom service reconnects."; }
+      }
+    }
     return;
   }
   if (form.dataset.form === "find-production-class") {
@@ -4556,7 +4801,8 @@ async function createEvidenceThumbnail(draft) {
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
     canvas.getContext("2d").drawImage(media, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.65);
+    const thumbnail = canvas.toDataURL("image/jpeg", 0.65);
+    return thumbnail.length <= 22000 ? thumbnail : canvas.toDataURL("image/jpeg", 0.35);
   } catch {
     return "";
   } finally {
@@ -4571,7 +4817,13 @@ async function saveEvidenceDraft() {
   const state = session.read();
   const activity = currentEvidenceActivity();
   const error = document.querySelector("[data-evidence-error]");
-  const detail = draft?.type === EVIDENCE_TYPES.REFLECTION ? draft.detail : draft?.fileName;
+  const isSlides = draft?.type === EVIDENCE_TYPES.SLIDES;
+  const detail = isSlides ? document.querySelector("[data-evidence-slides-link]")?.value.trim()
+    : draft?.type === EVIDENCE_TYPES.REFLECTION ? draft.detail : draft?.fileName;
+  if (isSlides && !/^https:\/\/docs\.google\.com\/presentation\/d\/[A-Za-z0-9_-]+(?:\/.*)?$/.test(detail || "")) {
+    if (error) { error.hidden = false; error.textContent = "Paste a Google Slides presentation link."; }
+    return;
+  }
   if (!draft || !String(detail || "").trim()) {
     if (error) { error.hidden = false; error.textContent = "Add evidence before saving."; }
     return;
@@ -4580,7 +4832,7 @@ async function saveEvidenceDraft() {
   let driveEvidence = null;
   let driveFailure = "drive-upload-not-attempted";
   const canUpload = [EVIDENCE_TYPES.PHOTO, EVIDENCE_TYPES.SCREENSHOT].includes(draft.type) && draft.file;
-  if (canUpload) {
+  if (canUpload && !productionIdentityConfig.enabled) {
     const launch = await evidenceUploadClient.currentLaunch();
     driveFailure = launch.ok ? "fictional-student-session-required" : `launch-${launch.reason}`;
     if (launch.ok && state.studentId) {
@@ -4596,7 +4848,7 @@ async function saveEvidenceDraft() {
   const timelineDetail = driveEvidence ? `Teacher Drive pilot · ${driveEvidence.name}` : detail;
   const thumbnail = await thumbnailPromise;
   if (evidenceDraft !== draft) return;
-  const result = evidenceFoundation.save({ type: draft.type, title: draft.type === EVIDENCE_TYPES.REFLECTION ? "New reflection" : draft.fileName, activity, detail: timelineDetail, scope: state, thumbnail });
+  const result = evidenceFoundation.save({ type: draft.type, title: isSlides ? "Google Slides presentation" : draft.type === EVIDENCE_TYPES.REFLECTION ? "New reflection" : draft.fileName, activity: activity || "No activity set", detail: timelineDetail, scope: state, thumbnail });
   if (!result.ok) {
     if (error) { error.hidden = false; error.textContent = result.reason === "storage-unavailable" ? "Evidence could not be saved in this browser. Try again." : "Add evidence before saving."; }
     return;
@@ -4606,6 +4858,15 @@ async function saveEvidenceDraft() {
   evidenceNotice = driveEvidence
     ? "Evidence saved to the teacher-owned fictional pilot Drive and your timeline."
     : (canUpload ? `The Drive pilot was unavailable (${driveFailure}), so this evidence was saved only in your browser timeline.` : "Evidence saved to your pilot timeline.");
+  if (productionIdentityConfig.enabled && state.studentId !== "student-preview-1") {
+    const synced = await syncMissionWork(state, {
+      kind: "evidence", id: result.item.id, savedAt: result.item.savedAt, title: result.item.title, activity, type: draft.type,
+      detail, slidesUrl: isSlides ? detail : "", thumbnail: thumbnail.length <= 22000 ? thumbnail : "",
+    });
+    if (session.read().studentId !== state.studentId || session.read().classId !== state.classId) return;
+    evidenceNotice = synced ? "Evidence added to your teacher’s inbox."
+      : "Saved in this browser. Sharing is pending while the classroom service is unavailable.";
+  }
   renderEvidenceFoundation();
   const gallery = document.querySelector("[data-weekly-evidence]");
   if (gallery) gallery.outerHTML = weeklyEvidenceMarkup(state);
@@ -6584,7 +6845,8 @@ async function handleClick(event) {
     const sidePaths = [...action.closest(".platform-school-start-launcher").querySelectorAll("[data-student-side-paths strong]")]
       .map((title) => title.textContent).join(". ");
     const sidePathWords = sidePaths ? `Side Paths. ${sidePaths}.` : "No Side Paths assigned yet.";
-    const tools = STUDENT_WORKSHOP_TOOLS.map(({ name, description }) => `${name}. ${description}`).join(" ");
+    const visibleTools = new Set([...action.closest(".platform-school-start-launcher").querySelectorAll(".platform-workshop-program-title")].map((img) => img.alt));
+    const tools = STUDENT_WORKSHOP_TOOLS.filter(({ name }) => visibleTools.has(name)).map(({ name, description }) => `${name}. ${description}`).join(" ");
     const message = new SpeechSynthesisUtterance(`${tools} ${sidePathWords}`);
     message.rate = 0.86;
     message.onend = () => { action.setAttribute("aria-pressed", "false"); action.textContent = "Listen"; if (status) status.textContent = "Choose the tool you need."; };
@@ -6878,10 +7140,17 @@ async function handleClick(event) {
       const resources = classResourceSharing.read(classId).audienceRows.flatMap((row) => row.resources).filter(Boolean);
       todaysMission.save({ title: todayGoals[0], focus: todayGoals.join(" • "), builder: resources.some((item) => item.type === "Builder") ? TODAYS_MISSION_AVAILABILITY.AVAILABLE : TODAYS_MISSION_AVAILABILITY.NOT_PART, workshop: resources.some((item) => item.type === "Workshop") ? TODAYS_MISSION_AVAILABILITY.AVAILABLE : TODAYS_MISSION_AVAILABILITY.NOT_PART });
     }
+    const shared = await saveMissionSettings(classId, { goals: readiness.mission === "none" ? [] : todayGoals });
+    if (!form.isConnected) return;
+    if (!shared) {
+      let status = form.querySelector("[data-mission-settings-status]");
+      if (!status) { status = document.createElement("p"); status.dataset.missionSettingsStatus = ""; status.setAttribute("role", "status"); form.append(status); }
+      status.textContent = "Shared goals couldn’t be saved. Try applying the plan again.";
+      return;
+    }
     if (readiness.timer !== "saved") classTimerSchedule.save({ ...classTimerSchedule.read(), enabled: false });
     if (readiness.mission === "new") {
-      pendingScrollTarget = "teacher-todays-resources";
-      pendingOpenClassResourceEditor = true;
+      pendingScrollTarget = "teacher-mission-workshop";
     }
     render();
     return;
@@ -7526,6 +7795,52 @@ async function handleClick(event) {
     navigate(ROUTES.TEACHER_CLASSES);
     return;
   }
+  if (["load-mission-data", "open-mission-work"].includes(action.dataset.action)) {
+    const state = session.read(), classId = currentTeacherClass(state.teacherId)?.id;
+    const review = document.querySelector("[data-mission-work-review]");
+    if (!classId || !review) return;
+    const status = review.querySelector("[data-mission-work-status]");
+    const detail = review.querySelector("[data-mission-work-detail]");
+    if (action.hasAttribute("data-jump-to-data")) {
+      review.scrollIntoView({ behavior: "smooth", block: "start" });
+      review.querySelector("h3")?.focus({ preventScroll: true });
+      review.classList.add("is-highlighted");
+    }
+    if (!productionIdentityConfig.enabled || state.teacherId === "teacher-preview-1") {
+      status.textContent = "Class data is available when signed in as a teacher.";
+      return;
+    }
+    action.disabled = true;
+    status.textContent = "Loading class data…";
+    if (action.dataset.action === "open-mission-work") {
+      const result = await classroomLesson.workspace({ classId, entryId: action.dataset.entryId, studentId: action.dataset.studentId });
+      if (!review.isConnected) return;
+      action.disabled = false;
+      status.textContent = result.ok ? "" : "Couldn’t open this entry. Try again.";
+      if (result.ok) { detail.innerHTML = missionWorkDetailMarkup(result.entry); detail.focus(); }
+      return;
+    }
+    const kind = action.dataset.kind, offset = Number(action.dataset.offset || 0);
+    const result = await classroomLesson.workspace({ classId, kind, offset, since: startOfLocalWeek(Date.now()) });
+    if (!review.isConnected || currentTeacherClass(session.read().teacherId)?.id !== classId) return;
+    action.disabled = false;
+    if (!result.ok) { status.textContent = "Couldn’t load class data. Try refreshing."; return; }
+    missionWorkspaceByClass.set(classId, { ...result, filter: kind, offset });
+    const highlight = review.classList.contains("is-highlighted");
+    review.outerHTML = missionWorkReviewMarkup(classId);
+    document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
+    const progress = document.querySelector("[data-captains-progress]");
+    if (progress && result.progress) {
+      const required = weeklyReflections.requirement(classId);
+      progress.textContent = `${result.progress.filter((student) => student.completed < required).length} of ${result.progress.length} students still need to finish this week.`;
+    }
+    if (highlight) {
+      const updated = document.querySelector("[data-mission-work-review]");
+      updated.classList.add("is-highlighted");
+      updated.querySelector("h3")?.focus({ preventScroll: true });
+    }
+    return;
+  }
   if (action.dataset.action === "open-teacher-dashboard-section") {
     event.preventDefault();
     pendingScrollTarget = action.dataset.scrollTarget ?? "";
@@ -7846,6 +8161,7 @@ async function handleClick(event) {
   }
   if (action.dataset.action === "sign-out") {
     window.sessionStorage.removeItem(BACKUP_ASSIGNMENT_SESSION_KEY);
+    missionWorkspaceByClass.clear();
     evidenceLogOpen = false;
     stopVoiceMeter();
     resetEvidenceDraft();
@@ -9476,12 +9792,28 @@ async function startPlatform() {
     else if (result.ok && result.value.student?.id && result.value.student?.classId) session.signInStudent(result.value.student.classId, result.value.student.id);
     else if (result.ok) session.signOut();
     if (result.ok && (result.value.teacher?.id || result.value.student?.id)) await loadLessonStepsFromService(session.read());
+    if (result.ok && result.value.student?.id) void syncMissionWork(session.read());
   }
   render();
   enterStandaloneClassroomDisplayMode();
   if (floatingBobRoamingInterval === null) scheduleNextBobMove();
 }
 
+async function refreshStudentMissionWorkspace() {
+  const state = session.read();
+  if (!productionIdentityConfig.enabled || state.role !== PLATFORM_ROLES.STUDENT ||
+      state.studentId === "student-preview-1" || currentRoute() !== ROUTES.STUDENT_DASHBOARD) return;
+  const before = JSON.stringify(missionSettings(state.classId));
+  await syncMissionWork(state);
+  await loadMissionWorkspace(state.classId, state);
+  const active = session.read();
+  if (active.studentId === state.studentId && active.classId === state.classId &&
+      !evidenceDraft && !document.querySelector('[data-form="weekly-reflection"]:focus-within') &&
+      before !== JSON.stringify(missionSettings(state.classId))) render();
+}
+
+window.addEventListener("focus", refreshStudentMissionWorkspace);
+window.addEventListener("online", refreshStudentMissionWorkspace);
 void startPlatform();
 function captainLogEditorWeek(classId) {
   try { return Math.max(1, Math.min(7, Number(JSON.parse(window.localStorage.getItem(CAPTAINS_LOG_EDITOR_WEEK_KEY) || "{}")[classId] ?? weeklyReflections.activeCaptainLogWeek(classId)))); }

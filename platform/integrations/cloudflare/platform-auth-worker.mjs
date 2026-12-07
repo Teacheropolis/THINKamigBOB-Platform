@@ -1,3 +1,4 @@
+import { classroomMissionWorkspace } from "./classroom-mission-workspace.mjs";
 import { createPlatformAuthD1Repository, PLATFORM_SESSION_COOKIE } from "./platform-auth-d1-repository.mjs";
 import { evaluatePlatformAuditPolicy } from "./platform-audit-policy.mjs";
 import { evaluateAuditRetentionHealth } from "./audit-retention-health.mjs";
@@ -12,6 +13,7 @@ const REVOKE_SESSION_PATH = "/internal/identity/v1/revoke-session";
 const CLASSROOMS_PATH = "/internal/classroom/v1/classrooms";
 const STUDENT_BOB_NAME_PATH = "/internal/classroom/v1/student-bob-name";
 const CLASS_ROSTER_PATH = "/internal/classroom/v1/roster";
+const MISSION_WORKSPACE_PATH = "/internal/classroom/v1/mission-workspace";
 const LESSON_STEPS_PATH = "/internal/classroom/v1/lesson-steps";
 const AUDIT_RETENTION_STATUS_PATH = "/internal/operations/v1/audit-retention";
 const MAX_BODY_BYTES = 32768;
@@ -42,7 +44,7 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
       const auditPolicy = evaluatePlatformAuditPolicy(env);
       const productionReady = env?.PRODUCTION_ENABLED === "true" && typeof env?.AUTH_DB?.prepare === "function" && Boolean(env?.CLASSROOM_CODE_HASH_KEY) && auditPolicy.ready;
       if (path === "/health") return json(200, { ok: true, productionReady });
-      if (![SESSION_PATH, CLASS_PATH, TEACHER_SESSION_PATH, STUDENT_ROSTER_PATH, STUDENT_SESSION_PATH, STUDENT_PICTURE_PATH, REVOKE_SESSION_PATH, CLASSROOMS_PATH, CLASS_ROSTER_PATH, STUDENT_BOB_NAME_PATH, LESSON_STEPS_PATH, AUDIT_RETENTION_STATUS_PATH].includes(path)) return json(404, { error: "not-found" });
+      if (![SESSION_PATH, CLASS_PATH, TEACHER_SESSION_PATH, STUDENT_ROSTER_PATH, STUDENT_SESSION_PATH, STUDENT_PICTURE_PATH, REVOKE_SESSION_PATH, CLASSROOMS_PATH, CLASS_ROSTER_PATH, STUDENT_BOB_NAME_PATH, LESSON_STEPS_PATH, MISSION_WORKSPACE_PATH, AUDIT_RETENTION_STATUS_PATH].includes(path)) return json(404, { error: "not-found" });
       if (!productionReady) return json(503, { status: "setup-required" });
       try {
         const repository = repositoryFactory({ database: env.AUTH_DB, classroomCodeKey: env.CLASSROOM_CODE_HASH_KEY });
@@ -145,6 +147,13 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
           return json(200, await repository.updateClassRoster({ teacherId: session.id, classId: input.classId, change: input.change }));
         }
 
+        if (path === MISSION_WORKSPACE_PATH && ["GET", "POST"].includes(request.method)) {
+          const result = await classroomMissionWorkspace({ db: env.AUTH_DB, repository, session,
+            method: request.method, query: new URL(request.url).searchParams,
+            input: request.method === "POST" ? await body(request) : null, now: now() });
+          return json(200, result);
+        }
+
         if (path === LESSON_STEPS_PATH && request.method === "POST") {
           if (session?.role !== "teacher") return json(401, { error: "authenticated-teacher-required" });
           const input = await body(request);
@@ -190,4 +199,4 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
 
 export default createPlatformAuthWorker();
 
-export const PLATFORM_IDENTITY_INTERNAL_PATHS = Object.freeze({ session: SESSION_PATH, teacherSession: TEACHER_SESSION_PATH, studentRoster: STUDENT_ROSTER_PATH, studentSession: STUDENT_SESSION_PATH, studentPicture: STUDENT_PICTURE_PATH, revokeSession: REVOKE_SESSION_PATH, classrooms: CLASSROOMS_PATH, roster: CLASS_ROSTER_PATH, studentBobName: STUDENT_BOB_NAME_PATH, lessonSteps: LESSON_STEPS_PATH, auditRetentionStatus: AUDIT_RETENTION_STATUS_PATH });
+export const PLATFORM_IDENTITY_INTERNAL_PATHS = Object.freeze({ session: SESSION_PATH, teacherSession: TEACHER_SESSION_PATH, studentRoster: STUDENT_ROSTER_PATH, studentSession: STUDENT_SESSION_PATH, studentPicture: STUDENT_PICTURE_PATH, revokeSession: REVOKE_SESSION_PATH, classrooms: CLASSROOMS_PATH, roster: CLASS_ROSTER_PATH, studentBobName: STUDENT_BOB_NAME_PATH, lessonSteps: LESSON_STEPS_PATH, missionWorkspace: MISSION_WORKSPACE_PATH, auditRetentionStatus: AUDIT_RETENTION_STATUS_PATH });

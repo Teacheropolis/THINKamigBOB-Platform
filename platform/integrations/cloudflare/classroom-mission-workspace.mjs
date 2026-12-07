@@ -1,0 +1,144 @@
+import {
+  CAPTAINS_LOG_ASSIGNMENT_OPTIONS, CAPTAINS_LOG_WEEKDAYS, createWeeklyReflections,
+} from "../../scripts/weekly-reflections.mjs";
+import { EVIDENCE_TYPES } from "../../scripts/evidence-foundation.mjs";
+
+const workshopTools = ["builder", "dance", "zap", "studio"];
+
+function failure(message, status = 400) {
+  throw Object.assign(new Error(message), { status });
+}
+
+function text(value, max) {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+function settingsPatch(input) {
+  const patch = {};
+  if (typeof input?.activity === "string") patch.activity = text(input.activity, 100);
+  if (Array.isArray(input?.goals)) patch.goals = input.goals.slice(0, 6).map((goal) => text(goal, 90)).filter(Boolean);
+  if (Array.isArray(input?.tools)) patch.tools = workshopTools.filter((tool) => input.tools.includes(tool));
+  if (input?.plan) {
+    const days = Object.fromEntries(CAPTAINS_LOG_WEEKDAYS.map((day) => {
+      const entry = input.plan.days?.[day];
+      return [day, {
+        enabled: entry?.enabled === true,
+        promptId: text(entry?.promptId, 80),
+        prompt: text(entry?.prompt, 240),
+        assignment: CAPTAINS_LOG_ASSIGNMENT_OPTIONS.includes(entry?.assignment) ? entry.assignment : day,
+      }];
+    }));
+    let storageValue;
+    const reflections = createWeeklyReflections({ storage: { getItem: () => storageValue, setItem: (_, value) => { storageValue = value; } } });
+    const result = reflections.saveCaptainLogWeekPlan("class", { week: input.plan.week, required: input.plan.required, days });
+    if (!result.ok) failure("invalid-captains-log-plan");
+    patch.plans = { [result.plan.week]: result.plan };
+  }
+  if (Number.isInteger(input?.activeWeek) && input.activeWeek >= 1 && input.activeWeek <= 7) patch.activeWeek = input.activeWeek;
+  if (!Object.keys(patch).length) failure("invalid-mission-settings");
+  return patch;
+}
+
+function workContent(input) {
+  const activity = text(input.activity, 100);
+  if (input.kind === "captains-log") {
+    const response = input.response;
+    const promptId = text(response?.promptId, 80);
+    const explanation = text(response?.explanation, 1200);
+    if (!promptId || explanation.length < 10) failure("invalid-captains-log");
+    return {
+      activity, promptId, explanation, prompt: text(input.prompt, 240),
+      progress: text(response.progress, 80), improved: text(response.improved, 80),
+      badge: text(response.badge, 120), help: text(response.help, 120),
+      helpOther: text(response.helpOther, 240), rating: text(response.rating, 80),
+      followUps: Array.isArray(response.followUps) ? response.followUps.slice(0, 4).map(({ dok, question, answer } = {}) => ({
+        dok: Number(dok) || 0, question: text(question, 300), answer: text(answer, 300),
+      })) : [],
+    };
+  }
+  const type = input.type;
+  const title = text(input.title, 150);
+  if (input.kind !== "evidence" || !Object.values(EVIDENCE_TYPES).includes(type) || !title) failure("invalid-evidence");
+  const detail = type === EVIDENCE_TYPES.REFLECTION ? text(input.detail, 600) : "";
+  const thumbnail = typeof input.thumbnail === "string" && input.thumbnail.length <= 22000 &&
+    /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(input.thumbnail) ? input.thumbnail : "";
+  const slidesUrl = type === EVIDENCE_TYPES.SLIDES ? text(input.slidesUrl, 512) : "";
+  if (type === EVIDENCE_TYPES.SLIDES && !/^https:\/\/docs\.google\.com\/presentation\/d\/[A-Za-z0-9_-]+(?:\/.*)?$/.test(slidesUrl)) failure("invalid-slides-link");
+  return { title, activity, type, detail, thumbnail, slidesUrl };
+}
+
+export async function classroomMissionWorkspace({ db, repository, session, method, query, input, now }) {
+  if (!session || !["student", "teacher"].includes(session.role)) failure("authenticated-classroom-session-required", 401);
+  const classId = session.role === "student" ? session.classId : (method === "GET" ? query.get("classId") : input?.classId);
+  if (!classId) failure("class-not-selected");
+  if (session.role === "teacher" && !await repository.teacherOwnsClass({ teacherId: session.id, classId })) {
+    failure("teacher-class-authorization-required", 403);
+  }
+
+  if (session.role === "student") {
+    const member = await db.prepare(`SELECT 1 AS active FROM platform_student_entries s JOIN platform_class_entry c ON c.class_id = s.class_id
+      WHERE s.student_id = ?1 AND s.class_id = ?2 AND s.status = 'active' AND c.status = 'active'`)
+      .bind(session.id, classId).first();
+    if (!member) failure("active-student-required", 403);
+  }
+
+  if (method === "POST" && session.role === "teacher") {
+    const patch = settingsPatch(input.settings);
+    await db.prepare(`INSERT INTO platform_mission_settings (class_id, settings_json) VALUES (?1, ?2)
+      ON CONFLICT(class_id) DO UPDATE SET settings_json = json_patch(settings_json, excluded.settings_json)`)
+      .bind(classId, JSON.stringify(patch)).run();
+    return { saved: true };
+  }
+
+  if (method === "POST" && session.role === "student") {
+    const id = text(input?.id, 120);
+    if (!/^[\w-]{1,120}$/.test(id)) failure("invalid-entry-id");
+    const content = workContent(input);
+    const savedAt = Number.isSafeInteger(input.savedAt) && input.savedAt <= now && input.savedAt >= now - 8 * 86400000 ? input.savedAt : now;
+    const result = await db.prepare(`INSERT INTO platform_mission_work (class_id, student_id, entry_id, kind, saved_at, content_json)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6 FROM platform_student_entries s JOIN platform_class_entry c ON c.class_id = s.class_id
+      WHERE s.student_id = ?2 AND s.class_id = ?1 AND s.status = 'active' AND c.status = 'active'
+      ON CONFLICT(class_id, student_id, entry_id) DO NOTHING`)
+      .bind(classId, session.id, id, input.kind, savedAt, JSON.stringify(content)).run();
+    if (!result.meta?.changes) {
+      const entry = await db.prepare("SELECT 1 AS present FROM platform_mission_work WHERE class_id = ?1 AND student_id = ?2 AND entry_id = ?3")
+        .bind(classId, session.id, id).first();
+      if (!entry) failure("active-student-required", 403);
+    }
+    return { saved: true };
+  }
+
+  const reader = typeof db.withSession === "function" ? db.withSession("first-primary") : db;
+  const record = await reader.prepare("SELECT settings_json FROM platform_mission_settings WHERE class_id = ?1").bind(classId).first();
+  const settings = JSON.parse(record?.settings_json || "{}");
+  const cutoff = Math.max(now - 8 * 86400000, Math.min(now, Number(query.get("since")) || now - 7 * 86400000));
+  if (session.role === "student") {
+    const { results } = await reader.prepare(`SELECT saved_at, content_json FROM platform_mission_work
+      WHERE class_id = ?1 AND student_id = ?2 AND kind = 'captains-log' AND saved_at >= ?3
+      ORDER BY saved_at LIMIT 5`).bind(classId, session.id, cutoff).all();
+    return { settings, logs: results.map((row) => ({ ...JSON.parse(row.content_json), submittedAt: new Date(row.saved_at).toISOString() })) };
+  }
+
+  const entryId = query.get("entryId"), studentId = query.get("studentId");
+  if (entryId && studentId) {
+    const row = await reader.prepare(`SELECT kind, saved_at, content_json FROM platform_mission_work
+      WHERE class_id = ?1 AND student_id = ?2 AND entry_id = ?3`).bind(classId, studentId, entryId).first();
+    if (!row) failure("entry-not-found", 404);
+    return { entry: { ...JSON.parse(row.content_json), kind: row.kind, savedAt: row.saved_at } };
+  }
+
+  const [work, progress] = await Promise.all([
+    reader.prepare(`SELECT w.student_id AS studentId, w.entry_id AS id, w.saved_at AS savedAt, w.kind,
+      s.display_label AS student, substr(json_extract(w.content_json, '$.activity'), 1, 100) AS activity,
+      substr(COALESCE(json_extract(w.content_json, '$.title'), json_extract(w.content_json, '$.prompt')), 1, 100) AS title
+      FROM platform_mission_work w JOIN platform_student_entries s ON s.student_id = w.student_id
+      WHERE w.class_id = ?1 AND w.kind = ?2 ORDER BY w.saved_at DESC, w.entry_id DESC LIMIT 40 OFFSET ?3`)
+      .bind(classId, query.get("kind") === "captains-log" ? "captains-log" : "evidence", Math.max(0, Math.min(10000, Number.parseInt(query.get("offset"), 10) || 0))).all(),
+    reader.prepare(`SELECT s.student_id AS studentId, s.display_label AS student, COUNT(DISTINCT json_extract(w.content_json, '$.promptId')) AS completed
+      FROM platform_student_entries s LEFT JOIN platform_mission_work w ON w.class_id = s.class_id
+        AND w.student_id = s.student_id AND w.kind = 'captains-log' AND w.saved_at >= ?2
+      WHERE s.class_id = ?1 AND s.status = 'active' GROUP BY s.student_id, s.display_label
+      ORDER BY s.display_label`).bind(classId, cutoff).all(),
+  ]);
+  return { settings, work: work.results, progress: progress.results };
+}
