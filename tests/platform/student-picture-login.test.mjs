@@ -275,3 +275,14 @@ test("leading zeroes are preserved and existing word codes still sign in", async
     assert.equal((await repository.findStudentEntry({ classCode: "APPLE BIRD CAT DOG", studentCode: "kite-0042", studentId: room.students[0].studentId }))?.classId, room.classId);
   } finally { sql.close(); }
 });
+
+test("official roster labels may repeat in different classes", async () => {
+  const { sql, repository } = setup();
+  try {
+    const first = await repository.createClassroom({ teacherId: "owner", name: "STEM 1", studentLabels: ["Ava M"] });
+    const second = await repository.createClassroom({ teacherId: "owner", name: "STEM 2", studentLabels: ["Ava M"] });
+    assert.notEqual(first.students[0].studentId, second.students[0].studentId);
+    assert.deepEqual((await repository.studentSignInRoster({ classCode: second.classCode })).students.map(({ id }) => id), [second.students[0].studentId]);
+    await assert.rejects(repository.createClassroom({ teacherId: "owner", name: "STEM 3", studentLabels: ["Ava M", "ava m"] }), /unique-student-labels-required/);
+  } finally { sql.close(); }
+});

@@ -2834,3 +2834,8 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
   display: inline-block;
   margin-inline-end: 1rem;
 }
+
+.platform-roster-paste {
+  display: grid;
+  gap: 0.55rem;
+}

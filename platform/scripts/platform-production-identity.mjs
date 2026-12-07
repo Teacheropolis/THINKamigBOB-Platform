@@ -4,9 +4,40 @@ export function parseStudentLabels(value) {
   const labels = String(value ?? "").split(/\r?\n/).map((label) => label.trim()).filter(Boolean);
   if (labels.length < 1 || labels.length > 40) return { ok: false, reason: "student-count" };
   if (labels.some((label) => label.length > 80)) return { ok: false, reason: "student-label-too-long" };
-  const normalized = labels.map((label) => label.toLocaleLowerCase());
+  const normalized = labels.map((label) => label.normalize("NFC").toLocaleLowerCase());
   if (new Set(normalized).size !== normalized.length) return { ok: false, reason: "duplicate-student-label" };
   return { ok: true, labels };
+}
+
+export function formatPastedRoster(value, order) {
+  if (!["first-last", "last-first"].includes(order)) return { ok: false, reason: "name-order" };
+  const lines = String(value ?? "").replace(/^\uFEFF/, "").split(/\r\n|\r|\n/)
+    .map((line, index) => ({ line: line.trim(), row: index + 1 })).filter(({ line }) => line);
+  if (/^(?:student\s+name|(?:first\s+name|last\s+name)[,\t ]+(?:first\s+name|last\s+name))$/i.test(lines[0]?.line ?? "")) lines.shift();
+  if (!lines.length || lines.length > 40) return { ok: false, reason: "student-count" };
+  const labels = [];
+  for (const { line, row } of lines) {
+    const delimited = /[,\t]/.test(line);
+    const parts = (delimited ? line.split(/\t|,/) : line.split(/\s+/)).map((part) => part.trim());
+    if (!delimited && parts.length > 2 && /^(?:jr|sr|ii|iii|iv)\.?$/i.test(parts.at(-1))) parts.pop();
+    if (parts.length < 2 || (delimited && parts.length !== 2) || parts.some((part) => !/^[\p{L}\p{M} .’'\-]+$/u.test(part) || !/\p{L}/u.test(part))) {
+      return { ok: false, reason: "invalid-name", row };
+    }
+    const given = order === "first-last" ? parts[0] : parts[1];
+    const first = given.split(/\s+/)[0];
+    const last = order === "last-first" ? parts[0] : parts.at(-1);
+    const initial = last.match(/\p{L}\p{M}*/u)[0].toLocaleUpperCase();
+    const label = `${first} ${initial}`;
+    if (label.length > 80) return { ok: false, reason: "invalid-name", row };
+    labels.push(label);
+  }
+  const seen = new Set(), duplicates = new Set();
+  for (const label of labels) {
+    const key = label.normalize("NFC").toLocaleLowerCase();
+    if (seen.has(key)) duplicates.add(label);
+    seen.add(key);
+  }
+  return { ok: true, labels, duplicates: [...duplicates] };
 }
 
 export function productionIdentityConfiguration({ documentRef = document, locationRef = window.location } = {}) {

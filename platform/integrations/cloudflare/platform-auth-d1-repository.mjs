@@ -247,12 +247,6 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
       if (!Array.isArray(studentLabels) || studentLabels.length < 1 || studentLabels.length > 40) throw new Error("bounded-student-roster-required");
       const labels = studentLabels.map(displayLabel);
       if (new Set(labels.map((label) => label.toLowerCase())).size !== labels.length) throw new Error("unique-student-labels-required");
-      const existingLabels = await primary(db).prepare(`SELECT LOWER(s.display_label) AS normalized_label
-        FROM platform_student_entries s
-        JOIN platform_class_teachers t ON t.class_id = s.class_id
-        WHERE t.teacher_id = ?1 AND t.status = 'active' AND s.status = 'active'`).bind(owner).all();
-      const usedLabels = new Set((existingLabels?.results || []).map((row) => String(row.normalized_label || "")));
-      if (labels.some((label) => usedLabels.has(label.toLowerCase()))) throw Object.assign(new Error("student-label-already-used"), { status: 409 });
       const classId = `class-${random(18).toString("base64url")}`;
       const { code: classCode, hash: classCodeHash } = await nextClassroomCode();
       const createdAt = now();

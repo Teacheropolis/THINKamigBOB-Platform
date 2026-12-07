@@ -47,7 +47,7 @@ import { createEvidenceGovernanceDraft, EVIDENCE_GOVERNANCE_OPTIONS, EVIDENCE_GO
 import { createEvidenceGovernanceSimulation, GOVERNANCE_SIMULATION_STATUS } from "./evidence-governance-simulation.mjs";
 import { createGoogleConnectionPreview, GOOGLE_CONNECTION_PREVIEW_STATUS, GOOGLE_DRIVE_FILE_SCOPE } from "./evidence-google-connection-preview.mjs";
 import { assessGoogleOAuthReadiness, GOOGLE_OAUTH_ENDPOINTS } from "./evidence-google-oauth-readiness.mjs";
-import { createProductionIdentityClient, parseStudentLabels, productionIdentityConfiguration } from "./platform-production-identity.mjs";
+import { createProductionIdentityClient, formatPastedRoster, parseStudentLabels, productionIdentityConfiguration } from "./platform-production-identity.mjs";
 import { createClassroomLessonClient } from "./classroom-lesson-client.mjs";
 import { generateAllNameBobLimericks, generateClassNameBobLimerick, generateNameBobs, generateStudentNameBobLimerick, retryNameBob } from "./namebob-generator.mjs";
 import { createBrowserMessageLibrary } from "./message-library.mjs";
@@ -2054,8 +2054,21 @@ function classroomSetupMarkup() {
     <form data-form="production-classroom-setup" novalidate>
       <label for="production-classroom-name">Class name</label>
       <input id="production-classroom-name" name="name" maxlength="100"${productionIdentityConfig.enabled ? "" : " disabled"} required placeholder="Example: STEM Lab — Period 2">
-      <label for="production-student-labels">Student Names <small>1–40; one per line</small></label>
-      <textarea id="production-student-labels" name="studentLabels" rows="7"${productionIdentityConfig.enabled ? "" : " disabled"} required placeholder="Ava&#10;Liam&#10;Mia"></textarea>
+      <fieldset class="platform-roster-paste">
+        <legend>Paste a class list</legend>
+        <label for="production-roster-paste">Names from your roster <small>One student per line</small></label>
+        <textarea id="production-roster-paste" name="rosterPaste" rows="5"${productionIdentityConfig.enabled ? "" : " disabled"} placeholder="Ava Martin&#10;Liam Chen"></textarea>
+        <label for="production-roster-order">Which name comes first?</label>
+        <select id="production-roster-order" name="rosterOrder"${productionIdentityConfig.enabled ? "" : " disabled"}>
+          <option value="">Choose the order in your pasted list</option>
+          <option value="first-last">First name first (Ava Martin)</option>
+          <option value="last-first">Last name first (Martin, Ava)</option>
+        </select>
+        <button type="button" data-action="format-pasted-roster"${productionIdentityConfig.enabled ? "" : " disabled"}>Preview Official Roster</button>
+        <p data-roster-paste-status role="status"></p>
+      </fieldset>
+      <label for="production-student-labels">Official Roster <small>Review or edit before saving</small></label>
+      <textarea id="production-student-labels" name="studentLabels" rows="7"${productionIdentityConfig.enabled ? "" : " disabled"} required placeholder="Ava M&#10;Liam C"></textarea>
       <small class="platform-field-help">These names appear on student sign-in and each student’s home page.</small>
       <details class="platform-optional-class-tools">
         <summary><span>🎩 Optional: Make Funny NameBobs &amp; Limericks</span><small>Open only if you want playful student names.</small></summary>
@@ -4641,14 +4654,18 @@ async function submitStudentPicture(form, data) {
 
 async function submitProductionClassroom(form, data) {
   const name = String(data.get("name") || "").trim();
+  if (String(data.get("rosterPaste") ?? "").trim()) {
+    form.querySelector("[data-action=format-pasted-roster]")?.focus();
+    return showFormError(form, "Preview the pasted list before creating the class.");
+  }
   const parsed = parseStudentLabels(data.get("studentLabels"));
   if (name.length < 2) return showFormError(form, "Enter a class name.");
   if (!parsed.ok) {
-    const messages = { "student-count": "Enter 1–40 student labels, one per line.", "student-label-too-long": "Keep each student label to 80 characters or fewer.", "duplicate-student-label": "Each student label must be unique." };
+    const messages = { "student-count": "Enter 1–40 student labels, one per line.", "student-label-too-long": "Keep each student label to 80 characters or fewer.", "duplicate-student-label": "Two students have the same roster name. Add a second last-name letter or a middle initial to distinguish them." };
     return showFormError(form, messages[parsed.reason]);
   }
   const result = await productionIdentity.createClassroom({ name, studentLabels: parsed.labels });
-  if (!result.ok) return showFormError(form, result.reason === "student-label-already-used" ? "One or more student labels are already used in another class. Generate the NameBobs again or edit the repeated label." : "The classroom could not be created. Sign in again or try later.");
+  if (!result.ok) return showFormError(form, "The classroom could not be created. Sign in again or try later.");
   preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
   oneTimeClassroomCodes = result.value.classroom;
   const { classId, name: className, students } = oneTimeClassroomCodes;
@@ -6813,6 +6830,27 @@ async function handleClick(event) {
   if (action.dataset.action === "dismiss-captains-log-reminder") {
     const reminder = action.closest("[data-student-captains-log-reminder]");
     if (reminder) { reminder.hidden = true; reminder.dataset.dismissed = "true"; }
+    return;
+  }
+  if (action.dataset.action === "format-pasted-roster") {
+    const form = action.closest('[data-form="production-classroom-setup"]');
+    const status = form.querySelector("[data-roster-paste-status]");
+    const result = formatPastedRoster(form.elements.rosterPaste.value, form.elements.rosterOrder.value);
+    if (!result.ok) {
+      status.textContent = result.reason === "name-order" ? "Choose which name comes first."
+        : result.reason === "student-count" ? "Paste 1–40 students, one per line."
+          : `Check line ${result.row}. Use a first and last name with only the two name columns.`;
+      if (result.reason === "name-order") form.elements.rosterOrder.focus();
+      else form.elements.rosterPaste.focus();
+      return;
+    }
+    form.elements.studentLabels.value = result.labels.join("\n");
+    form.elements.rosterPaste.value = "";
+    form.querySelector("[data-error]").hidden = true;
+    status.textContent = result.duplicates.length
+      ? `Review matching names: ${result.duplicates.join(", ")}. Add a second last-name letter or a middle initial to tell them apart.`
+      : `${result.labels.length} roster names ready. Review them before creating the class.`;
+    form.elements.studentLabels.focus();
     return;
   }
   if (action.dataset.action === "generate-namebobs") {
