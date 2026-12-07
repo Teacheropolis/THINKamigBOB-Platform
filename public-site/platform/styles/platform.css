@@ -2496,3 +2496,12 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 .platform-picture-options :is(.picture-pet, .picture-place) { background-size: 400% 400%; }
 .platform-picture-options .picture-pet { background-image: url("../assets/images/picture-login/pets.webp"); }
 .platform-picture-options .picture-place { background-image: url("../assets/images/picture-login/places.webp"); }
+
+.platform-student-backup { grid-column: 1 / -1; padding: 1rem; border: 2px solid #c6a354; border-radius: .85rem; background: #fff8e5; color: var(--platform-navy); }
+.platform-student-backup summary { cursor: pointer; font-weight: 800; }
+.platform-student-backup h2 { margin-top: .75rem; }
+.platform-backup-directions { white-space: pre-wrap; }
+.platform-student-backup [data-backup-vault-link] { margin-inline-start: .65rem; }
+.platform-student-backup [data-backup-student-status]:empty { display: none; }
+[data-form="backup-assignment"] fieldset { display: grid; gap: .55rem; }
+[data-form="backup-assignment"] textarea { width: 100%; }

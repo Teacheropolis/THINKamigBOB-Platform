@@ -2953,6 +2953,21 @@ function setProductionTeacherClasses(classrooms = [], preferredClassId = "") {
     classSetupProfiles.select(selected);
   }
 }
+var backupAssignments = /* @__PURE__ */ new Map();
+var BACKUP_ASSIGNMENT_SESSION_KEY = "thinkamigbob.backup-assignment.active.v1";
+var DEFAULT_BACKUP_ASSIGNMENT = Object.freeze({
+  title: "Paper Bridge Challenge",
+  directions: "Use one sheet of paper and two books. Set the books a handspan apart. Make a bridge that holds a pencil for 10 seconds. Test it, then change one thing and test again. When you finish, add a photo or video in the Evidence Vault."
+});
+function backupAssignmentId(classId) {
+  return `backup-assignment-${classId}`;
+}
+function backupSelectionKey(state) {
+  return JSON.stringify([state.classId, state.studentId]);
+}
+function isUsingBackupAssignment(state) {
+  return window.sessionStorage.getItem(BACKUP_ASSIGNMENT_SESSION_KEY) === backupSelectionKey(state);
+}
 function lessonResourceForService(resource = {}, fallbackTitle = "Lesson resource") {
   const mediaType = String(resource.mediaType || "webpage");
   const type = mediaType === "image" ? "image" : mediaType === "youtube" ? "video" : "link";
@@ -3012,7 +3027,10 @@ async function loadLessonStepsFromService(state = session.read()) {
   const steps = Array.isArray(result.steps) ? result.steps : [];
   if (state.role === PLATFORM_ROLES.STUDENT) productionStudentClassLabels = Array.isArray(result.studentLabels) ? result.studentLabels : [];
   if (state.role === PLATFORM_ROLES.STUDENT) productionStudentDisplayLabel = String(result.studentLabel || "").trim();
-  activityDirections.replaceCards(classId, steps.map(lessonStepFromService));
+  const backupId = backupAssignmentId(classId);
+  const backup = steps.find((step2) => step2.id === backupId);
+  backupAssignments.set(classId, backup ? lessonStepFromService(backup) : null);
+  activityDirections.replaceCards(classId, steps.filter((step2) => step2.id !== backupId).map(lessonStepFromService));
   classroomLessonServiceNotice = state.role === PLATFORM_ROLES.STUDENT ? "Teacher directions loaded." : "Lesson steps loaded securely.";
   return result;
 }
@@ -3808,6 +3826,11 @@ function memoSegmentsMarkup(state) {
   return segments.map((segment) => `<span data-memo-color="${segment.color}" data-memo-size="${segment.size}" data-memo-style="${segment.style}">${escapeHtml2(segment.text)}</span>`).join("");
 }
 function currentEvidenceActivity() {
+  const state = session.read();
+  if (state.role === PLATFORM_ROLES.STUDENT && isUsingBackupAssignment(state)) {
+    const assignment = backupAssignments.get(state.classId);
+    if (assignment?.status === "released") return assignment.title;
+  }
   return todaysMission.read().title || PILOT_ACTIVITY;
 }
 function teacherClassOptions(teacherId) {
@@ -4059,9 +4082,44 @@ function assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, class
     <details class="platform-research-link-bank"><summary>Open Approved Link Bank</summary><div><p class="platform-command-label">Reusable teacher library</p><h4 id="research-link-bank-title">Approved Link Bank</h4><p>Reuse a trusted group of links in this lesson.</p></div><div class="platform-research-bank-grid">${teacherResearchLinkBankMarkup(researchLinkBank, assignedResearch)}</div><details class="platform-research-bank-create"><summary>Create a New Link Group</summary><form data-form="teacher-research-link-bank" novalidate><label>Group title<input name="title" maxlength="80" placeholder="Example: Bridges and Structures" required></label><label>Topic or description<input name="topic" maxlength="140" placeholder="Example: How bridges support weight"></label><label>Approved links\u2014one per line<textarea name="links" rows="5" placeholder="Bridge article | https://example.org/bridge-article" required></textarea><small>Use: Resource title | https://website-address</small></label><div class="platform-actions"><button type="submit">Save Group to Link Bank</button></div><p data-research-bank-status role="status">You can save up to 24 groups in this browser.</p></form></details></details>
   </section>`;
 }
+function backupAssignmentTeacherMarkup(classId) {
+  if (!productionIdentityConfig.enabled || !classId) return "";
+  const assignment = backupAssignments.get(classId);
+  const values = assignment ?? DEFAULT_BACKUP_ASSIGNMENT;
+  const loaded = backupAssignments.has(classId);
+  return `<details data-lesson-builder="backup">
+    <summary>Backup Assignment</summary>
+    <form data-form="backup-assignment" novalidate>
+      <p>Give students something to start when they haven\u2019t received directions for today. Students who start it can go straight to the Evidence Vault.</p>
+      <fieldset${loaded ? "" : " disabled"}>
+        <label>Activity name<input name="title" required maxlength="100" value="${escapeHtml2(values.title)}"></label>
+        <label>Directions<textarea name="directions" rows="5" required maxlength="2000">${escapeHtml2(values.directions)}</textarea></label>
+        <label>Activity link (optional)<input type="url" name="url" maxlength="2000" value="${escapeHtml2(assignment?.resources?.[0]?.url ?? "")}"></label>
+        <label><input type="checkbox" name="available"${assignment?.status === "released" ? " checked" : ""}> Show this option on Student Home</label>
+        <button type="submit">Save Backup Assignment</button>
+      </fieldset>
+      <p data-backup-status role="status">${loaded ? assignment?.status === "released" ? "Available to this class." : "Hidden from students." : "The assignment hasn\u2019t loaded. Reopen this class or refresh to try again."}</p>
+    </form>
+  </details>`;
+}
+function backupAssignmentStudentMarkup(state) {
+  const assignment = backupAssignments.get(state.classId);
+  if (assignment?.status !== "released") return "";
+  const active = isUsingBackupAssignment(state);
+  const resource = assignment.resources[0];
+  return `<details class="platform-student-backup" data-student-backup${active ? " open" : ""}>
+    <summary>Need something to start? Open the Backup Assignment</summary>
+    <h2>${escapeHtml2(assignment.title)}</h2>
+    <p class="platform-backup-directions">${escapeHtml2(assignment.directions)}</p>
+    ${resource ? `<p><a href="${escapeHtml2(resource.url)}" target="_blank" rel="noopener noreferrer">Open activity resource</a></p>` : ""}
+    <button type="button" data-action="toggle-backup-assignment" aria-pressed="${active}">${active ? "Stop Using Backup Assignment" : "Start Backup Assignment"}</button>
+    <a data-backup-vault-link href="#evidence-connections-title"${active ? "" : " hidden"}>Go to Evidence Vault</a>
+    <p data-backup-student-status role="status">${active ? "The Evidence Vault will use this activity name." : ""}</p>
+  </details>`;
+}
 function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, className) {
   const state = activityDirections.read(classId), resources = state.cards.flatMap((card) => card.resources || []).length;
-  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><p class="platform-command-label">Build and release as students learn</p><h2 id="todays-lesson-title">Today\u2019s Lesson</h2><p>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} \xB7 ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} \xB7 ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview as Student</a></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps" open><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><details data-lesson-builder="research"><summary>Approved Research</summary>${assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, className)}</details></div></section>`;
+  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><p class="platform-command-label">Build and release as students learn</p><h2 id="todays-lesson-title">Today\u2019s Lesson</h2><p>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} \xB7 ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} \xB7 ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview as Student</a></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps" open><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><details data-lesson-builder="research"><summary>Approved Research</summary>${assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, className)}</details>${backupAssignmentTeacherMarkup(classId)}</div></section>`;
 }
 function readStudentNameplate(studentId) {
   const fallback = { font: "slab", background: "cream", color: "#173247" };
@@ -5568,6 +5626,8 @@ function studentDashboardView(state) {
   const reflectionStatus = weeklyReflections.status(state.classId, state.studentId);
   const captainLogObligations = weeklyReflections.captainLogObligations(state.classId, state.studentId);
   const promptGate = captainLogObligations.due;
+  const backupActive = isUsingBackupAssignment(state) && backupAssignments.get(state.classId)?.status === "released";
+  const evidencePromptGate = promptGate && !backupActive;
   const timerState = currentScheduledLessonTimerState();
   const timerVisual = presentationTimerVisualState(timerState);
   const timerPhase = timerVisual.active ? timerVisual.phase : null;
@@ -5598,6 +5658,8 @@ function studentDashboardView(state) {
         </aside>
       </div>
 
+      ${backupAssignmentStudentMarkup(state)}
+
       <section class="platform-student-quest-map" aria-labelledby="student-quest-map-title">
         <div class="platform-student-quest-map-heading">
           <h2 id="student-quest-map-title">Mission Route</h2>
@@ -5606,7 +5668,7 @@ function studentDashboardView(state) {
         <nav class="platform-student-quest-path" aria-label="Mission steps in order">
           <a class="platform-student-quest-stop is-current" href="#current-goal-title" data-action="open-student-quest-step" data-student-quest="look" aria-current="step"><span class="platform-student-quest-number">1</span><img class="platform-student-quest-icon" src="./assets/images/student-path/mission-briefing-brass-badge.png" alt=""><strong>Mission Briefing</strong><small data-student-quest-status>You are here</small></a>
           <a class="platform-student-quest-stop${promptGate ? " is-prompt-locked" : ""}" href="${promptGate ? "#reflection-check-title" : "#student-todays-activities"}" data-action="open-student-quest-step" data-student-quest="do"${promptGate ? ' data-prompt-locked="true"' : ""}><span class="platform-student-quest-number">2</span><img class="platform-student-quest-icon" src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><strong>Inventor\u2019s Workshop</strong><small data-student-quest-status>${promptGate ? "\u{1F512} Finish Log First" : "Next"}</small></a>
-          <a class="platform-student-quest-stop${promptGate ? " is-prompt-locked" : ""}" href="${promptGate ? "#reflection-check-title" : "#evidence-connections-title"}" data-action="open-student-quest-step" data-student-quest="show"${promptGate ? ' data-prompt-locked="true"' : ""}><span class="platform-student-quest-number">3</span><img class="platform-student-quest-icon" src="./assets/images/student-path/evidence-vault-brass-badge.png" alt=""><strong>Evidence Vault</strong><small data-student-quest-status>${promptGate ? "\u{1F512} Finish Log First" : "Then"}</small></a>
+          <a class="platform-student-quest-stop${evidencePromptGate ? " is-prompt-locked" : ""}" href="${evidencePromptGate ? "#reflection-check-title" : "#evidence-connections-title"}" data-action="open-student-quest-step" data-student-quest="show"${evidencePromptGate ? ' data-prompt-locked="true"' : ""}><span class="platform-student-quest-number">3</span><img class="platform-student-quest-icon" src="./assets/images/student-path/evidence-vault-brass-badge.png" alt=""><strong>Evidence Vault</strong><small data-student-quest-status>${evidencePromptGate ? "\u{1F512} Finish Log First" : "Then"}</small></a>
           <a class="platform-student-quest-stop" href="#reflection-check-title" data-action="open-student-quest-step" data-student-quest="finish"><span class="platform-student-quest-number">4</span><img class="platform-student-quest-icon" src="./assets/images/student-path/captains-log-brass-badge.png" alt=""><strong>Captain\u2019s Log</strong><small data-student-quest-status>Last</small></a>
         </nav>
       </section>
@@ -5630,8 +5692,8 @@ function studentDashboardView(state) {
 
       <a class="platform-student-trail-arrow platform-student-trail-arrow-left" href="#evidence-connections-title" aria-label="Go to step 3, Evidence Vault"><span>Next: Evidence Vault</span><b aria-hidden="true">\u2199</b></a>
 
-      <section class="platform-student-show platform-student-zone platform-student-zone-tools platform-student-trail-stop platform-student-trail-stop-left${promptGate ? " is-captains-log-locked" : ""}" aria-labelledby="evidence-connections-title" data-evidence-foundation${promptGate ? ' aria-disabled="true"' : ""}>
-        ${promptGate ? `<p class="platform-student-prompt-gate">\u{1F512} Finish the Captain\u2019s Log that is due before adding evidence.</p>` : ""}
+      <section class="platform-student-show platform-student-zone platform-student-zone-tools platform-student-trail-stop platform-student-trail-stop-left${evidencePromptGate ? " is-captains-log-locked" : ""}" aria-labelledby="evidence-connections-title" data-evidence-foundation${evidencePromptGate ? ' aria-disabled="true"' : ""}>
+        ${evidencePromptGate ? `<p class="platform-student-prompt-gate">\u{1F512} Finish the Captain\u2019s Log that is due before adding evidence.</p>` : ""}
         <p class="platform-student-section-label">Step 3</p>
         <div class="platform-student-step-heading"><img src="./assets/images/student-path/evidence-vault-brass-badge.png" alt=""><h2 id="evidence-connections-title">Evidence Vault</h2></div>
         <p>Add evidence.</p>
@@ -6556,6 +6618,48 @@ async function handleSubmit(event) {
     void submitProductionStudentEntry(form, data);
     return;
   }
+  if (form.dataset.form === "backup-assignment") {
+    const classId = currentTeacherClass(session.read().teacherId)?.id;
+    if (!classId || !backupAssignments.has(classId)) return;
+    const title2 = String(data.get("title") ?? "").trim();
+    const directions = String(data.get("directions") ?? "").trim();
+    const url = String(data.get("url") ?? "").trim();
+    const status2 = form.querySelector("[data-backup-status]");
+    if (!title2 || !directions || title2.length > 100 || directions.length > 2e3) {
+      status2.textContent = "Enter an activity name and directions.";
+      return;
+    }
+    if (url && (!/^https?:$/i.test(URL.parse(url)?.protocol ?? "") || url.length > 2e3)) {
+      status2.textContent = "Enter a complete https:// or http:// link, or leave it blank.";
+      return;
+    }
+    const button = form.querySelector('button[type="submit"]');
+    if (button.disabled) return;
+    button.disabled = true;
+    const step2 = {
+      id: backupAssignmentId(classId),
+      title: title2,
+      directions,
+      status: data.has("available") ? "released" : "draft",
+      resources: url ? [{ type: "link", title: "Activity resource", url }] : [],
+      order: 0
+    };
+    try {
+      const result = await classroomLesson.saveStep({ classId, step: step2 });
+      if (!result.ok) {
+        status2.textContent = "The assignment could not be saved. Try again.";
+        return;
+      }
+      const saved = lessonStepFromService(result.step);
+      backupAssignments.set(classId, saved);
+      status2.textContent = saved.status === "released" ? "Saved and available to this class." : "Saved and hidden from students.";
+    } catch {
+      status2.textContent = "The assignment could not be saved. Check your connection and try again.";
+    } finally {
+      button.disabled = false;
+    }
+    return;
+  }
   if (form.dataset.form === "production-picture-entry") {
     void submitStudentPicture(form, data);
     return;
@@ -6907,6 +7011,7 @@ async function submitProductionClassroom(form, data) {
   const newClass = { classId, name: className, studentLabels: students2.map((student) => student.displayLabel) };
   setProductionTeacherClasses([newClass, ...productionTeacherClasses], classId);
   activateClassSetup(classId);
+  backupAssignments.set(classId, null);
   render();
   document.querySelector("#classroom-code-sheet-title")?.focus();
 }
@@ -12314,6 +12419,27 @@ ${item.limerick}`)].join("\n\n");
     if (region) region.outerHTML = classroomSetupMarkup();
     return;
   }
+  if (action.dataset.action === "toggle-backup-assignment") {
+    const state = session.read();
+    const panel2 = action.closest("[data-student-backup]");
+    const status2 = panel2.querySelector("[data-backup-student-status]");
+    if (state.role !== PLATFORM_ROLES.STUDENT || backupAssignments.get(state.classId)?.status !== "released") return;
+    if (evidenceDraft || evidenceSaving) {
+      status2.textContent = "Save or cancel your current evidence before changing activities.";
+      return;
+    }
+    const active = !isUsingBackupAssignment(state);
+    if (active) window.sessionStorage.setItem(BACKUP_ASSIGNMENT_SESSION_KEY, backupSelectionKey(state));
+    else window.sessionStorage.removeItem(BACKUP_ASSIGNMENT_SESSION_KEY);
+    render();
+    const updatedPanel = document.querySelector("[data-student-backup]");
+    if (updatedPanel) {
+      updatedPanel.open = true;
+      updatedPanel.querySelector("[data-backup-student-status]").textContent = active ? "Started. The Evidence Vault will use this activity name." : "Stopped. The Evidence Vault is back to the regular activity.";
+      updatedPanel.querySelector('[data-action="toggle-backup-assignment"]').focus({ preventScroll: true });
+    }
+    return;
+  }
   if (action.dataset.action === "evidence-start") {
     if (evidenceSaving) return;
     resetEvidenceDraft(action.dataset.evidenceType);
@@ -12419,6 +12545,7 @@ ${item.limerick}`)].join("\n\n");
     return;
   }
   if (action.dataset.action === "sign-out") {
+    window.sessionStorage.removeItem(BACKUP_ASSIGNMENT_SESSION_KEY);
     evidenceLogOpen = false;
     stopVoiceMeter();
     if (!evidenceSaving) resetEvidenceDraft();
