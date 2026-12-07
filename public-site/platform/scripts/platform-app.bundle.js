@@ -5431,6 +5431,20 @@ function handleNamePickerAction(action, documentRef = document) {
 function missionGoalsMarkup(goals) {
   return goals.length ? `<ul>${goals.map((goal) => `<li>${escapeHtml2(goal)}</li>`).join("")}</ul>` : "<p>No goals set for this class.</p>";
 }
+var TEACHER_MISSION_STEPS = [
+  { id: "teacher-mission-briefing", icon: "mission-briefing", title: "Mission Briefing" },
+  { id: "teacher-mission-workshop", icon: "inventors-workshop", title: "Inventor\u2019s Workshop" },
+  { id: "teacher-mission-evidence", icon: "evidence-vault", title: "Evidence Vault" },
+  { id: "teacher-mission-captains-log", icon: "captains-log", title: "Captain\u2019s Log" }
+];
+var selectedTeacherMissionStep = TEACHER_MISSION_STEPS[0].id;
+function teacherMissionStepHeading(index) {
+  const { id, icon, title: title2 } = TEACHER_MISSION_STEPS[index];
+  return `<div class="platform-student-step-heading platform-teacher-step-heading">
+    <img src="./assets/images/student-path/${icon}-brass-badge.png" alt="">
+    <div><p class="platform-student-section-label">Step ${index + 1}</p><h2 id="${id}-title">${title2}</h2></div>
+  </div>`;
+}
 function teacherMissionRouteMarkup(classId) {
   const settings = missionSettings(classId);
   const selected = settings.tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
@@ -5438,16 +5452,26 @@ function teacherMissionRouteMarkup(classId) {
   const required = weeklyReflections.requirement(classId);
   const progress = missionWorkspaceByClass.get(classId)?.progress;
   const activity = currentEvidenceActivity();
-  const route = [
-    ["teacher-mission-briefing", "mission-briefing", "Mission Briefing", settings.goals?.[0] || "No goal set"],
-    ["teacher-mission-workshop", "inventors-workshop", "Inventor\u2019s Workshop", `${selected.length} machines open \xB7 ${steps.length} released lesson steps`],
-    ["teacher-mission-evidence", "evidence-vault", "Evidence Vault", activity || "No activity set"],
-    ["teacher-mission-captains-log", "captains-log", "Captain\u2019s Log", progress ? `${progress.filter((student) => student.completed < required).length} students still due \xB7 ${required} per student` : `${required} per student this week`]
+  const pathCount = settings.sidePaths?.length ?? 0;
+  const summaries = [
+    settings.goals?.[0] || "No goal set",
+    `${selected.length} machines open \xB7 ${pathCount} Side Path activities \xB7 ${steps.length} lesson steps released`,
+    activity || "No activity set",
+    progress ? `${progress.filter((student) => student.completed < required).length} students still due \xB7 ${required} per student` : `${required} per student this week`
   ];
-  return `<nav class="platform-teacher-mission-route" aria-label="Mission route">
-    ${route.map(([id, icon, title2, summary], index) => `<a href="#${id}"><img src="./assets/images/student-path/${icon}-brass-badge.png" alt="">
-        <span><strong>${index + 1}. ${title2}</strong><small>${escapeHtml2(summary)}</small></span></a>`).join("")}
-  </nav>`;
+  return `<section class="platform-teacher-mission-route" aria-labelledby="teacher-mission-route-title">
+    <h2 id="teacher-mission-route-title">Mission Route</h2>
+    <nav class="platform-student-quest-path" aria-label="Mission steps in order">
+      ${TEACHER_MISSION_STEPS.map(({ id, icon, title: title2 }, index) => {
+    const current = id === selectedTeacherMissionStep;
+    return `<a class="platform-student-quest-stop${current ? " is-current" : ""}" href="#${id}"${current ? ' aria-current="step"' : ""}>
+          <span class="platform-student-quest-number">${index + 1}</span>
+          <img class="platform-student-quest-icon" src="./assets/images/student-path/${icon}-brass-badge.png" alt="">
+          <strong>${title2}</strong><small>${escapeHtml2(summaries[index])}</small>
+        </a>`;
+  }).join("")}
+    </nav>
+  </section>`;
 }
 function teacherAuxiliaryMachinesMarkup(classId) {
   const selected = missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
@@ -5507,20 +5531,20 @@ function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBa
   const required = weeklyReflections.requirement(classId);
   const remaining = progress?.filter((student) => student.completed < required).length;
   return `<div class="platform-teacher-mission-workspace">
-    <section class="platform-teacher-mission-step" id="teacher-mission-briefing">
-      <h2>Mission Briefing</h2>
+    <section class="platform-teacher-mission-step" id="teacher-mission-briefing" data-mission-step="1" aria-labelledby="teacher-mission-briefing-title">
+      ${teacherMissionStepHeading(0)}
       ${missionGoalsMarkup(missionSettings(classId).goals ?? [])}
       <button type="button" data-action="open-class-readiness" data-readiness-focus="mission">Edit Today\u2019s Plan</button>
     </section>
-    <section class="platform-teacher-mission-step" id="teacher-mission-workshop">
-      <h2>Inventor\u2019s Workshop</h2>
+    <section class="platform-teacher-mission-step" id="teacher-mission-workshop" data-mission-step="2" aria-labelledby="teacher-mission-workshop-title">
+      ${teacherMissionStepHeading(1)}
       ${teacherAuxiliaryMachinesMarkup(classId)}
       ${teacherSidePathsMarkup(classId)}
       ${activityDirectionsStudentMarkup(classId)}
       ${todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, className)}
     </section>
-    <section class="platform-teacher-mission-step" id="teacher-mission-evidence">
-      <h2>Evidence Vault</h2>
+    <section class="platform-teacher-mission-step" id="teacher-mission-evidence" data-mission-step="3" aria-labelledby="teacher-mission-evidence-title">
+      ${teacherMissionStepHeading(2)}
       <form data-form="teacher-evidence-activity">
         <label>Current activity<input name="activity" maxlength="100" value="${escapeHtml2(activity)}" placeholder="No activity set"></label>
         <button type="submit">Save Activity</button>
@@ -5528,8 +5552,8 @@ function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBa
       </form>
       ${missionWorkReviewMarkup(classId)}
     </section>
-    <section class="platform-teacher-mission-step" id="teacher-mission-captains-log">
-      <h2>Captain\u2019s Log</h2>
+    <section class="platform-teacher-mission-step" id="teacher-mission-captains-log" data-mission-step="4" aria-labelledby="teacher-mission-captains-log-title">
+      ${teacherMissionStepHeading(3)}
       ${remaining === void 0 ? "" : `<p data-captains-progress>${remaining} of ${progress.length} students still need to finish this week.</p>`}
       <button type="button" data-action="load-mission-data" data-kind="captains-log" data-jump-to-data>Teacher Data</button>
       ${captainsLogPlannerMarkup(classId)}
@@ -11279,6 +11303,16 @@ async function handleClick(event) {
       event.preventDefault();
       const section = gated ? document.getElementById("reflection-check-title") : destination;
       if (section) {
+        const teacherRoute = sectionLink.closest(".platform-teacher-mission-route");
+        if (teacherRoute && section.matches("[data-mission-step]")) {
+          selectedTeacherMissionStep = section.id;
+          teacherRoute.querySelectorAll(".platform-student-quest-stop").forEach((stop) => {
+            const current = stop === sectionLink;
+            stop.classList.toggle("is-current", current);
+            if (current) stop.setAttribute("aria-current", "step");
+            else stop.removeAttribute("aria-current");
+          });
+        }
         section.setAttribute("tabindex", "-1");
         section.focus({ preventScroll: true });
         section.scrollIntoView({ block: "start" });

@@ -2658,7 +2658,6 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
   color: #183146;
 }
 
-.platform-teacher-mission-route,
 .platform-teacher-machine-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
@@ -2666,7 +2665,6 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
   margin-bottom: 0.8rem;
 }
 
-.platform-teacher-mission-route a,
 .platform-teacher-machine-grid label {
   display: flex;
   align-items: center;
@@ -2679,17 +2677,24 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
   text-decoration: none;
 }
 
-.platform-teacher-mission-route a:hover {
-  border-color: #3b6e9c;
+.platform-teacher-mission-route {
+  margin-bottom: 1rem;
+  padding: 0.85rem 0.85rem 1.35rem;
+  border: 1px solid #bfcedc;
+  border-radius: 0.8rem;
+  background: #f8fafc;
 }
 
-.platform-teacher-mission-route img {
-  width: 2.4rem;
-  height: 2.4rem;
-  object-fit: contain;
+.platform-teacher-mission-route h2 {
+  margin-block: 0 0.6rem;
+  text-align: center;
+  color: #183146;
 }
 
-.platform-teacher-mission-route small,
+.platform-teacher-mission-route .platform-student-quest-stop small {
+  overflow-wrap: anywhere;
+}
+
 .platform-mission-work-list small {
   display: block;
 }
@@ -2701,6 +2706,28 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
   border-radius: 0.8rem;
   background: #fff;
   scroll-margin-top: 1rem;
+}
+
+.platform-teacher-mission-step {
+  border-top: 5px solid var(--teacher-mission-color);
+}
+
+.platform-teacher-mission-step[data-mission-step="1"] { --teacher-mission-color: #2d7d5b; }
+.platform-teacher-mission-step[data-mission-step="2"] { --teacher-mission-color: #16749b; }
+.platform-teacher-mission-step[data-mission-step="3"] { --teacher-mission-color: #b57a09; }
+.platform-teacher-mission-step[data-mission-step="4"] { --teacher-mission-color: #9a4f24; }
+
+.platform-teacher-step-heading img {
+  width: clamp(2.75rem, 6vw, 4rem);
+  height: clamp(2.75rem, 6vw, 4rem);
+}
+
+.platform-teacher-step-heading h2 {
+  font-size: clamp(1.35rem, 3vw, 2rem);
+}
+
+.platform-teacher-step-heading .platform-student-section-label {
+  color: var(--teacher-mission-color);
 }
 
 .platform-teacher-machine-grid label {
