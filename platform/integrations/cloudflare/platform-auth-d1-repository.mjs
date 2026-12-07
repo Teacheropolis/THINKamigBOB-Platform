@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-import { makeClassroomCode, makeStudentWordCode, normalizeClassroomCode } from "./classroom-code-words.mjs";
+import { makeClassroomCode, makeStudentCode, normalizeClassroomCode } from "./classroom-code-words.mjs";
 import { randomNameBobChoices } from "../../scripts/namebob-generator.mjs";
 
 const DEFAULT_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -99,11 +99,22 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
     return `word:${createHmac("sha256", lookupKey).update(`student-word-code:${code}`).digest("base64url")}`;
   }
 
+  async function nextClassroomCode() {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const code = makeClassroomCode(random);
+      const hash = createHmac("sha256", lookupKey).update(`class-code:${code}`).digest("base64url");
+      const existing = await primary(db).prepare("SELECT class_id FROM platform_class_entry WHERE class_code_hash = ?1")
+        .bind(hash).first();
+      if (!existing) return { code, hash };
+    }
+    throw rosterError("class-code-issue-unavailable", 503);
+  }
+
   function distinctStudentCode(used) {
     for (let attempt = 0; attempt < 100; attempt += 1) {
-      const code = makeStudentWordCode(random);
+      const code = makeStudentCode(random);
       const hash = wordCodeHash(code);
-      const wordHash = createHmac("sha256", lookupKey).update(`student-code-word:${code.split("-")[0]}`).digest("base64url");
+      const wordHash = createHmac("sha256", lookupKey).update(`student-three-digit-code:${code}`).digest("base64url");
       if (used.has(wordHash)) continue;
       used.add(wordHash);
       return { code, hash, wordHash };
@@ -243,8 +254,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
       const usedLabels = new Set((existingLabels?.results || []).map((row) => String(row.normalized_label || "")));
       if (labels.some((label) => usedLabels.has(label.toLowerCase()))) throw Object.assign(new Error("student-label-already-used"), { status: 409 });
       const classId = `class-${random(18).toString("base64url")}`;
-      const classCode = makeClassroomCode(random);
-      const classCodeHash = createHmac("sha256", lookupKey).update(`class-code:${classCode}`).digest("base64url");
+      const { code: classCode, hash: classCodeHash } = await nextClassroomCode();
       const createdAt = now();
       const usedCodes = new Set();
       const students = labels.map((label) => {
@@ -293,7 +303,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
     async findStudentEntry({ classCode, studentCode, studentId = null }) {
       const classroom = normalizeClassroomCode(classCode);
       const student = normalizeClassroomCode(studentCode);
-      if (!/^[A-Z0-9-]{4,32}$/.test(classroom) || !/^[A-Z0-9-]{4,32}$/.test(student)) return null;
+      if (!/^[A-Z0-9-]{4,32}$/.test(classroom) || !/^(?:[A-Z0-9-]{4,32}|\d{3})$/.test(student)) return null;
       const classroomHash = createHmac("sha256", lookupKey).update(`class-code:${classroom}`).digest("base64url");
       const studentHash = createHmac("sha256", lookupKey).update(`student-code:${student}`).digest("base64url");
       const row = await primary(db).prepare(`SELECT s.student_id, s.class_id
@@ -304,7 +314,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
         ${studentId ? "AND s.student_id = ?3" : ""}
         LIMIT 1`).bind(...[classroomHash, studentHash, ...(studentId ? [String(studentId)] : [])]).first();
       if (row) return { studentId: row.student_id, classId: row.class_id };
-      if (!studentId || !/^[A-Z]+-\d{4}$/.test(student)) return null;
+      if (!studentId || !/^(?:[A-Z]+-\d{4}|\d{3})$/.test(student)) return null;
       const hash = wordCodeHash(student);
       const selected = await primary(db).prepare(`SELECT s.class_id FROM platform_student_entries s
         JOIN platform_class_entry c ON c.class_id = s.class_id
@@ -443,8 +453,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
       let issued = null;
 
       if (operation === "replace-class-code") {
-        const code = makeClassroomCode(random);
-        const hash = createHmac("sha256", lookupKey).update(`class-code:${code}`).digest("base64url");
+        const { code, hash } = await nextClassroomCode();
         const result = await db.prepare(`UPDATE platform_class_entry SET class_code_hash = ?3, updated_at = ?4
           WHERE class_id = ?1 AND class_code_hash <> ?3 AND ${ownedClass}`).bind(classroom, owner, hash, nowMs).run();
         if (!result.meta?.changes) throw rosterError("roster-change-conflict", 409);

@@ -1942,7 +1942,7 @@ function studentEntryView() {
       <form class="platform-panel platform-production-entry" data-form="find-production-class" aria-labelledby="student-production-entry-title" novalidate>
         <h2 id="student-production-entry-title">Enter your classroom</h2>
         <label for="production-class-code">Class Code</label>
-        <input id="production-class-code" name="classCode" type="text"${productionIdentityConfig.studentEnabled ? "" : " disabled"} autocomplete="off" autocapitalize="characters" maxlength="32" required>
+        <input id="production-class-code" name="classCode" type="text" placeholder="Example: APPLE-42"${productionIdentityConfig.studentEnabled ? "" : " disabled"} autocomplete="off" autocapitalize="characters" maxlength="32" required>
         <p class="platform-error" data-error role="alert" tabindex="-1" hidden></p>
         <button class="platform-button platform-button-primary" type="submit"${productionIdentityConfig.studentEnabled ? "" : " disabled"}>Find My Class</button>
       </form>
@@ -2023,7 +2023,7 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
         <option value="on"${roster.pictureLoginEnabled ? " selected" : ""}>Secret Picture or private code</option>
       </select></label>
       <button type="submit" name="operation" value="settings">Save Sign-In Settings</button>
-      <button type="submit" name="operation" value="replace-class-code">Replace Class Code with Words</button>
+      <button type="submit" name="operation" value="replace-class-code">Generate a New Class Code</button>
     </form>
     <form data-form="class-roster-change" aria-label="Add a student">
       <h5>Add a Student</h5>

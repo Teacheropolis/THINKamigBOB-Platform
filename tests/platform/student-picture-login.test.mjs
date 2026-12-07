@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+import { makeStudentCode } from "../../platform/integrations/cloudflare/classroom-code-words.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
@@ -220,7 +222,7 @@ test("students choose only their own generated Bob Names and can return to their
   }
 });
 
-test("class code opens only that roster and word codes are unique, name-bound, and limited", async () => {
+test("class code opens only that roster and three-digit codes are unique, name-bound, and limited", async () => {
   const { sql, request, repository } = setup();
   try {
     const room = await repository.createClassroom({ teacherId: "owner", name: "Science Lab", studentLabels: ["Avery S", "Jordan P"] });
@@ -228,9 +230,9 @@ test("class code opens only that roster and word codes are unique, name-bound, a
     const [avery, jordan] = room.students;
     await repository.updateClassRoster({ teacherId: "owner", classId: room.classId,
       change: { operation: "edit", studentId: avery.studentId, name: "Avery S", bobName: "Avery Bobcraft" } });
-    assert.match(room.classCode, /^[A-Z]+(?:-[A-Z]+){3}$/);
-    assert.match(avery.studentCode, /^[A-Z]+-\d{4}$/);
-    assert.notEqual(avery.studentCode.split("-")[0], jordan.studentCode.split("-")[0]);
+    assert.match(room.classCode, /^[A-Z]+-\d{2}$/);
+    assert.match(avery.studentCode, /^\d{3}$/);
+    assert.notEqual(avery.studentCode, jordan.studentCode);
     const code = room.classCode.toLowerCase().replaceAll("-", " ");
     const lookup = (classCode, requestOrigin = origin) => request("/api/auth/v1/student-roster", { body: { classCode }, requestOrigin });
     const found = await (await lookup(code)).json();
@@ -238,7 +240,7 @@ test("class code opens only that roster and word codes are unique, name-bound, a
       { id: avery.studentId, name: "Avery S", bobName: "Avery Bobcraft" },
       { id: jordan.studentId, name: "Jordan P", bobName: "" },
     ]);
-    assert.ok(!JSON.stringify(found).includes(avery.studentCode));
+    assert.ok(found.roster.students.every((student) => !Object.hasOwn(student, "studentCode")));
     assert.equal((await lookup("WRONG")).status, 401);
     assert.equal((await lookup(code, "https://outside.example")).status, 403);
     const enter = (classCode, studentCode, studentId) => request("/api/auth/v1/student", { body: { classCode, studentCode, studentId } });
@@ -249,13 +251,27 @@ test("class code opens only that roster and word codes are unique, name-bound, a
     for (let i = 0; i < 5; i++) assert.equal((await enter(code, jordan.studentCode, avery.studentId)).status, 401);
     assert.equal((await enter(code, avery.studentCode, avery.studentId)).status, 401);
     const reset = await repository.updateClassRoster({ teacherId: "owner", classId: room.classId, change: { operation: "reset-code", studentId: avery.studentId } });
-    assert.notEqual(reset.issued.code.split("-")[0], jordan.studentCode.split("-")[0]);
+    assert.notEqual(reset.issued.code, jordan.studentCode);
     assert.equal((await enter(code, reset.issued.code, avery.studentId)).status, 201);
     const replacement = await repository.updateClassRoster({ teacherId: "owner", classId: room.classId, change: { operation: "replace-class-code" } });
-    assert.match(replacement.issued.classCode, /^[A-Z]+(?:-[A-Z]+){3}$/);
+    assert.match(replacement.issued.classCode, /^[A-Z]+-\d{2}$/);
     assert.equal((await lookup(code)).status, 401);
     assert.equal((await enter(replacement.issued.classCode, reset.issued.code, avery.studentId)).status, 201);
   } finally {
     sql.close();
   }
+});
+
+test("leading zeroes are preserved and existing word codes still sign in", async () => {
+  assert.equal(makeStudentCode(() => Buffer.alloc(4)), "000");
+  const { sql, repository } = setup();
+  try {
+    const room = await repository.createClassroom({ teacherId: "owner", name: "STEM Lab", studentLabels: ["Avery S"] });
+    const key = Buffer.alloc(32, 4);
+    const classHash = createHmac("sha256", key).update("class-code:APPLE-BIRD-CAT-DOG").digest("base64url");
+    const codeHash = "word:" + createHmac("sha256", key).update("student-word-code:KITE-0042").digest("base64url");
+    sql.prepare("UPDATE platform_class_entry SET class_code_hash=? WHERE class_id=?").run(classHash, room.classId);
+    sql.prepare("UPDATE platform_student_entries SET student_code_hash=? WHERE student_id=?").run(codeHash, room.students[0].studentId);
+    assert.equal((await repository.findStudentEntry({ classCode: "APPLE BIRD CAT DOG", studentCode: "kite-0042", studentId: room.students[0].studentId }))?.classId, room.classId);
+  } finally { sql.close(); }
 });

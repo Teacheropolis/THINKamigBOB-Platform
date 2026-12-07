@@ -28,19 +28,15 @@ WATER WAVE WEB WELL WHALE WHEEL WIND WING WOLF WOOD YARN ZEBRA ZOO
 `.trim().split(/\s+/));
 
 export function makeClassroomCode(random) {
-  const words = [];
-  for (let index = 0; index < 4; index += 1) {
-    words.push(CLASSROOM_WORDS[random(4).readUInt32BE() % CLASSROOM_WORDS.length]);
-  }
-  return words.join("-");
+  const word = CLASSROOM_WORDS[random(4).readUInt32BE() % CLASSROOM_WORDS.length];
+  const number = 10 + random(4).readUInt32BE() % 90;
+  return `${word}-${number}`;
 }
 
 export function normalizeClassroomCode(value) {
   return String(value || "").trim().toUpperCase().replace(/\s*-\s*|\s+/g, "-");
 }
 
-export function makeStudentWordCode(random) {
-  const word = CLASSROOM_WORDS[random(4).readUInt32BE() % CLASSROOM_WORDS.length];
-  const digits = String(random(4).readUInt32BE() % 10000).padStart(4, "0");
-  return `${word}-${digits}`;
+export function makeStudentCode(random) {
+  return String(random(4).readUInt32BE() % 1000).padStart(3, "0");
 }
