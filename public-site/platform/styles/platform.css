@@ -2762,3 +2762,52 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
   background: #eaf0f6;
   color: #183146;
 }
+
+.platform-teacher-side-paths {
+  scroll-margin-top: 1.25rem;
+  margin-block: 1rem;
+}
+
+.platform-side-path-group {
+  margin-block: 0.55rem;
+  border: 1px solid #a8bdcf;
+  border-radius: 0.55rem;
+  background: #f7fafc;
+  color: #183146;
+}
+
+.platform-side-path-group > summary {
+  padding: 0.65rem 0.8rem;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.platform-side-path-group > summary small {
+  margin-inline-start: 0.5rem;
+  color: #435d74;
+}
+
+.platform-side-path-options,
+.platform-side-path-student-activity {
+  padding: 0.65rem 0.8rem;
+}
+
+.platform-side-path-student-activity > summary {
+  cursor: pointer;
+}
+
+.platform-side-path-options label {
+  display: block;
+}
+
+.platform-side-path-preview {
+  margin-block: 0.65rem;
+  padding: 0.7rem;
+  border-inline-start: 4px solid #7832ce;
+  background: #fff;
+}
+
+.platform-side-path-preview a {
+  display: inline-block;
+  margin-inline-end: 1rem;
+}

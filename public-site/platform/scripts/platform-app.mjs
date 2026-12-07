@@ -70,6 +70,7 @@ import {
   reflectionActivityWindowStart,
   WEEKLY_REFLECTION_STORAGE_KEY,
 } from "./weekly-reflections.mjs";
+import { SIDE_PATH_CATALOG, selectedSidePathActivities, sidePathActivityKey } from "./side-path-catalog.mjs";
 import { studentPictureChoicesMarkup } from "./picture-login-preview.mjs";
 import { matchAutomaticVisual } from "./automatic-visuals.mjs";
 import { createVoiceMeterStore, rmsToVoiceLevel, voiceMeterState, VOICE_METER_LEVELS } from "./voice-meter.mjs?v=preview-20261004-1";
@@ -173,12 +174,12 @@ function lessonResourceForService(resource = {}, fallbackTitle = "Lesson resourc
   const type = mediaType === "image" ? "image" : mediaType === "youtube" ? "video" : "link";
   let url = String(resource.url || "").trim();
   try { url = new URL(url, window.location.href).href; } catch {}
-  return { type, label: String(resource.title || fallbackTitle).trim().slice(0, 100), url };
+  return { type, label: String(resource.title || fallbackTitle).trim().slice(0, 100), url, ...(mediaType === "side-path" ? { mediaType } : {}) };
 }
 
 function lessonResourceFromService(resource = {}) {
   const url = String(resource.url || "");
-  const mediaType = resource.type === "image" ? "image" : resource.type === "video" && /(?:youtube\.com|youtu\.be)/i.test(url) ? "youtube" : "webpage";
+  const mediaType = resource.mediaType === "side-path" ? "side-path" : resource.type === "image" ? "image" : resource.type === "video" && /(?:youtube\.com|youtu\.be)/i.test(url) ? "youtube" : "webpage";
   return { mediaType, title: String(resource.label || ""), url };
 }
 
@@ -1380,7 +1381,7 @@ function backupAssignmentStudentMarkup(state) {
 
 function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, className) {
   const state = activityDirections.read(classId), resources = state.cards.flatMap((card) => card.resources || []).length;
-  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><p class="platform-command-label">Build and release as students learn</p><h2 id="todays-lesson-title">Today’s Lesson</h2><p>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} · ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} · ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview as Student</a></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps" open><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><details data-lesson-builder="research"><summary>Approved Research</summary>${assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, className)}</details>${backupAssignmentTeacherMarkup(classId)}</div></section>`;
+  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><p class="platform-command-label">Build and release as students learn</p><h2 id="todays-lesson-title">Today’s Lesson</h2><p>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} · ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} · ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><button type="button" data-action="open-teacher-side-paths">Side Paths</button><a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview as Student</a></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps" open><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><details data-lesson-builder="research"><summary>Approved Research</summary>${assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, className)}</details>${backupAssignmentTeacherMarkup(classId)}</div></section>`;
 }
 
 function readStudentNameplate(studentId) {
@@ -1429,6 +1430,50 @@ const STUDENT_WORKSHOP_TOOLS = [
   { name: "THINKamigBOB Challenge Creator Studio", theme: "studio", url: "https://thinkamigbob-classroom-test.pages.dev/", description: "Build and test levels in Level-Up Studio or Full Studio." },
 ];
 
+function studentCatalogSidePathsMarkup(classId) {
+  return selectedSidePathActivities(missionSettings(classId).sidePaths).map((path) =>
+    `<details class="platform-side-path-group"><summary>${escapeHtml(path.name)} Side Path · ${path.activities.length} available</summary>
+      <div>${path.activities.map(([, title, , directions, url]) =>
+        `<details class="platform-side-path-student-activity"><summary><strong>${escapeHtml(title)}</strong></summary>
+          <p>${escapeHtml(directions)}</p>${url ? `<a class="platform-button platform-button-secondary" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Open activity tool</a>` : ""}</details>`).join("")}</div>
+    </details>`).join("");
+}
+
+function teacherSidePathsMarkup(classId) {
+  const released = new Set(missionSettings(classId).sidePaths ?? []);
+  return `<section id="teacher-side-paths" class="platform-teacher-side-paths" aria-labelledby="teacher-side-paths-title">
+    <h3 id="teacher-side-paths-title" tabindex="-1">Side Paths</h3>
+    <p>Choose an activity to preview its directions. Check an entire path or individual activities, then release your selection to this class.</p>
+    <form data-form="teacher-side-paths">
+      ${SIDE_PATH_CATALOG.map(({ id, name, activities }) =>
+        `<details class="platform-side-path-group" data-side-path-group="${id}">
+          <summary>${escapeHtml(name)} Side Path <small data-side-path-count>${activities.filter(([key]) => released.has(sidePathActivityKey(id, key))).length} / ${activities.length} selected</small></summary>
+          <div class="platform-side-path-options">
+            <label>Preview an activity<select data-side-path-preview-select><option value="">Choose an activity</option>${activities.map(([activityId, title]) =>
+              `<option value="${activityId}">${escapeHtml(title)}</option>`).join("")}</select></label>
+            <div class="platform-side-path-preview" data-side-path-preview aria-live="polite" hidden></div>
+            <fieldset><legend>Release activities</legend>
+              <label><input type="checkbox" data-side-path-all${activities.every(([key]) => released.has(sidePathActivityKey(id, key))) ? " checked" : ""}> Select all ${escapeHtml(name)} activities</label>
+              ${activities.map(([key, title]) => {
+                const value = sidePathActivityKey(id, key);
+                return `<label><input name="sidePathActivity" type="checkbox" value="${value}"${released.has(value) ? " checked" : ""}> ${escapeHtml(title)}</label>`;
+              }).join("")}
+            </fieldset>
+          </div>
+        </details>`).join("")}
+      <button type="submit">Release Selected Side Paths</button>
+      <p data-mission-settings-status role="status">${released.size} activities released to this class.</p>
+    </form>
+  </section>`;
+}
+
+function openTeacherSidePaths() {
+  const section = document.getElementById("teacher-side-paths");
+  if (!section) return;
+  section.scrollIntoView({ behavior: "smooth", block: "start" });
+  section.querySelector("h3")?.focus({ preventScroll: true });
+}
+
 function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked = false) {
   const releasedSidePaths = activityDirections.releasedForStudents(classId)
     .flatMap((card) => card.resources ?? []).filter((resource) => resource.mediaType === "side-path" && resource.url);
@@ -1438,6 +1483,7 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked 
   for (const resource of [...releasedSidePaths, ...assignedSidePaths]) {
     if (!sidePathsByUrl.has(resource.url)) sidePathsByUrl.set(resource.url, resource);
   }
+  const catalogSidePaths = studentCatalogSidePathsMarkup(classId);
   const sidePathLaunches = [...sidePathsByUrl.values()].map(({ url, title }) =>
     `<a class="platform-school-start-launch-link platform-school-start-launch-link-side-path" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml(title || "Side Path")}</strong></a>`).join("");
   const selectedTools = missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
@@ -1451,7 +1497,9 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked 
   return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? " aria-disabled=\"true\"" : ""}>${locked ? `<p class="platform-student-prompt-gate">🔒 Finish the Captain’s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step 2</p><h2 id="student-todays-lesson-title">Inventor’s Workshop</h2></div></div><p>Follow the mission orders. Use the machines you need.</p>${activityDirectionsStudentMarkup(classId)}<section class="platform-school-start-launcher platform-school-start-launcher-inline" aria-labelledby="school-start-launcher-title"><h3 id="school-start-launcher-title">Auxiliary Machines</h3>${toolLaunches ? `<div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>` : "<p>Your teacher hasn’t opened any machines.</p>"}
     <section aria-labelledby="student-side-paths-title">
       <h4 id="student-side-paths-title">Side Paths</h4>
-      ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : "<p>No Side Paths assigned yet.</p>"}
+      ${catalogSidePaths ? `<div data-student-side-paths>${catalogSidePaths}</div>` : ""}
+      ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : ""}
+      ${catalogSidePaths || sidePathLaunches ? "" : "<p>No Side Paths assigned yet.</p>"}
     </section>
     <button class="platform-student-listen-button" type="button" data-action="read-student-launches" aria-pressed="false">Listen</button></section>${researchMarkup}</section>`;
 }
@@ -2509,7 +2557,6 @@ function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBa
   if (!classId) return "<p>Select a class to plan its mission.</p>";
   const activity = currentEvidenceActivity();
   const steps = activityDirections.releasedForStudents(classId);
-  const sidePaths = steps.flatMap(({ resources }) => resources ?? []).filter(({ mediaType, url }) => mediaType === "side-path" && url);
   const progress = missionWorkspaceByClass.get(classId)?.progress;
   const required = weeklyReflections.requirement(classId);
   const remaining = progress?.filter((student) => student.completed < required).length;
@@ -2522,9 +2569,7 @@ function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBa
     <section class="platform-teacher-mission-step" id="teacher-mission-workshop">
       <h2>Inventor’s Workshop</h2>
       ${teacherAuxiliaryMachinesMarkup(classId)}
-      <h3>Side Paths</h3>
-      <p>Add a Side Path to a lesson step and release the step to show it here.</p>
-      ${sidePaths.length ? `<ul>${sidePaths.map(({ title }) => `<li>${escapeHtml(title || "Side Path")}</li>`).join("")}</ul>` : "<p>No Side Paths released with lesson steps.</p>"}
+      ${teacherSidePathsMarkup(classId)}
       ${activityDirectionsStudentMarkup(classId)}
       ${todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, className)}
     </section>
@@ -4034,18 +4079,22 @@ async function handleSubmit(event) {
     if (status) status.textContent = result.ok ? `Saved: ${result.required} response${result.required === 1 ? "" : "s"} required this week.` : "Choose a requirement from 0 to 5.";
     return;
   }
-  if (["teacher-mission-tools", "teacher-evidence-activity"].includes(form.dataset.form)) {
+  if (["teacher-mission-tools", "teacher-evidence-activity", "teacher-side-paths"].includes(form.dataset.form)) {
     const classId = currentTeacherClass(session.read().teacherId)?.id;
     const button = form.querySelector('[type="submit"]');
     if (button.disabled) return;
     button.disabled = true;
-    const toolsForm = form.dataset.form === "teacher-mission-tools";
-    const patch = toolsForm ? { tools: data.getAll("tool") } : { activity: String(data.get("activity") ?? "").trim() };
+    const pathsForm = form.dataset.form === "teacher-side-paths";
+    const patch = pathsForm ? { sidePaths: data.getAll("sidePathActivity") }
+      : form.dataset.form === "teacher-mission-tools" ? { tools: data.getAll("tool") }
+        : { activity: String(data.get("activity") ?? "").trim() };
     const saved = await saveMissionSettings(classId, patch);
     if (!form.isConnected) return;
     button.disabled = false;
     const status = form.querySelector("[data-mission-settings-status]");
-    status.textContent = saved ? "Saved for this class." : "Couldn’t save for this class. Try again.";
+    status.textContent = saved
+      ? pathsForm ? `${patch.sidePaths.length} activities released to this class.` : "Saved for this class."
+      : "Couldn’t save for this class. Try again.";
     if (saved) document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
     return;
   }
@@ -7847,6 +7896,10 @@ async function handleClick(event) {
     navigate(ROUTES.TEACHER_DASHBOARD);
     return;
   }
+  if (action.dataset.action === "open-teacher-side-paths") {
+    openTeacherSidePaths();
+    return;
+  }
   if (action.dataset.action === "add-lesson-step") {
     const builder = document.querySelector('[data-lesson-builder="steps"]');
     const editor = builder?.querySelector(".platform-direction-editor");
@@ -9368,6 +9421,34 @@ root.addEventListener("change", (event) => {
     const state = session.read(), classId = currentTeacherClass(state.teacherId)?.id;
     setCaptainLogEditorWeek(classId, Number(captainEditorWeek.value));
     render();
+    return;
+  }
+  const pathGroup = event.target.closest("[data-side-path-group]");
+  if (pathGroup) {
+    const all = pathGroup.querySelector("[data-side-path-all]");
+    const choices = [...pathGroup.querySelectorAll('[name="sidePathActivity"]')];
+    if (event.target === all) choices.forEach((input) => { input.checked = all.checked; });
+    const selected = choices.filter((input) => input.checked).length;
+    all.checked = selected === choices.length;
+    all.indeterminate = selected > 0 && selected < choices.length;
+    pathGroup.querySelector("[data-side-path-count]").textContent = `${selected} / ${choices.length} selected`;
+    if (event.target.matches("[data-side-path-preview-select]")) {
+      const path = SIDE_PATH_CATALOG.find(({ id }) => id === pathGroup.dataset.sidePathGroup);
+      const activity = path?.activities.find(([id]) => id === event.target.value);
+      const preview = pathGroup.querySelector("[data-side-path-preview]");
+      preview.hidden = !activity;
+      if (activity) {
+        const [, title, slide, directions, tool] = activity;
+        preview.innerHTML = `<h4>${escapeHtml(title)}</h4><p>${escapeHtml(directions)}</p>
+          <a href="https://drive.google.com/file/d/${path.deck}/view" target="_blank" rel="noopener noreferrer">Open original deck · slide ${slide}</a>
+          ${tool ? `<a href="${escapeHtml(tool)}" target="_blank" rel="noopener noreferrer">Open activity tool</a>` : ""}`;
+      } else preview.replaceChildren();
+    }
+    return;
+  }
+  if (event.target.matches('[data-form="activity-direction"] select[name="resourceType"], [data-class-resource-type]') &&
+      ["side-path", "Side Path"].includes(event.target.value) && document.getElementById("teacher-side-paths")) {
+    openTeacherSidePaths();
     return;
   }
   const resourceType = event.target.closest("[data-class-resource-type]");

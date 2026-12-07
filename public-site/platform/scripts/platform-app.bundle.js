@@ -2688,6 +2688,103 @@ function createWeeklyReflections({ storage, now = () => /* @__PURE__ */ new Date
   return { requirement, setRequirement, activeCaptainLogWeek, setActiveCaptainLogWeek, captainLogPlan, captainLogChoices, captainLogObligations, recordStudentVisit, captainLogWeekPlan, saveCaptainLogWeekPlan, copyCaptainLogWeekPlan, captainLogAvailableToday, saveCaptainLogPlan, captainLogLibrary, saveCaptainLogPrompt, deleteCaptainLogPrompt, activities, recordActivity, responses, status: status2, submit, mergeStudentLogs };
 }
 
+// platform/scripts/side-path-catalog.mjs
+var SIDE_PATH_CATALOG = [
+  {
+    id: "create",
+    name: "Create",
+    deck: "13kHnd6P9GhOsG4uM-8ljgRbqFI-pYKkc",
+    activities: [
+      ["canva-creations", "Canva Creations", 2, "Design something about your current mission. Include pictures or graphics and words.", "https://www.canva.com/"],
+      ["pixel-artist", "Pixilart Pixel Artist", 5, "Make original pixel art about your mission using at least five colors.", "https://www.pixilart.com/draw"],
+      ["digital-coloring", "Digital Coloring Artist", 8, "Start with a black-and-white picture and color the entire picture using several colors.", "https://www.lunapic.com/"],
+      ["kaleidoscope", "Kaleidoscope Artist", 9, "Use a digital kaleidoscope tool to create colorful, symmetrical artwork."],
+      ["comic", "Canva Comic Creator", 10, "Tell a story about your current mission in a comic with at least three panels and dialogue.", "https://www.canva.com/"]
+    ]
+  },
+  {
+    id: "design",
+    name: "Design",
+    deck: "1nME3CNhy4jZ6i-PZ0ths2oQB9blkO9F2",
+    activities: [
+      ["canva-gif", "Canva GIF Designer", 2, "Create an animated GIF with at least two moving elements. Add color, images, or text.", "https://www.canva.com/"],
+      ["sprite", "Piskel Sprite Designer", 5, "Create a sprite using at least five colors.", "https://www.piskelapp.com/"],
+      ["pixel-stamps", "Pixilart Stamps", 7, "Create pixel art using at least five colors.", "https://www.pixilart.com/draw"],
+      ["photo-editing", "Pixlr Photo Editing", 10, "Edit an image and add effects to improve or transform it.", "https://pixlr.com/"],
+      ["letter-art", "Graphic Art with Letters", 11, "Try three letter-art tools and create a design using letters or words."],
+      ["cover", "Newspaper & Magazine Designer", 12, "Design a newspaper or magazine cover with a title and images.", "https://www.canva.com/"],
+      ["palette", "Brand Color Designer", 13, "Choose a five-color palette for your design. Save the color codes to use in your work.", "https://coolors.co/"],
+      ["logo", "Logo Creator", 15, "Create an original logo. Choose colors and symbols that represent your idea.", "https://www.canva.com/"],
+      ["mood-board", "Mood Board Designer", 17, "Collect pictures, colors, and ideas. Make at least four slides and include a title.", "https://www.canva.com/"],
+      ["tinkercad", "Tinkercad 3D Designer", 18, "Create a 3D object in Tinkercad. Ask your teacher for class sign-in directions.", "https://www.tinkercad.com/"],
+      ["interactive-slides", "Interactive Google Slides Design", 19, "Choose an interactive design, such as a mystery game, pretend app, or board game, and build it in Google Slides.", "https://slides.google.com/create"]
+    ]
+  },
+  {
+    id: "build",
+    name: "Build",
+    deck: "1t24bKT-0qHlrATGiYlpXe44tlUceRGQK",
+    activities: [
+      ["virtual-lego", "Virtual LEGO Builder", 2, "Build a digital creation using at least 10 pieces.", "https://www.mecabricks.com/"],
+      ["toy-theater", "Toy Theater Virtual Builder", 3, "Use digital building blocks to create a scene or structure.", "https://toytheater.com/build/"],
+      ["roller-coaster", "Roller Coaster Builder", 4, "Design a virtual roller coaster, then test it and see how it works."],
+      ["marble-maze-1", "Digital Marble Maze, Part 1", 5, "Create a digital marble maze and test whether a marble can make it through."],
+      ["marble-maze-2", "Digital Marble Maze, Part 2", 6, "Build and test a digital marble maze. Ask your teacher for Tinkercad sign-in directions if you need them.", "https://www.tinkercad.com/"]
+    ]
+  },
+  {
+    id: "think",
+    name: "Think",
+    deck: "1F59AGF6TAeVBBXy5oiKPeDD63UNfMkSm",
+    activities: [
+      ["microscope", "Microscope Simulation", 2, "Look at objects through a virtual microscope and record what you notice."],
+      ["autodraw", "Google AutoDraw", 3, "Sketch a simple object and compare your drawing with AutoDraw\u2019s suggestions.", "https://www.autodraw.com/"],
+      ["tangrams", "Virtual Tangrams", 5, "Complete at least one tangram puzzle.", "https://toytheater.com/tangram/"],
+      ["alchemy", "Little Alchemy 2", 6, "Combine elements and discover at least 10 new items.", "https://littlealchemy2.com/"],
+      ["doodle-duel", "Doodle Duel", 7, "Play several rounds. Try helping the computer guess a drawing, then try to trick it."],
+      ["quick-draw", "Google Quick, Draw!", 8, "Complete three rounds. Watch how the computer guesses your drawings.", "https://quickdraw.withgoogle.com/"],
+      ["stroop", "Stroop Effect Experiment", 9, "Try choosing the ink color instead of reading the word. Compare your scores and explain what you noticed."],
+      ["afterimage", "Afterimage Investigation", 10, "Investigate an optical illusion and explain what you observed."],
+      ["ai-experiments", "Google AI Experiments", 11, "Try at least two interactive AI experiments and compare what they do.", "https://experiments.withgoogle.com/collection/ai"],
+      ["exoplanet", "NOVA Exoplanet Lab", 12, "Complete a mission, look for a planet, and explain how scientists find planets around stars.", "https://www.pbs.org/wgbh/nova/labs/lab/exoplanet/"],
+      ["polar", "NOVA Polar Lab", 13, "Complete a mission and explain what you learned about the Arctic or Antarctica.", "https://www.pbs.org/wgbh/nova/labs/lab/polar/"],
+      ["cybersecurity", "NOVA Cybersecurity Lab", 14, "Complete a cybersecurity challenge and explain a way to keep information safe.", "https://www.pbs.org/wgbh/nova/labs/lab/cyber/"],
+      ["evolution", "NOVA Evolution Lab", 15, "Complete at least one Evolution Lab mission.", "https://www.pbs.org/wgbh/nova/labs/lab/evolution/"],
+      ["cloud", "NOVA Cloud Lab", 16, "Complete at least one Cloud Lab mission and describe what you learned.", "https://www.pbs.org/wgbh/nova/labs/lab/cloud/"]
+    ]
+  },
+  {
+    id: "code",
+    name: "Code",
+    deck: "1eFrDT1_nNzq0MA3tbmOPuM-MUvc-wA0i",
+    activities: [
+      ["lightbot", "Lightbot Coding", 2, "Use sequences of commands to finish five levels.", "https://lightbot.com/"],
+      ["minecraft", "Code.org Minecraft", 3, "Choose a Minecraft Hour of Code activity and complete three puzzles. Follow your teacher\u2019s sign-in directions.", "https://code.org/en-US/hour-of-code/minecraft"],
+      ["minecraft-designer", "Minecraft Designer", 4, "Complete three puzzles as you design and customize a Minecraft game.", "https://studio.code.org/s/minecraft"],
+      ["interland", "Interland Red Level", 5, "Complete the red world in Interland and practice making safe choices online.", "https://beinternetawesome.withgoogle.com/en_us/interland"],
+      ["cool-math", "Coolmath Coding Games", 6, "Practice computational thinking with a teacher-approved coding game for 20 minutes.", "https://www.coolmathgames.com/"],
+      ["scratch-starter", "Scratch Animation Starter", 7, "Add one sprite and write code to make it move.", "https://scratch.mit.edu/ideas"],
+      ["scratch-intermediate", "Scratch Animation Intermediate", 8, "Use events and motion blocks to animate a sprite.", "https://scratch.mit.edu/ideas"],
+      ["mario-maker", "Super Mario Game Maker", 9, "Try the theme selector and create a game level using the builder your teacher provides."],
+      ["doodle", "Google Doodle Coding Challenge", 10, "Use directional commands to solve three puzzles.", "https://doodles.google/doodle/celebrating-50-years-of-kids-coding/"],
+      ["debug", "Debug the Code", 11, "Find and fix mistakes in three Code.org programs.", "https://code.org/"],
+      ["maze", "Coding Maze Challenge", 12, "Use code to complete three digital or paper mazes.", "https://code.org/"],
+      ["image-trainer", "AI Image Trainer", 13, "Make two image groups, train a model, and test whether it recognizes them.", "https://teachablemachine.withgoogle.com/"],
+      ["paper-game", "Create a Game", 14, "Make a game board or cards, define a goal and rules, and ask someone to test your game."]
+    ]
+  }
+];
+function sidePathActivityKey(pathId, activityId) {
+  return `${pathId}/${activityId}`;
+}
+function selectedSidePathActivities(keys) {
+  const selection = new Set(Array.isArray(keys) ? keys : []);
+  return SIDE_PATH_CATALOG.map((path) => ({
+    ...path,
+    activities: path.activities.filter(([activityId]) => selection.has(sidePathActivityKey(path.id, activityId)))
+  })).filter((path) => path.activities.length);
+}
+
 // platform/scripts/picture-login-preview.mjs
 var COSTUMES = [
   ["Astronaut Bob", 0],
@@ -3051,11 +3148,11 @@ function lessonResourceForService(resource = {}, fallbackTitle = "Lesson resourc
     url = new URL(url, window.location.href).href;
   } catch {
   }
-  return { type, label: String(resource.title || fallbackTitle).trim().slice(0, 100), url };
+  return { type, label: String(resource.title || fallbackTitle).trim().slice(0, 100), url, ...mediaType === "side-path" ? { mediaType } : {} };
 }
 function lessonResourceFromService(resource = {}) {
   const url = String(resource.url || "");
-  const mediaType = resource.type === "image" ? "image" : resource.type === "video" && /(?:youtube\.com|youtu\.be)/i.test(url) ? "youtube" : "webpage";
+  const mediaType = resource.mediaType === "side-path" ? "side-path" : resource.type === "image" ? "image" : resource.type === "video" && /(?:youtube\.com|youtu\.be)/i.test(url) ? "youtube" : "webpage";
   return { mediaType, title: String(resource.label || ""), url };
 }
 function lessonStepForService(card, order = 0) {
@@ -4281,7 +4378,7 @@ function backupAssignmentStudentMarkup(state) {
 }
 function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, className) {
   const state = activityDirections.read(classId), resources = state.cards.flatMap((card) => card.resources || []).length;
-  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><p class="platform-command-label">Build and release as students learn</p><h2 id="todays-lesson-title">Today\u2019s Lesson</h2><p>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} \xB7 ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} \xB7 ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview as Student</a></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps" open><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><details data-lesson-builder="research"><summary>Approved Research</summary>${assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, className)}</details>${backupAssignmentTeacherMarkup(classId)}</div></section>`;
+  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><p class="platform-command-label">Build and release as students learn</p><h2 id="todays-lesson-title">Today\u2019s Lesson</h2><p>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} \xB7 ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} \xB7 ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><button type="button" data-action="open-teacher-side-paths">Side Paths</button><a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview as Student</a></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps" open><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><details data-lesson-builder="research"><summary>Approved Research</summary>${assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, className)}</details>${backupAssignmentTeacherMarkup(classId)}</div></section>`;
 }
 function readStudentNameplate(studentId) {
   const fallback = { font: "slab", background: "cream", color: "#173247" };
@@ -4327,6 +4424,43 @@ var STUDENT_WORKSHOP_TOOLS = [
   { name: "Zap the Back", theme: "zap", url: "https://zap.thinkamigbob.com/", description: "Remove an image background in the browser." },
   { name: "THINKamigBOB Challenge Creator Studio", theme: "studio", url: "https://thinkamigbob-classroom-test.pages.dev/", description: "Build and test levels in Level-Up Studio or Full Studio." }
 ];
+function studentCatalogSidePathsMarkup(classId) {
+  return selectedSidePathActivities(missionSettings(classId).sidePaths).map((path) => `<details class="platform-side-path-group"><summary>${escapeHtml2(path.name)} Side Path \xB7 ${path.activities.length} available</summary>
+      <div>${path.activities.map(([, title2, , directions, url]) => `<details class="platform-side-path-student-activity"><summary><strong>${escapeHtml2(title2)}</strong></summary>
+          <p>${escapeHtml2(directions)}</p>${url ? `<a class="platform-button platform-button-secondary" href="${escapeHtml2(url)}" target="_blank" rel="noopener noreferrer">Open activity tool</a>` : ""}</details>`).join("")}</div>
+    </details>`).join("");
+}
+function teacherSidePathsMarkup(classId) {
+  const released = new Set(missionSettings(classId).sidePaths ?? []);
+  return `<section id="teacher-side-paths" class="platform-teacher-side-paths" aria-labelledby="teacher-side-paths-title">
+    <h3 id="teacher-side-paths-title" tabindex="-1">Side Paths</h3>
+    <p>Choose an activity to preview its directions. Check an entire path or individual activities, then release your selection to this class.</p>
+    <form data-form="teacher-side-paths">
+      ${SIDE_PATH_CATALOG.map(({ id, name, activities }) => `<details class="platform-side-path-group" data-side-path-group="${id}">
+          <summary>${escapeHtml2(name)} Side Path <small data-side-path-count>${activities.filter(([key]) => released.has(sidePathActivityKey(id, key))).length} / ${activities.length} selected</small></summary>
+          <div class="platform-side-path-options">
+            <label>Preview an activity<select data-side-path-preview-select><option value="">Choose an activity</option>${activities.map(([activityId, title2]) => `<option value="${activityId}">${escapeHtml2(title2)}</option>`).join("")}</select></label>
+            <div class="platform-side-path-preview" data-side-path-preview aria-live="polite" hidden></div>
+            <fieldset><legend>Release activities</legend>
+              <label><input type="checkbox" data-side-path-all${activities.every(([key]) => released.has(sidePathActivityKey(id, key))) ? " checked" : ""}> Select all ${escapeHtml2(name)} activities</label>
+              ${activities.map(([key, title2]) => {
+    const value = sidePathActivityKey(id, key);
+    return `<label><input name="sidePathActivity" type="checkbox" value="${value}"${released.has(value) ? " checked" : ""}> ${escapeHtml2(title2)}</label>`;
+  }).join("")}
+            </fieldset>
+          </div>
+        </details>`).join("")}
+      <button type="submit">Release Selected Side Paths</button>
+      <p data-mission-settings-status role="status">${released.size} activities released to this class.</p>
+    </form>
+  </section>`;
+}
+function openTeacherSidePaths() {
+  const section = document.getElementById("teacher-side-paths");
+  if (!section) return;
+  section.scrollIntoView({ behavior: "smooth", block: "start" });
+  section.querySelector("h3")?.focus({ preventScroll: true });
+}
 function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked = false) {
   const releasedSidePaths = activityDirections.releasedForStudents(classId).flatMap((card) => card.resources ?? []).filter((resource) => resource.mediaType === "side-path" && resource.url);
   const assignedSidePaths = classResourceSharing.resourcesForStudent(classId, studentId).filter((resource) => resource.type === "Side Path" && resource.url);
@@ -4334,6 +4468,7 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked 
   for (const resource of [...releasedSidePaths, ...assignedSidePaths]) {
     if (!sidePathsByUrl.has(resource.url)) sidePathsByUrl.set(resource.url, resource);
   }
+  const catalogSidePaths = studentCatalogSidePathsMarkup(classId);
   const sidePathLaunches = [...sidePathsByUrl.values()].map(({ url, title: title2 }) => `<a class="platform-school-start-launch-link platform-school-start-launch-link-side-path" href="${escapeHtml2(url)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml2(title2 || "Side Path")}</strong></a>`).join("");
   const selectedTools = missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
   const toolLaunches = STUDENT_WORKSHOP_TOOLS.filter(({ theme }) => selectedTools.includes(theme)).map(({ name, url, description, theme, artwork = `${theme}-art` }) => `<a class="platform-school-start-launch-link platform-workshop-program platform-workshop-program-${theme}" href="${url}" target="_blank" rel="noopener noreferrer">
@@ -4345,7 +4480,9 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked 
   return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? ' aria-disabled="true"' : ""}>${locked ? `<p class="platform-student-prompt-gate">\u{1F512} Finish the Captain\u2019s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step 2</p><h2 id="student-todays-lesson-title">Inventor\u2019s Workshop</h2></div></div><p>Follow the mission orders. Use the machines you need.</p>${activityDirectionsStudentMarkup(classId)}<section class="platform-school-start-launcher platform-school-start-launcher-inline" aria-labelledby="school-start-launcher-title"><h3 id="school-start-launcher-title">Auxiliary Machines</h3>${toolLaunches ? `<div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>` : "<p>Your teacher hasn\u2019t opened any machines.</p>"}
     <section aria-labelledby="student-side-paths-title">
       <h4 id="student-side-paths-title">Side Paths</h4>
-      ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : "<p>No Side Paths assigned yet.</p>"}
+      ${catalogSidePaths ? `<div data-student-side-paths>${catalogSidePaths}</div>` : ""}
+      ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : ""}
+      ${catalogSidePaths || sidePathLaunches ? "" : "<p>No Side Paths assigned yet.</p>"}
     </section>
     <button class="platform-student-listen-button" type="button" data-action="read-student-launches" aria-pressed="false">Listen</button></section>${researchMarkup}</section>`;
 }
@@ -5366,7 +5503,6 @@ function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBa
   if (!classId) return "<p>Select a class to plan its mission.</p>";
   const activity = currentEvidenceActivity();
   const steps = activityDirections.releasedForStudents(classId);
-  const sidePaths = steps.flatMap(({ resources }) => resources ?? []).filter(({ mediaType, url }) => mediaType === "side-path" && url);
   const progress = missionWorkspaceByClass.get(classId)?.progress;
   const required = weeklyReflections.requirement(classId);
   const remaining = progress?.filter((student) => student.completed < required).length;
@@ -5379,9 +5515,7 @@ function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBa
     <section class="platform-teacher-mission-step" id="teacher-mission-workshop">
       <h2>Inventor\u2019s Workshop</h2>
       ${teacherAuxiliaryMachinesMarkup(classId)}
-      <h3>Side Paths</h3>
-      <p>Add a Side Path to a lesson step and release the step to show it here.</p>
-      ${sidePaths.length ? `<ul>${sidePaths.map(({ title: title2 }) => `<li>${escapeHtml2(title2 || "Side Path")}</li>`).join("")}</ul>` : "<p>No Side Paths released with lesson steps.</p>"}
+      ${teacherSidePathsMarkup(classId)}
       ${activityDirectionsStudentMarkup(classId)}
       ${todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, className)}
     </section>
@@ -6925,18 +7059,18 @@ async function handleSubmit(event) {
     if (status2) status2.textContent = result.ok ? `Saved: ${result.required} response${result.required === 1 ? "" : "s"} required this week.` : "Choose a requirement from 0 to 5.";
     return;
   }
-  if (["teacher-mission-tools", "teacher-evidence-activity"].includes(form.dataset.form)) {
+  if (["teacher-mission-tools", "teacher-evidence-activity", "teacher-side-paths"].includes(form.dataset.form)) {
     const classId = currentTeacherClass(session.read().teacherId)?.id;
     const button = form.querySelector('[type="submit"]');
     if (button.disabled) return;
     button.disabled = true;
-    const toolsForm = form.dataset.form === "teacher-mission-tools";
-    const patch = toolsForm ? { tools: data.getAll("tool") } : { activity: String(data.get("activity") ?? "").trim() };
+    const pathsForm = form.dataset.form === "teacher-side-paths";
+    const patch = pathsForm ? { sidePaths: data.getAll("sidePathActivity") } : form.dataset.form === "teacher-mission-tools" ? { tools: data.getAll("tool") } : { activity: String(data.get("activity") ?? "").trim() };
     const saved = await saveMissionSettings(classId, patch);
     if (!form.isConnected) return;
     button.disabled = false;
     const status2 = form.querySelector("[data-mission-settings-status]");
-    status2.textContent = saved ? "Saved for this class." : "Couldn\u2019t save for this class. Try again.";
+    status2.textContent = saved ? pathsForm ? `${patch.sidePaths.length} activities released to this class.` : "Saved for this class." : "Couldn\u2019t save for this class. Try again.";
     if (saved) document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
     return;
   }
@@ -12902,6 +13036,10 @@ ${item.limerick}`)].join("\n\n");
     navigate(ROUTES.TEACHER_DASHBOARD);
     return;
   }
+  if (action.dataset.action === "open-teacher-side-paths") {
+    openTeacherSidePaths();
+    return;
+  }
   if (action.dataset.action === "add-lesson-step") {
     const builder = document.querySelector('[data-lesson-builder="steps"]');
     const editor = builder?.querySelector(".platform-direction-editor");
@@ -14592,6 +14730,35 @@ root.addEventListener("change", (event) => {
     const state = session.read(), classId = currentTeacherClass(state.teacherId)?.id;
     setCaptainLogEditorWeek(classId, Number(captainEditorWeek.value));
     render();
+    return;
+  }
+  const pathGroup = event.target.closest("[data-side-path-group]");
+  if (pathGroup) {
+    const all = pathGroup.querySelector("[data-side-path-all]");
+    const choices = [...pathGroup.querySelectorAll('[name="sidePathActivity"]')];
+    if (event.target === all) choices.forEach((input) => {
+      input.checked = all.checked;
+    });
+    const selected = choices.filter((input) => input.checked).length;
+    all.checked = selected === choices.length;
+    all.indeterminate = selected > 0 && selected < choices.length;
+    pathGroup.querySelector("[data-side-path-count]").textContent = `${selected} / ${choices.length} selected`;
+    if (event.target.matches("[data-side-path-preview-select]")) {
+      const path = SIDE_PATH_CATALOG.find(({ id }) => id === pathGroup.dataset.sidePathGroup);
+      const activity = path?.activities.find(([id]) => id === event.target.value);
+      const preview = pathGroup.querySelector("[data-side-path-preview]");
+      preview.hidden = !activity;
+      if (activity) {
+        const [, title2, slide, directions, tool] = activity;
+        preview.innerHTML = `<h4>${escapeHtml2(title2)}</h4><p>${escapeHtml2(directions)}</p>
+          <a href="https://drive.google.com/file/d/${path.deck}/view" target="_blank" rel="noopener noreferrer">Open original deck \xB7 slide ${slide}</a>
+          ${tool ? `<a href="${escapeHtml2(tool)}" target="_blank" rel="noopener noreferrer">Open activity tool</a>` : ""}`;
+      } else preview.replaceChildren();
+    }
+    return;
+  }
+  if (event.target.matches('[data-form="activity-direction"] select[name="resourceType"], [data-class-resource-type]') && ["side-path", "Side Path"].includes(event.target.value) && document.getElementById("teacher-side-paths")) {
+    openTeacherSidePaths();
     return;
   }
   const resourceType = event.target.closest("[data-class-resource-type]");

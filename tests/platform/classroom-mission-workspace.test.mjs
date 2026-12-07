@@ -37,11 +37,14 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
       enabled: index === 0, assignment: day, promptId: CAPTAINS_LOG_PRESET_PROMPTS[index].id, prompt: CAPTAINS_LOG_PRESET_PROMPTS[index].prompt,
     }]));
     await request(owner, {}, { classId: "one", settings: { activity: "Paper tower", tools: ["dance"], plan: { week: 1, days, required: 1 }, activeWeek: 1 } });
-    await request(owner, {}, { classId: "one", settings: { goals: ["I can test my design."] } });
+    await request(owner, {}, { classId: "one", settings: { goals: ["I can test my design."], sidePaths: ["build/toy-theater", "unknown/item", "build/toy-theater"] } });
     const studentView = await request(amy, { classId: "two" });
     assert.equal(studentView.settings.activity, "Paper tower");
     assert.deepEqual(studentView.settings.tools, ["dance"]);
     assert.deepEqual(studentView.settings.goals, ["I can test my design."]);
+    assert.deepEqual(studentView.settings.sidePaths, ["build/toy-theater"]);
+    await request(owner, {}, { classId: "one", settings: { sidePaths: [] } });
+    assert.deepEqual((await request(amy)).settings.sidePaths, []);
     assert.deepEqual((await request(cy, { classId: "one" })).settings, {});
     await assert.rejects(() => request(other, { classId: "one" }), { status: 403 });
     await assert.rejects(() => request(null, { classId: "one" }), { status: 401 });

@@ -1,3 +1,4 @@
+import { selectedSidePathActivities, sidePathActivityKey } from "../../scripts/side-path-catalog.mjs";
 import {
   CAPTAINS_LOG_ASSIGNMENT_OPTIONS, CAPTAINS_LOG_WEEKDAYS, createWeeklyReflections,
 } from "../../scripts/weekly-reflections.mjs";
@@ -18,6 +19,8 @@ function settingsPatch(input) {
   if (typeof input?.activity === "string") patch.activity = text(input.activity, 100);
   if (Array.isArray(input?.goals)) patch.goals = input.goals.slice(0, 6).map((goal) => text(goal, 90)).filter(Boolean);
   if (Array.isArray(input?.tools)) patch.tools = workshopTools.filter((tool) => input.tools.includes(tool));
+  if (Array.isArray(input?.sidePaths)) patch.sidePaths = selectedSidePathActivities(input.sidePaths)
+    .flatMap(({ id, activities }) => activities.map(([activityId]) => sidePathActivityKey(id, activityId)));
   if (input?.plan) {
     const days = Object.fromEntries(CAPTAINS_LOG_WEEKDAYS.map((day) => {
       const entry = input.plan.days?.[day];
