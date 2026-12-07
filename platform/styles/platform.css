@@ -2523,11 +2523,7 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 
 .platform-class-entry-roster { display: grid; gap: .65rem; }
 .platform-class-entry-roster fieldset { margin: 0; padding: .65rem; border: 1px solid var(--platform-border); border-radius: .6rem; }
-.platform-entry-roster-head, .platform-entry-roster-row { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: .5rem; padding: .55rem; overflow-wrap: anywhere; }
-.platform-entry-roster-head { font-weight: 800; }
-.platform-entry-roster-row { cursor: pointer; border-top: 1px solid var(--platform-border); }
-.platform-entry-roster-row:has(input:checked) { background: #e2f4fb; }
-.platform-entry-roster-row input { width: auto; }
+.platform-entry-credentials { display: grid; gap: .65rem; }
 .platform-class-entry-roster [hidden] { display: none !important; }
 .platform-bob-name-request { padding: .6rem; background: #fff4d8; border-radius: .55rem; }
 

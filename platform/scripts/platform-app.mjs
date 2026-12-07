@@ -1914,22 +1914,23 @@ function studentSignInRosterMarkup(roster, classCode) {
   return `<form class="platform-panel platform-class-entry-roster" data-form="production-student-entry" novalidate>
     <h2>${escapeHtml(roster.name)}</h2>
     <input type="hidden" name="classCode" value="${escapeHtml(classCode)}">
-    <fieldset>
-      <legend>Choose your name</legend>
-      <div class="platform-entry-roster-head" aria-hidden="true"><span>Roster name</span><span>Bob Name</span></div>
-      ${roster.students.map((student) => `<label class="platform-entry-roster-row">
-        <span><input type="radio" name="studentId" value="${escapeHtml(student.id)}"> ${escapeHtml(student.name)}</span>
-        <span>${student.bobName ? escapeHtml(student.bobName) : "—"}</span>
-      </label>`).join("") || "<p>No students are listed. Ask your teacher for help.</p>"}
-    </fieldset>
-    ${roster.pictureLoginEnabled ? `<label>How will you sign in?<select name="mode" data-picture-entry-mode>
-      <option value="code">Use my private code</option><option value="sign-in">Sign in with my Secret Picture</option>
-      <option value="setup">Set or reset my Secret Picture</option>
-    </select></label>` : '<input type="hidden" name="mode" value="code">'}
-    <label data-picture-private-code>Private student code<input name="studentCode" type="password" autocomplete="off" maxlength="32"></label>
-    ${roster.pictureLoginEnabled ? `<div data-entry-picture-choices hidden>${studentPictureChoicesMarkup()}</div>` : ""}
+    ${roster.students.length ? `<label>Choose your name
+      <select name="studentId" data-entry-student-picker required>
+        <option value="">Select your name</option>
+        ${roster.students.map(({ id, name, bobName }) =>
+          `<option value="${escapeHtml(id)}">${escapeHtml(name)}${bobName ? ` · ${escapeHtml(bobName)}` : ""}</option>`).join("")}
+      </select>
+    </label>` : "<p>No students are listed. Ask your teacher for help.</p>"}
+    <div class="platform-entry-credentials" data-entry-credentials hidden>
+      ${roster.pictureLoginEnabled ? `<label>How will you sign in?<select name="mode" data-picture-entry-mode>
+        <option value="code">Use my private code</option><option value="sign-in">Sign in with my Secret Picture</option>
+        <option value="setup">Set or reset my Secret Picture</option>
+      </select></label>` : '<input type="hidden" name="mode" value="code">'}
+      <label data-picture-private-code>Private student code<input name="studentCode" type="password" autocomplete="off" maxlength="32"></label>
+      ${roster.pictureLoginEnabled ? `<div data-entry-picture-choices hidden>${studentPictureChoicesMarkup()}</div>` : ""}
+    </div>
     <p class="platform-error" data-error role="alert" tabindex="-1" hidden></p>
-    <button class="platform-button platform-button-primary" type="submit"${roster.students.length ? "" : " disabled"}>Open Student Dashboard</button>
+    <button class="platform-button platform-button-primary" type="submit" disabled>Open Student Dashboard</button>
     <button type="button" data-action="change-student-entry-class">Use a Different Class Code</button>
   </form>`;
 }
@@ -4225,7 +4226,7 @@ async function handleSubmit(event) {
       ? "Too many requests. Wait a minute and try again."
       : "That class couldn’t be opened. Check your class code or ask your teacher.");
     form.outerHTML = studentSignInRosterMarkup(result.value.roster, classCode);
-    document.querySelector('.platform-class-entry-roster input[name="studentId"]')?.focus();
+    document.querySelector("[data-entry-student-picker]")?.focus();
     return;
   }
   if (form.dataset.form === "production-student-entry") {
@@ -4606,7 +4607,8 @@ async function submitProductionStudentEntry(form, data) {
   if (button.disabled) return;
   button.disabled = true;
   const result = await productionIdentity.studentEntry({ classCode, studentCode, studentId });
-  button.disabled = false;
+  button.disabled = !form.elements.studentId.value;
+  if (!form.isConnected || form.elements.studentId.value !== studentId) return;
   if (!result.ok) return showFormError(form, result.status === 429 ? "Too many attempts. Wait a minute and try again."
     : "Sign-in didn’t work. Check your name and code. Ask your teacher if you need a new code.");
   window.location.assign(result.value.redirect);
@@ -4625,7 +4627,8 @@ async function submitStudentPicture(form, data) {
   if (button.disabled) return;
   button.disabled = true;
   const result = await productionIdentity.studentPictureEntry({ mode, classCode, studentId, studentCode: mode === "setup" ? studentCode : "", picture: fields.map(Number) });
-  button.disabled = false;
+  button.disabled = !form.elements.studentId.value;
+  if (!form.isConnected || form.elements.studentId.value !== studentId) return;
   if (result.ok) {
     window.location.assign(result.value.redirect);
     return;
@@ -9037,6 +9040,17 @@ root.addEventListener("drop", (event) => {
 });
 
 root.addEventListener("change", (event) => {
+  const studentPicker = event.target.closest("[data-entry-student-picker]");
+  if (studentPicker) {
+    const form = studentPicker.form;
+    form.querySelector("[data-entry-credentials]").hidden = !studentPicker.value;
+    form.querySelector('[type="submit"]').disabled = !studentPicker.value;
+    form.elements.studentCode.value = "";
+    form.querySelector("[data-error]").hidden = true;
+    for (const choice of form.querySelectorAll("[data-picture-label]:checked")) choice.checked = false;
+    for (const selected of form.querySelectorAll("[data-picture-selected]")) selected.textContent = "";
+    return;
+  }
   const pictureMode = event.target.closest("[data-picture-entry-mode]");
   if (pictureMode) {
     const form = pictureMode.form;
