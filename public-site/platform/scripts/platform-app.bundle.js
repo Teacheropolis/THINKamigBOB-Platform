@@ -4216,7 +4216,7 @@ function studentClassLimerickMarkup(classId) {
 }
 var STUDENT_WORKSHOP_TOOLS = [
   { name: "THINKamigBOB STEM Builder", theme: "builder", url: "https://builder.thinkamigbob.com/", description: "Build and test your STEM ideas with Bob." },
-  { name: "Bob\u2019s Dance Lab", theme: "dance", url: "https://dance.thinkamigbob.com/", description: "Turn a video you own into a guided dance lesson with Bob." },
+  { name: "Bob\u2019s Dance Lab", theme: "dance", artwork: "dance-superhero", url: "https://dance.thinkamigbob.com/", description: "Turn a video you own into a guided dance lesson with Bob." },
   { name: "Zap the Back", theme: "zap", url: "https://zap.thinkamigbob.com/", description: "Remove an image background in the browser." },
   { name: "THINKamigBOB Challenge Creator Studio", theme: "studio", url: "https://thinkamigbob-classroom-test.pages.dev/", description: "Build and test levels in Level-Up Studio or Full Studio." }
 ];
@@ -4228,9 +4228,9 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked 
     if (!sidePathsByUrl.has(resource.url)) sidePathsByUrl.set(resource.url, resource);
   }
   const sidePathLaunches = [...sidePathsByUrl.values()].map(({ url, title: title2 }) => `<a class="platform-school-start-launch-link platform-school-start-launch-link-side-path" href="${escapeHtml2(url)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml2(title2 || "Side Path")}</strong></a>`).join("");
-  const toolLaunches = STUDENT_WORKSHOP_TOOLS.map(({ name, url, description, theme }) => `<a class="platform-school-start-launch-link platform-workshop-program platform-workshop-program-${theme}" href="${url}" target="_blank" rel="noopener noreferrer">
+  const toolLaunches = STUDENT_WORKSHOP_TOOLS.map(({ name, url, description, theme, artwork = `${theme}-art` }) => `<a class="platform-school-start-launch-link platform-workshop-program platform-workshop-program-${theme}" href="${url}" target="_blank" rel="noopener noreferrer">
       <img class="platform-workshop-program-title" src="./assets/images/workshop-launcher/${theme}-title.webp" alt="${name}" loading="lazy">
-      <img class="platform-workshop-program-art" src="./assets/images/workshop-launcher/${theme}-art.webp" alt="" loading="lazy">
+      <img class="platform-workshop-program-art" src="./assets/images/workshop-launcher/${artwork}.webp" alt="" loading="lazy">
       <small>${description}</small>
     </a>`).join("");
   const researchMarkup = assignedResearch.topic || assignedResearch.links.length ? `<section class="platform-assigned-research platform-assigned-research-student" aria-labelledby="assigned-research-student-title"><p class="platform-student-section-label">Teacher links</p><h3 id="assigned-research-student-title">Research</h3>${assignedResearch.topic ? `<p>${escapeHtml2(assignedResearch.topic)}</p>` : ""}${assignedResearch.links.length ? `<div class="platform-assigned-research-links">${assignedResearch.links.map((link) => `<button type="button" data-action="open-assigned-research" data-research-url="${escapeHtml2(link.url)}">${escapeHtml2(link.title)}</button>`).join("")}</div>` : ""}</section>` : "";
