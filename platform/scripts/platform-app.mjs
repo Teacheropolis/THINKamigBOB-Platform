@@ -2878,6 +2878,20 @@ function studentTwoWeekCalendarMarkup() {
   return `<section class="platform-student-calendar platform-student-zone platform-student-zone-history" aria-labelledby="student-calendar-title"><h2 id="student-calendar-title">Mission Ledger</h2><p class="platform-student-calendar-key"><span>Today</span><span>Saved</span><span>None</span></p><p class="platform-sr-only">${escapeHtml(calendarDays.join(" "))}</p><div class="platform-student-calendar-weeks">${weeks}</div><div class="platform-student-calendar-detail" data-student-calendar-detail role="status"><strong>${defaultSymbol} ${escapeHtml(defaultDateLabel)}</strong><span>${escapeHtml(defaultActivity)}</span><a href="#student-todays-activities" data-student-calendar-activity-link${defaultActivity === "No saved work" ? " hidden" : ""}>Reopen Mission</a></div></section>`;
 }
 
+function studentBobNameMarkup(state) {
+  if (!productionIdentityConfig.enabled || state.studentId === "student-preview-1") return "";
+  return `<details class="platform-student-bob-name" data-student-bob-name>
+    <summary>Choose my Bob Name</summary>
+    <p>Pick one of three random Bob Names, or use your roster name.</p>
+    <div class="platform-actions">
+      <button type="button" data-action="generate-student-bob-name">Show Me Three Bob Names</button>
+      <button type="button" data-action="save-student-bob-name">Use My Roster Name</button>
+    </div>
+    <div class="platform-actions" data-student-bob-choices></div>
+    <p data-student-bob-status role="status"></p>
+  </details>`;
+}
+
 function studentDashboardView(state) {
   weeklyReflections.recordStudentVisit(state.classId, state.studentId);
   const student = getStudentById(state.studentId);
@@ -2913,6 +2927,7 @@ function studentDashboardView(state) {
     <div class="platform-student-home">
       ${state.studentId === "student-preview-1" ? `<aside class="platform-student-preview-banner"><div><strong>Student Preview — No Sign-In Code</strong><p>You are viewing fictional student Ada Rivera in Preview STEM Class. Work completed here is only preview data in this browser.</p></div><a class="platform-button platform-button-secondary" href="#${ROUTES.WELCOME}">Exit Student Preview</a></aside>` : ""}
       ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
+      ${studentBobNameMarkup(state)}
       <div class="platform-student-header-tools">
         ${studentClassLimerickMarkup(state.classId)}
         <aside class="platform-student-pomodoro-status" data-student-pomodoro-status aria-live="polite">
@@ -7529,6 +7544,45 @@ async function handleClick(event) {
     oneTimeClassroomCodes = null;
     const region = document.querySelector("[data-classroom-setup]");
     if (region) region.outerHTML = classroomSetupMarkup();
+    return;
+  }
+  if (["generate-student-bob-name", "save-student-bob-name"].includes(action.dataset.action)) {
+    const panel = action.closest("[data-student-bob-name]");
+    if (!panel || panel.dataset.busy) return;
+    const status = panel.querySelector("[data-student-bob-status]");
+    const choices = panel.querySelector("[data-student-bob-choices]");
+    const generating = action.dataset.action === "generate-student-bob-name";
+    const choice = action.dataset.bobChoice ? JSON.parse(action.dataset.bobChoice) : null;
+    panel.dataset.busy = "true";
+    const buttons = [...panel.querySelectorAll("button")];
+    buttons.forEach((button) => { button.disabled = true; });
+    status.textContent = generating ? "Finding three Bob Names…" : "Saving your name…";
+    const result = generating
+      ? await productionIdentity.studentBobNameOptions()
+      : await productionIdentity.saveStudentBobName(choice);
+    delete panel.dataset.busy;
+    buttons.forEach((button) => { button.disabled = false; });
+    if (!panel.isConnected) return;
+    if (!result.ok) {
+      status.textContent = result.reason === "bob-name-choice-expired" || result.reason === "bob-name-unavailable"
+        ? "That choice has expired or is already in use. Ask for three more names."
+        : "Bob Names aren’t available right now. Try again in a moment.";
+      return;
+    }
+    const profile = result.value.profile;
+    if (generating) {
+      choices.innerHTML = profile.choices.map((option) => `<button type="button" data-action="save-student-bob-name" data-bob-choice="${escapeHtml(JSON.stringify(option))}">${escapeHtml(option.bobName)}</button>`).join("");
+      action.textContent = "Show Me Three More";
+      status.textContent = "Choose the Bob Name you want to use.";
+      choices.querySelector("button")?.focus();
+      return;
+    }
+    productionStudentDisplayLabel = profile.bobName || profile.name;
+    const heading = document.querySelector("#student-orientation-title");
+    if (heading) heading.textContent = productionStudentDisplayLabel;
+    status.textContent = `You’re using ${productionStudentDisplayLabel}. For picture sign-in, enter: ${profile.signInName}.`;
+    if (choices.contains(action)) panel.querySelector('[data-action="generate-student-bob-name"]').focus();
+    choices.replaceChildren();
     return;
   }
   if (action.dataset.action === "toggle-backup-assignment") {

@@ -91,6 +91,18 @@ export function generateNameBobs(value, { usedLabels = [], usedBobLastNames = []
   return Object.freeze({ labels: Object.freeze(labels), sourceCount: lines.filter((line) => String(line).trim()).length });
 }
 
+export function randomNameBobChoices(rosterName, { usedLabels = [], random = Math.random } = {}) {
+  const firstName = firstNameFromRosterLine(rosterName) || "Builder";
+  const used = new Set(usedLabels.map((label) => String(label).trim().normalize("NFKC").toLowerCase()));
+  const pool = [...new Set(rhymingBobForms(firstName).map((form) => boundedLabel(`${firstName} ${form}`)))]
+    .filter((label) => !used.has(label.normalize("NFKC").toLowerCase()));
+  for (let number = 2; pool.length < 3; number += 1) {
+    const label = boundedLabel(`${firstName} Bob${number}`);
+    if (!used.has(label.normalize("NFKC").toLowerCase()) && !pool.includes(label)) pool.push(label);
+  }
+  return Array.from({ length: 3 }, () => pool.splice(Math.floor(random() * pool.length), 1)[0]);
+}
+
 export function retryNameBob(firstNameValue, currentLabels, { usedLabels = [] } = {}) {
   const firstName = firstNameFromRosterLine(firstNameValue);
   const labels = Array.from(currentLabels || [], (label) => String(label).trim()).filter(Boolean);

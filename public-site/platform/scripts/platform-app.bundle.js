@@ -1624,6 +1624,12 @@ function createProductionIdentityClient({ fetchImpl = globalThis.fetch, enabled 
     setClassPictureLogin({ classId, enabled: enabled2 }) {
       return request("/api/classrooms/v1", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ classId, enabled: enabled2 }) });
     },
+    studentBobNameOptions() {
+      return request("/api/classrooms/v1/student-bob-name");
+    },
+    saveStudentBobName(choice) {
+      return request("/api/classrooms/v1/student-bob-name", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ choice }) });
+    },
     classRoster(classId) {
       return request(`/api/classrooms/v1/roster?classId=${encodeURIComponent(classId)}`);
     },
@@ -5681,6 +5687,19 @@ function studentTwoWeekCalendarMarkup() {
   const defaultDateLabel = defaultDate.toLocaleDateString(void 0, { weekday: "long", month: "long", day: "numeric" });
   return `<section class="platform-student-calendar platform-student-zone platform-student-zone-history" aria-labelledby="student-calendar-title"><h2 id="student-calendar-title">Mission Ledger</h2><p class="platform-student-calendar-key"><span>Today</span><span>Saved</span><span>None</span></p><p class="platform-sr-only">${escapeHtml2(calendarDays.join(" "))}</p><div class="platform-student-calendar-weeks">${weeks}</div><div class="platform-student-calendar-detail" data-student-calendar-detail role="status"><strong>${defaultSymbol} ${escapeHtml2(defaultDateLabel)}</strong><span>${escapeHtml2(defaultActivity)}</span><a href="#student-todays-activities" data-student-calendar-activity-link${defaultActivity === "No saved work" ? " hidden" : ""}>Reopen Mission</a></div></section>`;
 }
+function studentBobNameMarkup(state) {
+  if (!productionIdentityConfig.enabled || state.studentId === "student-preview-1") return "";
+  return `<details class="platform-student-bob-name" data-student-bob-name>
+    <summary>Choose my Bob Name</summary>
+    <p>Pick one of three random Bob Names, or use your roster name.</p>
+    <div class="platform-actions">
+      <button type="button" data-action="generate-student-bob-name">Show Me Three Bob Names</button>
+      <button type="button" data-action="save-student-bob-name">Use My Roster Name</button>
+    </div>
+    <div class="platform-actions" data-student-bob-choices></div>
+    <p data-student-bob-status role="status"></p>
+  </details>`;
+}
 function studentDashboardView(state) {
   weeklyReflections.recordStudentVisit(state.classId, state.studentId);
   const student = getStudentById(state.studentId);
@@ -5714,6 +5733,7 @@ function studentDashboardView(state) {
     <div class="platform-student-home">
       ${state.studentId === "student-preview-1" ? `<aside class="platform-student-preview-banner"><div><strong>Student Preview \u2014 No Sign-In Code</strong><p>You are viewing fictional student Ada Rivera in Preview STEM Class. Work completed here is only preview data in this browser.</p></div><a class="platform-button platform-button-secondary" href="#${ROUTES.WELCOME}">Exit Student Preview</a></aside>` : ""}
       ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
+      ${studentBobNameMarkup(state)}
       <div class="platform-student-header-tools">
         ${studentClassLimerickMarkup(state.classId)}
         <aside class="platform-student-pomodoro-status" data-student-pomodoro-status aria-live="polite">
@@ -12532,6 +12552,45 @@ ${item.limerick}`)].join("\n\n");
     oneTimeClassroomCodes = null;
     const region = document.querySelector("[data-classroom-setup]");
     if (region) region.outerHTML = classroomSetupMarkup();
+    return;
+  }
+  if (["generate-student-bob-name", "save-student-bob-name"].includes(action.dataset.action)) {
+    const panel2 = action.closest("[data-student-bob-name]");
+    if (!panel2 || panel2.dataset.busy) return;
+    const status2 = panel2.querySelector("[data-student-bob-status]");
+    const choices = panel2.querySelector("[data-student-bob-choices]");
+    const generating = action.dataset.action === "generate-student-bob-name";
+    const choice = action.dataset.bobChoice ? JSON.parse(action.dataset.bobChoice) : null;
+    panel2.dataset.busy = "true";
+    const buttons = [...panel2.querySelectorAll("button")];
+    buttons.forEach((button) => {
+      button.disabled = true;
+    });
+    status2.textContent = generating ? "Finding three Bob Names\u2026" : "Saving your name\u2026";
+    const result = generating ? await productionIdentity.studentBobNameOptions() : await productionIdentity.saveStudentBobName(choice);
+    delete panel2.dataset.busy;
+    buttons.forEach((button) => {
+      button.disabled = false;
+    });
+    if (!panel2.isConnected) return;
+    if (!result.ok) {
+      status2.textContent = result.reason === "bob-name-choice-expired" || result.reason === "bob-name-unavailable" ? "That choice has expired or is already in use. Ask for three more names." : "Bob Names aren\u2019t available right now. Try again in a moment.";
+      return;
+    }
+    const profile = result.value.profile;
+    if (generating) {
+      choices.innerHTML = profile.choices.map((option) => `<button type="button" data-action="save-student-bob-name" data-bob-choice="${escapeHtml2(JSON.stringify(option))}">${escapeHtml2(option.bobName)}</button>`).join("");
+      action.textContent = "Show Me Three More";
+      status2.textContent = "Choose the Bob Name you want to use.";
+      choices.querySelector("button")?.focus();
+      return;
+    }
+    productionStudentDisplayLabel = profile.bobName || profile.name;
+    const heading = document.querySelector("#student-orientation-title");
+    if (heading) heading.textContent = productionStudentDisplayLabel;
+    status2.textContent = `You\u2019re using ${productionStudentDisplayLabel}. For picture sign-in, enter: ${profile.signInName}.`;
+    if (choices.contains(action)) panel2.querySelector('[data-action="generate-student-bob-name"]').focus();
+    choices.replaceChildren();
     return;
   }
   if (action.dataset.action === "toggle-backup-assignment") {

@@ -1,4 +1,6 @@
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+
+import { randomNameBobChoices } from "../../scripts/namebob-generator.mjs";
 
 const DEFAULT_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const MIN_SESSION_TTL_MS = 15 * 60 * 1000;
@@ -104,6 +106,22 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
     return createHmac("sha256", lookupKey).update(JSON.stringify(["student-picture-v1", studentId, ...picture])).digest("base64url");
   }
 
+  function bobChoiceSignature({ studentId, classId, name, bobName, expiresAt }) {
+    return createHmac("sha256", lookupKey).update(JSON.stringify(["bob-name-choice-v1", studentId, classId, name, bobName, expiresAt])).digest("base64url");
+  }
+
+  async function readBobProfile({ studentId, classId }) {
+    const student = clean(studentId, "student-id");
+    const classroom = clean(classId, "class-id");
+    const row = await primary(db).prepare(`SELECT s.display_label, s.bob_name, c.sign_in_name
+      FROM platform_student_entries s JOIN platform_class_entry c ON c.class_id = s.class_id
+      WHERE s.student_id = ?1 AND s.class_id = ?2 AND s.status = 'active' AND c.status = 'active'`).bind(student, classroom).first();
+    if (!row) throw rosterError("active-student-required", 403);
+    const name = displayLabel(row.display_label);
+    const bobName = row.bob_name || "";
+    return { name, bobName, signInName: row.sign_in_name === "bob" && bobName ? bobName : name };
+  }
+
   function auditStatement({ eventType, actorRole, actorId, classId = null, occurredAt }) {
     return db.prepare(`INSERT INTO platform_audit_events (event_id, event_type, actor_role, actor_id, class_id, outcome, occurred_at)
       VALUES (?1, ?2, ?3, ?4, ?5, 'success', ?6)`)
@@ -182,7 +200,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
     },
 
     async findStudentDisplayLabel({ studentId, classId }) {
-      const row = await primary(db).prepare(`SELECT ${signInLabelSql} AS display_label
+      const row = await primary(db).prepare(`SELECT COALESCE(s.bob_name, s.display_label) AS display_label
         FROM platform_student_entries s JOIN platform_class_entry c ON c.class_id = s.class_id
         WHERE s.student_id = ?1 AND s.class_id = ?2 AND s.status = 'active'
         LIMIT 1`).bind(clean(studentId, "student-id"), clean(classId, "class-id")).first();
@@ -264,6 +282,46 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
         LIMIT 1`).bind(classroomHash, studentHash).first();
       if (!row) return null;
       try { return Object.freeze({ studentId: clean(row.student_id, "student-id"), classId: clean(row.class_id, "class-id") }); } catch { return null; }
+    },
+
+    async studentBobNameOptions({ studentId, classId }) {
+      const profile = await readBobProfile({ studentId, classId });
+      const roster = await primary(db).prepare(`SELECT display_label, bob_name FROM platform_student_entries
+        WHERE class_id = ?1 AND status = 'active' LIMIT 40`).bind(classId).all();
+      const usedLabels = (roster.results || []).flatMap((item) => [item.display_label, item.bob_name].filter(Boolean));
+      const expiresAt = now() + 10 * 60 * 1000;
+      const names = randomNameBobChoices(profile.name, { usedLabels, random: () => random(4).readUInt32BE() / 2 ** 32 });
+      return {
+        ...profile,
+        choices: names.map((bobName) => ({
+          bobName,
+          expiresAt,
+          signature: bobChoiceSignature({ studentId, classId, name: profile.name, bobName, expiresAt }),
+        })),
+      };
+    },
+
+    async setStudentBobName({ studentId, classId, choice }) {
+      const profile = await readBobProfile({ studentId, classId });
+      let bobName = null;
+      if (choice !== null) {
+        if (!choice || typeof choice.bobName !== "string" || !Number.isSafeInteger(choice.expiresAt)
+          || choice.expiresAt <= now() || !/^[A-Za-z0-9_-]{43}$/.test(choice.signature || "")) {
+          throw rosterError("bob-name-choice-expired");
+        }
+        bobName = displayLabel(choice.bobName);
+        const expected = bobChoiceSignature({ studentId, classId, name: profile.name, bobName, expiresAt: choice.expiresAt });
+        if (!timingSafeEqual(Buffer.from(expected), Buffer.from(choice.signature))) throw rosterError("bob-name-choice-expired");
+      }
+      const result = await db.prepare(`UPDATE platform_student_entries SET bob_name = ?3, updated_at = ?4
+        WHERE student_id = ?1 AND class_id = ?2 AND status = 'active' AND display_label = ?5
+          AND EXISTS (SELECT 1 FROM platform_class_entry c WHERE c.class_id = ?2 AND c.status = 'active')
+          AND (?3 IS NULL OR NOT EXISTS (
+            SELECT 1 FROM platform_student_entries s WHERE s.class_id = ?2 AND s.student_id <> ?1 AND s.status = 'active'
+              AND (LOWER(s.bob_name) = LOWER(?3) OR LOWER(s.display_label) = LOWER(?3))))`)
+        .bind(studentId, classId, bobName, now(), profile.name).run();
+      if (!result.meta?.changes) throw rosterError("bob-name-unavailable", 409);
+      return readBobProfile({ studentId, classId });
     },
 
     async readClassRoster({ teacherId, classId }) {

@@ -2515,3 +2515,8 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 .platform-roster-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .6rem; }
 .platform-roster-fields input { width: 100%; min-width: 0; }
 .platform-roster-issued code { color: var(--platform-navy); font-size: 1.35rem; }
+
+.platform-student-bob-name { grid-column: 1 / -1; padding: .7rem 1rem; border: 1px solid #b7c9d0; border-radius: .75rem; background: #fff8e5; color: var(--platform-navy); }
+.platform-student-bob-name summary { cursor: pointer; font-weight: 800; }
+.platform-student-bob-name [data-student-bob-choices]:empty, .platform-student-bob-name [data-student-bob-status]:empty { display: none; }
+.platform-student-bob-name [data-student-bob-choices] { margin-top: .6rem; }

@@ -167,3 +167,43 @@ test("teacher manages names, sign-in options, codes, and recoverable roster remo
     sql.close();
   }
 });
+
+test("students choose only their own generated Bob Names and can return to their roster names", async () => {
+  const { sql, request, repository } = setup();
+  try {
+    const classroom = await repository.createClassroom({ teacherId: "owner", name: "STEM", studentLabels: ["Avery S", "Jordan T"] });
+    const [avery, jordan] = classroom.students;
+    const owner = await repository.createSession({ role: "teacher", userId: "owner" });
+    const averySession = await repository.createSession({ role: "student", userId: avery.studentId, classId: classroom.classId });
+    const jordanSession = await repository.createSession({ role: "student", userId: jordan.studentId, classId: classroom.classId });
+    const cookie = (session) => `__Host-thinkamigbob_session=${session.token}`;
+    const path = "/api/classrooms/v1/student-bob-name";
+    const read = (session) => request(path, { method: "GET", cookie: cookie(session) });
+    const choose = (session, choice, requestOrigin) => request(path, {
+      method: "PATCH", body: { choice }, cookie: cookie(session), requestOrigin,
+    });
+    assert.equal((await read(owner)).status, 401);
+    const { profile } = await (await read(averySession)).json();
+    assert.equal(profile.bobName, "");
+    assert.equal(new Set(profile.choices.map((choice) => choice.bobName)).size, 3);
+    assert.ok(profile.choices.every((choice) => /^Avery /.test(choice.bobName)));
+    const choice = profile.choices[0];
+    assert.equal((await choose(jordanSession, choice)).status, 400);
+    assert.equal((await choose(averySession, { ...choice, bobName: "Custom text" })).status, 400);
+    assert.equal((await choose(averySession, choice, "https://other.example")).status, 403);
+    const saved = await (await choose(averySession, choice)).json();
+    assert.equal(saved.profile.bobName, choice.bobName);
+    assert.equal(saved.profile.signInName, "Avery S");
+    assert.equal(await repository.findStudentDisplayLabel({ studentId: avery.studentId, classId: classroom.classId }), choice.bobName);
+    await repository.updateClassRoster({ teacherId: "owner", classId: classroom.classId,
+      change: { operation: "settings", name: "STEM", signInName: "bob", pictureLoginEnabled: true } });
+    const current = await (await read(averySession)).json();
+    assert.equal(current.profile.signInName, choice.bobName);
+    assert.ok(current.profile.choices.every((option) => option.bobName !== choice.bobName));
+    const cleared = await (await choose(averySession, null)).json();
+    assert.deepEqual(cleared.profile, { name: "Avery S", bobName: "", signInName: "Avery S" });
+    assert.equal(await repository.findStudentDisplayLabel({ studentId: avery.studentId, classId: classroom.classId }), "Avery S");
+  } finally {
+    sql.close();
+  }
+});
