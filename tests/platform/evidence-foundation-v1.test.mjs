@@ -30,3 +30,36 @@ test("store validates evidence and prepends session saves", () => {
   assert.equal(result.ok, true);
   assert.equal(store.timeline()[0].activity, "Bridge");
 });
+
+test("weekly evidence persists for its student and class, and resets on Monday", () => {
+  const storage = () => {
+    const items = new Map();
+    return { getItem: (key) => items.get(key), setItem: (key, value) => items.set(key, value) };
+  };
+  const scope = { classId: "room-a", studentId: "student-a" };
+  const weeklyStorage = storage();
+  let time = new Date(2026, 11, 6, 23, 59).getTime();
+  const options = {
+    weeklyStorage,
+    now: () => time,
+    startOfWeek(value) {
+      const date = new Date(value);
+      date.setHours(0, 0, 0, 0);
+      date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+      return date.getTime();
+    },
+  };
+  const store = createEvidenceFoundation({ ...options, storage: storage() });
+  assert.deepEqual(store.currentWeek(scope), []);
+  const thumbnail = "data:image/jpeg;base64,abcd";
+  store.save({ type: EVIDENCE_TYPES.PHOTO, title: "Bridge", detail: "bridge.jpg", scope, thumbnail });
+  assert.equal(store.currentWeek(scope)[0].thumbnail, thumbnail);
+  assert.equal(store.timeline({ ...scope, studentId: "student-b" }).some((item) => item.title === "Bridge"), false);
+  const reopened = createEvidenceFoundation({ ...options, storage: storage() });
+  assert.equal(reopened.currentWeek(scope)[0].thumbnail, thumbnail);
+  assert.deepEqual(reopened.currentWeek({ ...scope, classId: "room-b" }), []);
+  assert.deepEqual(reopened.currentWeek({ ...scope, studentId: "student-b" }), []);
+  time = new Date(2026, 11, 7).getTime();
+  assert.deepEqual(store.currentWeek(scope), []);
+  assert.deepEqual(reopened.currentWeek(scope), []);
+});

@@ -1215,9 +1215,10 @@ var PILOT_TEACHER_EVIDENCE = Object.freeze([
   { id: "teacher-pilot-3", student: "Mia S.", type: "Screenshot", title: "Revised bridge plan", activity: PILOT_ACTIVITY, time: "Today, 10:35 AM", detail: "Fictional preview: a labeled plan with two added triangle braces." },
   { id: "teacher-pilot-4", student: "Noah T.", type: "Video", title: "Second test", activity: PILOT_ACTIVITY, time: "Today, 10:29 AM", detail: "Fictional preview: a 12-second video placeholder describing the second test." }
 ]);
-function createEvidenceFoundation({ storage } = {}) {
+function createEvidenceFoundation({ storage, weeklyStorage, startOfWeek, now = Date.now } = {}) {
   const key = "thinkamigbob.evidence-foundation.v1";
   let sessionItems = [];
+  const sessionThumbnails = /* @__PURE__ */ new Map();
   function readSaved() {
     if (!storage) return sessionItems;
     try {
@@ -1237,23 +1238,62 @@ function createEvidenceFoundation({ storage } = {}) {
       return false;
     }
   }
+  function studentKey({ classId, studentId } = {}) {
+    return classId && studentId ? JSON.stringify([classId, studentId]) : null;
+  }
+  function currentWeek(scope, time = now()) {
+    const owner = studentKey(scope);
+    if (!owner || !startOfWeek) return [];
+    const week = startOfWeek(time);
+    let persisted = [];
+    try {
+      const saved = JSON.parse(weeklyStorage?.getItem(`${key}.week.${owner}`) || "null");
+      if (saved?.week === week && Array.isArray(saved.items)) persisted = saved.items;
+    } catch {
+    }
+    const items = new Map(persisted.map((item) => [item.id, item]));
+    for (const item of readSaved()) {
+      if (item.owner === owner && item.savedAt >= week && item.savedAt <= time) {
+        items.set(item.id, items.get(item.id) || { ...item, thumbnail: sessionThumbnails.get(item.id) });
+      }
+    }
+    return [...items.values()].sort((left, right) => right.savedAt - left.savedAt);
+  }
   return Object.freeze({
-    timeline() {
-      return [...readSaved(), ...PILOT_EVIDENCE];
+    timeline(scope) {
+      const owner = studentKey(scope);
+      return [...readSaved().filter((item) => (item.owner ?? null) === owner), ...PILOT_EVIDENCE];
     },
-    save({ type, title: title2, activity, detail }) {
+    currentWeek,
+    save({ type, title: title2, activity, detail, scope, thumbnail }) {
       if (!Object.values(EVIDENCE_TYPES).includes(type) || !String(detail || "").trim()) {
         return { ok: false, reason: "missing-evidence" };
       }
-      const next = [{
-        id: `session-${Date.now()}`,
+      const savedAt = now();
+      const owner = studentKey(scope);
+      const item = {
+        id: `session-${savedAt}-${Math.random().toString(36).slice(2)}`,
+        savedAt,
+        owner,
         type,
         title: String(title2 || type).trim(),
         activity: String(activity || PILOT_ACTIVITY).trim(),
         time: "Saved just now",
         detail: String(detail).trim()
-      }, ...readSaved()];
-      return writeSaved(next) ? { ok: true, item: next[0] } : { ok: false, reason: "storage-unavailable" };
+      };
+      if (!writeSaved([item, ...readSaved()])) return { ok: false, reason: "storage-unavailable" };
+      if (owner && thumbnail) sessionThumbnails.set(item.id, thumbnail);
+      if (owner && startOfWeek && weeklyStorage) {
+        const items = currentWeek(scope, savedAt).map((entry) => {
+          if (entry.id !== item.id) return entry;
+          return { id: item.id, type, title: item.title, activity: item.activity, savedAt, thumbnail };
+        });
+        try {
+          weeklyStorage.setItem(`${key}.week.${owner}`, JSON.stringify({ week: startOfWeek(savedAt), items }));
+        } catch {
+        }
+      }
+      return { ok: true, item };
     }
   });
 }
@@ -2939,7 +2979,7 @@ var voiceMeter = createVoiceMeterStore({ storage: window.sessionStorage });
 var todaysMission = createTodaysMissionStore({ storage: window.sessionStorage });
 var studentDisplayMode = createStudentDisplayModeStore({ storage: window.sessionStorage });
 var pb002jClasswide = createPB002JClasswideController({ client: createPB002JClasswideClient({ windowRef: window }) });
-var evidenceFoundation = createEvidenceFoundation({ storage: window.sessionStorage });
+var evidenceFoundation = createEvidenceFoundation({ storage: window.sessionStorage, weeklyStorage: window.localStorage, startOfWeek: startOfLocalWeek });
 var evidenceDriveSetup = createEvidenceDriveSetup({ storage: window.sessionStorage });
 var evidenceUploadClient = createEvidenceUploadClient({ brokerOrigin: window.location.port === "8784" ? window.location.origin : "http://127.0.0.1:8784" });
 var evidenceGovernance = createEvidenceGovernanceDraft({ storage: window.sessionStorage });
@@ -4269,9 +4309,20 @@ function weeklyReflectionTeacherMarkup(classId) {
     </form>
   </section>`;
 }
+function weeklyEvidenceMarkup(state) {
+  const items = evidenceFoundation.currentWeek(state);
+  const dateLabel = new Intl.DateTimeFormat(void 0, { weekday: "short", month: "short", day: "numeric" });
+  return `<section class="platform-weekly-evidence" data-weekly-evidence aria-labelledby="weekly-evidence-title">
+    <h3 id="weekly-evidence-title">My Evidence This Week</h3>
+    ${items.length ? `<ul>${items.map((item) => {
+    const thumbnail = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.thumbnail || "") ? `<img src="${item.thumbnail}" loading="lazy" alt="">` : `<span class="platform-weekly-evidence-placeholder" aria-hidden="true">${escapeHtml2(item.type)}</span>`;
+    return `<li>${thumbnail}<strong>${escapeHtml2(item.title)}</strong><small>${escapeHtml2(item.type)} \xB7 ${escapeHtml2(dateLabel.format(item.savedAt))}</small><small>${escapeHtml2(item.activity)}</small></li>`;
+  }).join("")}</ul>` : "<p>Photos, videos, and other evidence you save this week will appear here.</p>"}
+  </section>`;
+}
 function evidenceCaptureMarkup() {
   const activity = escapeHtml2(currentEvidenceActivity());
-  const items = evidenceFoundation.timeline();
+  const items = evidenceFoundation.timeline(session.read());
   const draft = evidenceDraft;
   const inputAccept = draft?.type === EVIDENCE_TYPES.VIDEO ? "video/*" : draft?.type === EVIDENCE_TYPES.MORE ? "*/*" : "image/*";
   const needsFile = draft && draft.type !== EVIDENCE_TYPES.REFLECTION;
@@ -5669,7 +5720,7 @@ function studentTwoWeekCalendarMarkup() {
   thisWeekStart.setDate(today.getDate() - (today.getDay() + 6) % 7);
   const pastWeekStart = new Date(thisWeekStart);
   pastWeekStart.setDate(thisWeekStart.getDate() - 7);
-  const evidence = evidenceFoundation.timeline();
+  const evidence = evidenceFoundation.timeline(session.read());
   const todayWork = evidence.filter((item) => /^(?:Today|Saved just now)/i.test(item.time));
   const yesterdayWork = evidence.filter((item) => /^Yesterday/i.test(item.time));
   const sameDay = (left, right) => left.toDateString() === right.toDateString();
@@ -5779,6 +5830,7 @@ function studentDashboardView(state) {
         <div data-pb002j-current-goal>
           <p class="platform-student-empty-state">Checking your goal\u2026</p>
         </div>
+        ${weeklyEvidenceMarkup(state)}
         <div class="platform-student-captains-log-brief" data-captains-log-obligation="${promptGate ? "due" : "clear"}">
           <strong>Captain\u2019s Log: ${reflectionStatus.remaining} prompt${reflectionStatus.remaining === 1 ? "" : "s"} left this week</strong>
           <p>${promptGate ? captainLogObligations.choiceDue ? `Choose and finish ${captainLogObligations.choiceDue} prompt${captainLogObligations.choiceDue === 1 ? "" : "s"} today.` : "A prompt from a day you attended still needs to be finished." : reflectionStatus.remaining ? "Watch the class phase. Complete a prompt during the yellow phase or final 10 minutes." : "Your Captain\u2019s Log is complete for this week."}</p>
@@ -7342,35 +7394,80 @@ function captureEvidenceMedia() {
     status2.textContent = "Recording could not start. Try again or choose a video file.";
   }
 }
+async function createEvidenceThumbnail(draft) {
+  const isVideo = draft.file?.type.startsWith("video/");
+  if (!isVideo && !draft.file?.type.startsWith("image/")) return "";
+  const media = document.createElement(isVideo ? "video" : "img");
+  const url = URL.createObjectURL(draft.file);
+  try {
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Preview timed out")), 2500);
+      media.addEventListener(isVideo ? "loadeddata" : "load", () => {
+        clearTimeout(timeout);
+        resolve();
+      }, { once: true });
+      media.addEventListener("error", () => {
+        clearTimeout(timeout);
+        reject(new Error("Preview unavailable"));
+      }, { once: true });
+      if (isVideo) {
+        media.preload = "auto";
+        media.muted = true;
+        media.playsInline = true;
+      }
+      media.src = url;
+    });
+    const width = isVideo ? media.videoWidth : media.naturalWidth;
+    const height = isVideo ? media.videoHeight : media.naturalHeight;
+    if (!width || !height) return "";
+    const scale = Math.min(1, 240 / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    canvas.getContext("2d").drawImage(media, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.65);
+  } catch {
+    return "";
+  } finally {
+    media.removeAttribute("src");
+    if (isVideo) media.load();
+    URL.revokeObjectURL(url);
+  }
+}
 async function saveEvidenceDraft() {
+  const draft = evidenceDraft;
+  const state = session.read();
+  const activity = currentEvidenceActivity();
   const error = document.querySelector("[data-evidence-error]");
-  const detail = evidenceDraft?.type === EVIDENCE_TYPES.REFLECTION ? evidenceDraft.detail : evidenceDraft?.fileName;
-  if (!evidenceDraft || !String(detail || "").trim()) {
+  const detail = draft?.type === EVIDENCE_TYPES.REFLECTION ? draft.detail : draft?.fileName;
+  if (!draft || !String(detail || "").trim()) {
     if (error) {
       error.hidden = false;
       error.textContent = "Add evidence before saving.";
     }
     return;
   }
+  const thumbnailPromise = createEvidenceThumbnail(draft);
   let driveEvidence = null;
   let driveFailure = "drive-upload-not-attempted";
-  const canUpload = [EVIDENCE_TYPES.PHOTO, EVIDENCE_TYPES.SCREENSHOT].includes(evidenceDraft.type) && evidenceDraft.file;
+  const canUpload = [EVIDENCE_TYPES.PHOTO, EVIDENCE_TYPES.SCREENSHOT].includes(draft.type) && draft.file;
   if (canUpload) {
-    const state = session.read();
     const launch = await evidenceUploadClient.currentLaunch();
     driveFailure = launch.ok ? "fictional-student-session-required" : `launch-${launch.reason}`;
     if (launch.ok && state.studentId) {
       const ticket = await evidenceUploadClient.requestTicket({ launchId: launch.launch.id, studentId: state.studentId });
       driveFailure = ticket.ok ? "upload-not-completed" : `ticket-${ticket.reason}`;
       if (ticket.ok) {
-        const upload = await evidenceUploadClient.uploadImage({ ticket: ticket.ticket, file: evidenceDraft.file, fileName: evidenceDraft.fileName, evidenceType: evidenceDraft.type });
+        const upload = await evidenceUploadClient.uploadImage({ ticket: ticket.ticket, file: draft.file, fileName: draft.fileName, evidenceType: draft.type });
         if (upload.ok) driveEvidence = upload.evidence;
         else driveFailure = `upload-${upload.reason}`;
       }
     }
   }
   const timelineDetail = driveEvidence ? `Teacher Drive pilot \xB7 ${driveEvidence.name}` : detail;
-  const result = evidenceFoundation.save({ type: evidenceDraft.type, title: evidenceDraft.type === EVIDENCE_TYPES.REFLECTION ? "New reflection" : evidenceDraft.fileName, activity: currentEvidenceActivity(), detail: timelineDetail });
+  const thumbnail = await thumbnailPromise;
+  if (evidenceDraft !== draft) return;
+  const result = evidenceFoundation.save({ type: draft.type, title: draft.type === EVIDENCE_TYPES.REFLECTION ? "New reflection" : draft.fileName, activity, detail: timelineDetail, scope: state, thumbnail });
   if (!result.ok) {
     if (error) {
       error.hidden = false;
@@ -7378,10 +7475,12 @@ async function saveEvidenceDraft() {
     }
     return;
   }
-  if (evidenceDraft.previewUrl) URL.revokeObjectURL(evidenceDraft.previewUrl);
+  if (draft.previewUrl) URL.revokeObjectURL(draft.previewUrl);
   evidenceDraft = null;
   evidenceNotice = driveEvidence ? "Evidence saved to the teacher-owned fictional pilot Drive and your timeline." : canUpload ? `The Drive pilot was unavailable (${driveFailure}), so this evidence was saved only in your browser timeline.` : "Evidence saved to your pilot timeline.";
   renderEvidenceFoundation();
+  const gallery = document.querySelector("[data-weekly-evidence]");
+  if (gallery) gallery.outerHTML = weeklyEvidenceMarkup(state);
 }
 function updateVoiceMeterPresentation(value) {
   const threshold = readVoiceMeterActivity().target;
@@ -12761,7 +12860,7 @@ ${item.limerick}`)].join("\n\n");
     window.sessionStorage.removeItem(BACKUP_ASSIGNMENT_SESSION_KEY);
     evidenceLogOpen = false;
     stopVoiceMeter();
-    if (!evidenceSaving) resetEvidenceDraft();
+    resetEvidenceDraft();
     storeLessonTimerDisplayOpen(false);
     lessonTimer.clear();
     session.signOut();

@@ -20,7 +20,7 @@ const publicIndex = sourceIndex
   .replace('name="thinkamigbob-production-identity" content="disabled"', 'name="thinkamigbob-production-identity" content="enabled"')
   .replace('name="thinkamigbob-student-access" content="disabled"', 'name="thinkamigbob-student-access" content="enabled"')
   .replace('name="thinkamigbob-google-signin-client-id" content=""', `name="thinkamigbob-google-signin-client-id" content="${publicClientId}"`)
-  .replace('./scripts/platform-app.mjs?v=student-roster-entry-1', './scripts/platform-app.bundle.js?v=student-roster-entry-1');
+  .replace('src="./scripts/platform-app.mjs?', 'src="./scripts/platform-app.bundle.js?');
 
 if (!publicIndex.includes('name="thinkamigbob-student-access" content="enabled"')) {
   throw new Error("student-access-must-be-enabled");
