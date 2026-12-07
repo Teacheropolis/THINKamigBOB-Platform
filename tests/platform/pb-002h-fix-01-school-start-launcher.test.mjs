@@ -10,7 +10,7 @@ const cssSource = readFileSync(
 const studentHomeStart = appSource.indexOf("function studentDashboardView(state)");
 const studentHomeEnd = appSource.indexOf("function viewForRoute", studentHomeStart);
 const studentHomeSource = appSource.slice(studentHomeStart, studentHomeEnd);
-const launcherStart = appSource.indexOf("function todaysLessonStudentMarkup");
+const launcherStart = appSource.indexOf("const STUDENT_WORKSHOP_TOOLS");
 const launcherEnd = appSource.indexOf("function studentReflectionMarkup", launcherStart);
 const launcherSource = appSource.slice(launcherStart, launcherEnd);
 
@@ -20,13 +20,15 @@ test("School-Start Launcher is one full-width region inside Today’s Activity",
   assert.match(cssSource, /\.platform-school-start-launcher \{[^}]*grid-column: 1 \/ -1;/);
 });
 
-test("School-Start Launcher contains the three approved choices with visual and spoken support", () => {
-  for (const label of ["SIDE PATH", "STEM BUILDER", "STEM WORKSHOP"]) assert.match(launcherSource, new RegExp(label));
+test("School-Start Launcher contains the requested tools and class links with visual and spoken support", () => {
+  for (const label of ["SIDE PATH", "THINKamigBOB STEM Builder", "Bob’s Dance Lab", "Zap the Back", "THINKamigBOB Challenge Creator Studio", "STEM WORKSHOP"]) assert.match(launcherSource, new RegExp(label));
   assert.match(launcherSource, /sidePathType/);
-  for (const destination of ["currentSidePath.url", "../index.html", "http://192.168.1.252:8000"]) assert.ok(launcherSource.includes(destination), `expected ${destination}`);
+  for (const destination of ["currentSidePath.url", "https://builder.thinkamigbob.com/", "https://dance.thinkamigbob.com/", "https://zap.thinkamigbob.com/", "https://thinkamigbob-classroom-test.pages.dev/", "http://192.168.1.252:8000"]) assert.ok(launcherSource.includes(destination), `expected ${destination}`);
   assert.equal((launcherSource.match(/<a\s/g) ?? []).length, 3);
   assert.equal((launcherSource.match(/target="_blank"/g) ?? []).length, 3);
   assert.equal((launcherSource.match(/rel="noopener noreferrer"/g) ?? []).length, 3);
+  assert.match(launcherSource, /STUDENT_WORKSHOP_TOOLS\.map/);
+  assert.match(appSource, /const tools = STUDENT_WORKSHOP_TOOLS\.map/);
   assert.match(launcherSource, /data-action="read-student-launches"/);
   assert.match(launcherSource, />Listen<\/button>/);
 });
