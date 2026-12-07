@@ -1337,10 +1337,10 @@ function studentClassLimerickMarkup(classId) {
 }
 
 const STUDENT_WORKSHOP_TOOLS = [
-  { name: "THINKamigBOB STEM Builder", url: "https://builder.thinkamigbob.com/", description: "Build and test your STEM ideas with Bob.", style: " platform-school-start-launch-link-builder" },
-  { name: "Bob’s Dance Lab", url: "https://dance.thinkamigbob.com/", description: "Turn a video you own into a guided dance lesson with Bob." },
-  { name: "Zap the Back", url: "https://zap.thinkamigbob.com/", description: "Remove an image background in the browser." },
-  { name: "THINKamigBOB Challenge Creator Studio", url: "https://thinkamigbob-classroom-test.pages.dev/", description: "Build and test levels in Level-Up Studio or Full Studio." },
+  { name: "THINKamigBOB STEM Builder", theme: "builder", url: "https://builder.thinkamigbob.com/", description: "Build and test your STEM ideas with Bob." },
+  { name: "Bob’s Dance Lab", theme: "dance", url: "https://dance.thinkamigbob.com/", description: "Turn a video you own into a guided dance lesson with Bob." },
+  { name: "Zap the Back", theme: "zap", url: "https://zap.thinkamigbob.com/", description: "Remove an image background in the browser." },
+  { name: "THINKamigBOB Challenge Creator Studio", theme: "studio", url: "https://thinkamigbob-classroom-test.pages.dev/", description: "Build and test levels in Level-Up Studio or Full Studio." },
 ];
 
 function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked = false) {
@@ -1354,10 +1354,14 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked 
   }
   const sidePathLaunches = [...sidePathsByUrl.values()].map(({ url, title }) =>
     `<a class="platform-school-start-launch-link platform-school-start-launch-link-side-path" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml(title || "Side Path")}</strong></a>`).join("");
-  const toolLaunches = STUDENT_WORKSHOP_TOOLS.map(({ name, url, description, style = "" }) =>
-    `<a class="platform-school-start-launch-link${style}" href="${url}" target="_blank" rel="noopener noreferrer"><strong>${name}</strong><small>${description}</small></a>`).join("");
+  const toolLaunches = STUDENT_WORKSHOP_TOOLS.map(({ name, url, description, theme }) =>
+    `<a class="platform-school-start-launch-link platform-workshop-program platform-workshop-program-${theme}" href="${url}" target="_blank" rel="noopener noreferrer">
+      <img class="platform-workshop-program-title" src="./assets/images/workshop-launcher/${theme}-title.webp" alt="${name}" loading="lazy">
+      <img class="platform-workshop-program-art" src="./assets/images/workshop-launcher/${theme}-art.webp" alt="" loading="lazy">
+      <small>${description}</small>
+    </a>`).join("");
   const researchMarkup = assignedResearch.topic || assignedResearch.links.length ? `<section class="platform-assigned-research platform-assigned-research-student" aria-labelledby="assigned-research-student-title"><p class="platform-student-section-label">Teacher links</p><h3 id="assigned-research-student-title">Research</h3>${assignedResearch.topic ? `<p>${escapeHtml(assignedResearch.topic)}</p>` : ""}${assignedResearch.links.length ? `<div class="platform-assigned-research-links">${assignedResearch.links.map((link) => `<button type="button" data-action="open-assigned-research" data-research-url="${escapeHtml(link.url)}">${escapeHtml(link.title)}</button>`).join("")}</div>` : ""}</section>` : "";
-  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? " aria-disabled=\"true\"" : ""}>${locked ? `<p class="platform-student-prompt-gate">🔒 Finish the Captain’s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step 2</p><h2 id="student-todays-lesson-title">Inventor’s Workshop</h2></div></div><p>Follow the mission orders. Use the machines you need.</p>${activityDirectionsStudentMarkup(classId)}<section class="platform-school-start-launcher platform-school-start-launcher-inline" aria-labelledby="school-start-launcher-title"><h3 id="school-start-launcher-title">Auxiliary Machines</h3><div class="platform-school-start-launch-grid">${toolLaunches}</div>
+  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? " aria-disabled=\"true\"" : ""}>${locked ? `<p class="platform-student-prompt-gate">🔒 Finish the Captain’s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step 2</p><h2 id="student-todays-lesson-title">Inventor’s Workshop</h2></div></div><p>Follow the mission orders. Use the machines you need.</p>${activityDirectionsStudentMarkup(classId)}<section class="platform-school-start-launcher platform-school-start-launcher-inline" aria-labelledby="school-start-launcher-title"><h3 id="school-start-launcher-title">Auxiliary Machines</h3><div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>
     <section aria-labelledby="student-side-paths-title">
       <h4 id="student-side-paths-title">Side Paths</h4>
       ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : "<p>No Side Paths assigned yet.</p>"}
