@@ -40,6 +40,12 @@ export function createProductionIdentityClient({ fetchImpl = globalThis.fetch, e
     setClassPictureLogin({ classId, enabled }) {
       return request("/api/classrooms/v1", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ classId, enabled }) });
     },
+    classRoster(classId) {
+      return request(`/api/classrooms/v1/roster?classId=${encodeURIComponent(classId)}`);
+    },
+    updateClassRoster(classId, change) {
+      return request("/api/classrooms/v1/roster", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ classId, change }) });
+    },
     createClassroom({ name, studentLabels }) {
       return request("/api/classrooms/v1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, studentLabels }) });
     },

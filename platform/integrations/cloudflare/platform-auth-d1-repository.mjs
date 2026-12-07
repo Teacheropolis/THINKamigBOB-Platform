@@ -46,6 +46,16 @@ function displayLabel(value) {
   return label;
 }
 
+const signInLabelSql = "CASE WHEN c.sign_in_name = 'bob' THEN COALESCE(s.bob_name, s.display_label) ELSE s.display_label END";
+
+function normalizedRosterName(value) {
+  return String(value || "").trim().replace(/\s+/g, " ").normalize("NFKC").toLowerCase();
+}
+
+function rosterError(message, status = 400) {
+  return Object.assign(new Error(message), { status });
+}
+
 function lessonText(value, name, maxLength) {
   const result = String(value || "").trim().replace(/\s+/g, " ");
   if (!result || result.length > maxLength) throw new Error(`valid-${name}-required`);
@@ -164,17 +174,17 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
 
     async listActiveStudentLabels({ classId }) {
       const classroom = clean(classId, "class-id");
-      const result = await primary(db).prepare(`SELECT display_label
-        FROM platform_student_entries
-        WHERE class_id = ?1 AND status = 'active'
-        ORDER BY created_at ASC, student_id ASC LIMIT 40`).bind(classroom).all();
+      const result = await primary(db).prepare(`SELECT ${signInLabelSql} AS display_label
+        FROM platform_student_entries s JOIN platform_class_entry c ON c.class_id = s.class_id
+        WHERE s.class_id = ?1 AND s.status = 'active'
+        ORDER BY s.created_at ASC, s.student_id ASC LIMIT 40`).bind(classroom).all();
       return Object.freeze((result?.results || []).map((row) => displayLabel(row.display_label)));
     },
 
     async findStudentDisplayLabel({ studentId, classId }) {
-      const row = await primary(db).prepare(`SELECT display_label
-        FROM platform_student_entries
-        WHERE student_id = ?1 AND class_id = ?2 AND status = 'active'
+      const row = await primary(db).prepare(`SELECT ${signInLabelSql} AS display_label
+        FROM platform_student_entries s JOIN platform_class_entry c ON c.class_id = s.class_id
+        WHERE s.student_id = ?1 AND s.class_id = ?2 AND s.status = 'active'
         LIMIT 1`).bind(clean(studentId, "student-id"), clean(classId, "class-id")).first();
       return row?.display_label ? displayLabel(row.display_label) : null;
     },
@@ -213,7 +223,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
 
     async listTeacherClassrooms({ teacherId }) {
       const result = await primary(db).prepare(`SELECT c.class_id, c.class_name, c.status, COUNT(s.student_id) AS student_count, COALESCE(p.enabled, 0) AS picture_login_enabled,
-          GROUP_CONCAT(CASE WHEN s.status = 'active' THEN s.display_label END, CHAR(31)) AS student_labels
+          GROUP_CONCAT(CASE WHEN s.status = 'active' THEN ${signInLabelSql} END, CHAR(31)) AS student_labels
         FROM platform_class_entry c
         JOIN platform_class_teachers t ON t.class_id = c.class_id
         LEFT JOIN platform_student_entries s ON s.class_id = c.class_id AND s.status = 'active'
@@ -256,6 +266,137 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
       try { return Object.freeze({ studentId: clean(row.student_id, "student-id"), classId: clean(row.class_id, "class-id") }); } catch { return null; }
     },
 
+    async readClassRoster({ teacherId, classId }) {
+      const owner = clean(teacherId, "teacher-id");
+      const classroom = clean(classId, "class-id");
+      const connection = primary(db);
+      const state = await connection.prepare(`SELECT c.class_name, c.sign_in_name, COALESCE(p.enabled, 0) AS picture_enabled
+        FROM platform_class_entry c JOIN platform_class_teachers t ON t.class_id = c.class_id
+        LEFT JOIN platform_class_picture_login p ON p.class_id = c.class_id
+        WHERE c.class_id = ?1 AND t.teacher_id = ?2 AND c.status = 'active' AND t.status = 'active'`)
+        .bind(classroom, owner).first();
+      if (!state) throw rosterError("teacher-class-authorization-required", 403);
+      const result = await connection.prepare(`SELECT s.student_id, s.display_label, s.bob_name, s.status,
+          CASE WHEN p.student_id IS NOT NULL THEN 1 ELSE 0 END AS picture_is_set
+        FROM platform_student_entries s
+        JOIN platform_class_teachers t ON t.class_id = s.class_id
+        LEFT JOIN platform_student_picture_credentials p ON p.student_id = s.student_id
+        WHERE s.class_id = ?1 AND t.teacher_id = ?2 AND t.status = 'active'
+        ORDER BY s.status, s.created_at, s.student_id`).bind(classroom, owner).all();
+      return {
+        classId: classroom,
+        name: state.class_name,
+        signInName: state.sign_in_name,
+        pictureLoginEnabled: state.picture_enabled === 1,
+        students: (result.results || []).map((student) => ({
+          id: student.student_id,
+          name: student.display_label,
+          bobName: student.bob_name || "",
+          active: student.status === "active",
+          pictureIsSet: student.picture_is_set === 1,
+        })),
+      };
+    },
+
+    async updateClassRoster({ teacherId, classId, change }) {
+      const roster = await this.readClassRoster({ teacherId, classId });
+      const classroom = roster.classId;
+      const owner = clean(teacherId, "teacher-id");
+      const active = roster.students.filter((student) => student.active);
+      const operation = change?.operation;
+      const nowMs = now();
+      const ownedClass = `EXISTS (SELECT 1 FROM platform_class_teachers t JOIN platform_class_entry c ON c.class_id = t.class_id
+        WHERE t.class_id = ?1 AND t.teacher_id = ?2 AND t.status = 'active' AND c.status = 'active')`;
+      const nextCode = () => accessCode(random, 10);
+      const hashCode = (code) => createHmac("sha256", lookupKey).update(`student-code:${code}`).digest("base64url");
+      let issued = null;
+
+      if (operation === "settings") {
+        const name = String(change.name || "").trim().replace(/\s+/g, " ");
+        const mode = change.signInName;
+        if (name.length < 2 || name.length > 80 || !["roster", "bob"].includes(mode) || typeof change.pictureLoginEnabled !== "boolean") {
+          throw rosterError("invalid-classroom-settings");
+        }
+        const names = active.map((item) => normalizedRosterName(mode === "bob" ? item.bobName || item.name : item.name));
+        if (new Set(names).size !== names.length) throw rosterError("duplicate-roster-name", 409);
+        await db.batch([
+          db.prepare(`UPDATE platform_class_entry SET class_name = ?3, sign_in_name = ?4, updated_at = ?5
+            WHERE class_id = ?1 AND ${ownedClass}`).bind(classroom, owner, name, mode, nowMs),
+          db.prepare(`INSERT INTO platform_class_picture_login (class_id, enabled)
+            SELECT ?1, ?3 WHERE ${ownedClass} ON CONFLICT(class_id) DO UPDATE SET enabled = excluded.enabled`)
+            .bind(classroom, owner, Number(change.pictureLoginEnabled)),
+        ]);
+      } else {
+        const student = roster.students.find((item) => item.id === change?.studentId);
+        const adding = operation === "add";
+        if (!adding && !student) throw rosterError("roster-student-not-found", 404);
+        const editing = operation === "edit";
+        const restoring = operation === "restore";
+        if ((adding || restoring) && active.length >= 40) throw rosterError("classroom-roster-full", 409);
+        if (adding || editing || restoring) {
+          let name, bobName;
+          try {
+            name = restoring ? student.name : displayLabel(change.name);
+            bobName = restoring ? student.bobName : String(change.bobName || "").trim() ? displayLabel(change.bobName) : "";
+          } catch {
+            throw rosterError("invalid-roster-name");
+          }
+          const allNames = new Set([name, bobName].filter(Boolean).map(normalizedRosterName));
+          if ((adding || restoring || student.active) && active.some((item) => item.id !== student?.id
+            && [item.name, item.bobName].filter(Boolean).some((value) => allNames.has(normalizedRosterName(value))))) {
+            throw rosterError("duplicate-roster-name", 409);
+          }
+          const unique = `NOT EXISTS (SELECT 1 FROM platform_student_entries other
+            WHERE other.class_id = ?1 AND other.status = 'active' AND other.student_id <> ?3
+              AND (LOWER(other.display_label) IN (LOWER(?4), LOWER(?5))
+                OR LOWER(other.bob_name) IN (LOWER(?4), LOWER(?5))))`;
+          const room = `(SELECT COUNT(*) FROM platform_student_entries WHERE class_id = ?1 AND status = 'active') < 40`;
+          let result;
+          if (adding) {
+            const studentId = `student-${random(18).toString("base64url")}`;
+            const code = nextCode();
+            result = await db.prepare(`INSERT INTO platform_student_entries
+              (student_id, class_id, display_label, bob_name, student_code_hash, status, created_at, updated_at)
+              SELECT ?3, ?1, ?4, ?5, ?6, 'active', ?7, ?7
+              WHERE ${ownedClass} AND ${unique} AND ${room}`)
+              .bind(classroom, owner, studentId, name, bobName || null, hashCode(code), nowMs).run();
+            issued = { studentId, studentName: name, code };
+          } else {
+            result = await db.prepare(`UPDATE platform_student_entries SET display_label = ?4, bob_name = ?5, updated_at = ?6
+              ${restoring ? ", status = 'active'" : ""}
+              WHERE class_id = ?1 AND student_id = ?3 AND ${ownedClass}
+              AND (status <> 'active' OR ${unique})
+              ${restoring ? "AND status = 'inactive' AND " + unique + " AND " + room : ""}`)
+              .bind(classroom, owner, student.id, name, bobName || null, nowMs).run();
+          }
+          if (!result.meta?.changes) throw rosterError("roster-change-conflict", 409);
+        } else if (operation === "remove" || operation === "reset-code") {
+          if (!student.active) throw rosterError("roster-student-not-active", 409);
+          const code = operation === "reset-code" ? nextCode() : null;
+          const changeStudent = code
+            ? db.prepare(`UPDATE platform_student_entries SET updated_at = ?4, student_code_hash = ?5
+                WHERE class_id = ?1 AND student_id = ?3 AND status = 'active' AND ${ownedClass}`)
+                .bind(classroom, owner, student.id, nowMs, hashCode(code))
+            : db.prepare(`UPDATE platform_student_entries SET updated_at = ?4, status = 'inactive'
+                WHERE class_id = ?1 AND student_id = ?3 AND status = 'active' AND ${ownedClass}`)
+                .bind(classroom, owner, student.id, nowMs);
+          const revoke = db.prepare(`UPDATE platform_sessions SET revoked_at = ?4
+            WHERE role = 'student' AND class_id = ?1 AND user_id = ?3 AND revoked_at IS NULL AND ${ownedClass}`)
+            .bind(classroom, owner, student.id, nowMs);
+          const updates = [changeStudent, revoke];
+          if (code) updates.push(db.prepare(`DELETE FROM platform_student_picture_credentials WHERE student_id = ?3
+            AND EXISTS (SELECT 1 FROM platform_student_entries s WHERE s.student_id = ?3 AND s.class_id = ?1 AND s.status = 'active')
+            AND ${ownedClass}`).bind(classroom, owner, student.id));
+          const result = await db.batch(updates);
+          if (!result[0]?.meta?.changes) throw rosterError("roster-change-conflict", 409);
+          if (code) issued = { studentId: student.id, studentName: student.name, code };
+        } else {
+          throw rosterError("invalid-roster-operation");
+        }
+      }
+      return { roster: await this.readClassRoster({ teacherId: owner, classId: classroom }), issued };
+    },
+
     async setClassPictureLogin({ teacherId, classId, enabled }) {
       if (typeof enabled !== "boolean") throw Object.assign(new Error("picture-setting-required"), { status: 400 });
       const owner = clean(teacherId, "teacher-id");
@@ -285,15 +426,15 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
 
     async findStudentPictureEntry({ classCode, studentLabel, picture }) {
       const code = String(classCode || "").trim().toUpperCase();
-      const name = String(studentLabel || "").trim().replace(/\s+/g, " ").normalize("NFKC").toLowerCase();
+      const name = normalizedRosterName(studentLabel);
       if (!/^[A-Z0-9-]{4,32}$/.test(code) || !name || name.length > 80) return null;
       const classroomHash = createHmac("sha256", lookupKey).update(`class-code:${code}`).digest("base64url");
-      const result = await primary(db).prepare(`SELECT s.student_id, s.class_id, s.display_label
+      const result = await primary(db).prepare(`SELECT s.student_id, s.class_id, ${signInLabelSql} AS display_label
         FROM platform_class_entry c JOIN platform_class_picture_login p ON p.class_id = c.class_id
         JOIN platform_student_entries s ON s.class_id = c.class_id
         WHERE c.class_code_hash = ?1 AND c.status = 'active' AND p.enabled = 1 AND s.status = 'active'
         LIMIT 40`).bind(classroomHash).all();
-      const matches = (result.results || []).filter((row) => String(row.display_label).normalize("NFKC").toLowerCase() === name);
+      const matches = (result.results || []).filter((row) => normalizedRosterName(row.display_label) === name);
       if (matches.length !== 1) return null;
       const student = matches[0];
       const hash = pictureDigest(student.student_id, picture);

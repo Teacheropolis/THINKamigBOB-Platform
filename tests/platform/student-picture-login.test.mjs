@@ -110,3 +110,60 @@ test("picture login works across sessions with class opt-in, ownership, and a bo
     sql.close();
   }
 });
+
+test("teacher manages names, sign-in options, codes, and recoverable roster removal", async () => {
+  const { sql, request, repository } = setup();
+  try {
+    const classroom = await repository.createClassroom({ teacherId: "owner", name: "STEM", studentLabels: ["Original Student"] });
+    const owner = await repository.createSession({ role: "teacher", userId: "owner" });
+    const other = await repository.createSession({ role: "teacher", userId: "other" });
+    const cookie = (session) => `__Host-thinkamigbob_session=${session.token}`;
+    const path = "/api/classrooms/v1/roster";
+    const read = () => request(`${path}?classId=${classroom.classId}`, { method: "GET", cookie: cookie(owner) });
+    const change = (change, by = owner) => request(path, { method: "PATCH", cookie: cookie(by), body: { classId: classroom.classId, change } });
+    const initial = await (await read()).json();
+    assert.equal(initial.roster.students[0].name, "Original Student");
+    assert.equal(initial.roster.signInName, "roster");
+    assert.ok(!JSON.stringify(initial).includes(classroom.students[0].studentCode));
+    assert.equal((await change({ operation: "add", name: "Avery" }, other)).status, 403);
+    assert.equal((await change({ operation: "add", name: "Original Student" })).status, 409);
+
+    const created = await (await change({ operation: "add", name: "Avery", bobName: "Avery Bobcat" })).json();
+    const { studentId, code } = created.issued;
+    assert.equal(created.roster.students.find((student) => student.id === studentId).bobName, "Avery Bobcat");
+    const settings = { operation: "settings", name: "STEM 2", signInName: "bob", pictureLoginEnabled: true };
+    assert.equal((await change(settings)).status, 200);
+    assert.equal(await repository.findStudentDisplayLabel({ studentId, classId: classroom.classId }), "Avery Bobcat");
+
+    const enter = (body, endpoint = "student-picture") => request(`/api/auth/v1/${endpoint}`, { body: { classCode: classroom.classCode, ...body } });
+    const picture = [0, 2, 3];
+    assert.equal((await enter({ mode: "setup", studentCode: code, picture })).status, 201);
+    assert.equal((await enter({ mode: "sign-in", studentLabel: "Avery", picture })).status, 401);
+    const signedIn = await enter({ mode: "sign-in", studentLabel: "Avery Bobcat", picture });
+    assert.equal(signedIn.status, 201);
+    const studentCookie = signedIn.headers.get("set-cookie").split(";")[0];
+    assert.equal((await request(`${path}?classId=${classroom.classId}`, { method: "GET", cookie: studentCookie })).status, 401);
+
+    const edited = await change({ operation: "edit", studentId, name: "Avery R", bobName: "Avery Bobaroo" });
+    assert.equal(edited.status, 200);
+    assert.equal(await repository.findStudentDisplayLabel({ studentId, classId: classroom.classId }), "Avery Bobaroo");
+    const reset = await (await change({ operation: "reset-code", studentId })).json();
+    const updatedCode = reset.issued.code;
+    assert.notEqual(updatedCode, code);
+    assert.equal(reset.roster.students.find((student) => student.id === studentId).pictureIsSet, false);
+    assert.equal((await enter({ studentCode: code }, "student")).status, 401);
+    assert.equal((await enter({ mode: "sign-in", studentLabel: "Avery Bobaroo", picture })).status, 401);
+    const session = await request("/api/auth/v1/session", { method: "GET", cookie: studentCookie });
+    assert.equal((await session.json()).student, null);
+    assert.equal((await enter({ studentCode: updatedCode }, "student")).status, 201);
+
+    assert.equal((await change({ operation: "remove", studentId })).status, 200);
+    assert.equal((await enter({ studentCode: updatedCode }, "student")).status, 401);
+    const removed = await (await read()).json();
+    assert.equal(removed.roster.students.find((student) => student.id === studentId).active, false);
+    assert.equal((await change({ operation: "restore", studentId })).status, 200);
+    assert.equal((await enter({ studentCode: updatedCode }, "student")).status, 201);
+  } finally {
+    sql.close();
+  }
+});

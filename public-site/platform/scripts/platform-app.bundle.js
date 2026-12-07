@@ -1624,6 +1624,12 @@ function createProductionIdentityClient({ fetchImpl = globalThis.fetch, enabled 
     setClassPictureLogin({ classId, enabled: enabled2 }) {
       return request("/api/classrooms/v1", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ classId, enabled: enabled2 }) });
     },
+    classRoster(classId) {
+      return request(`/api/classrooms/v1/roster?classId=${encodeURIComponent(classId)}`);
+    },
+    updateClassRoster(classId, change) {
+      return request("/api/classrooms/v1/roster", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ classId, change }) });
+    },
     createClassroom({ name, studentLabels }) {
       return request("/api/classrooms/v1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, studentLabels }) });
     },
@@ -4596,18 +4602,77 @@ function studentEntryView() {
     </div>
   `, { title: "Student Entry", eyebrow: "Step 1 of 3" });
 }
+function classRosterPanelMarkup(classroom) {
+  if (!productionIdentityConfig.enabled || !classroom || !productionTeacherClasses.some((item) => item.id === classroom.id)) return "";
+  return `<section class="platform-class-roster" data-class-roster data-class-id="${escapeHtml2(classroom.id)}" aria-labelledby="class-roster-title">
+    <h4 id="class-roster-title">Current Classroom</h4>
+    <p>${escapeHtml2(classroom.displayName)}</p>
+    <button type="button" data-action="load-class-roster">Open Roster &amp; Sign-In Settings</button>
+    <div data-class-roster-content></div>
+  </section>`;
+}
+function classRosterDetailsMarkup(roster, issued, message = "") {
+  const active = roster.students.filter((student) => student.active);
+  const removed = roster.students.filter((student) => !student.active);
+  const activeForm = (student) => `<form data-form="class-roster-change" data-student-id="${escapeHtml2(student.id)}" aria-label="Settings for ${escapeHtml2(student.name)}">
+    <h5>${escapeHtml2(student.name)}</h5>
+    <div class="platform-roster-fields">
+      <label>Roster name / username<input name="name" maxlength="40" value="${escapeHtml2(student.name)}"></label>
+      <label>Bob Name<input name="bobName" maxlength="40" value="${escapeHtml2(student.bobName)}" placeholder="Optional"></label>
+    </div>
+    <p>Picture sign-in setup: ${student.pictureIsSet ? "Complete" : "Pending"}</p>
+    <div class="platform-actions">
+      <button type="submit" name="operation" value="edit">Save Names</button>
+      <button type="submit" name="operation" value="reset-code">Reset Private Code</button>
+      <button type="submit" name="operation" value="remove">Remove Student</button>
+    </div>
+  </form>`;
+  return `
+    <p data-roster-status role="status">${escapeHtml2(message)}</p>
+    ${issued ? `<div class="platform-roster-issued" data-roster-issued>
+      <strong>Private code for ${escapeHtml2(issued.studentName)}</strong>
+      <code>${escapeHtml2(issued.code)}</code>
+      <p>Give this code privately to the student. It is shown once.</p>
+      <button type="button" data-action="hide-roster-code">Hide Code</button>
+    </div>` : ""}
+    <form data-form="class-roster-change" aria-label="Classroom sign-in settings">
+      <h5>Classroom Sign-In Settings</h5>
+      <label>Class name<input name="name" required maxlength="80" value="${escapeHtml2(roster.name)}"></label>
+      <label>Name students enter for picture sign-in<select name="signInName">
+        <option value="roster"${roster.signInName === "roster" ? " selected" : ""}>Roster name / username</option>
+        <option value="bob"${roster.signInName === "bob" ? " selected" : ""}>Bob Name</option>
+      </select></label>
+      <small>Students without a Bob Name use their roster name.</small>
+      <label>Sign-in method<select name="pictureLogin">
+        <option value="off"${roster.pictureLoginEnabled ? "" : " selected"}>Private code only</option>
+        <option value="on"${roster.pictureLoginEnabled ? " selected" : ""}>Secret Picture or private code</option>
+      </select></label>
+      <button type="submit" name="operation" value="settings">Save Sign-In Settings</button>
+    </form>
+    <form data-form="class-roster-change" aria-label="Add a student">
+      <h5>Add a Student</h5>
+      <div class="platform-roster-fields">
+        <label>Roster name / username<input name="name" maxlength="40" required></label>
+        <label>Bob Name<input name="bobName" maxlength="40" placeholder="Optional"></label>
+      </div>
+      <button type="submit" name="operation" value="add"${active.length >= 40 ? " disabled" : ""}>Add Student &amp; Create Code</button>
+    </form>
+    <h5>Active Students (${active.length}/40)</h5>
+    <div class="platform-roster-list">${active.map(activeForm).join("") || "<p>No active students.</p>"}</div>
+    ${removed.length ? `<details><summary>Removed students (${removed.length})</summary>
+      <div class="platform-roster-list">${removed.map((student) => `<form data-form="class-roster-change" data-student-id="${escapeHtml2(student.id)}">
+        <strong>${escapeHtml2(student.name)}</strong>
+        <button type="submit" name="operation" value="restore"${active.length >= 40 ? " disabled" : ""}>Restore Student</button>
+      </form>`).join("")}</div>
+    </details>` : ""}`;
+}
 function classroomSetupMarkup() {
   const classroom = oneTimeClassroomCodes;
   const currentClass = currentTeacherClass(session.read().teacherId);
   return `<section id="teacher-create-classroom" class="platform-command-card platform-classroom-setup platform-manage-step" aria-labelledby="classroom-setup-title" data-classroom-setup data-manage-step="1">
     <div class="platform-manage-step-heading"><span aria-hidden="true">1</span><div><p class="platform-command-label">Start here</p><h3 id="classroom-setup-title">Create a Class &amp; Add Students</h3><p>Give the class a name, then type or paste one student name per line.</p></div></div>
     <a class="platform-button platform-button-secondary" href="./picture-login-preview.html" target="_blank" rel="noopener">Preview Bob\u2019s Secret Picture</a>
-    ${productionIdentityConfig.enabled && currentClass ? `<form data-form="class-picture-login">
-      <h4>Sign-in for ${escapeHtml2(currentClass.displayName)}</h4>
-      <label>Picture login<select name="pictureLogin"><option value="off"${currentClass.pictureLoginEnabled ? "" : " selected"}>Private code only</option><option value="on"${currentClass.pictureLoginEnabled ? " selected" : ""}>Allow Secret Picture sign-in</option></select></label>
-      <button type="submit">Save Sign-In Setting</button>
-      <p role="status" data-picture-setting-status>Students use the name or Bob Name on this class roster. They need their private code to set or reset a picture.</p>
-    </form>` : ""}
+    ${classRosterPanelMarkup(currentClass)}
     <form data-form="production-classroom-setup" novalidate>
       <label for="production-classroom-name">Class name</label>
       <input id="production-classroom-name" name="name" maxlength="100"${productionIdentityConfig.enabled ? "" : " disabled"} required placeholder="Example: STEM Lab \u2014 Period 2">
@@ -6664,17 +6729,50 @@ async function handleSubmit(event) {
     void submitStudentPicture(form, data);
     return;
   }
-  if (form.dataset.form === "class-picture-login") {
-    const current = currentTeacherClass(session.read().teacherId);
-    if (!current) return;
-    const status2 = form.querySelector("[data-picture-setting-status]");
-    const button = form.querySelector('button[type="submit"]');
-    button.disabled = true;
-    const enabled = data.get("pictureLogin") === "on";
-    const result = await productionIdentity.setClassPictureLogin({ classId: current.id, enabled });
-    button.disabled = false;
-    if (result.ok) current.pictureLoginEnabled = result.value.pictureLoginEnabled;
-    status2.textContent = result.ok ? `Sign-in setting saved for ${current.displayName}.` : "Could not save the sign-in setting. Try again.";
+  if (form.dataset.form === "class-roster-change") {
+    const panel2 = form.closest("[data-class-roster]");
+    const operation = event.submitter?.value || (form.dataset.studentId ? "edit" : "");
+    if (!panel2 || !operation || panel2.dataset.busy) return;
+    if (operation === "remove" && !window.confirm("Remove this student from the active class roster and sign them out? You can restore their roster entry later.")) return;
+    if (operation === "reset-code" && !window.confirm("Replace this student's private code and clear their Secret Picture? They will be signed out.")) return;
+    const button = event.submitter;
+    if (button) button.disabled = true;
+    panel2.dataset.busy = "true";
+    const result = await productionIdentity.updateClassRoster(panel2.dataset.classId, {
+      operation,
+      studentId: form.dataset.studentId,
+      name: data.get("name"),
+      bobName: data.get("bobName"),
+      signInName: data.get("signInName"),
+      pictureLoginEnabled: data.get("pictureLogin") === "on"
+    });
+    delete panel2.dataset.busy;
+    if (button) button.disabled = false;
+    if (!panel2.isConnected) return;
+    if (!result.ok) {
+      const messages = {
+        "duplicate-roster-name": "That roster name or Bob Name is already used by an active student in this class.",
+        "classroom-roster-full": "This class has reached its 40-student limit.",
+        "invalid-roster-name": "Enter a roster name of 1\u201340 characters. A Bob Name is optional.",
+        "invalid-classroom-settings": "Enter a class name of 2\u201380 characters.",
+        "roster-change-conflict": "The roster changed while you were working. Reopen the roster and try again."
+      };
+      panel2.querySelector("[data-roster-status]").textContent = messages[result.reason] || "The classroom change could not be saved. Try reopening the roster.";
+      return;
+    }
+    const { roster, issued } = result.value;
+    const current = productionTeacherClasses.find((item) => item.id === roster.classId);
+    if (current) {
+      current.name = roster.name;
+      current.displayName = roster.name;
+      current.pictureLoginEnabled = roster.pictureLoginEnabled;
+      current.studentLabels = roster.students.filter((student) => student.active).map((student) => roster.signInName === "bob" ? student.bobName || student.name : student.name);
+      const picker = document.querySelector(".platform-teacher-class-picker select");
+      if (picker) Array.from(picker.options).filter((option) => option.value === roster.classId).forEach((option) => {
+        option.textContent = teacherClassLabel(current);
+      });
+    }
+    panel2.querySelector("[data-class-roster-content]").innerHTML = classRosterDetailsMarkup(roster, issued, "Classroom changes saved.");
     return;
   }
   if (form.dataset.form === "production-classroom-setup") {
@@ -12411,6 +12509,23 @@ ${item.limerick}`)].join("\n\n");
         }
       });
     } else playTimerSound(selected);
+    return;
+  }
+  if (action.dataset.action === "load-class-roster") {
+    const panel2 = action.closest("[data-class-roster]");
+    const content = panel2.querySelector("[data-class-roster-content]");
+    action.disabled = true;
+    content.textContent = "Loading classroom\u2026";
+    const result = await productionIdentity.classRoster(panel2.dataset.classId);
+    action.disabled = false;
+    if (panel2.isConnected) {
+      if (result.ok) content.innerHTML = classRosterDetailsMarkup(result.value.roster);
+      else content.textContent = "The classroom roster could not be loaded. Try again.";
+    }
+    return;
+  }
+  if (action.dataset.action === "hide-roster-code") {
+    action.closest("[data-roster-issued]")?.remove();
     return;
   }
   if (action.dataset.action === "close-classroom-codes") {
