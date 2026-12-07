@@ -21,12 +21,15 @@ test("School-Start Launcher is one full-width region inside Today’s Activity",
 });
 
 test("School-Start Launcher contains the requested tools and class links with visual and spoken support", () => {
-  for (const label of ["SIDE PATH", "THINKamigBOB STEM Builder", "Bob’s Dance Lab", "Zap the Back", "THINKamigBOB Challenge Creator Studio", "STEM WORKSHOP"]) assert.match(launcherSource, new RegExp(label));
-  assert.match(launcherSource, /sidePathType/);
-  for (const destination of ["currentSidePath.url", "https://builder.thinkamigbob.com/", "https://dance.thinkamigbob.com/", "https://zap.thinkamigbob.com/", "https://thinkamigbob-classroom-test.pages.dev/", "http://192.168.1.252:8000"]) assert.ok(launcherSource.includes(destination), `expected ${destination}`);
-  assert.equal((launcherSource.match(/<a\s/g) ?? []).length, 3);
-  assert.equal((launcherSource.match(/target="_blank"/g) ?? []).length, 3);
-  assert.equal((launcherSource.match(/rel="noopener noreferrer"/g) ?? []).length, 3);
+  for (const label of ["Side Paths", "THINKamigBOB STEM Builder", "Bob’s Dance Lab", "Zap the Back", "THINKamigBOB Challenge Creator Studio"]) assert.match(launcherSource, new RegExp(label));
+  assert.match(launcherSource, /releasedSidePaths/);
+  assert.match(launcherSource, /assignedSidePaths/);
+  assert.match(launcherSource, /sidePathsByUrl/);
+  assert.doesNotMatch(launcherSource, /192\.168\.1\.252|STEM WORKSHOP/);
+  for (const destination of ["https://builder.thinkamigbob.com/", "https://dance.thinkamigbob.com/", "https://zap.thinkamigbob.com/", "https://thinkamigbob-classroom-test.pages.dev/"]) assert.ok(launcherSource.includes(destination), `expected ${destination}`);
+  assert.equal((launcherSource.match(/<a\s/g) ?? []).length, 2);
+  assert.equal((launcherSource.match(/target="_blank"/g) ?? []).length, 2);
+  assert.equal((launcherSource.match(/rel="noopener noreferrer"/g) ?? []).length, 2);
   assert.match(launcherSource, /STUDENT_WORKSHOP_TOOLS\.map/);
   assert.match(appSource, /const tools = STUDENT_WORKSHOP_TOOLS\.map/);
   assert.match(launcherSource, /data-action="read-student-launches"/);

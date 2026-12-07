@@ -1344,15 +1344,25 @@ const STUDENT_WORKSHOP_TOOLS = [
 ];
 
 function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked = false) {
-  const releasedSidePath = activityDirections.releasedForStudents(classId).flatMap((card) => card.resources ?? []).find((resource) => resource.mediaType === "side-path" && resource.url);
-  const assignedSidePath = classResourceSharing.resourcesForStudent(classId, studentId).find((resource) => resource.type === "Side Path" && resource.url);
-  const currentSidePath = releasedSidePath ?? assignedSidePath;
-  const sidePathType = currentSidePath?.title || currentSidePath?.type || "Teacher choice";
-  const sidePathLaunch = currentSidePath ? `<a class="platform-school-start-launch-link platform-school-start-launch-link-side-path" href="${escapeHtml(currentSidePath.url)}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">SP</span><strong>SIDE PATH</strong><small>${escapeHtml(sidePathType)}</small></a>` : `<button class="platform-school-start-launch-link platform-school-start-launch-link-side-path is-unavailable" type="button" disabled aria-label="Side Path locked"><span aria-hidden="true">SP</span><strong>SIDE PATH</strong><small>🔒 Locked</small></button>`;
+  const releasedSidePaths = activityDirections.releasedForStudents(classId)
+    .flatMap((card) => card.resources ?? []).filter((resource) => resource.mediaType === "side-path" && resource.url);
+  const assignedSidePaths = classResourceSharing.resourcesForStudent(classId, studentId)
+    .filter((resource) => resource.type === "Side Path" && resource.url);
+  const sidePathsByUrl = new Map();
+  for (const resource of [...releasedSidePaths, ...assignedSidePaths]) {
+    if (!sidePathsByUrl.has(resource.url)) sidePathsByUrl.set(resource.url, resource);
+  }
+  const sidePathLaunches = [...sidePathsByUrl.values()].map(({ url, title }) =>
+    `<a class="platform-school-start-launch-link platform-school-start-launch-link-side-path" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml(title || "Side Path")}</strong></a>`).join("");
   const toolLaunches = STUDENT_WORKSHOP_TOOLS.map(({ name, url, description, style = "" }) =>
     `<a class="platform-school-start-launch-link${style}" href="${url}" target="_blank" rel="noopener noreferrer"><strong>${name}</strong><small>${description}</small></a>`).join("");
   const researchMarkup = assignedResearch.topic || assignedResearch.links.length ? `<section class="platform-assigned-research platform-assigned-research-student" aria-labelledby="assigned-research-student-title"><p class="platform-student-section-label">Teacher links</p><h3 id="assigned-research-student-title">Research</h3>${assignedResearch.topic ? `<p>${escapeHtml(assignedResearch.topic)}</p>` : ""}${assignedResearch.links.length ? `<div class="platform-assigned-research-links">${assignedResearch.links.map((link) => `<button type="button" data-action="open-assigned-research" data-research-url="${escapeHtml(link.url)}">${escapeHtml(link.title)}</button>`).join("")}</div>` : ""}</section>` : "";
-  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? " aria-disabled=\"true\"" : ""}>${locked ? `<p class="platform-student-prompt-gate">🔒 Finish the Captain’s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step 2</p><h2 id="student-todays-lesson-title">Inventor’s Workshop</h2></div></div><p>Follow the mission orders. Use the machines you need.</p>${activityDirectionsStudentMarkup(classId)}<section class="platform-school-start-launcher platform-school-start-launcher-inline" aria-labelledby="school-start-launcher-title"><h3 id="school-start-launcher-title">Auxiliary Machines</h3><p class="platform-school-start-launcher-subheading">Extra Activities</p><div class="platform-school-start-launch-grid">${sidePathLaunch}${toolLaunches}<a class="platform-school-start-launch-link platform-school-start-launch-link-workshop" href="http://192.168.1.252:8000" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">SW</span><strong>STEM WORKSHOP</strong><small>Open</small></a></div><button class="platform-student-listen-button" type="button" data-action="read-student-launches" data-side-path-assigned="${currentSidePath ? "true" : "false"}" aria-pressed="false">Listen</button></section>${researchMarkup}</section>`;
+  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? " aria-disabled=\"true\"" : ""}>${locked ? `<p class="platform-student-prompt-gate">🔒 Finish the Captain’s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step 2</p><h2 id="student-todays-lesson-title">Inventor’s Workshop</h2></div></div><p>Follow the mission orders. Use the machines you need.</p>${activityDirectionsStudentMarkup(classId)}<section class="platform-school-start-launcher platform-school-start-launcher-inline" aria-labelledby="school-start-launcher-title"><h3 id="school-start-launcher-title">Auxiliary Machines</h3><div class="platform-school-start-launch-grid">${toolLaunches}</div>
+    <section aria-labelledby="student-side-paths-title">
+      <h4 id="student-side-paths-title">Side Paths</h4>
+      ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : "<p>No Side Paths assigned yet.</p>"}
+    </section>
+    <button class="platform-student-listen-button" type="button" data-action="read-student-launches" aria-pressed="false">Listen</button></section>${researchMarkup}</section>`;
 }
 
 function captainsLogStudentWeekMarkup(classId, studentId) {
@@ -6567,9 +6577,11 @@ async function handleClick(event) {
       if (status) status.textContent = "Reading stopped.";
       return;
     }
-    const sidePathWords = action.dataset.sidePathAssigned === "true" ? "Current Side Path. Open your assigned directions." : "Current Side Path is not assigned yet.";
+    const sidePaths = [...action.closest(".platform-school-start-launcher").querySelectorAll("[data-student-side-paths strong]")]
+      .map((title) => title.textContent).join(". ");
+    const sidePathWords = sidePaths ? `Side Paths. ${sidePaths}.` : "No Side Paths assigned yet.";
     const tools = STUDENT_WORKSHOP_TOOLS.map(({ name, description }) => `${name}. ${description}`).join(" ");
-    const message = new SpeechSynthesisUtterance(`${sidePathWords} ${tools} STEM Workshop. Open your class workshop.`);
+    const message = new SpeechSynthesisUtterance(`${tools} ${sidePathWords}`);
     message.rate = 0.86;
     message.onend = () => { action.setAttribute("aria-pressed", "false"); action.textContent = "Listen"; if (status) status.textContent = "Choose the tool you need."; };
     action.setAttribute("aria-pressed", "true");

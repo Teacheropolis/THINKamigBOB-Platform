@@ -332,7 +332,7 @@ test("Run Today’s Class shows a compact live current plan", () => {
 test("Approved Research joins Today’s Lesson and gives students restricted launch controls", () => {
   for (const label of ["Today’s Lesson", "Approved Research", "Preview This Topic in Google", "Add to Today’s Lesson", "Teacher links", "Students never receive an open Google search box"]) assert.match(app, new RegExp(label));
   assert.match(app, /platform-school-start-launcher-inline/);
-  assert.match(app, /Extra Activities/);
+  assert.match(app, /id="student-side-paths-title">Side Paths/);
   assert.match(app, /Auxiliary Machines/);
   assert.match(app, /const sidePathType = currentSidePath\?\.title \|\| currentSidePath\?\.type/);
   assert.match(app, /<strong>SIDE PATH<\/strong>/);
