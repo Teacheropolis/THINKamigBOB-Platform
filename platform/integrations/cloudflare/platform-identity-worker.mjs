@@ -1,9 +1,11 @@
-import { timingSafeEqual } from "node:crypto";
+import { normalizeClassroomCode } from "./classroom-code-words.mjs";
+import { randomInt, timingSafeEqual } from "node:crypto";
 import { createGoogleIdTokenVerifier } from "./google-id-token-verifier.mjs";
 import { platformSessionCookie, PLATFORM_SESSION_COOKIE } from "./platform-auth-d1-repository.mjs";
 import { PLATFORM_IDENTITY_INTERNAL_PATHS } from "./platform-auth-worker.mjs";
 
 const GOOGLE_PATH = "/api/auth/v1/google";
+const STUDENT_ROSTER_PATH = "/api/auth/v1/student-roster";
 const STUDENT_PATH = "/api/auth/v1/student";
 const STUDENT_PICTURE_PATH = "/api/auth/v1/student-picture";
 const SIGNOUT_PATH = "/api/auth/v1/signout";
@@ -82,7 +84,7 @@ export function createPlatformIdentityWorker({ verifierFactory = (options) => cr
     async fetch(request, env) {
       const url = new URL(request.url);
       if (url.pathname === HEALTH_PATH && request.method === "GET") return json(200, { ok: true, productionReady: ready(env) });
-      if (![GOOGLE_PATH, STUDENT_PATH, STUDENT_PICTURE_PATH, SIGNOUT_PATH, SESSION_PATH, CLASSROOMS_PATH, CLASS_ROSTER_PATH, STUDENT_BOB_NAME_PATH, LESSON_STEPS_PATH].includes(url.pathname)) return json(404, { error: "not-found" });
+      if (![GOOGLE_PATH, STUDENT_ROSTER_PATH, STUDENT_PATH, STUDENT_PICTURE_PATH, SIGNOUT_PATH, SESSION_PATH, CLASSROOMS_PATH, CLASS_ROSTER_PATH, STUDENT_BOB_NAME_PATH, LESSON_STEPS_PATH].includes(url.pathname)) return json(404, { error: "not-found" });
       if (!ready(env)) return json(503, { status: "setup-required" });
       const origin = new URL(env.PLATFORM_ORIGIN).origin;
       try {
@@ -102,16 +104,34 @@ export function createPlatformIdentityWorker({ verifierFactory = (options) => cr
           return redirect(`${origin}/platform/index.html#/teacher/dashboard`, platformSessionCookie(result.value.token));
         }
 
+        if (url.pathname === STUDENT_ROSTER_PATH && request.method === "POST") {
+          if (env.STUDENT_ACCESS_ENABLED !== "true") return json(503, { status: "student-access-not-open" });
+          if (request.headers.get("origin") !== origin) return json(403, { error: "same-origin-request-required" });
+          let input;
+          try { input = JSON.parse(await boundedText(request)); } catch { return json(400, { error: "invalid-json" }); }
+          const classCode = normalizeClassroomCode(input?.classCode);
+          if (!/^[A-Z0-9-]{4,32}$/.test(classCode)) return json(401, { error: "classroom-entry-not-recognized" });
+          if (typeof env.STUDENT_ENTRY_RATE_LIMIT?.limit !== "function") return json(503, { status: "setup-required" });
+          // Allow simultaneous lookups behind a shared school network while limiting attempts per network.
+          const network = request.headers.get("cf-connecting-ip") || "unknown";
+          const rate = await env.STUDENT_ENTRY_RATE_LIMIT.limit({ key: `student-roster:${network}:${randomInt(8)}` });
+          if (!rate.success) return json(429, { error: "too-many-classroom-entry-attempts" }, { "retry-after": "60" });
+          const result = await internal(env.PLATFORM_AUTH, PLATFORM_IDENTITY_INTERNAL_PATHS.studentRoster, { classCode }, request);
+          return json(result.status, result.value);
+        }
+
         if ([STUDENT_PATH, STUDENT_PICTURE_PATH].includes(url.pathname) && request.method === "POST") {
           if (env.STUDENT_ACCESS_ENABLED !== "true") return json(503, { status: "student-access-not-open" });
           if (request.headers.get("origin") !== origin) return json(403, { error: "same-origin-request-required" });
           let input;
           try { input = JSON.parse(await boundedText(request)); } catch { return json(400, { error: "invalid-json" }); }
           if (typeof env.STUDENT_ENTRY_RATE_LIMIT?.limit !== "function") return json(503, { status: "setup-required" });
-          const rate = await env.STUDENT_ENTRY_RATE_LIMIT.limit({ key: `student-entry:${String(input.classCode || "").trim().toUpperCase().slice(0, 32)}` });
+          const studentId = /^student-[A-Za-z0-9_-]{1,80}$/.test(String(input.studentId || "")) ? input.studentId : "";
+          const classCode = normalizeClassroomCode(input.classCode).slice(0, 32);
+          const rate = await env.STUDENT_ENTRY_RATE_LIMIT.limit({ key: `student-entry:${classCode}${studentId ? `:${studentId}` : ""}` });
           if (!rate.success) return json(429, { error: "too-many-classroom-entry-attempts" }, { "retry-after": "60" });
           const picture = url.pathname === STUDENT_PICTURE_PATH;
-          const credentials = { classCode: input.classCode, studentCode: input.studentCode };
+          const credentials = { classCode: input.classCode, studentCode: input.studentCode, studentId: input.studentId };
           if (picture) Object.assign(credentials, { mode: input.mode, studentLabel: input.studentLabel, picture: input.picture });
           const path = picture ? PLATFORM_IDENTITY_INTERNAL_PATHS.studentPicture : PLATFORM_IDENTITY_INTERNAL_PATHS.studentSession;
           const result = await internal(env.PLATFORM_AUTH, path, credentials, request);

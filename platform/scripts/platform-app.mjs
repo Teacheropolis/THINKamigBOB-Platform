@@ -1737,42 +1737,44 @@ function teacherRecoveryView() {
   `, { title: "Password Recovery", eyebrow: "Future account service" });
 }
 
-function studentPictureEntryMarkup() {
-  return `<details class="platform-panel platform-picture-entry">
-    <summary>Sign in with Bob’s Secret Picture</summary>
-    <form data-form="production-picture-entry" novalidate>
-      <label>What are you doing?<select name="mode" data-picture-entry-mode><option value="sign-in">Sign in with my picture</option><option value="setup">Set or reset my picture with my private code</option></select></label>
-      <label>Class code<input name="classCode" autocomplete="off" autocapitalize="characters" maxlength="32"></label>
-      <label data-picture-roster-name>Your name or Bob Name<input name="studentLabel" autocomplete="off" maxlength="80"></label>
-      <label data-picture-private-code hidden>Private student code<input name="studentCode" type="password" autocomplete="off" maxlength="32"></label>
-      ${studentPictureChoicesMarkup()}
-      <p class="platform-error" data-error role="alert" tabindex="-1" hidden></p>
-      <button class="platform-button platform-button-primary" type="submit">Open Student Dashboard</button>
-    </form>
-  </details>`;
+function studentSignInRosterMarkup(roster, classCode) {
+  return `<form class="platform-panel platform-class-entry-roster" data-form="production-student-entry" novalidate>
+    <h2>${escapeHtml(roster.name)}</h2>
+    <input type="hidden" name="classCode" value="${escapeHtml(classCode)}">
+    <fieldset>
+      <legend>Choose your name</legend>
+      <div class="platform-entry-roster-head" aria-hidden="true"><span>Roster name</span><span>Bob Name</span></div>
+      ${roster.students.map((student) => `<label class="platform-entry-roster-row">
+        <span><input type="radio" name="studentId" value="${escapeHtml(student.id)}"> ${escapeHtml(student.name)}</span>
+        <span>${student.bobName ? escapeHtml(student.bobName) : "—"}</span>
+      </label>`).join("") || "<p>No students are listed. Ask your teacher for help.</p>"}
+    </fieldset>
+    ${roster.pictureLoginEnabled ? `<label>How will you sign in?<select name="mode" data-picture-entry-mode>
+      <option value="code">Use my private code</option><option value="sign-in">Sign in with my Secret Picture</option>
+      <option value="setup">Set or reset my Secret Picture</option>
+    </select></label>` : '<input type="hidden" name="mode" value="code">'}
+    <label data-picture-private-code>Private student code<input name="studentCode" type="password" autocomplete="off" maxlength="32"></label>
+    ${roster.pictureLoginEnabled ? `<div data-entry-picture-choices hidden>${studentPictureChoicesMarkup()}</div>` : ""}
+    <p class="platform-error" data-error role="alert" tabindex="-1" hidden></p>
+    <button class="platform-button platform-button-primary" type="submit"${roster.students.length ? "" : " disabled"}>Open Student Dashboard</button>
+    <button type="button" data-action="change-student-entry-class">Use a Different Class Code</button>
+  </form>`;
 }
 
 function studentEntryView() {
   const access = `<details><summary>Show development class code</summary><p><code>${escapeHtml(DEVELOPMENT_FIXTURE_ACCESS.classCode)}</code></p></details>`;
   return shell(`
     <div class="platform-form-layout">
-      <form class="platform-panel platform-production-entry" data-form="production-student-entry" aria-labelledby="student-production-entry-title" novalidate>
-        <p class="platform-context-label">Production classroom entry foundation</p>
+      <div data-production-student-signin>
+      <form class="platform-panel platform-production-entry" data-form="find-production-class" aria-labelledby="student-production-entry-title" novalidate>
         <h2 id="student-production-entry-title">Enter your classroom</h2>
-        <p>Students will use a class code and their individual student code. Students will not sign in to Google.</p>
-        <div class="platform-field">
-          <label for="production-class-code">Class Code</label>
-          <input id="production-class-code" name="classCode" type="text"${productionIdentityConfig.studentEnabled ? "" : " disabled"} autocomplete="off" autocapitalize="characters" placeholder="Provided by teacher" required>
-        </div>
-        <div class="platform-field">
-          <label for="production-student-code">Student Code</label>
-          <input id="production-student-code" name="studentCode" type="password"${productionIdentityConfig.studentEnabled ? "" : " disabled"} autocomplete="off" placeholder="Private student code" required>
-        </div>
-        <p class="platform-error" data-error role="alert" hidden></p>
-        <button class="platform-button platform-button-primary" type="submit"${productionIdentityConfig.studentEnabled ? "" : " disabled"}>Open Student Dashboard</button>
-        <p class="platform-entry-status">${productionIdentityConfig.studentEnabled ? "Ready for your teacher-provided codes." : "Student sign-in is not open yet. Continue with the fictional pilot entry beside this preview."}</p>
+        <label for="production-class-code">Class Code</label>
+        <input id="production-class-code" name="classCode" type="text"${productionIdentityConfig.studentEnabled ? "" : " disabled"} autocomplete="off" autocapitalize="characters" maxlength="32" required>
+        <p class="platform-error" data-error role="alert" tabindex="-1" hidden></p>
+        <button class="platform-button platform-button-primary" type="submit"${productionIdentityConfig.studentEnabled ? "" : " disabled"}>Find My Class</button>
       </form>
-      ${productionIdentityConfig.studentEnabled ? studentPictureEntryMarkup() : ""}
+      </div>
+      ${productionIdentityConfig.studentEnabled ? "" : `
       <form class="platform-panel platform-form" data-form="student-entry" novalidate>
         <p class="platform-context-label">Local fictional pilot</p>
         <button class="platform-button platform-button-primary platform-preview-entry-button" type="button" data-action="open-student-preview">Open Student Preview — No Codes</button>
@@ -1787,7 +1789,8 @@ function studentEntryView() {
         <button class="platform-button platform-button-primary" type="submit">Find My Class</button>
         <a class="platform-back-link" href="#${ROUTES.WELCOME}">Back to Welcome</a>
       </form>
-      ${fixtureNotice(access)}
+      `}
+      ${productionIdentityConfig.studentEnabled ? "" : fixtureNotice(access)}
     </div>
   `, { title: "Student Entry", eyebrow: "Step 1 of 3" });
 }
@@ -1805,6 +1808,7 @@ function classRosterPanelMarkup(classroom) {
 function classRosterDetailsMarkup(roster, issued, message = "") {
   const active = roster.students.filter((student) => student.active);
   const removed = roster.students.filter((student) => !student.active);
+  const pending = active.filter((student) => student.bobNameRequest).length;
   const activeForm = (student) => `<form data-form="class-roster-change" data-student-id="${escapeHtml(student.id)}" aria-label="Settings for ${escapeHtml(student.name)}">
     <h5>${escapeHtml(student.name)}</h5>
     <div class="platform-roster-fields">
@@ -1812,6 +1816,12 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
       <label>Bob Name<input name="bobName" maxlength="40" value="${escapeHtml(student.bobName)}" placeholder="Optional"></label>
     </div>
     <p>Picture sign-in setup: ${student.pictureIsSet ? "Complete" : "Pending"}</p>
+    ${student.bobNameRequest ? `<div class="platform-bob-name-request">
+      <input type="hidden" name="requestId" value="${escapeHtml(student.bobNameRequest.id)}">
+      <p>Bob Name request: <strong>${escapeHtml(student.bobNameRequest.bobName || "Use roster name")}</strong></p>
+      <button type="submit" name="operation" value="approve-bob-name">Approve Name Change</button>
+      <button type="submit" name="operation" value="decline-bob-name">Decline Name Change</button>
+    </div>` : ""}
     <div class="platform-actions">
       <button type="submit" name="operation" value="edit">Save Names</button>
       <button type="submit" name="operation" value="reset-code">Reset Private Code</button>
@@ -1820,10 +1830,11 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
   </form>`;
   return `
     <p data-roster-status role="status">${escapeHtml(message)}</p>
+    ${pending ? `<p><strong>${pending} Bob Name ${pending === 1 ? "request" : "requests"} to review</strong></p>` : ""}
     ${issued ? `<div class="platform-roster-issued" data-roster-issued>
-      <strong>Private code for ${escapeHtml(issued.studentName)}</strong>
-      <code>${escapeHtml(issued.code)}</code>
-      <p>Give this code privately to the student. It is shown once.</p>
+      <strong>${issued.classCode ? `Class code for ${escapeHtml(issued.className)}` : `Private code for ${escapeHtml(issued.studentName)}`}</strong>
+      <code>${escapeHtml(issued.classCode || issued.code)}</code>
+      <p>${issued.classCode ? "Share this new code with your class. The old class code no longer works." : "Give this code privately to the student. It is shown once."}</p>
       <button type="button" data-action="hide-roster-code">Hide Code</button>
     </div>` : ""}
     <form data-form="class-roster-change" aria-label="Classroom sign-in settings">
@@ -1839,6 +1850,7 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
         <option value="on"${roster.pictureLoginEnabled ? " selected" : ""}>Secret Picture or private code</option>
       </select></label>
       <button type="submit" name="operation" value="settings">Save Sign-In Settings</button>
+      <button type="submit" name="operation" value="replace-class-code">Replace Class Code with Words</button>
     </form>
     <form data-form="class-roster-change" aria-label="Add a student">
       <h5>Add a Student</h5>
@@ -3842,8 +3854,25 @@ async function handleSubmit(event) {
     render();
     return;
   }
+  if (form.dataset.form === "find-production-class") {
+    const classCode = String(data.get("classCode") ?? "").trim();
+    if (!classCode) return showFormError(form, "Enter the class code your teacher gave you.");
+    const button = form.querySelector('button[type="submit"]');
+    if (button.disabled) return;
+    button.disabled = true;
+    const result = await productionIdentity.studentSignInRoster(classCode);
+    button.disabled = false;
+    if (!form.isConnected) return;
+    if (!result.ok) return showFormError(form, result.status === 429
+      ? "Too many requests. Wait a minute and try again."
+      : "That class couldn’t be opened. Check your class code or ask your teacher.");
+    form.outerHTML = studentSignInRosterMarkup(result.value.roster, classCode);
+    document.querySelector('.platform-class-entry-roster input[name="studentId"]')?.focus();
+    return;
+  }
   if (form.dataset.form === "production-student-entry") {
-    void submitProductionStudentEntry(form, data);
+    if (data.get("mode") === "code") void submitProductionStudentEntry(form, data);
+    else void submitStudentPicture(form, data);
     return;
   }
   if (form.dataset.form === "backup-assignment") {
@@ -3888,15 +3917,12 @@ async function handleSubmit(event) {
     }
     return;
   }
-  if (form.dataset.form === "production-picture-entry") {
-    void submitStudentPicture(form, data);
-    return;
-  }
   if (form.dataset.form === "class-roster-change") {
     const panel = form.closest("[data-class-roster]");
     const operation = event.submitter?.value || (form.dataset.studentId ? "edit" : "");
     if (!panel || !operation || panel.dataset.busy) return;
     if (operation === "remove" && !window.confirm("Remove this student from the active class roster and sign them out? You can restore their roster entry later.")) return;
+    if (operation === "replace-class-code" && !window.confirm("Replace this class code? Students will need the new code the next time they sign in.")) return;
     if (operation === "reset-code" && !window.confirm("Replace this student's private code and clear their Secret Picture? They will be signed out.")) return;
     const button = event.submitter;
     if (button) button.disabled = true;
@@ -3904,6 +3930,7 @@ async function handleSubmit(event) {
     const result = await productionIdentity.updateClassRoster(panel.dataset.classId, {
       operation,
       studentId: form.dataset.studentId,
+      requestId: data.get("requestId"),
       name: data.get("name"),
       bobName: data.get("bobName"),
       signInName: data.get("signInName"),
@@ -3919,6 +3946,7 @@ async function handleSubmit(event) {
         "invalid-roster-name": "Enter a roster name of 1–40 characters. A Bob Name is optional.",
         "invalid-classroom-settings": "Enter a class name of 2–80 characters.",
         "roster-change-conflict": "The roster changed while you were working. Reopen the roster and try again.",
+        "bob-name-request-changed": "This request changed or was already reviewed. Reopen the roster before trying again.",
       };
       panel.querySelector("[data-roster-status]").textContent = messages[result.reason] || "The classroom change could not be saved. Try reopening the roster.";
       return;
@@ -4214,32 +4242,38 @@ async function handleSubmit(event) {
 async function submitProductionStudentEntry(form, data) {
   const classCode = String(data.get("classCode") || "").trim();
   const studentCode = String(data.get("studentCode") || "").trim();
-  if (!classCode || !studentCode) return showFormError(form, "Enter both codes to continue.");
-  const result = await productionIdentity.studentEntry({ classCode, studentCode });
-  if (!result.ok) return showFormError(form, result.reason === "classroom-entry-not-recognized" ? "Those classroom codes were not recognized." : "Classroom entry is unavailable. Ask your teacher for help.");
+  const studentId = data.get("studentId");
+  if (!studentId || !studentCode) return showFormError(form, "Choose your name and enter your private code.");
+  const button = form.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  button.disabled = true;
+  const result = await productionIdentity.studentEntry({ classCode, studentCode, studentId });
+  button.disabled = false;
+  if (!result.ok) return showFormError(form, result.status === 429 ? "Too many attempts. Wait a minute and try again."
+    : "Sign-in didn’t work. Check your name and code. Ask your teacher if you need a new code.");
   window.location.assign(result.value.redirect);
 }
 
 async function submitStudentPicture(form, data) {
   const mode = data.get("mode");
   const classCode = String(data.get("classCode") || "").trim();
-  const studentLabel = String(data.get("studentLabel") || "").trim();
+  const studentId = data.get("studentId");
   const studentCode = String(data.get("studentCode") || "").trim();
   const fields = [0, 1, 2].map((index) => data.get(`picture-${index}`));
-  if (!classCode || (mode === "setup" ? !studentCode : !studentLabel) || fields.some((value) => value === null)) {
-    return showFormError(form, "Fill in your sign-in details and pick a costume, a pet, and a place.");
+  if (!studentId || (mode === "setup" && !studentCode) || fields.some((value) => value === null)) {
+    return showFormError(form, "Choose your name and pick a costume, a pet, and a place. For setup, enter your private code too.");
   }
   const button = form.querySelector('button[type="submit"]');
   if (button.disabled) return;
   button.disabled = true;
-  const result = await productionIdentity.studentPictureEntry({ mode, classCode, studentLabel, studentCode: mode === "setup" ? studentCode : "", picture: fields.map(Number) });
+  const result = await productionIdentity.studentPictureEntry({ mode, classCode, studentId, studentCode: mode === "setup" ? studentCode : "", picture: fields.map(Number) });
   button.disabled = false;
   if (result.ok) {
     window.location.assign(result.value.redirect);
     return;
   }
   const message = result.status === 429 ? "Too many attempts. Wait a minute and try again."
-    : result.status === 401 ? (mode === "setup" ? "Picture setup did not work. Check your codes and ask whether your teacher turned it on." : "Picture sign-in did not work. Check your details or use your private code to reset the picture.")
+    : result.status === 401 ? (mode === "setup" ? "Picture setup did not work. Check your code and ask whether your teacher turned it on." : "Picture sign-in did not work. Check your choices or use your private code to reset the picture.")
     : "Picture sign-in is unavailable. You can still use your private code.";
   showFormError(form, message);
 }
@@ -7546,6 +7580,11 @@ async function handleClick(event) {
     if (region) region.outerHTML = classroomSetupMarkup();
     return;
   }
+  if (action.dataset.action === "change-student-entry-class") {
+    render();
+    document.querySelector("#production-class-code")?.focus();
+    return;
+  }
   if (["generate-student-bob-name", "save-student-bob-name"].includes(action.dataset.action)) {
     const panel = action.closest("[data-student-bob-name]");
     if (!panel || panel.dataset.busy) return;
@@ -7566,6 +7605,7 @@ async function handleClick(event) {
     if (!result.ok) {
       status.textContent = result.reason === "bob-name-choice-expired" || result.reason === "bob-name-unavailable"
         ? "That choice has expired or is already in use. Ask for three more names."
+        : result.reason === "bob-name-request-pending" ? "Your teacher already has a name change to review."
         : "Bob Names aren’t available right now. Try again in a moment.";
       return;
     }
@@ -7573,14 +7613,17 @@ async function handleClick(event) {
     if (generating) {
       choices.innerHTML = profile.choices.map((option) => `<button type="button" data-action="save-student-bob-name" data-bob-choice="${escapeHtml(JSON.stringify(option))}">${escapeHtml(option.bobName)}</button>`).join("");
       action.textContent = "Show Me Three More";
-      status.textContent = "Choose the Bob Name you want to use.";
+      status.textContent = profile.request ? "Your teacher is reviewing your request."
+        : profile.changesNeedApproval ? "Choose a name to send to your teacher for approval." : "Choose the Bob Name you want to use.";
       choices.querySelector("button")?.focus();
       return;
     }
     productionStudentDisplayLabel = profile.bobName || profile.name;
     const heading = document.querySelector("#student-orientation-title");
     if (heading) heading.textContent = productionStudentDisplayLabel;
-    status.textContent = `You’re using ${productionStudentDisplayLabel}. For picture sign-in, enter: ${profile.signInName}.`;
+    status.textContent = profile.request
+      ? `Request sent to your teacher. You’re still using ${productionStudentDisplayLabel}.`
+      : `You’re using ${productionStudentDisplayLabel}.`;
     if (choices.contains(action)) panel.querySelector('[data-action="generate-student-bob-name"]').focus();
     choices.replaceChildren();
     return;
@@ -8502,10 +8545,9 @@ root.addEventListener("drop", (event) => {
 root.addEventListener("change", (event) => {
   const pictureMode = event.target.closest("[data-picture-entry-mode]");
   if (pictureMode) {
-    const setup = pictureMode.value === "setup";
     const form = pictureMode.form;
-    form.querySelector("[data-picture-roster-name]").hidden = setup;
-    form.querySelector("[data-picture-private-code]").hidden = !setup;
+    form.querySelector("[data-picture-private-code]").hidden = pictureMode.value === "sign-in";
+    form.querySelector("[data-entry-picture-choices]").hidden = pictureMode.value === "code";
     form.elements.studentCode.value = "";
     form.querySelector("[data-error]").hidden = true;
     return;

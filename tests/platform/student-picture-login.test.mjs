@@ -79,7 +79,7 @@ test("picture login works across sessions with class opt-in, ownership, and a bo
     const classCode = classroom.classCode;
     const picture = [0, 2, 3];
     const setting = (session, enabled) => request("/api/classrooms/v1", { method: "PATCH", cookie: cookie(session), body: { classId: classroom.classId, enabled } });
-    const enter = (body, requestOrigin) => request("/api/auth/v1/student-picture", { body: { classCode, ...body }, requestOrigin });
+    const enter = (body, requestOrigin) => request("/api/auth/v1/student-picture", { body: { classCode, studentId: student.studentId, ...body }, requestOrigin });
     const enroll = { mode: "setup", studentCode: student.studentCode, picture };
     const signin = { mode: "sign-in", studentLabel: "avery bob", picture };
 
@@ -101,7 +101,7 @@ test("picture login works across sessions with class opt-in, ownership, and a bo
 
     for (let attempt = 0; attempt < 5; attempt++) assert.equal((await enter({ ...signin, picture: [1, 2, 3] })).status, 401);
     assert.equal((await enter(signin)).status, 401);
-    assert.equal((await request("/api/auth/v1/student", { body: { classCode, studentCode: student.studentCode } })).status, 201);
+    assert.equal((await request("/api/auth/v1/student", { body: { classCode, studentId: student.studentId, studentCode: student.studentCode } })).status, 201);
     assert.equal((await enter(enroll)).status, 201);
     assert.equal((await enter(signin)).status, 201);
     assert.equal((await setting(owner, false)).status, 200);
@@ -135,10 +135,10 @@ test("teacher manages names, sign-in options, codes, and recoverable roster remo
     assert.equal((await change(settings)).status, 200);
     assert.equal(await repository.findStudentDisplayLabel({ studentId, classId: classroom.classId }), "Avery Bobcat");
 
-    const enter = (body, endpoint = "student-picture") => request(`/api/auth/v1/${endpoint}`, { body: { classCode: classroom.classCode, ...body } });
+    const enter = (body, endpoint = "student-picture") => request(`/api/auth/v1/${endpoint}`, { body: { classCode: classroom.classCode, studentId, ...body } });
     const picture = [0, 2, 3];
     assert.equal((await enter({ mode: "setup", studentCode: code, picture })).status, 201);
-    assert.equal((await enter({ mode: "sign-in", studentLabel: "Avery", picture })).status, 401);
+    assert.equal((await enter({ mode: "sign-in", studentLabel: "Avery", studentId: undefined, picture })).status, 401);
     const signedIn = await enter({ mode: "sign-in", studentLabel: "Avery Bobcat", picture });
     assert.equal(signedIn.status, 201);
     const studentCookie = signedIn.headers.get("set-cookie").split(";")[0];
@@ -200,9 +200,61 @@ test("students choose only their own generated Bob Names and can return to their
     const current = await (await read(averySession)).json();
     assert.equal(current.profile.signInName, choice.bobName);
     assert.ok(current.profile.choices.every((option) => option.bobName !== choice.bobName));
-    const cleared = await (await choose(averySession, null)).json();
-    assert.deepEqual(cleared.profile, { name: "Avery S", bobName: "", signInName: "Avery S" });
+    const requested = await (await choose(averySession, null)).json();
+    assert.equal(requested.profile.bobName, choice.bobName);
+    assert.deepEqual(requested.profile.request, { bobName: "" });
+    assert.equal((await choose(averySession, current.profile.choices[0])).status, 409);
+    const roster = await repository.readClassRoster({ teacherId: "owner", classId: classroom.classId });
+    const pending = roster.students.find((student) => student.id === avery.studentId).bobNameRequest;
+    const approved = await repository.updateClassRoster({ teacherId: "owner", classId: classroom.classId,
+      change: { operation: "approve-bob-name", studentId: avery.studentId, requestId: pending.id } });
+    assert.equal(approved.roster.students.find((student) => student.id === avery.studentId).bobNameRequest, null);
     assert.equal(await repository.findStudentDisplayLabel({ studentId: avery.studentId, classId: classroom.classId }), "Avery S");
+    const after = await (await read(averySession)).json();
+    assert.equal(after.profile.changesNeedApproval, true);
+    const next = await (await choose(averySession, after.profile.choices[0])).json();
+    assert.equal(next.profile.bobName, "");
+    assert.equal(next.profile.request.bobName, after.profile.choices[0].bobName);
+  } finally {
+    sql.close();
+  }
+});
+
+test("class code opens only that roster and word codes are unique, name-bound, and limited", async () => {
+  const { sql, request, repository } = setup();
+  try {
+    const room = await repository.createClassroom({ teacherId: "owner", name: "Science Lab", studentLabels: ["Avery S", "Jordan P"] });
+    const otherRoom = await repository.createClassroom({ teacherId: "owner", name: "Workshop", studentLabels: ["Drew T"] });
+    const [avery, jordan] = room.students;
+    await repository.updateClassRoster({ teacherId: "owner", classId: room.classId,
+      change: { operation: "edit", studentId: avery.studentId, name: "Avery S", bobName: "Avery Bobcraft" } });
+    assert.match(room.classCode, /^[A-Z]+(?:-[A-Z]+){3}$/);
+    assert.match(avery.studentCode, /^[A-Z]+-\d{4}$/);
+    assert.notEqual(avery.studentCode.split("-")[0], jordan.studentCode.split("-")[0]);
+    const code = room.classCode.toLowerCase().replaceAll("-", " ");
+    const lookup = (classCode, requestOrigin = origin) => request("/api/auth/v1/student-roster", { body: { classCode }, requestOrigin });
+    const found = await (await lookup(code)).json();
+    assert.deepEqual(found.roster.students, [
+      { id: avery.studentId, name: "Avery S", bobName: "Avery Bobcraft" },
+      { id: jordan.studentId, name: "Jordan P", bobName: "" },
+    ]);
+    assert.ok(!JSON.stringify(found).includes(avery.studentCode));
+    assert.equal((await lookup("WRONG")).status, 401);
+    assert.equal((await lookup(code, "https://outside.example")).status, 403);
+    const enter = (classCode, studentCode, studentId) => request("/api/auth/v1/student", { body: { classCode, studentCode, studentId } });
+    assert.equal((await enter(code, avery.studentCode)).status, 401);
+    assert.equal((await enter(otherRoom.classCode, avery.studentCode, avery.studentId)).status, 401);
+    assert.equal((await enter(code, avery.studentCode, jordan.studentId)).status, 401);
+    assert.equal((await enter(code, avery.studentCode, avery.studentId)).status, 201);
+    for (let i = 0; i < 5; i++) assert.equal((await enter(code, jordan.studentCode, avery.studentId)).status, 401);
+    assert.equal((await enter(code, avery.studentCode, avery.studentId)).status, 401);
+    const reset = await repository.updateClassRoster({ teacherId: "owner", classId: room.classId, change: { operation: "reset-code", studentId: avery.studentId } });
+    assert.notEqual(reset.issued.code.split("-")[0], jordan.studentCode.split("-")[0]);
+    assert.equal((await enter(code, reset.issued.code, avery.studentId)).status, 201);
+    const replacement = await repository.updateClassRoster({ teacherId: "owner", classId: room.classId, change: { operation: "replace-class-code" } });
+    assert.match(replacement.issued.classCode, /^[A-Z]+(?:-[A-Z]+){3}$/);
+    assert.equal((await lookup(code)).status, 401);
+    assert.equal((await enter(replacement.issued.classCode, reset.issued.code, avery.studentId)).status, 201);
   } finally {
     sql.close();
   }

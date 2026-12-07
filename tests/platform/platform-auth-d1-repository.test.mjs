@@ -129,8 +129,9 @@ test("classroom setup returns codes once and batches only keyed hashes", async (
   const repository = createPlatformAuthD1Repository({ database, classroomCodeKey: Buffer.alloc(32, 5), now: () => 1000, random(length) { return Buffer.alloc(length, ++sequence); } });
   const classroom = await repository.createClassroom({ teacherId: "teacher-1", name: "STEM Lab", studentLabels: ["Avery", "Jordan"] });
   assert.equal(classroom.students.length, 2);
-  assert.equal(classroom.classCode.length, 8);
-  assert.equal(classroom.students[0].studentCode.length, 10);
+  assert.match(classroom.classCode, /^[A-Z]+(?:-[A-Z]+){3}$/);
+  assert.match(classroom.students[0].studentCode, /^[A-Z]+-\d{4}$/);
+  assert.notEqual(classroom.students[0].studentCode, classroom.students[1].studentCode);
   const stored = JSON.stringify(statements);
   assert.equal(stored.includes(classroom.classCode), false);
   assert.equal(stored.includes(classroom.students[0].studentCode), false);

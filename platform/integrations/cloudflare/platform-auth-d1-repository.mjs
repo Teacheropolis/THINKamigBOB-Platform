@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
+import { makeClassroomCode, makeStudentWordCode, normalizeClassroomCode } from "./classroom-code-words.mjs";
 import { randomNameBobChoices } from "../../scripts/namebob-generator.mjs";
 
 const DEFAULT_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -34,12 +35,6 @@ function codeKey(value) {
 
 function primary(database) {
   return typeof database.withSession === "function" ? database.withSession("first-primary") : database;
-}
-
-function accessCode(random, length) {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = random(length);
-  return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
 }
 
 function displayLabel(value) {
@@ -100,6 +95,28 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
   const db = requireDatabase(database);
   const lookupKey = codeKey(classroomCodeKey);
 
+  function wordCodeHash(code) {
+    return `word:${createHmac("sha256", lookupKey).update(`student-word-code:${code}`).digest("base64url")}`;
+  }
+
+  function distinctStudentCode(used) {
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const code = makeStudentWordCode(random);
+      const hash = wordCodeHash(code);
+      const wordHash = createHmac("sha256", lookupKey).update(`student-code-word:${code.split("-")[0]}`).digest("base64url");
+      if (used.has(wordHash)) continue;
+      used.add(wordHash);
+      return { code, hash, wordHash };
+    }
+    throw rosterError("student-code-issue-unavailable", 503);
+  }
+
+  async function nextClassStudentCode(classId) {
+    const result = await primary(db).prepare("SELECT code_word_hash FROM platform_student_entries WHERE class_id = ?1 AND code_word_hash IS NOT NULL")
+      .bind(classId).all();
+    return distinctStudentCode(new Set((result.results || []).map((item) => item.code_word_hash)));
+  }
+
   function pictureDigest(studentId, picture) {
     const accepted = [new Set([0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14]), new Set(Array.from({ length: 16 }, (_, i) => i)), new Set(Array.from({ length: 16 }, (_, i) => i))];
     if (!Array.isArray(picture) || picture.length !== accepted.length || !picture.every((choice, index) => accepted[index].has(choice))) return null;
@@ -113,13 +130,17 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
   async function readBobProfile({ studentId, classId }) {
     const student = clean(studentId, "student-id");
     const classroom = clean(classId, "class-id");
-    const row = await primary(db).prepare(`SELECT s.display_label, s.bob_name, c.sign_in_name
+    const row = await primary(db).prepare(`SELECT s.display_label, s.bob_name, c.sign_in_name,
+        r.student_id AS choice_started, r.request_id, r.requested_name
       FROM platform_student_entries s JOIN platform_class_entry c ON c.class_id = s.class_id
+      LEFT JOIN platform_student_bob_name_requests r ON r.student_id = s.student_id
       WHERE s.student_id = ?1 AND s.class_id = ?2 AND s.status = 'active' AND c.status = 'active'`).bind(student, classroom).first();
     if (!row) throw rosterError("active-student-required", 403);
     const name = displayLabel(row.display_label);
     const bobName = row.bob_name || "";
-    return { name, bobName, signInName: row.sign_in_name === "bob" && bobName ? bobName : name };
+    return { name, bobName, signInName: row.sign_in_name === "bob" && bobName ? bobName : name,
+      changesNeedApproval: Boolean(bobName || row.choice_started),
+      request: row.request_id ? { bobName: row.requested_name || "" } : null };
   }
 
   function auditStatement({ eventType, actorRole, actorId, classId = null, occurredAt }) {
@@ -222,17 +243,18 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
       const usedLabels = new Set((existingLabels?.results || []).map((row) => String(row.normalized_label || "")));
       if (labels.some((label) => usedLabels.has(label.toLowerCase()))) throw Object.assign(new Error("student-label-already-used"), { status: 409 });
       const classId = `class-${random(18).toString("base64url")}`;
-      const classCode = accessCode(random, 8);
+      const classCode = makeClassroomCode(random);
       const classCodeHash = createHmac("sha256", lookupKey).update(`class-code:${classCode}`).digest("base64url");
       const createdAt = now();
+      const usedCodes = new Set();
       const students = labels.map((label) => {
-        const studentCode = accessCode(random, 10);
-        return { studentId: `student-${random(18).toString("base64url")}`, displayLabel: label, studentCode, studentCodeHash: createHmac("sha256", lookupKey).update(`student-code:${studentCode}`).digest("base64url") };
+        const next = distinctStudentCode(usedCodes);
+        return { studentId: `student-${random(18).toString("base64url")}`, displayLabel: label, studentCode: next.code, studentCodeHash: next.hash, codeWordHash: next.wordHash };
       });
       const statements = [
         db.prepare(`INSERT INTO platform_class_entry (class_id, class_name, class_code_hash, status, created_at, updated_at) VALUES (?1, ?2, ?3, 'active', ?4, ?4)`).bind(classId, className, classCodeHash, createdAt),
         db.prepare(`INSERT INTO platform_class_teachers (teacher_id, class_id, status, created_at, updated_at) VALUES (?1, ?2, 'active', ?3, ?3)`).bind(owner, classId, createdAt),
-        ...students.map((student) => db.prepare(`INSERT INTO platform_student_entries (student_id, class_id, display_label, student_code_hash, status, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 'active', ?5, ?5)`).bind(student.studentId, classId, student.displayLabel, student.studentCodeHash, createdAt)),
+        ...students.map((student) => db.prepare(`INSERT INTO platform_student_entries (student_id, class_id, display_label, student_code_hash, status, created_at, updated_at, code_word_hash) VALUES (?1, ?2, ?3, ?4, 'active', ?5, ?5, ?6)`).bind(student.studentId, classId, student.displayLabel, student.studentCodeHash, createdAt, student.codeWordHash)),
         auditStatement({ eventType: "CLASSROOM_CREATED", actorRole: "teacher", actorId: owner, classId, occurredAt: createdAt }),
       ];
       await db.batch(statements);
@@ -268,9 +290,9 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
       return Object.freeze({ teacherId: clean(saved.teacher_id, "teacher-id"), created: saved.teacher_id === teacherId });
     },
 
-    async findStudentEntry({ classCode, studentCode }) {
-      const classroom = String(classCode || "").trim().toUpperCase();
-      const student = String(studentCode || "").trim().toUpperCase();
+    async findStudentEntry({ classCode, studentCode, studentId = null }) {
+      const classroom = normalizeClassroomCode(classCode);
+      const student = normalizeClassroomCode(studentCode);
       if (!/^[A-Z0-9-]{4,32}$/.test(classroom) || !/^[A-Z0-9-]{4,32}$/.test(student)) return null;
       const classroomHash = createHmac("sha256", lookupKey).update(`class-code:${classroom}`).digest("base64url");
       const studentHash = createHmac("sha256", lookupKey).update(`student-code:${student}`).digest("base64url");
@@ -279,9 +301,41 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
         JOIN platform_class_entry c ON c.class_id = s.class_id
         WHERE c.class_code_hash = ?1 AND s.student_code_hash = ?2
           AND c.status = 'active' AND s.status = 'active'
-        LIMIT 1`).bind(classroomHash, studentHash).first();
-      if (!row) return null;
-      try { return Object.freeze({ studentId: clean(row.student_id, "student-id"), classId: clean(row.class_id, "class-id") }); } catch { return null; }
+        ${studentId ? "AND s.student_id = ?3" : ""}
+        LIMIT 1`).bind(...[classroomHash, studentHash, ...(studentId ? [String(studentId)] : [])]).first();
+      if (row) return { studentId: row.student_id, classId: row.class_id };
+      if (!studentId || !/^[A-Z]+-\d{4}$/.test(student)) return null;
+      const hash = wordCodeHash(student);
+      const selected = await primary(db).prepare(`SELECT s.class_id FROM platform_student_entries s
+        JOIN platform_class_entry c ON c.class_id = s.class_id
+        WHERE c.class_code_hash = ?1 AND s.student_id = ?2 AND s.student_code_hash LIKE 'word:%'
+          AND c.status = 'active' AND s.status = 'active'`).bind(classroomHash, String(studentId)).first();
+      if (!selected) return null;
+      const check = await db.prepare(`INSERT INTO platform_student_word_code_attempts (student_id, failed_attempts)
+        SELECT s.student_id, CASE WHEN s.student_code_hash = ?3 THEN 0 ELSE 1 END FROM platform_student_entries s
+        JOIN platform_class_entry c ON c.class_id = s.class_id
+        WHERE s.student_id = ?1 AND s.class_id = ?2 AND s.status = 'active' AND c.status = 'active' AND s.student_code_hash LIKE 'word:%'
+        ON CONFLICT(student_id) DO UPDATE SET failed_attempts = CASE WHEN excluded.failed_attempts = 0 THEN 0
+          ELSE platform_student_word_code_attempts.failed_attempts + 1 END
+        WHERE platform_student_word_code_attempts.failed_attempts < 5
+        RETURNING failed_attempts`).bind(String(studentId), selected.class_id, hash).first();
+      return check?.failed_attempts === 0 ? { studentId: String(studentId), classId: selected.class_id } : null;
+    },
+
+    async studentSignInRoster({ classCode }) {
+      const code = normalizeClassroomCode(classCode);
+      if (!/^[A-Z0-9-]{4,32}$/.test(code)) return null;
+      const hash = createHmac("sha256", lookupKey).update(`class-code:${code}`).digest("base64url");
+      const connection = primary(db);
+      const classroom = await connection.prepare(`SELECT c.class_id, c.class_name, COALESCE(p.enabled, 0) AS picture_enabled
+        FROM platform_class_entry c LEFT JOIN platform_class_picture_login p ON p.class_id = c.class_id
+        WHERE c.class_code_hash = ?1 AND c.status = 'active'`).bind(hash).first();
+      if (!classroom) return null;
+      const result = await connection.prepare(`SELECT student_id, display_label, bob_name FROM platform_student_entries
+        WHERE class_id = ?1 AND status = 'active' ORDER BY display_label COLLATE NOCASE, student_id LIMIT 40`)
+        .bind(classroom.class_id).all();
+      return { name: classroom.class_name, pictureLoginEnabled: classroom.picture_enabled === 1,
+        students: (result.results || []).map((row) => ({ id: row.student_id, name: row.display_label, bobName: row.bob_name || "" })) };
     },
 
     async studentBobNameOptions({ studentId, classId }) {
@@ -313,14 +367,33 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
         const expected = bobChoiceSignature({ studentId, classId, name: profile.name, bobName, expiresAt: choice.expiresAt });
         if (!timingSafeEqual(Buffer.from(expected), Buffer.from(choice.signature))) throw rosterError("bob-name-choice-expired");
       }
-      const result = await db.prepare(`UPDATE platform_student_entries SET bob_name = ?3, updated_at = ?4
-        WHERE student_id = ?1 AND class_id = ?2 AND status = 'active' AND display_label = ?5
-          AND EXISTS (SELECT 1 FROM platform_class_entry c WHERE c.class_id = ?2 AND c.status = 'active')
-          AND (?3 IS NULL OR NOT EXISTS (
-            SELECT 1 FROM platform_student_entries s WHERE s.class_id = ?2 AND s.student_id <> ?1 AND s.status = 'active'
-              AND (LOWER(s.bob_name) = LOWER(?3) OR LOWER(s.display_label) = LOWER(?3))))`)
-        .bind(studentId, classId, bobName, now(), profile.name).run();
-      if (!result.meta?.changes) throw rosterError("bob-name-unavailable", 409);
+      if ((bobName || "") === profile.bobName) return profile;
+      if (profile.changesNeedApproval) {
+        const requestId = random(18).toString("base64url");
+        const result = await db.prepare(`INSERT INTO platform_student_bob_name_requests (student_id, request_id, requested_name, current_name)
+          SELECT student_id, ?3, ?4, bob_name FROM platform_student_entries
+          WHERE student_id = ?1 AND class_id = ?2 AND status = 'active' AND COALESCE(bob_name, '') = ?5
+          ON CONFLICT(student_id) DO UPDATE SET request_id = excluded.request_id, requested_name = excluded.requested_name,
+            current_name = excluded.current_name WHERE platform_student_bob_name_requests.request_id IS NULL`)
+          .bind(studentId, classId, requestId, bobName, profile.bobName).run();
+        if (!result.meta?.changes) throw rosterError("bob-name-request-pending", 409);
+        return readBobProfile({ studentId, classId });
+      }
+      const firstChoice = random(18).toString("base64url");
+      const reserve = db.prepare(`INSERT INTO platform_student_bob_name_requests (student_id, first_choice_id)
+        SELECT student_id, ?3 FROM platform_student_entries
+        WHERE student_id = ?1 AND class_id = ?2 AND status = 'active' AND bob_name IS NULL
+          AND NOT EXISTS (SELECT 1 FROM platform_student_entries s WHERE s.class_id = ?2 AND s.student_id <> ?1 AND s.status = 'active'
+            AND (LOWER(s.bob_name) = LOWER(?4) OR LOWER(s.display_label) = LOWER(?4)))
+        ON CONFLICT(student_id) DO NOTHING`).bind(studentId, classId, firstChoice, bobName);
+      const save = db.prepare(`UPDATE platform_student_entries SET bob_name = ?3, updated_at = ?4
+        WHERE student_id = ?1 AND class_id = ?2 AND status = 'active' AND display_label = ?5 AND bob_name IS NULL
+          AND EXISTS (SELECT 1 FROM platform_student_bob_name_requests WHERE student_id = ?1 AND first_choice_id = ?6)`)
+        .bind(studentId, classId, bobName, now(), profile.name, firstChoice);
+      const cleanup = db.prepare(`DELETE FROM platform_student_bob_name_requests WHERE student_id = ?1 AND first_choice_id = ?2
+        AND EXISTS (SELECT 1 FROM platform_student_entries WHERE student_id = ?1 AND bob_name IS NULL)`).bind(studentId, firstChoice);
+      const result = await db.batch([reserve, save, cleanup]);
+      if (!result[1]?.meta?.changes) throw rosterError("bob-name-unavailable", 409);
       return readBobProfile({ studentId, classId });
     },
 
@@ -334,11 +407,12 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
         WHERE c.class_id = ?1 AND t.teacher_id = ?2 AND c.status = 'active' AND t.status = 'active'`)
         .bind(classroom, owner).first();
       if (!state) throw rosterError("teacher-class-authorization-required", 403);
-      const result = await connection.prepare(`SELECT s.student_id, s.display_label, s.bob_name, s.status,
+      const result = await connection.prepare(`SELECT s.student_id, s.display_label, s.bob_name, s.status, r.request_id, r.requested_name,
           CASE WHEN p.student_id IS NOT NULL THEN 1 ELSE 0 END AS picture_is_set
         FROM platform_student_entries s
         JOIN platform_class_teachers t ON t.class_id = s.class_id
         LEFT JOIN platform_student_picture_credentials p ON p.student_id = s.student_id
+        LEFT JOIN platform_student_bob_name_requests r ON r.student_id = s.student_id
         WHERE s.class_id = ?1 AND t.teacher_id = ?2 AND t.status = 'active'
         ORDER BY s.status, s.created_at, s.student_id`).bind(classroom, owner).all();
       return {
@@ -352,6 +426,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
           bobName: student.bob_name || "",
           active: student.status === "active",
           pictureIsSet: student.picture_is_set === 1,
+          bobNameRequest: student.request_id ? { id: student.request_id, bobName: student.requested_name || "" } : null,
         })),
       };
     },
@@ -365,11 +440,16 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
       const nowMs = now();
       const ownedClass = `EXISTS (SELECT 1 FROM platform_class_teachers t JOIN platform_class_entry c ON c.class_id = t.class_id
         WHERE t.class_id = ?1 AND t.teacher_id = ?2 AND t.status = 'active' AND c.status = 'active')`;
-      const nextCode = () => accessCode(random, 10);
-      const hashCode = (code) => createHmac("sha256", lookupKey).update(`student-code:${code}`).digest("base64url");
       let issued = null;
 
-      if (operation === "settings") {
+      if (operation === "replace-class-code") {
+        const code = makeClassroomCode(random);
+        const hash = createHmac("sha256", lookupKey).update(`class-code:${code}`).digest("base64url");
+        const result = await db.prepare(`UPDATE platform_class_entry SET class_code_hash = ?3, updated_at = ?4
+          WHERE class_id = ?1 AND class_code_hash <> ?3 AND ${ownedClass}`).bind(classroom, owner, hash, nowMs).run();
+        if (!result.meta?.changes) throw rosterError("roster-change-conflict", 409);
+        issued = { className: roster.name, classCode: code };
+      } else if (operation === "settings") {
         const name = String(change.name || "").trim().replace(/\s+/g, " ");
         const mode = change.signInName;
         if (name.length < 2 || name.length > 80 || !["roster", "bob"].includes(mode) || typeof change.pictureLoginEnabled !== "boolean") {
@@ -391,7 +471,34 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
         const editing = operation === "edit";
         const restoring = operation === "restore";
         if ((adding || restoring) && active.length >= 40) throw rosterError("classroom-roster-full", 409);
-        if (adding || editing || restoring) {
+        if (operation === "approve-bob-name" || operation === "decline-bob-name") {
+          const requestId = student.bobNameRequest?.id;
+          if (!student.active || !requestId || requestId !== change.requestId) throw rosterError("bob-name-request-changed", 409);
+          const requestedName = student.bobNameRequest.bobName;
+          const approve = operation === "approve-bob-name";
+          if (approve && requestedName && active.some((item) => item.id !== student.id
+            && [item.name, item.bobName].some((value) => normalizedRosterName(value) === normalizedRosterName(requestedName)))) {
+            throw rosterError("duplicate-roster-name", 409);
+          }
+          const clear = db.prepare(`UPDATE platform_student_bob_name_requests SET request_id = NULL, requested_name = NULL, current_name = NULL
+            WHERE student_id = ?3 AND request_id = ?4 AND ${ownedClass}
+              AND EXISTS (SELECT 1 FROM platform_student_entries WHERE student_id = ?3 AND class_id = ?1)
+              ${approve ? "AND changes() > 0" : ""}`).bind(classroom, owner, student.id, requestId);
+          if (!approve) {
+            if (!(await clear.run()).meta?.changes) throw rosterError("bob-name-request-changed", 409);
+          } else {
+            const save = db.prepare(`UPDATE platform_student_entries SET bob_name = ?5, updated_at = ?6
+              WHERE class_id = ?1 AND student_id = ?3 AND status = 'active' AND ${ownedClass}
+                AND EXISTS (SELECT 1 FROM platform_student_bob_name_requests r WHERE r.student_id = ?3
+                    AND r.request_id = ?4 AND COALESCE(r.current_name, '') = COALESCE(platform_student_entries.bob_name, ''))
+                AND (?5 IS NULL OR NOT EXISTS (SELECT 1 FROM platform_student_entries other
+                  WHERE other.class_id = ?1 AND other.status = 'active' AND other.student_id <> ?3
+                    AND (LOWER(other.display_label) = LOWER(?5) OR LOWER(other.bob_name) = LOWER(?5))))`)
+              .bind(classroom, owner, student.id, requestId, requestedName || null, nowMs);
+            const result = await db.batch([save, clear]);
+            if (!result[0]?.meta?.changes) throw rosterError("bob-name-request-changed", 409);
+          }
+        } else if (adding || editing || restoring) {
           let name, bobName;
           try {
             name = restoring ? student.name : displayLabel(change.name);
@@ -412,12 +519,12 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
           let result;
           if (adding) {
             const studentId = `student-${random(18).toString("base64url")}`;
-            const code = nextCode();
+            const { code, hash, wordHash } = await nextClassStudentCode(classroom);
             result = await db.prepare(`INSERT INTO platform_student_entries
-              (student_id, class_id, display_label, bob_name, student_code_hash, status, created_at, updated_at)
-              SELECT ?3, ?1, ?4, ?5, ?6, 'active', ?7, ?7
+              (student_id, class_id, display_label, bob_name, student_code_hash, status, created_at, updated_at, code_word_hash)
+              SELECT ?3, ?1, ?4, ?5, ?6, 'active', ?7, ?7, ?8
               WHERE ${ownedClass} AND ${unique} AND ${room}`)
-              .bind(classroom, owner, studentId, name, bobName || null, hashCode(code), nowMs).run();
+              .bind(classroom, owner, studentId, name, bobName || null, hash, nowMs, wordHash).run();
             issued = { studentId, studentName: name, code };
           } else {
             result = await db.prepare(`UPDATE platform_student_entries SET display_label = ?4, bob_name = ?5, updated_at = ?6
@@ -430,11 +537,12 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
           if (!result.meta?.changes) throw rosterError("roster-change-conflict", 409);
         } else if (operation === "remove" || operation === "reset-code") {
           if (!student.active) throw rosterError("roster-student-not-active", 409);
-          const code = operation === "reset-code" ? nextCode() : null;
+          const next = operation === "reset-code" ? await nextClassStudentCode(classroom) : null;
+          const code = next?.code;
           const changeStudent = code
-            ? db.prepare(`UPDATE platform_student_entries SET updated_at = ?4, student_code_hash = ?5
+            ? db.prepare(`UPDATE platform_student_entries SET updated_at = ?4, student_code_hash = ?5, code_word_hash = ?6
                 WHERE class_id = ?1 AND student_id = ?3 AND status = 'active' AND ${ownedClass}`)
-                .bind(classroom, owner, student.id, nowMs, hashCode(code))
+                .bind(classroom, owner, student.id, nowMs, next.hash, next.wordHash)
             : db.prepare(`UPDATE platform_student_entries SET updated_at = ?4, status = 'inactive'
                 WHERE class_id = ?1 AND student_id = ?3 AND status = 'active' AND ${ownedClass}`)
                 .bind(classroom, owner, student.id, nowMs);
@@ -443,6 +551,9 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
             .bind(classroom, owner, student.id, nowMs);
           const updates = [changeStudent, revoke];
           if (code) updates.push(db.prepare(`DELETE FROM platform_student_picture_credentials WHERE student_id = ?3
+            AND EXISTS (SELECT 1 FROM platform_student_entries s WHERE s.student_id = ?3 AND s.class_id = ?1 AND s.status = 'active')
+            AND ${ownedClass}`).bind(classroom, owner, student.id));
+          if (code) updates.push(db.prepare(`DELETE FROM platform_student_word_code_attempts WHERE student_id = ?3
             AND EXISTS (SELECT 1 FROM platform_student_entries s WHERE s.student_id = ?3 AND s.class_id = ?1 AND s.status = 'active')
             AND ${ownedClass}`).bind(classroom, owner, student.id));
           const result = await db.batch(updates);
@@ -482,17 +593,17 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
       return Boolean(result.meta?.changes);
     },
 
-    async findStudentPictureEntry({ classCode, studentLabel, picture }) {
-      const code = String(classCode || "").trim().toUpperCase();
+    async findStudentPictureEntry({ classCode, studentLabel, studentId = null, picture }) {
+      const code = normalizeClassroomCode(classCode);
       const name = normalizedRosterName(studentLabel);
-      if (!/^[A-Z0-9-]{4,32}$/.test(code) || !name || name.length > 80) return null;
+      if (!/^[A-Z0-9-]{4,32}$/.test(code) || (!studentId && (!name || name.length > 80))) return null;
       const classroomHash = createHmac("sha256", lookupKey).update(`class-code:${code}`).digest("base64url");
       const result = await primary(db).prepare(`SELECT s.student_id, s.class_id, ${signInLabelSql} AS display_label
         FROM platform_class_entry c JOIN platform_class_picture_login p ON p.class_id = c.class_id
         JOIN platform_student_entries s ON s.class_id = c.class_id
         WHERE c.class_code_hash = ?1 AND c.status = 'active' AND p.enabled = 1 AND s.status = 'active'
         LIMIT 40`).bind(classroomHash).all();
-      const matches = (result.results || []).filter((row) => normalizedRosterName(row.display_label) === name);
+      const matches = (result.results || []).filter((row) => studentId ? row.student_id === studentId : normalizedRosterName(row.display_label) === name);
       if (matches.length !== 1) return null;
       const student = matches[0];
       const hash = pictureDigest(student.student_id, picture);
