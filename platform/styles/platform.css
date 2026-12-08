@@ -2894,3 +2894,34 @@ body.platform-app:has(.platform-class-management-layout) .platform-teacher-conte
   max-width: 30rem;
   font-weight: 700;
 }
+
+strong[data-current-class-code],
+.platform-class-management .platform-class-code strong {
+  display: inline-block;
+  padding: 0.15em 0.55em;
+  border-radius: 0.35rem;
+  color: #173f39;
+  background: #bde9e0;
+  font-weight: 800;
+}
+
+.platform-class-management :is(.platform-classroom-setup form, .platform-roster-paste, .platform-class-roster form) {
+  gap: 0.75rem;
+}
+
+.platform-class-management label:has(> :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea)) {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.platform-class-management :is(input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="file"]), textarea, select) {
+  padding: 0.45rem 0.6rem;
+  font-weight: 500;
+}
+
+.platform-class-management :is(input, textarea)::placeholder {
+  color: #5a6a70;
+  font-style: italic;
+  font-weight: 400;
+  opacity: 1;
+}
