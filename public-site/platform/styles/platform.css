@@ -2929,7 +2929,7 @@ strong[data-current-class-code],
 .platform-classroom-tools-chooser,
 .platform-teacher-advanced-tools {
   min-width: 0;
-  padding: 0.8rem 1rem;
+  padding: clamp(1rem, 2vw, 1.5rem);
   border: 1px solid var(--platform-border);
   border-radius: 0.75rem;
   background: #fff;
@@ -2937,18 +2937,102 @@ strong[data-current-class-code],
 
 .platform-teacher-advanced-tools { grid-column: 1 / -1; }
 .platform-classroom-tools-chooser > summary,
-.platform-teacher-advanced-tools > summary { color: var(--platform-navy); font-weight: 800; cursor: pointer; }
+.platform-teacher-advanced-tools > summary {
+  color: var(--platform-navy);
+  font-size: 1.2rem;
+  font-weight: 800;
+  cursor: pointer;
+}
 
 .platform-classroom-tools-chooser form,
-.platform-classroom-preview { display: grid; gap: 0.75rem; margin-top: 0.7rem; }
-.platform-classroom-tools-chooser fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0.65rem; min-width: 0; }
-.platform-classroom-tools-chooser label { display: flex; align-items: flex-start; gap: 0.55rem; padding: 0.5rem; border-radius: 0.4rem; background: var(--platform-soft); }
-.platform-classroom-tools-chooser small { display: block; color: var(--platform-muted); }
+.platform-classroom-preview { display: grid; gap: 1rem; margin-top: 1rem; }
+
+.platform-classroom-tools-chooser fieldset {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.85rem;
+  border: 1px solid var(--platform-border);
+  border-radius: 0.65rem;
+}
+
+.platform-classroom-tools-chooser legend { padding-inline: 0.35rem; font-weight: 700; }
+.platform-classroom-tools-chooser form > details > summary { padding-block: 0.4rem; cursor: pointer; }
+.platform-classroom-tools-chooser label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  min-width: 0;
+  padding: 0.85rem;
+  border-radius: 0.5rem;
+  background: var(--platform-soft);
+  cursor: pointer;
+}
+
+.platform-classroom-tools-chooser input[type="checkbox"] {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  margin: 0.2rem 0 0;
+  accent-color: var(--platform-blue-dark);
+}
+
+.platform-classroom-tools-chooser small { display: block; margin-top: 0.25rem; color: var(--platform-muted); font-size: 0.97rem; line-height: 1.5; }
 .platform-classroom-preview { margin-bottom: 0.25rem; }
-.platform-classroom-preview > section { padding: 0.65rem 0.8rem; border-inline-start: 4px solid var(--platform-blue); background: var(--platform-soft); }
-.platform-classroom-preview :is(h3, p) { margin: 0.15rem 0; }
+.platform-classroom-preview > section { padding: 0.9rem 1rem; border-inline-start: 4px solid var(--platform-blue); background: var(--platform-soft); }
+.platform-classroom-preview :is(h3, p) { margin: 0.2rem 0; }
+.platform-classroom-preview h3 { font-size: 1.18rem; }
+
+@media (min-width: 42rem) {
+  .platform-classroom-tools-chooser fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 72rem) {
+  .platform-classroom-tools-chooser form > fieldset { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 
 .platform-teacher-mission-step[hidden],
 .platform-student-home :is(.platform-student-quest-map, .platform-student-quest-stop, .platform-student-goal, .platform-student-trail-arrow, .platform-school-start-launcher, .platform-student-pomodoro-status, .platform-student-captains-log-brief)[hidden] { display: none; }
 
 .platform-teacher-overview > .platform-classroom-tools-chooser { grid-column: 1 / -1; }
+
+.platform-teacher-mission-layout .platform-teacher-overview { gap: 1rem; padding: clamp(1rem, 2vw, 1.6rem); font-size: 1.0625rem; }
+.platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview h2 { font-size: clamp(1.55rem, 2.3vw, 2rem); }
+.platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview .platform-command-label { font-size: 0.82rem; }
+.platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview > div:first-child > p:last-child { font-size: 1.05rem; }
+.platform-teacher-mission-layout .platform-teacher-overview .platform-run-class-actions > :is(button, a),
+.platform-teacher-mission-layout .platform-classroom-tools-chooser .platform-actions > :is(button, a) {
+  min-height: 2.75rem;
+  padding: 0.55rem 0.85rem;
+  font-family: inherit;
+  font-size: 1rem;
+}
+
+#teacher-extra-controls .platform-current-class-plan-compact { gap: 0.85rem; margin-block: 0.9rem; padding: 0.9rem; }
+#teacher-extra-controls :is(.platform-more-classroom-tools, .platform-current-plan-details) > summary {
+  padding: 0.65rem 0.8rem;
+  font-size: 1rem;
+}
+
+#teacher-extra-controls .platform-current-plan-timer-card { padding: clamp(0.65rem, 1.5vw, 1rem); }
+#teacher-extra-controls .platform-current-plan-card-title { min-height: 2.75rem; font-size: 1.15rem; }
+#teacher-extra-controls .platform-current-plan-timer-widget { grid-template-columns: clamp(5.25rem, 12vw, 7.5rem) minmax(0, 1fr); gap: 0.9rem; }
+#teacher-extra-controls .platform-current-plan-timer-wheel { width: 100%; }
+#teacher-extra-controls .platform-current-plan-timer-wheel output { font-size: clamp(1.45rem, 3vw, 2rem); line-height: 1; white-space: nowrap; }
+#teacher-extra-controls .platform-current-plan-timer-details { gap: 0.3rem; }
+#teacher-extra-controls .platform-current-plan-timer-details > strong { font-size: 1.12rem; }
+#teacher-extra-controls .platform-current-plan-timer-details > span { font-size: 1.05rem; }
+#teacher-extra-controls .platform-current-plan-timer-details > small { font-size: 0.96rem; }
+#teacher-extra-controls .platform-current-plan-timer-controls {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.75rem), 1fr));
+  gap: 0.6rem;
+}
+
+#teacher-extra-controls .platform-current-plan-timer-controls button { min-height: 2.75rem; font-family: inherit; font-size: 1rem; }
+
+@media (max-width: 42rem) {
+  .platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview { grid-template-columns: minmax(0, 1fr); }
+  .platform-teacher-mission-layout .platform-run-class-actions { justify-content: flex-start; }
+}
