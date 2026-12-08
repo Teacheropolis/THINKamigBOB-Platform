@@ -1,3 +1,4 @@
+import { resolveClassroomTools } from "../../platform/scripts/classroom-tools.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -38,7 +39,16 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     }]));
     await request(owner, {}, { classId: "one", settings: { activity: "Paper tower", tools: ["dance"], plan: { week: 1, days, required: 1 }, activeWeek: 1 } });
     await request(owner, {}, { classId: "one", settings: { goals: ["I can test my design."], sidePaths: ["build/toy-theater", "unknown/item", "build/toy-theater"] } });
+    await request(owner, {}, { classId: "one", settings: { classroomTools: { defaults: { timer: true, reflection: true } } } });
+    await request(owner, {}, { classId: "one", settings: { classroomTools: { today: { date: "2026-12-07", tools: { extras: true } } } } });
     const studentView = await request(amy, { classId: "two" });
+    const todayTools = resolveClassroomTools(studentView.settings.classroomTools, "2026-12-07");
+    const tomorrowTools = resolveClassroomTools(studentView.settings.classroomTools, "2026-12-08");
+    assert.equal(todayTools.extras, true);
+    assert.equal(todayTools.reflection, false);
+    assert.equal(tomorrowTools.extras, false);
+    assert.equal(tomorrowTools.reflection, true);
+    assert.equal(tomorrowTools.timer, true);
     assert.equal(studentView.settings.activity, "Paper tower");
     assert.deepEqual(studentView.settings.tools, ["dance"]);
     assert.deepEqual(studentView.settings.goals, ["I can test my design."]);

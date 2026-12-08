@@ -1,3 +1,25 @@
+// platform/scripts/classroom-tools.mjs
+var CLASSROOM_TOOLS = Object.freeze([
+  ["directions", "Show directions to students", "Student Hub", "Mission Briefing and released lesson steps"],
+  ["message", "Show a message on the smartboard", "Smartboard", "Message controls and Classroom Display"],
+  ["timer", "Use a class timer", "Teacher Page and Smartboard", "Start, pause, and end the class timer"],
+  ["reflection", "Ask for a reflection", "Student Hub", "Captain\u2019s Log"],
+  ["extras", "Offer extra activities", "Student Hub", "Selected Side Paths and Auxiliary Machines"],
+  ["backup", "Have a backup activity ready", "Student Hub", "A saved and released independent activity"]
+]);
+var PINNABLE_CLASSROOM_TOOLS = Object.freeze([
+  ["whiteboard", "Whiteboard", "open-whiteboard"],
+  ["namePicker", "Name Picker", "open-name-picker-display"],
+  ["voiceMeter", "Voice Meter", "open-voice-meter-display"],
+  ["savedMessages", "Saved Messages", "open-message-board-quick"]
+]);
+function normalizeClassroomTools(value) {
+  return Object.fromEntries([...CLASSROOM_TOOLS, ...PINNABLE_CLASSROOM_TOOLS].map(([key]) => [key, value?.[key] === true]));
+}
+function resolveClassroomTools(settings, date, fallback) {
+  return normalizeClassroomTools(settings?.today?.date === date ? settings.today.tools : settings?.defaults ?? fallback);
+}
+
 // platform/scripts/platform-fixtures.mjs
 var teachers = Object.freeze([
   Object.freeze({
@@ -3244,7 +3266,12 @@ async function saveMissionSettings(classId, patch) {
   if (!classId) return false;
   const state = session.read();
   const current = missionSettings(classId);
-  const settings = { ...current, ...patch, plans: { ...current.plans, ...patch.plans } };
+  const settings = {
+    ...current,
+    ...patch,
+    plans: { ...current.plans, ...patch.plans },
+    classroomTools: { ...current.classroomTools, ...patch.classroomTools }
+  };
   if (!productionIdentityConfig.enabled || state.teacherId === "teacher-preview-1") {
     window.localStorage.setItem(`thinkamigbob.mission-settings.${classId}`, JSON.stringify(settings));
     return true;
@@ -4123,11 +4150,11 @@ function memoSegmentsMarkup(state) {
 }
 function currentEvidenceActivity() {
   const state = session.read();
-  if (state.role === PLATFORM_ROLES.STUDENT && isUsingBackupAssignment(state)) {
+  const classId = state.role === PLATFORM_ROLES.STUDENT ? state.classId : currentTeacherClass(state.teacherId)?.id;
+  if (state.role === PLATFORM_ROLES.STUDENT && activeClassroomTools(classId).backup && isUsingBackupAssignment(state)) {
     const assignment = backupAssignments.get(state.classId);
     if (assignment?.status === "released") return assignment.title;
   }
-  const classId = state.role === PLATFORM_ROLES.STUDENT ? state.classId : currentTeacherClass(state.teacherId)?.id;
   const configured = missionSettings(classId).activity;
   if (configured !== void 0) return configured;
   if (productionIdentityConfig.enabled && state.role === PLATFORM_ROLES.STUDENT && state.studentId !== "student-preview-1") return "";
@@ -4503,7 +4530,7 @@ function openTeacherSidePaths() {
   section.scrollIntoView({ behavior: "smooth", block: "start" });
   section.querySelector("h3")?.focus({ preventScroll: true });
 }
-function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked = false) {
+function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked, tools) {
   const releasedSidePaths = activityDirections.releasedForStudents(classId).flatMap((card) => card.resources ?? []).filter((resource) => resource.mediaType === "side-path" && resource.url);
   const assignedSidePaths = classResourceSharing.resourcesForStudent(classId, studentId).filter((resource) => resource.type === "Side Path" && resource.url);
   const sidePathsByUrl = /* @__PURE__ */ new Map();
@@ -4519,7 +4546,7 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked 
       <small>${description}</small>
     </a>`).join("");
   const researchMarkup = assignedResearch.topic || assignedResearch.links.length ? `<section class="platform-assigned-research platform-assigned-research-student" aria-labelledby="assigned-research-student-title"><p class="platform-student-section-label">Teacher links</p><h3 id="assigned-research-student-title">Research</h3>${assignedResearch.topic ? `<p>${escapeHtml2(assignedResearch.topic)}</p>` : ""}${assignedResearch.links.length ? `<div class="platform-assigned-research-links">${assignedResearch.links.map((link) => `<button type="button" data-action="open-assigned-research" data-research-url="${escapeHtml2(link.url)}">${escapeHtml2(link.title)}</button>`).join("")}</div>` : ""}</section>` : "";
-  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? ' aria-disabled="true"' : ""}>${locked ? `<p class="platform-student-prompt-gate">\u{1F512} Finish the Captain\u2019s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step 2</p><h2 id="student-todays-lesson-title">Inventor\u2019s Workshop</h2></div></div><p>Follow the mission orders. Use the machines you need.</p>${activityDirectionsStudentMarkup(classId)}<section class="platform-school-start-launcher platform-school-start-launcher-inline" aria-labelledby="school-start-launcher-title"><h3 id="school-start-launcher-title">Auxiliary Machines</h3>${toolLaunches ? `<div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>` : "<p>Your teacher hasn\u2019t opened any machines.</p>"}
+  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? ' aria-disabled="true"' : ""}>${locked ? `<p class="platform-student-prompt-gate">\u{1F512} Finish the Captain\u2019s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step 2</p><h2 id="student-todays-lesson-title">Inventor\u2019s Workshop</h2></div></div><p>Follow the mission orders. Use the machines you need.</p>${tools.directions ? activityDirectionsStudentMarkup(classId) : ""}<section${tools.extras ? "" : " hidden"} class="platform-school-start-launcher platform-school-start-launcher-inline" aria-labelledby="school-start-launcher-title"><h3 id="school-start-launcher-title">Auxiliary Machines</h3>${toolLaunches ? `<div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>` : "<p>Your teacher hasn\u2019t opened any machines.</p>"}
     <section aria-labelledby="student-side-paths-title">
       <h4 id="student-side-paths-title">Side Paths</h4>
       ${catalogSidePaths ? `<div data-student-side-paths>${catalogSidePaths}</div>` : ""}
@@ -5597,7 +5624,54 @@ function missionWorkDetailMarkup(entry) {
     ${entry.detail || entry.explanation ? `<p>${escapeHtml2(entry.detail || entry.explanation)}</p>` : ""}
     ${entry.followUps?.length ? `<dl>${entry.followUps.map(({ question, answer }) => `<dt>${escapeHtml2(question)}</dt><dd>${escapeHtml2(answer)}</dd>`).join("")}</dl>` : ""}`;
 }
-function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBank, className) {
+function classroomToolsDate() {
+  const date = /* @__PURE__ */ new Date();
+  return new Date(date.getTime() - date.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+}
+function activeClassroomTools(classId) {
+  const settings = missionSettings(classId);
+  const backup = backupAssignments.get(classId);
+  return resolveClassroomTools(settings.classroomTools, classroomToolsDate(), {
+    directions: Boolean(settings.goals?.length || activityDirections.releasedForStudents(classId).length),
+    message: Boolean(teacherMemo.read().text),
+    timer: classTimerSchedule.readEffective().enabled,
+    reflection: Boolean(Object.keys(settings.plans ?? {}).length),
+    extras: Boolean(settings.tools?.length || settings.sidePaths?.length),
+    backup: backup?.status === "released"
+  });
+}
+function classroomToolsChooserMarkup(classId, teacherId, tools) {
+  if (!classId) return "";
+  const otherClasses = teacherClassOptions(teacherId).filter((item) => item.id !== classId);
+  return `<details class="platform-classroom-tools-chooser" id="teacher-classroom-tool-choices">
+    <summary>Choose Classroom Tools</summary>
+    <form data-form="classroom-tools">
+      <fieldset><legend>Choose what to use with this class</legend>
+        ${CLASSROOM_TOOLS.map(([key, label, audience, detail]) => `<label><input type="checkbox" name="tool" value="${key}"${tools[key] ? " checked" : ""}><span><strong>${label}</strong><small>${audience} \xB7 ${detail}</small></span></label>`).join("")}
+      </fieldset>
+      <details><summary>Pin favorite tools to Today</summary>
+        <fieldset><legend>Teacher-only shortcuts</legend>${PINNABLE_CLASSROOM_TOOLS.map(([key, label]) => `<label><input type="checkbox" name="tool" value="${key}"${tools[key] ? " checked" : ""}> ${label}</label>`).join("")}</fieldset>
+      </details>
+      ${otherClasses.length ? `<details><summary>Copy these choices to other classes</summary><fieldset><legend>Other classes</legend>${otherClasses.map((item) => `<label><input type="checkbox" name="targetClass" value="${escapeHtml2(item.id)}"> ${escapeHtml2(teacherClassLabel(item))}</label>`).join("")}</fieldset></details>` : ""}
+      <div class="platform-actions"><button type="submit" value="today">Use Today</button><button type="submit" value="defaults">Use as Class Default</button></div>
+      <p data-classroom-tools-status role="status"></p>
+    </form>
+  </details>`;
+}
+function classroomStudentPreviewMarkup(classId, tools) {
+  const goals = missionSettings(classId).goals ?? [];
+  return `<details class="platform-classroom-tools-chooser">
+    <summary>Preview Student View</summary>
+    <div class="platform-classroom-preview">
+      ${tools.directions ? `<section><h3>Mission Briefing</h3>${missionGoalsMarkup(goals)}${activityDirectionsStudentMarkup(classId)}</section>` : ""}
+      ${tools.extras ? `<section><h3>Inventor\u2019s Workshop</h3><p>${(missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme)).length} machines and ${missionSettings(classId).sidePaths?.length ?? 0} Side Path activities available.</p></section>` : ""}
+      ${tools.backup && backupAssignments.get(classId)?.status === "released" ? `<section><h3>Backup Activity</h3><p>${escapeHtml2(backupAssignments.get(classId).title)}</p></section>` : ""}
+      <section><h3>Evidence Vault</h3><p>${escapeHtml2(currentEvidenceActivity() || "Students can add evidence from today\u2019s activity.")}</p></section>
+      ${tools.reflection ? "<section><h3>Captain\u2019s Log</h3><p>Students see their assigned prompts.</p></section>" : ""}
+    </div>
+  </details>`;
+}
+function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBank, className, tools) {
   if (!classId) return "<p>Select a class to plan its mission.</p>";
   const activity = currentEvidenceActivity();
   const steps = activityDirections.releasedForStudents(classId);
@@ -5605,12 +5679,12 @@ function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBa
   const required = weeklyReflections.requirement(classId);
   const remaining = progress?.filter((student) => student.completed < required).length;
   return `<div class="platform-teacher-mission-workspace">
-    <section class="platform-teacher-mission-step" id="teacher-mission-briefing" data-mission-step="1" aria-labelledby="teacher-mission-briefing-title">
+    <section class="platform-teacher-mission-step" id="teacher-mission-briefing" data-optional-dashboard-section${tools.directions ? "" : " hidden"} data-mission-step="1" aria-labelledby="teacher-mission-briefing-title">
       ${teacherMissionStepHeading(0)}
       ${missionGoalsMarkup(missionSettings(classId).goals ?? [])}
       <button type="button" data-action="open-class-readiness" data-readiness-focus="mission">Edit Today\u2019s Plan</button>
     </section>
-    <section class="platform-teacher-mission-step" id="teacher-mission-workshop" data-mission-step="2" aria-labelledby="teacher-mission-workshop-title">
+    <section class="platform-teacher-mission-step" id="teacher-mission-workshop" data-optional-dashboard-section${tools.extras || tools.directions || tools.backup ? "" : " hidden"} data-mission-step="2" aria-labelledby="teacher-mission-workshop-title">
       ${teacherMissionStepHeading(1)}
       ${teacherAuxiliaryMachinesMarkup(classId)}
       ${teacherSidePathsMarkup(classId)}
@@ -5626,7 +5700,7 @@ function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBa
       </form>
       ${missionWorkReviewMarkup(classId)}
     </section>
-    <section class="platform-teacher-mission-step" id="teacher-mission-captains-log" data-mission-step="4" aria-labelledby="teacher-mission-captains-log-title">
+    <section class="platform-teacher-mission-step" id="teacher-mission-captains-log" data-optional-dashboard-section${tools.reflection ? "" : " hidden"} data-mission-step="4" aria-labelledby="teacher-mission-captains-log-title">
       ${teacherMissionStepHeading(3)}
       ${remaining === void 0 ? "" : `<p data-captains-progress>${remaining} of ${progress.length} students still need to finish this week.</p>`}
       <button type="button" data-action="load-mission-data" data-kind="captains-log" data-jump-to-data>Teacher Data</button>
@@ -5642,8 +5716,9 @@ function teacherDashboardView(state) {
   const teacherName = teacher?.displayName ?? (productionIdentityConfig.enabled ? "Signed-in Teacher" : "Preview Teacher");
   const className = classRecord?.displayName ?? "Class not selected";
   const periodLabel = classRecord?.periodLabel ?? "Period not selected";
+  const classroomTools = activeClassroomTools(classRecord?.id);
   const previewIgnoresScheduleClock = state.teacherId === "teacher-preview-1" && !classroomDemoModeIsEnabled();
-  const scheduledTimer = previewIgnoresScheduleClock ? { active: false, reason: "teacher-preview" } : applyScheduledClassTimer(classRecord?.id);
+  const scheduledTimer = !classroomTools.timer && !classroomTools.message ? { active: false } : previewIgnoresScheduleClock ? { active: false, reason: "teacher-preview" } : applyScheduledClassTimer(classRecord?.id);
   const effectiveTimerSchedule = classTimerSchedule.readEffective();
   const storedTimerState = lessonTimer.read();
   if (previewIgnoresScheduleClock && storedTimerState.status !== LESSON_TIMER_STATES.RUNNING && storedTimerState.status !== LESSON_TIMER_STATES.PAUSED && storedTimerState.durationSeconds !== effectiveTimerSchedule.durationMinutes * 60) lessonTimer.setDuration(effectiveTimerSchedule.durationMinutes);
@@ -5680,20 +5755,41 @@ function teacherDashboardView(state) {
     <div class="platform-command-layout platform-command-layout-no-sidebar platform-teacher-mission-layout">
       ${classroomDemoModeIsEnabled() ? `<aside class="platform-classroom-demo-banner"><div><p class="platform-command-label">Populated mock view</p><strong>Fictional classroom-use data is active</strong><span>Explore the dashboard as if this class has been using the platform.</span></div><a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_TEACHER}">Return to Regular Preview</a></aside>` : ""}
       <section class="platform-today-board" aria-label="Today">
-        ${classRecord ? teacherMissionRouteMarkup(classRecord.id) : ""}
+
         <section class="platform-teacher-overview platform-visual-zone platform-zone-today" aria-labelledby="teacher-overview-title">
           <div>
             <p class="platform-command-label">Teacher workspace</p>
             <h2 id="teacher-overview-title">Run today\u2019s class</h2>
-            <p>Plan the mission, manage the room, and review student evidence from one place.</p>
+            <p><strong>${escapeHtml2(className)}</strong> \xB7 Evidence Vault open</p>
+            <p>${escapeHtml2(currentEvidenceActivity() || missionState.title || "Introduce today\u2019s activity to the class.")}</p>
           </div>
           <div class="platform-teacher-overview-status platform-run-class-actions" aria-label="Run class actions">
             <div class="platform-lesson-readiness-items">
               <button class="platform-set-todays-plan" type="button" data-action="open-class-readiness" data-readiness-focus="mission"><i aria-hidden="true">${planReady ? "\u2713" : "!"}</i> ${planReady ? `Review Today\u2019s Plan${classSetupProfiles.profile(classRecord?.id)?.planningWindow?.label ? ` \xB7 ${escapeHtml2(classSetupProfiles.profile(classRecord?.id).planningWindow.label)}` : ""}` : "Set Today\u2019s Plan"}</button>
             </div>
-            <button class="platform-start-classroom-display" type="button" data-action="open-classroom-presentation-window" aria-describedby="classroom-display-help">Start Classroom Display</button>
-            <a class="platform-button platform-button-secondary platform-preview-student-view" href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview Student View \u2014 No Code</a>
+            ${classRecord ? `<a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-data">View Student Evidence</a>` : ""}
+
+            ${PINNABLE_CLASSROOM_TOOLS.filter(([key]) => classroomTools[key] && (key !== "savedMessages" || !classroomTools.message)).map(([, label, action]) => `<button type="button" data-action="${action}">${label}</button>`).join("")}
+            ${classroomTools.timer || classroomTools.message ? '<button class="platform-start-classroom-display" type="button" data-action="open-classroom-presentation-window">Start Classroom Display</button>' : ""}
           </div>
+          ${classroomTools.message ? `<details class="platform-classroom-tools-chooser">
+            <summary>Classroom Display Messages</summary>
+            <p>These messages appear on your smartboard or projector.</p>
+            <p>${!effectiveTimerSchedule.enabled ? "Automatic timer is off." : "Scheduled messages appear when the class timer starts."}</p>
+            ${WEEKDAYS.map((day) => {
+    const message = messageLibrary.assigned(classRecord?.id, day);
+    return message ? `<p>${day} \xB7 ${escapeHtml2(effectiveTimerSchedule.startTime)} \xB7 ${escapeHtml2(message.title)}</p>` : "";
+  }).join("")}
+            <details><summary>Preview Current Message</summary><p>${memoText || "No message is ready yet."}</p></details>
+            <div class="platform-actions">
+              <button type="button" data-action="open-message-board-quick">Write or Choose a Message</button>
+              <button type="button" data-action="show-classroom-message"${hasMemo ? "" : " disabled"}>Show Now</button>
+              <a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-shared-message-library">Schedule for Class Start</a>
+            </div>
+            <p data-classroom-window-status role="status"></p>
+          </details>` : ""}
+          ${classroomToolsChooserMarkup(classRecord?.id, state.teacherId, classroomTools)}
+          ${classRecord ? classroomStudentPreviewMarkup(classRecord.id, classroomTools) : ""}
           <form class="platform-class-readiness-panel" data-form="class-readiness" hidden>
             <div class="platform-class-readiness-heading"><div><p class="platform-command-label">Quick class setup</p><h3>Settings for ${escapeHtml2(className)}</h3><p>These choices stay with this class when you move to another period and return later.</p></div><button type="button" data-action="close-class-readiness">Minimize Quick Setup</button></div>
             <label>Today\u2019s plan<select name="mission" data-readiness-setting="mission"><option value="previous"${readiness.mission === "previous" ? " selected" : ""}>Continue current settings</option><option value="new"${readiness.mission === "new" ? " selected" : ""}>Start a new mission</option><option value="none"${readiness.mission === "none" ? " selected" : ""}>No mission needed today</option></select></label>
@@ -5714,7 +5810,11 @@ function teacherDashboardView(state) {
             <a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-sharing">Choose What to Share With Other Classes</a>
             <button class="platform-return-current-plan" type="button" data-action="return-to-current-class-plan">Return to Today\u2019s Class Plan</button>
           </section>
-          ${currentClassPlanMarkup(classRecord?.id, state.teacherId)}
+          <details class="platform-classroom-tools-chooser" id="teacher-extra-controls"${classroomTools.timer ? " open" : ""}>
+            <summary>${classroomTools.timer ? "Class Timer &amp; More Tools" : "More Classroom Tools"}</summary>
+            ${currentClassPlanMarkup(classRecord?.id, state.teacherId)}
+            <a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview Student View \u2014 No Code</a>
+          </details>
         </section>
         <div data-class-schedule-storage hidden>${classTimerScheduleMarkup(classRecord?.id, { showBackToToday: false })}</div>
         <div class="platform-today-primary-grid" id="teacher-today-tools">
@@ -5731,7 +5831,11 @@ function teacherDashboardView(state) {
               <p data-classroom-window-status role="status"></p>
             </div>
           </div>
-          ${teacherMissionWorkspaceMarkup(classRecord?.id, assignedResearch, researchLinkBank, className)}
+          ${teacherMissionWorkspaceMarkup(classRecord?.id, assignedResearch, researchLinkBank, className, classroomTools)}
+          <details class="platform-teacher-advanced-tools">
+            <summary>More Planning &amp; Classroom Tools</summary>
+            ${classRecord ? teacherMissionRouteMarkup(classRecord.id) : ""}
+            <div class="platform-today-primary-grid">
           <section id="teacher-timer-card" class="platform-command-card platform-command-card-timer" hidden>
             <p class="platform-command-label">Class timing</p>
             <h3>Today\u2019s Class Timer</h3>
@@ -5888,6 +5992,8 @@ function teacherDashboardView(state) {
             ${teacherEvidenceReviewMarkup()}
           </section>
           </section>
+            </div>
+          </details>
         </div>
       </section>
     </div>
@@ -6251,8 +6357,10 @@ function studentDashboardView(state) {
   const assignedResearch = readTeacherAssignedResearch(state.classId);
   const reflectionStatus = weeklyReflections.status(state.classId, state.studentId);
   const captainLogObligations = weeklyReflections.captainLogObligations(state.classId, state.studentId);
-  const promptGate = captainLogObligations.due;
-  const backupActive = isUsingBackupAssignment(state) && backupAssignments.get(state.classId)?.status === "released";
+  const classroomTools = activeClassroomTools(state.classId);
+  const showWorkshop = classroomTools.directions || classroomTools.extras;
+  const promptGate = classroomTools.reflection && captainLogObligations.due;
+  const backupActive = classroomTools.backup && isUsingBackupAssignment(state) && backupAssignments.get(state.classId)?.status === "released";
   const evidencePromptGate = promptGate && !backupActive;
   const timerState = currentScheduledLessonTimerState();
   const timerVisual = presentationTimerVisualState(timerState);
@@ -6278,61 +6386,62 @@ function studentDashboardView(state) {
       ${studentBobNameMarkup(state)}
       <div class="platform-student-header-tools">
         ${studentClassLimerickMarkup(state.classId)}
-        <aside class="platform-student-pomodoro-status" data-student-pomodoro-status aria-live="polite">
+        <aside${classroomTools.timer ? "" : " hidden"} class="platform-student-pomodoro-status" data-student-pomodoro-status aria-live="polite">
           <span class="platform-student-pomodoro-dot" data-student-pomodoro-color="${timerPhase?.color ?? "default"}" aria-hidden="true"></span>
           <div><strong data-student-pomodoro-phase>${escapeHtml2(timerPhase?.name ?? "Today\u2019s Engineering Time")}</strong><small>Current class phase</small></div>
           <b data-student-pomodoro-time>${formatLessonTime(timerState.remainingSeconds)}</b>
         </aside>
       </div>
 
-      ${backupAssignmentStudentMarkup(state)}
+      ${classroomTools.backup ? backupAssignmentStudentMarkup(state) : ""}
 
-      <section class="platform-student-quest-map" aria-labelledby="student-quest-map-title">
+      <section${classroomTools.directions || showWorkshop || classroomTools.reflection ? "" : " hidden"} class="platform-student-quest-map" aria-labelledby="student-quest-map-title">
         <div class="platform-student-quest-map-heading">
           <h2 id="student-quest-map-title">Mission Route</h2>
           <p>Tap each step.</p>
         </div>
         <nav class="platform-student-quest-path" aria-label="Mission steps in order">
-          <a class="platform-student-quest-stop is-current" href="#current-goal-title" data-action="open-student-quest-step" data-student-quest="look" aria-current="step"><span class="platform-student-quest-number">1</span><img class="platform-student-quest-icon" src="./assets/images/student-path/mission-briefing-brass-badge.png" alt=""><strong>Mission Briefing</strong><small data-student-quest-status>You are here</small></a>
-          <a class="platform-student-quest-stop${promptGate ? " is-prompt-locked" : ""}" href="${promptGate ? "#reflection-check-title" : "#student-todays-activities"}" data-action="open-student-quest-step" data-student-quest="do"${promptGate ? ' data-prompt-locked="true"' : ""}><span class="platform-student-quest-number">2</span><img class="platform-student-quest-icon" src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><strong>Inventor\u2019s Workshop</strong><small data-student-quest-status>${promptGate ? "\u{1F512} Finish Log First" : "Next"}</small></a>
+          <a${classroomTools.directions ? "" : " hidden"} class="platform-student-quest-stop is-current" href="#current-goal-title" data-action="open-student-quest-step" data-student-quest="look" aria-current="step"><span class="platform-student-quest-number">1</span><img class="platform-student-quest-icon" src="./assets/images/student-path/mission-briefing-brass-badge.png" alt=""><strong>Mission Briefing</strong><small data-student-quest-status>You are here</small></a>
+          <a${showWorkshop ? "" : " hidden"} class="platform-student-quest-stop${promptGate ? " is-prompt-locked" : ""}" href="${promptGate ? "#reflection-check-title" : "#student-todays-activities"}" data-action="open-student-quest-step" data-student-quest="do"${promptGate ? ' data-prompt-locked="true"' : ""}><span class="platform-student-quest-number">2</span><img class="platform-student-quest-icon" src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><strong>Inventor\u2019s Workshop</strong><small data-student-quest-status>${promptGate ? "\u{1F512} Finish Log First" : "Next"}</small></a>
           <a class="platform-student-quest-stop${evidencePromptGate ? " is-prompt-locked" : ""}" href="${evidencePromptGate ? "#reflection-check-title" : "#evidence-connections-title"}" data-action="open-student-quest-step" data-student-quest="show"${evidencePromptGate ? ' data-prompt-locked="true"' : ""}><span class="platform-student-quest-number">3</span><img class="platform-student-quest-icon" src="./assets/images/student-path/evidence-vault-brass-badge.png" alt=""><strong>Evidence Vault</strong><small data-student-quest-status>${evidencePromptGate ? "\u{1F512} Finish Log First" : "Then"}</small></a>
-          <a class="platform-student-quest-stop" href="#reflection-check-title" data-action="open-student-quest-step" data-student-quest="finish"><span class="platform-student-quest-number">4</span><img class="platform-student-quest-icon" src="./assets/images/student-path/captains-log-brass-badge.png" alt=""><strong>Captain\u2019s Log</strong><small data-student-quest-status>Last</small></a>
+          <a${classroomTools.reflection ? "" : " hidden"} class="platform-student-quest-stop" href="#reflection-check-title" data-action="open-student-quest-step" data-student-quest="finish"><span class="platform-student-quest-number">4</span><img class="platform-student-quest-icon" src="./assets/images/student-path/captains-log-brass-badge.png" alt=""><strong>Captain\u2019s Log</strong><small data-student-quest-status>Last</small></a>
         </nav>
       </section>
 
-      <section class="platform-student-goal platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-left" aria-labelledby="current-goal-title">
+      <section${classroomTools.directions ? "" : " hidden"} class="platform-student-goal platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-left" aria-labelledby="current-goal-title">
         <p class="platform-student-section-label">Step 1</p>
         <div class="platform-student-step-heading"><img src="./assets/images/student-path/mission-briefing-brass-badge.png" alt=""><h2 id="current-goal-title">Mission Briefing</h2></div>
         ${missionSettings(state.classId).goals ? missionGoalsMarkup(missionSettings(state.classId).goals) : '<div data-pb002j-current-goal><p class="platform-student-empty-state">Checking your goal\u2026</p></div>'}
-        ${weeklyEvidenceMarkup(state)}
-        <div class="platform-student-captains-log-brief" data-captains-log-obligation="${promptGate ? "due" : "clear"}">
+        ${classroomTools.directions ? weeklyEvidenceMarkup(state) : ""}
+        <div${classroomTools.reflection ? "" : " hidden"} class="platform-student-captains-log-brief" data-captains-log-obligation="${promptGate ? "due" : "clear"}">
           <strong>Captain\u2019s Log: ${reflectionStatus.remaining} prompt${reflectionStatus.remaining === 1 ? "" : "s"} left this week</strong>
           <p>${promptGate ? captainLogObligations.choiceDue ? `Choose and finish ${captainLogObligations.choiceDue} prompt${captainLogObligations.choiceDue === 1 ? "" : "s"} today.` : "A prompt from a day you attended still needs to be finished." : reflectionStatus.remaining ? "Watch the class phase. Complete a prompt during the yellow phase or final 10 minutes." : "Your Captain\u2019s Log is complete for this week."}</p>
           ${reflectionStatus.remaining ? `<button type="button" data-action="start-due-captains-log">Start Captain\u2019s Log</button>` : ""}
         </div>
       </section>
 
-      <a class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to step 2, Inventor\u2019s Workshop"><span>Next: Workshop</span><b aria-hidden="true">\u2198</b></a>
+      <a${showWorkshop && classroomTools.directions ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to step 2, Inventor\u2019s Workshop"><span>Next: Workshop</span><b aria-hidden="true">\u2198</b></a>
 
-      ${todaysLessonStudentMarkup(state.classId, state.studentId, assignedResearch, promptGate)}
+      ${showWorkshop ? todaysLessonStudentMarkup(state.classId, state.studentId, assignedResearch, promptGate, classroomTools) : ""}
 
-      <a class="platform-student-trail-arrow platform-student-trail-arrow-left" href="#evidence-connections-title" aria-label="Go to step 3, Evidence Vault"><span>Next: Evidence Vault</span><b aria-hidden="true">\u2199</b></a>
+      <a${showWorkshop ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-left" href="#evidence-connections-title" aria-label="Go to step 3, Evidence Vault"><span>Next: Evidence Vault</span><b aria-hidden="true">\u2199</b></a>
 
       <section class="platform-student-show platform-student-zone platform-student-zone-tools platform-student-trail-stop platform-student-trail-stop-left${evidencePromptGate ? " is-captains-log-locked" : ""}" aria-labelledby="evidence-connections-title" data-evidence-foundation${evidencePromptGate ? ' aria-disabled="true"' : ""}>
         ${evidencePromptGate ? `<p class="platform-student-prompt-gate">\u{1F512} Finish the Captain\u2019s Log that is due before adding evidence.</p>` : ""}
-        <p class="platform-student-section-label">Step 3</p>
+        ${showWorkshop || classroomTools.reflection ? '<p class="platform-student-section-label">Step 3</p>' : ""}
         <div class="platform-student-step-heading"><img src="./assets/images/student-path/evidence-vault-brass-badge.png" alt=""><h2 id="evidence-connections-title">Evidence Vault</h2></div>
         <p>Add evidence.</p>
         ${evidenceCaptureMarkup()}
+        ${classroomTools.directions ? "" : weeklyEvidenceMarkup(state)}
       </section>
 
-      <a class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#reflection-check-title" aria-label="Go to step 4, Captain\u2019s Log"><span>Next: Captain\u2019s Log</span><b aria-hidden="true">\u2198</b></a>
+      <a${classroomTools.reflection ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#reflection-check-title" aria-label="Go to step 4, Captain\u2019s Log"><span>Next: Captain\u2019s Log</span><b aria-hidden="true">\u2198</b></a>
 
-      ${finishMarkup}
+      ${classroomTools.reflection ? finishMarkup : ""}
 
       <aside class="platform-student-captains-log-reminder" data-student-captains-log-reminder data-captains-log-due="${promptGate ? "true" : "false"}" role="dialog" aria-labelledby="captains-log-reminder-title" hidden>
         <h2 id="captains-log-reminder-title">Captain\u2019s Log time</h2>
-        <p>${reflectionStatus.remaining} prompt${reflectionStatus.remaining === 1 ? " is" : "s are"} still needed this week. Start the prompt that is due.</p>
+        <p>${classroomTools.reflection ? reflectionStatus.remaining : 0} prompt${reflectionStatus.remaining === 1 ? " is" : "s are"} still needed this week. Start the prompt that is due.</p>
         <div><button type="button" data-action="start-due-captains-log">Start Captain\u2019s Log</button><button type="button" data-action="dismiss-captains-log-reminder">Not yet</button></div>
       </aside>
       <aside class="platform-student-captains-log-wrap-warning" data-student-captains-log-wrap-warning role="status" hidden><strong>About 6 minutes left</strong><span>Finish your answer and Bob\u2019s questions.</span></aside>
@@ -7153,6 +7262,39 @@ async function handleSubmit(event) {
     }
     writeTeacherAssignedResearch(classId, { topic: topic.slice(0, 140), links: parsed.links });
     if (status2) status2.textContent = `${parsed.links.length} approved link${parsed.links.length === 1 ? "" : "s"} saved in this browser for the current class.`;
+    return;
+  }
+  if (form.dataset.form === "classroom-tools") {
+    const state = session.read();
+    const current = currentTeacherClass(state.teacherId);
+    if (!current || form.dataset.saving) return;
+    form.dataset.saving = "true";
+    const status2 = form.querySelector("[data-classroom-tools-status]");
+    const buttons = form.querySelectorAll('button[type="submit"]');
+    buttons.forEach((button) => {
+      button.disabled = true;
+    });
+    const tools = normalizeClassroomTools(Object.fromEntries(data.getAll("tool").map((key) => [key, true])));
+    const date = classroomToolsDate();
+    const useDefault = event.submitter?.value === "defaults";
+    const classroomTools = useDefault ? { defaults: tools, today: { date, tools } } : { today: { date, tools } };
+    const allowed = new Set(teacherClassOptions(state.teacherId).map(({ id }) => id));
+    const targets = [.../* @__PURE__ */ new Set([current.id, ...data.getAll("targetClass")])].filter((id) => allowed.has(id));
+    const results = await Promise.all(targets.map((id) => saveMissionSettings(id, { classroomTools }).catch(() => false)));
+    if (!form.isConnected) return;
+    if (results[0]) {
+      render();
+      const chooser = document.querySelector("#teacher-classroom-tool-choices");
+      chooser.open = true;
+      chooser.querySelector("[data-classroom-tools-status]").textContent = results.every(Boolean) ? targets.length === 1 ? "Saved for this class." : `Saved for ${targets.length} classes.` : `Saved for ${results.filter(Boolean).length} of ${targets.length} classes. Try again to update the others.`;
+      chooser.querySelector("summary")?.focus();
+    } else {
+      delete form.dataset.saving;
+      buttons.forEach((button) => {
+        button.disabled = false;
+      });
+      status2.textContent = results.some(Boolean) ? "Some other classes were saved. This class could not be saved. Try again." : "Couldn\u2019t save these choices. Try again.";
+    }
     return;
   }
   if (form.dataset.form === "weekly-reflection-requirement") {
@@ -13820,6 +13962,12 @@ ${item.limerick}`)].join("\n\n");
   if (action.dataset.action === "open-timer-popout") {
     openStudentTimerPopout();
   }
+  if (action.dataset.action === "show-classroom-message") {
+    if (!teacherMemo.read().text) return;
+    studentDisplayMode.select(STUDENT_DISPLAY_MODES.MESSAGE, { hasMemo: true });
+    openClassroomPresentationWindow();
+    return;
+  }
   if (action.dataset.action === "open-classroom-presentation-window") {
     openClassroomPresentationWindow();
   }
@@ -13891,6 +14039,9 @@ function render() {
     if (scrollTarget) {
       if (scrollTarget.matches("[data-optional-dashboard-section]")) scrollTarget.hidden = false;
       if (scrollTarget instanceof HTMLDetailsElement) scrollTarget.open = true;
+      for (let parent = scrollTarget.parentElement; parent; parent = parent.parentElement) {
+        if (parent instanceof HTMLDetailsElement) parent.open = true;
+      }
       if (pendingOpenClassResourceEditor) {
         const resourceEditor = scrollTarget.querySelector(".platform-class-resource-editor");
         if (resourceEditor) resourceEditor.open = true;

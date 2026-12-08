@@ -1,3 +1,4 @@
+import { classroomToolsPatch } from "../../scripts/classroom-tools.mjs";
 import { selectedSidePathActivities, sidePathActivityKey } from "../../scripts/side-path-catalog.mjs";
 import {
   CAPTAINS_LOG_ASSIGNMENT_OPTIONS, CAPTAINS_LOG_WEEKDAYS, createWeeklyReflections,
@@ -16,6 +17,8 @@ function text(value, max) {
 
 function settingsPatch(input) {
   const patch = {};
+  const classroomTools = classroomToolsPatch(input?.classroomTools);
+  if (Object.keys(classroomTools).length) patch.classroomTools = classroomTools;
   if (typeof input?.activity === "string") patch.activity = text(input.activity, 100);
   if (Array.isArray(input?.goals)) patch.goals = input.goals.slice(0, 6).map((goal) => text(goal, 90)).filter(Boolean);
   if (Array.isArray(input?.tools)) patch.tools = workshopTools.filter((tool) => input.tools.includes(tool));
