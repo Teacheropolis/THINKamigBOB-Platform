@@ -319,7 +319,7 @@ summary:focus-visible {
   width: 100%;
   margin: 0;
   padding-top: clamp(0.65rem, 1.5vw, 1rem);
-  padding-inline: max(clamp(0.625rem, 2vw, 1rem), calc((100% - 1180px) / 2));
+  padding-inline: max(clamp(0.75rem, 3.5vw, 5rem), calc((100% - 110rem) / 2));
   border-radius: 0;
   background-color: #27313d;
   background-image:
