@@ -21,6 +21,6 @@ h2 { margin-bottom: .25rem; }
 .picture-place { background-image: url("../assets/images/picture-login/places.webp"); border-radius: .3rem; }
 .picture-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.7rem), 1fr)); gap: .5rem; margin-bottom: .75rem; }
 button { min-height: 2.6rem; padding: .45rem .75rem; border: 2px solid #1c617b; border-radius: .65rem; background: #fff; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
-.picture-options button { display: grid; justify-items: center; align-content: center; gap: .25rem; min-height: 4.3rem; font-size: .86rem; }
+.picture-options button { display: grid; justify-items: center; align-content: center; gap: .4rem; min-height: 4.75rem; font-size: 1rem; }
 button:hover, button[aria-pressed="true"] { background: #e5f4fc; }
 button:focus-visible, h2:focus-visible { outline: 3px solid #ac5906; outline-offset: 3px; }
