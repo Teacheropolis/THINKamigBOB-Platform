@@ -49,7 +49,7 @@ import { createGoogleConnectionPreview, GOOGLE_CONNECTION_PREVIEW_STATUS, GOOGLE
 import { assessGoogleOAuthReadiness, GOOGLE_OAUTH_ENDPOINTS } from "./evidence-google-oauth-readiness.mjs";
 import { createProductionIdentityClient, formatPastedRoster, parseStudentLabels, productionIdentityConfiguration } from "./platform-production-identity.mjs";
 import { createClassroomLessonClient } from "./classroom-lesson-client.mjs";
-import { generateAllNameBobLimericks, generateClassNameBobLimerick, generateNameBobs, generateStudentNameBobLimerick, retryNameBob } from "./namebob-generator.mjs";
+import { generateAllNameBobLimericks, generateClassNameBobLimerick, generateNameBobs, generateStudentNameBobLimerick, randomNameBobChoices, retryNameBob } from "./namebob-generator.mjs";
 import { createBrowserMessageLibrary } from "./message-library.mjs";
 import { createBrowserClassSetupProfiles } from "./class-setup-profiles.mjs";
 import { CLASS_RESOURCE_STORAGE_KEY, createClassResourceSharing, RESOURCE_RELEASES, RESOURCE_TYPES } from "./class-resource-sharing.mjs?v=preview-20261004-7";
@@ -1994,7 +1994,12 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
       <label>Roster name / username<input name="name" maxlength="40" value="${escapeHtml(student.name)}"></label>
       <label>Bob Name<input name="bobName" maxlength="40" value="${escapeHtml(student.bobName)}" placeholder="Optional"></label>
     </div>
-    <button type="submit" name="operation" value="edit">Save Names</button>
+    <div class="platform-actions" data-teacher-bob-choices></div>
+    <p data-teacher-bob-status role="status" hidden></p>
+    <div class="platform-actions">
+      <button type="button" data-action="generate-roster-bob-names">Generate 3 Bob Names</button>
+      <button type="submit" name="operation" value="edit">Save Names</button>
+    </div>
     <details class="platform-student-roster-credentials">
       <summary>View or Edit Student Sign-In</summary>
       <p>Current private code: ${student.studentCode ? `<code>${escapeHtml(student.studentCode)}</code>` : "Replace the existing code to make it viewable."}</p>
@@ -3246,8 +3251,8 @@ function studentTwoWeekCalendarMarkup() {
 function studentBobNameMarkup(state) {
   if (!productionIdentityConfig.enabled || state.studentId === "student-preview-1") return "";
   return `<details class="platform-student-bob-name" data-student-bob-name>
-    <summary>Choose my Bob Name</summary>
-    <p>Pick one of three random Bob Names, or use your roster name.</p>
+    <summary>Choose or change my Bob Name</summary>
+    <p>Choose from three random Bob Names or use your roster name. Your teacher approves changes after you have a Bob Name.</p>
     <div class="platform-actions">
       <button type="button" data-action="generate-student-bob-name">Show Me Three Bob Names</button>
       <button type="button" data-action="save-student-bob-name">Use My Roster Name</button>
@@ -8135,6 +8140,28 @@ async function handleClick(event) {
         if (output) { output.textContent = "Choose a valid custom audio file of 750 KB or smaller."; output.hidden = false; }
       });
     } else playTimerSound(selected);
+    return;
+  }
+  if (["generate-roster-bob-names", "choose-roster-bob-name"].includes(action.dataset.action)) {
+    const form = action.closest('form[data-form="class-roster-change"][data-student-id]');
+    const panel = form?.closest("[data-class-roster]");
+    if (!panel || panel.dataset.busy) return;
+    const field = form.elements.bobName;
+    const choices = form.querySelector("[data-teacher-bob-choices]");
+    const status = form.querySelector("[data-teacher-bob-status]");
+    status.hidden = false;
+    if (action.dataset.action === "choose-roster-bob-name") {
+      field.value = action.dataset.name;
+      choices.replaceChildren();
+      status.textContent = "Select Save Names to apply this Bob Name.";
+      field.focus();
+      return;
+    }
+    const usedLabels = Array.from(panel.querySelectorAll(".platform-roster-list input[name='name'], .platform-roster-list input[name='bobName']"), (input) => input.value);
+    choices.innerHTML = randomNameBobChoices(form.elements.name.value, { usedLabels }).map((name) =>
+      `<button type="button" data-action="choose-roster-bob-name" data-name="${escapeHtml(name)}">${escapeHtml(name)}</button>`).join("");
+    status.textContent = "Choose a Bob Name, then select Save Names.";
+    choices.querySelector("button")?.focus();
     return;
   }
   if (action.dataset.action === "load-class-roster") {

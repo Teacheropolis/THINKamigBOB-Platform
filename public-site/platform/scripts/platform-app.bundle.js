@@ -1880,6 +1880,16 @@ function generateNameBobs(value, { usedLabels = [], usedBobLastNames = [] } = {}
   }
   return Object.freeze({ labels: Object.freeze(labels), sourceCount: lines.filter((line) => String(line).trim()).length });
 }
+function randomNameBobChoices(rosterName, { usedLabels = [], random = Math.random } = {}) {
+  const firstName = firstNameFromRosterLine(rosterName) || "Builder";
+  const used = new Set(usedLabels.map((label) => String(label).trim().normalize("NFKC").toLowerCase()));
+  const pool = [...new Set(rhymingBobForms(firstName).map((form) => boundedLabel(`${firstName} ${form}`)))].filter((label) => !used.has(label.normalize("NFKC").toLowerCase()));
+  for (let number = 2; pool.length < 3; number += 1) {
+    const label = boundedLabel(`${firstName} Bob${number}`);
+    if (!used.has(label.normalize("NFKC").toLowerCase()) && !pool.includes(label)) pool.push(label);
+  }
+  return Array.from({ length: 3 }, () => pool.splice(Math.floor(random() * pool.length), 1)[0]);
+}
 function retryNameBob(firstNameValue, currentLabels, { usedLabels = [] } = {}) {
   const firstName = firstNameFromRosterLine(firstNameValue);
   const labels = Array.from(currentLabels || [], (label) => String(label).trim()).filter(Boolean);
@@ -4983,7 +4993,12 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
       <label>Roster name / username<input name="name" maxlength="40" value="${escapeHtml2(student.name)}"></label>
       <label>Bob Name<input name="bobName" maxlength="40" value="${escapeHtml2(student.bobName)}" placeholder="Optional"></label>
     </div>
-    <button type="submit" name="operation" value="edit">Save Names</button>
+    <div class="platform-actions" data-teacher-bob-choices></div>
+    <p data-teacher-bob-status role="status" hidden></p>
+    <div class="platform-actions">
+      <button type="button" data-action="generate-roster-bob-names">Generate 3 Bob Names</button>
+      <button type="submit" name="operation" value="edit">Save Names</button>
+    </div>
     <details class="platform-student-roster-credentials">
       <summary>View or Edit Student Sign-In</summary>
       <p>Current private code: ${student.studentCode ? `<code>${escapeHtml2(student.studentCode)}</code>` : "Replace the existing code to make it viewable."}</p>
@@ -6216,8 +6231,8 @@ function studentTwoWeekCalendarMarkup() {
 function studentBobNameMarkup(state) {
   if (!productionIdentityConfig.enabled || state.studentId === "student-preview-1") return "";
   return `<details class="platform-student-bob-name" data-student-bob-name>
-    <summary>Choose my Bob Name</summary>
-    <p>Pick one of three random Bob Names, or use your roster name.</p>
+    <summary>Choose or change my Bob Name</summary>
+    <p>Choose from three random Bob Names or use your roster name. Your teacher approves changes after you have a Bob Name.</p>
     <div class="platform-actions">
       <button type="button" data-action="generate-student-bob-name">Show Me Three Bob Names</button>
       <button type="button" data-action="save-student-bob-name">Use My Roster Name</button>
@@ -13313,6 +13328,27 @@ ${item.limerick}`)].join("\n\n");
         }
       });
     } else playTimerSound(selected);
+    return;
+  }
+  if (["generate-roster-bob-names", "choose-roster-bob-name"].includes(action.dataset.action)) {
+    const form = action.closest('form[data-form="class-roster-change"][data-student-id]');
+    const panel2 = form?.closest("[data-class-roster]");
+    if (!panel2 || panel2.dataset.busy) return;
+    const field = form.elements.bobName;
+    const choices = form.querySelector("[data-teacher-bob-choices]");
+    const status2 = form.querySelector("[data-teacher-bob-status]");
+    status2.hidden = false;
+    if (action.dataset.action === "choose-roster-bob-name") {
+      field.value = action.dataset.name;
+      choices.replaceChildren();
+      status2.textContent = "Select Save Names to apply this Bob Name.";
+      field.focus();
+      return;
+    }
+    const usedLabels = Array.from(panel2.querySelectorAll(".platform-roster-list input[name='name'], .platform-roster-list input[name='bobName']"), (input) => input.value);
+    choices.innerHTML = randomNameBobChoices(form.elements.name.value, { usedLabels }).map((name) => `<button type="button" data-action="choose-roster-bob-name" data-name="${escapeHtml2(name)}">${escapeHtml2(name)}</button>`).join("");
+    status2.textContent = "Choose a Bob Name, then select Save Names.";
+    choices.querySelector("button")?.focus();
     return;
   }
   if (action.dataset.action === "load-class-roster") {
