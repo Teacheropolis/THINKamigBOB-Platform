@@ -2839,3 +2839,51 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
   display: grid;
   gap: 0.55rem;
 }
+
+body.platform-app:has(.platform-class-management-layout) {
+  --manage-classes-text-size: clamp(1.0625rem, 0.98rem + 0.35vw, 1.1875rem);
+  font-size: var(--manage-classes-text-size);
+}
+
+body.platform-app:has(.platform-class-management-layout) .platform-header .platform-brand-copy strong {
+  font-size: 1.55rem;
+}
+
+body.platform-app:has(.platform-class-management-layout) :is(.platform-brand-copy small, .platform-amig-meaning, .platform-teacher-menu-heading, .platform-teacher-context small) {
+  font-size: 0.875rem;
+}
+
+body.platform-app:has(.platform-class-management-layout) .platform-teacher-context :is(strong, select) {
+  font: inherit;
+  font-weight: 700;
+}
+
+.platform-main:has(.platform-class-management-layout) > .platform-page-heading h1 {
+  font-size: clamp(2.25rem, 1.9rem + 1.5vw, 3rem);
+}
+
+.platform-main:has(.platform-class-management-layout) > .platform-page-heading .platform-page-subtitle {
+  font-size: var(--manage-classes-text-size);
+}
+
+.platform-main:has(.platform-class-management-layout) :is(.platform-eyebrow, .platform-command-label) {
+  font-size: 0.875rem;
+}
+
+.platform-class-management h2 { font-size: 1.625rem; }
+.platform-class-management h3 { font-size: 1.375rem; }
+.platform-class-management h4 { font-size: 1.25rem; }
+.platform-class-management h5 { font-size: 1.125rem; }
+
+.platform-class-management :is(.platform-manage-class-flow strong, label, legend, button, input, select, textarea) {
+  font-size: var(--manage-classes-text-size);
+}
+
+.platform-class-management :is(input, select, textarea, button) {
+  max-width: 100%;
+  font-family: inherit;
+}
+
+.platform-class-management :is(small, .platform-manage-class-flow small) {
+  font-size: 0.9375rem;
+}
