@@ -348,3 +348,31 @@ test("bulk Bob Name assignment fills only unnamed students and can be repeated s
     sql.close();
   }
 });
+
+test("class creation saves Bob Names separately and enforces the selected sign-in method", async () => {
+  const { sql, request, repository } = setup();
+  try {
+    const owner = await repository.createSession({ role: "teacher", userId: "owner" });
+    const cookie = `__Host-thinkamigbob_session=${owner.token}`;
+    for (const signInMethod of ["code", "picture", "choice"]) {
+      const created = await request("/api/classrooms/v1", {
+        cookie, body: { name: "STEM Lab", studentLabels: ["Ava M"], bobNames: ["Ava Bobcraft"], signInMethod },
+      });
+      assert.equal(created.status, 201);
+      const { classroom } = await created.json();
+      const [student] = classroom.students;
+      const credentials = { classCode: classroom.classCode, studentId: student.studentId, studentCode: student.studentCode };
+      const { roster } = await (await request("/api/auth/v1/student-roster", { body: { classCode: classroom.classCode } })).json();
+      assert.deepEqual(roster.students, [{ id: student.studentId, name: "Ava M", bobName: "Ava Bobcraft" }]);
+      assert.equal(Boolean(roster.pictureRequired), signInMethod === "picture");
+      assert.equal(roster.pictureLoginEnabled, signInMethod !== "code");
+      assert.equal((await request("/api/auth/v1/student", { body: credentials })).status, signInMethod === "picture" ? 401 : 201);
+      const enterPicture = (mode, picture) => request("/api/auth/v1/student-picture", { body: { ...credentials, mode, picture } });
+      assert.equal((await enterPicture("setup", [0, 2, 3])).status, signInMethod === "code" ? 401 : 201);
+      assert.equal((await enterPicture("sign-in", [0, 2, 3])).status, signInMethod === "code" ? 401 : 201);
+      if (signInMethod === "picture") assert.equal((await enterPicture("setup", [1, 2, 3])).status, 401);
+    }
+  } finally {
+    sql.close();
+  }
+});

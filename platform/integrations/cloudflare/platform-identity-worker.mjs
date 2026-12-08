@@ -150,7 +150,7 @@ export function createPlatformIdentityWorker({ verifierFactory = (options) => cr
           if (request.headers.get("origin") !== origin) return json(403, { error: "same-origin-request-required" });
           let input;
           try { input = JSON.parse(await boundedText(request)); } catch { return json(400, { error: "invalid-json" }); }
-          const result = await internal(env.PLATFORM_AUTH, PLATFORM_IDENTITY_INTERNAL_PATHS.classrooms, { name: input.name, studentLabels: input.studentLabels }, request);
+          const result = await internal(env.PLATFORM_AUTH, PLATFORM_IDENTITY_INTERNAL_PATHS.classrooms, { name: input.name, studentLabels: input.studentLabels, bobNames: input.bobNames, signInMethod: input.signInMethod }, request);
           if (!result.ok) return json(result.status, result.value);
           return json(201, result.value);
         }

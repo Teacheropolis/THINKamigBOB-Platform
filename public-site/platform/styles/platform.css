@@ -3137,3 +3137,20 @@ strong[data-current-class-code],
   .platform-current-plan-card-title { flex-wrap: wrap; }
   .platform-current-plan-timer-card .platform-current-plan-card-title span { margin-inline-start: auto; }
 }
+
+.platform-classroom-setup .platform-create-class-flow { gap: 1rem; }
+.platform-create-class-flow > label { display: grid; gap: 0.4rem; font-weight: 700; }
+.platform-create-class-flow :is(input:not([type="radio"]), textarea, select) {
+  min-width: 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--platform-border);
+  border-radius: 0.45rem;
+}
+.platform-create-class-flow > button { justify-self: start; }
+.platform-create-class-flow [role="status"]:empty { display: none; }
+.platform-create-class-flow table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.platform-create-class-flow :is(th, td) { padding: 0.4rem; text-align: start; }
+.platform-create-class-flow td input { width: 100%; }
+.platform-create-class-sign-in { display: grid; gap: 0.65rem; min-width: 0; padding: 1rem; border: 1px solid var(--platform-border); border-radius: 0.65rem; }
+.platform-create-class-sign-in legend { padding-inline: 0.4rem; font-weight: 800; }
+.platform-create-class-sign-in label { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }

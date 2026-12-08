@@ -50,7 +50,7 @@ import { createGoogleConnectionPreview, GOOGLE_CONNECTION_PREVIEW_STATUS, GOOGLE
 import { assessGoogleOAuthReadiness, GOOGLE_OAUTH_ENDPOINTS } from "./evidence-google-oauth-readiness.mjs";
 import { createProductionIdentityClient, formatPastedRoster, parseStudentLabels, productionIdentityConfiguration } from "./platform-production-identity.mjs";
 import { createClassroomLessonClient } from "./classroom-lesson-client.mjs";
-import { generateAllNameBobLimericks, generateClassNameBobLimerick, generateNameBobs, generateStudentNameBobLimerick, randomNameBobChoices, retryNameBob } from "./namebob-generator.mjs";
+import { generateClassNameBobLimerick, generateStudentNameBobLimerick, randomNameBobChoices } from "./namebob-generator.mjs";
 import { createBrowserMessageLibrary } from "./message-library.mjs";
 import { createBrowserClassSetupProfiles } from "./class-setup-profiles.mjs";
 import { CLASS_RESOURCE_STORAGE_KEY, createClassResourceSharing, RESOURCE_RELEASES, RESOURCE_TYPES } from "./class-resource-sharing.mjs?v=preview-20261004-7";
@@ -1932,11 +1932,12 @@ function studentSignInRosterMarkup(roster, classCode) {
     </label>` : "<p>No students are listed. Ask your teacher for help.</p>"}
     <div class="platform-entry-credentials" data-entry-credentials hidden>
       ${roster.pictureLoginEnabled ? `<label>How will you sign in?<select name="mode" data-picture-entry-mode>
-        <option value="code">Use my private code</option><option value="sign-in">Sign in with my Secret Picture</option>
-        <option value="setup">Set or reset my Secret Picture</option>
+        ${roster.pictureRequired ? "" : '<option value="code">Use my private code</option>'}
+        <option value="sign-in">Sign in with my Secret Picture</option>
+        <option value="setup">${roster.pictureRequired ? "Set up my first Secret Picture" : "Set or reset my Secret Picture"}</option>
       </select></label>` : '<input type="hidden" name="mode" value="code">'}
-      <label data-picture-private-code>Private student code<input name="studentCode" type="password" autocomplete="off" maxlength="32"></label>
-      ${roster.pictureLoginEnabled ? `<div data-entry-picture-choices hidden>${studentPictureChoicesMarkup()}</div>` : ""}
+      <label data-picture-private-code${roster.pictureRequired ? " hidden" : ""}>Private student code<input name="studentCode" type="password" autocomplete="off" maxlength="32"></label>
+      ${roster.pictureLoginEnabled ? `<div data-entry-picture-choices${roster.pictureRequired ? "" : " hidden"}>${studentPictureChoicesMarkup()}</div>` : ""}
     </div>
     <p class="platform-error" data-error role="alert" tabindex="-1" hidden></p>
     <button class="platform-button platform-button-primary" type="submit" disabled>Open Student Dashboard</button>
@@ -2041,7 +2042,8 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
       <p>Students select their roster name and Bob Name together, then use their Secret Picture or private code.</p>
       <label>Sign-in method<select name="pictureLogin">
         <option value="off"${roster.pictureLoginEnabled ? "" : " selected"}>Private code only</option>
-        <option value="on"${roster.pictureLoginEnabled ? " selected" : ""}>Secret Picture or private code</option>
+        <option value="picture"${roster.pictureRequired ? " selected" : ""}>Secret Picture</option>
+        <option value="on"${roster.pictureLoginEnabled && !roster.pictureRequired ? " selected" : ""}>Let students choose each time</option>
       </select></label>
       <button type="submit" name="operation" value="settings">Save Sign-In Settings</button>
       ${roster.classCode ? "" : `<label>Existing class code<input name="existingClassCode" maxlength="32" autocomplete="off"></label>
@@ -2075,44 +2077,29 @@ function classroomSetupMarkup() {
   return `<details id="teacher-create-classroom" class="platform-manage-advanced platform-manage-step" data-classroom-setup${classroom ? " open" : ""}>
     <summary><span><strong>Create a New Class</strong></span><small>Set up a new roster and student sign-in codes</small></summary>
     <div class="platform-classroom-setup">
-    <p>Give the class a name, then type or paste one student name per line.</p>
-    <form data-form="production-classroom-setup" novalidate>
-      <label for="production-classroom-name">Class name</label>
-      <input id="production-classroom-name" name="name" maxlength="100"${productionIdentityConfig.enabled ? "" : " disabled"} required placeholder="Example: STEM Lab — Period 2">
-      <fieldset class="platform-roster-paste">
-        <legend>Paste a class list</legend>
-        <label for="production-roster-paste">Names from your roster <small>One student per line</small></label>
-        <textarea id="production-roster-paste" name="rosterPaste" rows="5"${productionIdentityConfig.enabled ? "" : " disabled"} placeholder="Ava Martin&#10;Liam Chen"></textarea>
-        <label for="production-roster-order">Which name comes first?</label>
-        <select id="production-roster-order" name="rosterOrder"${productionIdentityConfig.enabled ? "" : " disabled"}>
-          <option value="">Choose the order in your pasted list</option>
+    <form class="platform-create-class-flow" data-form="production-classroom-setup" novalidate>
+      <label>Class name<input name="name" maxlength="80" required placeholder="STEM Lab — Period 2"></label>
+      <label>Paste class list here <small>One student per line</small>
+        <textarea name="rosterPaste" rows="5" required placeholder="Ava Martin&#10;Liam Chen"></textarea>
+      </label>
+      <label>Which name comes first?
+        <select name="rosterOrder" required>
+          <option value="">Select name order</option>
           <option value="first-last">First name first (Ava Martin)</option>
           <option value="last-first">Last name first (Martin, Ava)</option>
         </select>
-        <button type="button" data-action="format-pasted-roster"${productionIdentityConfig.enabled ? "" : " disabled"}>Preview Official Roster</button>
-        <p data-roster-paste-status role="status"></p>
+      </label>
+      <button class="platform-button platform-button-secondary" type="button" data-action="generate-new-class-bob-names"${productionIdentityConfig.enabled ? "" : " disabled"}>Create Bob Names</button>
+      <p data-roster-paste-status role="status"></p>
+      <div data-new-class-bob-names hidden></div>
+      <fieldset class="platform-create-class-sign-in">
+        <legend>How will students sign in?</legend>
+        <label><input type="radio" name="signInMethod" value="code" checked> Student code</label>
+        <label><input type="radio" name="signInMethod" value="picture"> Secret Picture</label>
+        <label><input type="radio" name="signInMethod" value="choice"> Let students choose each time</label>
+        <small>Students use their private code to set up their first Secret Picture.</small>
       </fieldset>
-      <label for="production-student-labels">Official Roster <small>Review or edit before saving</small></label>
-      <textarea id="production-student-labels" name="studentLabels" rows="7"${productionIdentityConfig.enabled ? "" : " disabled"} required placeholder="Ava M&#10;Liam C"></textarea>
-      <small class="platform-field-help">These names appear on student sign-in and each student’s home page.</small>
-      <details class="platform-optional-class-tools">
-        <summary><span>🎩 Optional: Make Funny NameBobs &amp; Limericks</span><small>Open only if you want playful student names.</small></summary>
-        <div>
-          <div class="platform-namebob-actions"><button type="button" data-action="generate-namebobs"${productionIdentityConfig.enabled ? "" : " disabled"}>Generate Funny NameBobs</button><span>The generated list stays editable.</span></div>
-          <div class="platform-namebob-retry">
-            <label for="production-namebob-retry">Try a different NameBob <small>Enter one student's first name</small></label>
-            <div><input id="production-namebob-retry" name="retryName" maxlength="24"${productionIdentityConfig.enabled ? "" : " disabled"} placeholder="Example: Ava"><button type="button" data-action="retry-namebob"${productionIdentityConfig.enabled ? "" : " disabled"}>Retry This Name</button></div>
-          </div>
-          <p class="platform-namebob-help">Each label keeps the student's first name and adds a funny rhyming Bob name, such as Savannah Bobanana, Miley SmileyBob, or Mariela Bobarella. Every student in the class gets a different Bob name.</p>
-          <div class="platform-namebob-retry platform-namebob-limerick">
-            <label>Make funny limericks <small>Creates one for the whole class and one for every student</small></label>
-            <div><button type="button" data-action="generate-class-namebob-limerick"${productionIdentityConfig.enabled ? "" : " disabled"}>Make Class + Student Limericks</button></div>
-            <blockquote data-namebob-limerick-output hidden></blockquote>
-          </div>
-        </div>
-      </details>
-      <p class="platform-entry-status" data-namebob-status role="status" aria-live="polite">Paste a class list, then generate NameBobs—or enter your own labels.</p>
-      <button class="platform-manage-primary-action" type="submit"${productionIdentityConfig.enabled ? "" : " disabled"}>Create Class &amp; Student Codes</button>
+      <button class="platform-button platform-button-primary" type="submit"${productionIdentityConfig.enabled ? "" : " disabled"}>Create Class</button>
       <p class="platform-error" data-error role="alert" hidden></p>
       <p class="platform-entry-status" role="status" aria-live="polite">${productionIdentityConfig.enabled ? "Ready. Codes will be available in the class roster." : "Setup preview only. Production identity stays off on localhost and no classroom will be created."}</p>
     </form>
@@ -4465,7 +4452,8 @@ async function handleSubmit(event) {
       name: data.get("name"),
       bobName: data.get("bobName"),
       signInName: data.get("signInName"),
-      pictureLoginEnabled: data.get("pictureLogin") === "on",
+      pictureLoginEnabled: ["on", "picture"].includes(data.get("pictureLogin")),
+      ...(operation === "settings" ? { pictureRequired: data.get("pictureLogin") === "picture" } : {}),
     });
     delete panel.dataset.busy;
     if (button) button.disabled = false;
@@ -4823,20 +4811,47 @@ async function submitStudentPicture(form, data) {
   showFormError(form, message);
 }
 
+function rosterPasteError(result) {
+  if (result.reason === "name-order") return "Choose which name comes first.";
+  if (result.reason === "student-count") return "Paste 1–40 students, one per line.";
+  return `Check line ${result.row}. Include the student’s first and last name.`;
+}
+
+function clearGeneratedClassBobNames(event) {
+  if (!event.target.matches('.platform-create-class-flow [name="rosterPaste"], .platform-create-class-flow [name="rosterOrder"]')) return;
+  const form = event.target.form;
+  const preview = form.querySelector("[data-new-class-bob-names]");
+  preview.replaceChildren();
+  preview.hidden = true;
+  form.querySelector("[data-roster-paste-status]").textContent = "";
+}
+
+root.addEventListener("input", clearGeneratedClassBobNames);
+root.addEventListener("change", clearGeneratedClassBobNames);
+
 async function submitProductionClassroom(form, data) {
   const name = String(data.get("name") || "").trim();
-  if (String(data.get("rosterPaste") ?? "").trim()) {
-    form.querySelector("[data-action=format-pasted-roster]")?.focus();
-    return showFormError(form, "Preview the pasted list before creating the class.");
-  }
-  const parsed = parseStudentLabels(data.get("studentLabels"));
+  const formatted = formatPastedRoster(data.get("rosterPaste"), data.get("rosterOrder"));
+  if (!formatted.ok) return showFormError(form, rosterPasteError(formatted));
+  const editedLabels = data.getAll("generatedRosterName");
+  const bobNames = data.getAll("generatedBobName").map((value) => String(value).trim());
+  const parsed = parseStudentLabels((editedLabels.length ? editedLabels : formatted.labels).join("\n"));
   if (name.length < 2) return showFormError(form, "Enter a class name.");
   if (!parsed.ok) {
-    const messages = { "student-count": "Enter 1–40 student labels, one per line.", "student-label-too-long": "Keep each student label to 80 characters or fewer.", "duplicate-student-label": "Two students have the same roster name. Add a second last-name letter or a middle initial to distinguish them." };
+    const messages = { "student-count": "Enter 1–40 student labels, one per line.", "student-label-too-long": "Keep each student label to 80 characters or fewer.", "duplicate-student-label": "Two students have the same roster name. Select Create Bob Names, then add a second last-name letter or middle initial to distinguish them." };
     return showFormError(form, messages[parsed.reason]);
   }
-  const result = await productionIdentity.createClassroom({ name, studentLabels: parsed.labels });
-  if (!result.ok) return showFormError(form, "The classroom could not be created. Sign in again or try later.");
+  const signInMethod = data.get("signInMethod");
+  const button = form.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  button.disabled = true;
+  const result = await productionIdentity.createClassroom({
+    name, studentLabels: parsed.labels, bobNames: bobNames.length ? bobNames : undefined, signInMethod,
+  });
+  button.disabled = false;
+  if (!result.ok) return showFormError(form, result.reason === "duplicate-roster-name"
+    ? "Each roster name and Bob Name must be unique in this class."
+    : "The classroom could not be created. Check your settings and try again.");
   preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
   oneTimeClassroomCodes = result.value.classroom;
   const { classId, name: className, students } = oneTimeClassroomCodes;
@@ -7003,80 +7018,27 @@ async function handleClick(event) {
     if (reminder) { reminder.hidden = true; reminder.dataset.dismissed = "true"; }
     return;
   }
-  if (action.dataset.action === "format-pasted-roster") {
+  if (action.dataset.action === "generate-new-class-bob-names") {
     const form = action.closest('[data-form="production-classroom-setup"]');
     const status = form.querySelector("[data-roster-paste-status]");
     const result = formatPastedRoster(form.elements.rosterPaste.value, form.elements.rosterOrder.value);
     if (!result.ok) {
-      status.textContent = result.reason === "name-order" ? "Choose which name comes first."
-        : result.reason === "student-count" ? "Paste 1–40 students, one per line."
-          : `Check line ${result.row}. Use a first and last name with only the two name columns.`;
-      if (result.reason === "name-order") form.elements.rosterOrder.focus();
-      else form.elements.rosterPaste.focus();
+      status.textContent = rosterPasteError(result);
+      (result.reason === "name-order" ? form.elements.rosterOrder : form.elements.rosterPaste).focus();
       return;
     }
-    form.elements.studentLabels.value = result.labels.join("\n");
-    form.elements.rosterPaste.value = "";
+    const usedLabels = [...result.labels];
+    const rows = result.labels.map((name) => {
+      const [bobName] = randomNameBobChoices(name, { usedLabels });
+      usedLabels.push(bobName);
+      return `<tr><td><input name="generatedRosterName" aria-label="Roster name for ${escapeHtml(name)}" maxlength="80" value="${escapeHtml(name)}"></td><td><input name="generatedBobName" aria-label="Bob Name for ${escapeHtml(name)}" maxlength="80" value="${escapeHtml(bobName)}"></td></tr>`;
+    });
+    const preview = form.querySelector("[data-new-class-bob-names]");
+    preview.innerHTML = `<table><thead><tr><th scope="col">Student name</th><th scope="col">Bob Name</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
+    preview.hidden = false;
     form.querySelector("[data-error]").hidden = true;
-    status.textContent = result.duplicates.length
-      ? `Review matching names: ${result.duplicates.join(", ")}. Add a second last-name letter or a middle initial to tell them apart.`
-      : `${result.labels.length} roster names ready. Review them before creating the class.`;
-    form.elements.studentLabels.focus();
-    return;
-  }
-  if (action.dataset.action === "generate-namebobs") {
-    const form = action.closest('[data-form="production-classroom-setup"]');
-    const textarea = form?.elements.studentLabels;
-    const status = form?.querySelector("[data-namebob-status]");
-    if (!textarea) return;
-    const usedLabels = productionTeacherClasses.flatMap((classroom) => Array.isArray(classroom.studentLabels) ? classroom.studentLabels : []);
-    const generated = generateNameBobs(textarea.value, { usedLabels });
-    if (!generated.labels.length) {
-      if (status) status.textContent = "Enter or paste at least one student first name.";
-      textarea.focus();
-      return;
-    }
-    textarea.value = generated.labels.join("\n");
-    if (status) status.textContent = `${generated.labels.length} unique NameBob${generated.labels.length === 1 ? "" : "s"} generated. Review or edit them before creating the class.`;
-    textarea.focus();
-    return;
-  }
-  if (action.dataset.action === "retry-namebob") {
-    const form = action.closest('[data-form="production-classroom-setup"]');
-    const textarea = form?.elements.studentLabels;
-    const retryInput = form?.elements.retryName;
-    const status = form?.querySelector("[data-namebob-status]");
-    if (!textarea || !retryInput) return;
-    const usedLabels = productionTeacherClasses.flatMap((classroom) => Array.isArray(classroom.studentLabels) ? classroom.studentLabels : []);
-    const result = retryNameBob(retryInput.value, textarea.value.split(/\r?\n/), { usedLabels });
-    if (!result.ok) {
-      if (status) status.textContent = result.reason === "student-not-found" ? "That first name is not in the generated list. Check the spelling and try again." : "Enter one student's first name to retry it.";
-      retryInput.focus();
-      return;
-    }
-    textarea.value = result.labels.join("\n");
-    retryInput.value = "";
-    if (status) status.textContent = `${result.firstName}'s new NameBob is ${result.label}. Retry again or keep it.`;
-    retryInput.focus();
-    return;
-  }
-  if (action.dataset.action === "generate-class-namebob-limerick") {
-    const form = action.closest('[data-form="production-classroom-setup"]');
-    const textarea = form?.elements.studentLabels;
-    const output = form?.querySelector("[data-namebob-limerick-output]");
-    const status = form?.querySelector("[data-namebob-status]");
-    if (!textarea || !output) return;
-    const result = generateAllNameBobLimericks(textarea.value.split(/\r?\n/));
-    if (!result.ok) {
-      output.hidden = true;
-      if (status) status.textContent = "Enter or paste the class names first.";
-      textarea.focus();
-      return;
-    }
-    output.textContent = [`OUR CLASS LIMERICK\n${result.limerick}`, ...result.studentLimericks.map((item) => `${item.label}\n${item.limerick}`)].join("\n\n");
-    output.hidden = false;
-    if (status) status.textContent = `Created one class limerick and ${result.studentLimericks.length} student limericks.`;
-    action.focus();
+    status.textContent = result.duplicates.length ? "Two or more roster names match. Edit them in the table so each student has a distinct name."
+      : `${result.labels.length} Bob Names created. You can edit them before creating the class.`;
     return;
   }
   if (action.dataset.action === "open-student-quest-step") {

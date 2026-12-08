@@ -95,7 +95,7 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
           const input = await body(request);
           let student;
           if (input.mode === "setup") {
-            student = await repository.findStudentEntry({ classCode: input.classCode, studentCode: input.studentCode, studentId: input.studentId });
+            student = await repository.findStudentEntry({ classCode: input.classCode, studentCode: input.studentCode, studentId: input.studentId, pictureSetup: true });
             if (student && !(await repository.setStudentPicture({ ...student, picture: input.picture }))) student = null;
           } else if (input.mode === "sign-in") {
             student = await repository.findStudentPictureEntry({ classCode: input.classCode, studentLabel: input.studentLabel, studentId: input.studentId, picture: input.picture });
@@ -119,7 +119,7 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
         if (path === CLASSROOMS_PATH && request.method === "POST") {
           if (session?.role !== "teacher") return json(401, { error: "authenticated-teacher-required" });
           const input = await body(request);
-          return json(201, { classroom: await repository.createClassroom({ teacherId: session.id, name: input.name, studentLabels: input.studentLabels }) });
+          return json(201, { classroom: await repository.createClassroom({ teacherId: session.id, name: input.name, studentLabels: input.studentLabels, bobNames: input.bobNames, signInMethod: input.signInMethod }) });
         }
 
         if (path === CLASSROOMS_PATH && request.method === "GET") {

@@ -86,8 +86,8 @@ export function createProductionIdentityClient({ fetchImpl = globalThis.fetch, e
     updateClassRoster(classId, change) {
       return request("/api/classrooms/v1/roster", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ classId, change }) });
     },
-    createClassroom({ name, studentLabels }) {
-      return request("/api/classrooms/v1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, studentLabels }) });
+    createClassroom({ name, studentLabels, bobNames, signInMethod }) {
+      return request("/api/classrooms/v1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, studentLabels, bobNames, signInMethod }) });
     },
     listClassrooms() { return request("/api/classrooms/v1"); },
     session() { return request("/api/auth/v1/session"); },

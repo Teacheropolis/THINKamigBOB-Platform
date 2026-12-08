@@ -57,7 +57,8 @@ test("Manage Classes prioritizes existing settings and keeps new class setup col
   assert.doesNotMatch(setup, /classRosterPanelMarkup/);
   assert.match(setup, /<details id="teacher-create-classroom"[^>]*data-classroom-setup/);
   assert.ok(classes.indexOf("classTimerScheduleMarkup") < classes.indexOf("classSetupSharingMarkup"));
-  assert.match(app, /Optional: Make Funny NameBobs &amp; Limericks/);
+  assert.match(setup, /Create Bob Names/);
+  assert.doesNotMatch(setup, /Preview Official Roster/);
   assert.match(app, /Optional Timer &amp; Message Settings/);
   assert.match(classes, /<details class="platform-manage-advanced"/);
   assert.match(css, /\.platform-manage-class-flow \{ display: grid;/);
