@@ -91,11 +91,11 @@ summary:focus-visible {
 .platform-teacher-menu-heading { display: block; margin: -0.1rem -0.1rem 0.25rem; padding: 0.25rem 0.35rem 0.5rem; border-bottom: 2px solid var(--platform-border); color: var(--platform-green); font-size: 0.78rem; font-weight: 900; letter-spacing: 0.05em; text-transform: uppercase; }
 .platform-teacher-menu-panel a, .platform-teacher-menu-panel button { min-height: 2.35rem; padding: 0.45rem 0.55rem; border: 0; border-radius: 0.4rem; color: var(--platform-navy); background: #f1f7f9; font: inherit; font-weight: 800; text-align: left; text-decoration: none; cursor: pointer; }
 .platform-teacher-menu-panel a:hover, .platform-teacher-menu-panel a:focus-visible, .platform-teacher-menu-panel button:hover, .platform-teacher-menu-panel button:focus-visible { color: #fff; background: var(--platform-blue-dark); }
-.platform-teacher-context { display: flex; justify-content: center; gap: clamp(1rem, 5vw, 4rem); padding: 0.55rem clamp(1rem, 4vw, 3.5rem); border-bottom: 1px solid var(--platform-border); color: var(--platform-navy); background: #eef6f8; }
+.platform-teacher-context { display: flex; justify-content: center; gap: clamp(1rem, 5vw, 4rem); padding: 0.55rem clamp(1rem, 4vw, 3.5rem); border-bottom: 1px solid #345650; color: #fffaf0; background: #456b65; }
 .platform-teacher-context span, .platform-teacher-class-picker { min-width: 0; }
-.platform-teacher-class-picker select { max-width: min(16rem, 48vw); font-size: .82rem; }
+.platform-teacher-class-picker select { max-width: min(16rem, 48vw); border: 1px solid #345650; border-radius: 0.3rem; padding: 0.15rem 0.35rem; color: var(--platform-navy); background: #fffaf0; font-size: .82rem; }
 .platform-teacher-context small, .platform-teacher-context strong { display: block; }
-.platform-teacher-context small { color: var(--platform-muted); font-size: 0.65rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.platform-teacher-context small { color: #e1eeea; font-size: 0.65rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .platform-teacher-context strong { max-width: 16rem; overflow: hidden; font-size: 0.82rem; text-overflow: ellipsis; white-space: nowrap; }
 
 .platform-brand {
