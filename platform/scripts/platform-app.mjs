@@ -1919,7 +1919,7 @@ function studentSignInRosterMarkup(roster, classCode) {
   return `<form class="platform-panel platform-class-entry-roster" data-form="production-student-entry" novalidate>
     <h2>${escapeHtml(roster.name)}</h2>
     <input type="hidden" name="classCode" value="${escapeHtml(classCode)}">
-    ${roster.students.length ? `<label>Choose your name
+    ${roster.students.length ? `<label>Choose your roster name and Bob Name
       <select name="studentId" data-entry-student-picker required>
         <option value="">Select your name</option>
         ${roster.students.map(({ id, name, bobName }) =>
@@ -2033,11 +2033,8 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
     <form data-form="class-roster-change" aria-label="Classroom sign-in settings">
       <h5>Classroom Sign-In Settings</h5>
       <label>Class name<input name="name" required maxlength="80" value="${escapeHtml(roster.name)}"></label>
-      <label>Name students enter for picture sign-in<select name="signInName">
-        <option value="roster"${roster.signInName === "roster" ? " selected" : ""}>Roster name / username</option>
-        <option value="bob"${roster.signInName === "bob" ? " selected" : ""}>Bob Name</option>
-      </select></label>
-      <small>Students without a Bob Name use their roster name.</small>
+      <input type="hidden" name="signInName" value="${roster.signInName === "bob" ? "bob" : "roster"}">
+      <p>Students select their roster name and Bob Name together, then use their Secret Picture or private code.</p>
       <label>Sign-in method<select name="pictureLogin">
         <option value="off"${roster.pictureLoginEnabled ? "" : " selected"}>Private code only</option>
         <option value="on"${roster.pictureLoginEnabled ? " selected" : ""}>Secret Picture or private code</option>
@@ -2056,6 +2053,10 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
       <button type="submit" name="operation" value="add"${active.length >= 40 ? " disabled" : ""}>Add Student &amp; Create Code</button>
     </form>
     <h5>Active Students (${active.length}/40)</h5>
+    <form data-form="class-roster-change" aria-label="Assign random Bob Names">
+      <button type="submit" name="operation" value="assign-class-bob-names"${active.some((student) => !student.bobName && !student.bobNameChoiceStarted) ? "" : " disabled"}>Assign Random Bob Names</button>
+      <small>Assigns a unique name to each student who hasn’t chosen or received one.</small>
+    </form>
     <div class="platform-roster-list">${active.map(activeForm).join("") || "<p>No active students.</p>"}</div>
     ${removed.length ? `<details><summary>Removed students (${removed.length})</summary>
       <div class="platform-roster-list">${removed.map((student) => `<form data-form="class-roster-change" data-student-id="${escapeHtml(student.id)}">
@@ -4362,7 +4363,7 @@ async function handleSubmit(event) {
       panel.querySelector("[data-roster-status]").textContent = messages[result.reason] || "The classroom change could not be saved. Try reopening the roster.";
       return;
     }
-    const { roster, issued } = result.value;
+    const { roster, issued, assignedBobNames } = result.value;
     const current = productionTeacherClasses.find((item) => item.id === roster.classId);
     if (current) {
       current.name = roster.name;
@@ -4377,7 +4378,10 @@ async function handleSubmit(event) {
         if (option.value === roster.classId) option.textContent = teacherClassLabel(current);
       });
     }
-    panel.querySelector("[data-class-roster-content]").innerHTML = classRosterDetailsMarkup(roster, issued, "Classroom changes saved.");
+    const message = operation === "assign-class-bob-names"
+      ? assignedBobNames ? `Assigned ${assignedBobNames} Bob ${assignedBobNames === 1 ? "Name" : "Names"}.` : "No students needed a Bob Name."
+      : "Classroom changes saved.";
+    panel.querySelector("[data-class-roster-content]").innerHTML = classRosterDetailsMarkup(roster, issued, message);
     return;
   }
   if (form.dataset.form === "production-classroom-setup") {

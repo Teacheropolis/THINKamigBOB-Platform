@@ -318,3 +318,33 @@ test("teachers can reopen and edit classroom credentials while student roster da
     assert.deepEqual(Object.keys(roster.students[0]).sort(), ["bobName", "id", "name"]);
   } finally { sql.close(); }
 });
+
+test("bulk Bob Name assignment fills only unnamed students and can be repeated safely", async () => {
+  const { sql, repository } = setup();
+  try {
+    const room = await repository.createClassroom({
+      teacherId: "owner", name: "STEM Lab", studentLabels: ["Avery M", "Avery L", "Avery T"],
+    });
+    const [avery] = room.students;
+    const options = await repository.studentBobNameOptions({ studentId: avery.studentId, classId: room.classId });
+    const choice = options.choices[0];
+    await repository.setStudentBobName({ studentId: avery.studentId, classId: room.classId, choice });
+    const change = { operation: "assign-class-bob-names" };
+    const bulk = await repository.updateClassRoster({ teacherId: "owner", classId: room.classId, change });
+    assert.equal(bulk.assignedBobNames, 2);
+    assert.equal(bulk.roster.students.find((student) => student.id === avery.studentId).bobName, choice.bobName);
+    const names = bulk.roster.students.map((student) => student.bobName);
+    assert.ok(names.every(Boolean));
+    assert.equal(new Set(names).size, 3);
+    const retry = await repository.updateClassRoster({ teacherId: "owner", classId: room.classId, change });
+    assert.equal(retry.assignedBobNames, 0);
+    assert.deepEqual(retry.roster.students.map((student) => student.bobName), names);
+    assert.deepEqual(
+      (await repository.studentSignInRoster({ classCode: room.classCode })).students.map(({ name, bobName }) => [name, bobName]).sort(),
+      bulk.roster.students.map(({ name, bobName }) => [name, bobName]).sort(),
+    );
+    await assert.rejects(repository.updateClassRoster({ teacherId: "another-teacher", classId: room.classId, change }), /teacher-class-authorization-required/);
+  } finally {
+    sql.close();
+  }
+});

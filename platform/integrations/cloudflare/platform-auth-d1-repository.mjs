@@ -436,7 +436,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
         WHERE c.class_id = ?1 AND t.teacher_id = ?2 AND c.status = 'active' AND t.status = 'active'`)
         .bind(classroom, owner).first();
       if (!state) throw rosterError("teacher-class-authorization-required", 403);
-      const result = await connection.prepare(`SELECT s.student_id, s.display_label, s.bob_name, s.status, r.request_id, r.requested_name, s.teacher_code_encrypted, p.teacher_picture_encrypted,
+      const result = await connection.prepare(`SELECT s.student_id, s.display_label, s.bob_name, s.status, r.student_id AS bob_name_choice_started, r.request_id, r.requested_name, s.teacher_code_encrypted, p.teacher_picture_encrypted,
           CASE WHEN p.student_id IS NOT NULL THEN 1 ELSE 0 END AS picture_is_set
         FROM platform_student_entries s
         JOIN platform_class_teachers t ON t.class_id = s.class_id
@@ -458,6 +458,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
           pictureIsSet: student.picture_is_set === 1,
           studentCode: student.status === "active" ? openCredential("student-code", student.student_id, student.teacher_code_encrypted) : null,
           picture: student.status === "active" ? openCredential("picture", student.student_id, student.teacher_picture_encrypted) : null,
+          bobNameChoiceStarted: Boolean(student.bob_name_choice_started),
           bobNameRequest: student.request_id ? { id: student.request_id, bobName: student.requested_name || "" } : null,
         })),
       };
@@ -474,6 +475,24 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
         WHERE t.class_id = ?1 AND t.teacher_id = ?2 AND t.status = 'active' AND c.status = 'active')`;
       let issued = null;
 
+      if (operation === "assign-class-bob-names") {
+        const usedLabels = active.flatMap(({ name, bobName }) => [name, bobName]);
+        const assignments = active.filter((student) => !student.bobName && !student.bobNameChoiceStarted).map((student) => {
+          const [bobName] = randomNameBobChoices(student.name, { usedLabels, random: () => random(4).readUInt32BE() / 2 ** 32 });
+          usedLabels.push(bobName);
+          return db.prepare(`UPDATE platform_student_entries SET bob_name = ?4, updated_at = ?5
+            WHERE class_id = ?1 AND student_id = ?3 AND status = 'active' AND display_label = ?6
+              AND COALESCE(bob_name, '') = '' AND ${ownedClass}
+              AND NOT EXISTS (SELECT 1 FROM platform_student_bob_name_requests r WHERE r.student_id = ?3)
+              AND NOT EXISTS (SELECT 1 FROM platform_student_entries other
+                WHERE other.class_id = ?1 AND other.status = 'active' AND other.student_id <> ?3
+                  AND (LOWER(other.display_label) = LOWER(?4) OR LOWER(other.bob_name) = LOWER(?4)))`)
+            .bind(classroom, owner, student.id, bobName, nowMs, student.name);
+        });
+        const results = assignments.length ? await db.batch(assignments) : [];
+        const assignedBobNames = results.reduce((total, result) => total + (result.meta?.changes || 0), 0);
+        return { roster: await this.readClassRoster({ teacherId: owner, classId: classroom }), issued, assignedBobNames };
+      }
       if (operation === "save-existing-class-code") {
         const code = normalizeClassroomCode(change.classCode);
         if (!/^[A-Z0-9-]{4,32}$/.test(code)) throw rosterError("class-code-not-recognized");
