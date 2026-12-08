@@ -2887,3 +2887,10 @@ body.platform-app:has(.platform-class-management-layout) .platform-teacher-conte
 .platform-class-management :is(small, .platform-manage-class-flow small) {
   font-size: 0.9375rem;
 }
+
+.platform-existing-class-picker {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 30rem;
+  font-weight: 700;
+}

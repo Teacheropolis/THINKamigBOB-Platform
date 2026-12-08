@@ -34,11 +34,11 @@ test("Create a Classroom lives on the dedicated Manage Classes screen", () => {
   assert.match(classes, /\$\{teacherSetupMarkup\(\)\}/);
   assert.match(classes, /id="teacher-setup-tools"/);
   assert.match(classes, /Back to Today/);
-  assert.match(app, /Create Classroom &amp; Add Students/);
+  assert.match(app, /Create a New Class/);
   assert.doesNotMatch(classes, /platform-class-management-nav/);
   assert.doesNotMatch(classes, /aria-label="Classroom access shortcuts"/);
   assert.doesNotMatch(classes, /platform-class-management-footer-nav/);
-  for (const target of ["teacher-create-classroom", "teacher-class-sharing", "teacher-class-schedule", "teacher-setup-tools"]) {
+  for (const target of ["teacher-existing-class", "teacher-create-classroom", "teacher-class-sharing", "teacher-class-schedule", "teacher-setup-tools"]) {
     assert.match(app, new RegExp(`data-action="open-manage-classes-section" data-scroll-target="${target}"`));
   }
   assert.match(app, /case ROUTES\.TEACHER_CLASSES: return teacherClassesView\(state\)/);
@@ -48,10 +48,14 @@ test("Create a Classroom lives on the dedicated Manage Classes screen", () => {
   assert.doesNotMatch(classes, /platform-teacher-nav/);
 });
 
-test("Manage Classes presents a simple four-step teacher workflow", () => {
+test("Manage Classes prioritizes existing settings and keeps new class setup collapsed", () => {
   const classes = between("function teacherClassesView(state)", "function studentDashboardView(state)");
-  for (const label of ["Class &amp; Students", "Schedule", "Reuse Setup", "Connections"]) assert.match(classes, new RegExp(label));
-  assert.ok(classes.indexOf("classroomSetupMarkup") < classes.indexOf("classTimerScheduleMarkup"));
+  for (const label of ["Existing Class Settings", "Schedule", "Reuse Setup", "Connections"]) assert.match(classes, new RegExp(label));
+  assert.ok(classes.indexOf("classRosterPanelMarkup") < classes.indexOf("classTimerScheduleMarkup"));
+  assert.ok(classes.indexOf("classSetupSharingMarkup") < classes.indexOf("classroomSetupMarkup"));
+  const setup = between("function classroomSetupMarkup()", "function studentRosterView(state)");
+  assert.doesNotMatch(setup, /classRosterPanelMarkup/);
+  assert.match(setup, /<details id="teacher-create-classroom"[^>]*data-classroom-setup/);
   assert.ok(classes.indexOf("classTimerScheduleMarkup") < classes.indexOf("classSetupSharingMarkup"));
   assert.match(app, /Optional: Make Funny NameBobs &amp; Limericks/);
   assert.match(app, /Optional Timer &amp; Message Settings/);

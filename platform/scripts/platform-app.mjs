@@ -1794,7 +1794,7 @@ function shell(content, { title, eyebrow = "Platform Foundation", subtitle = "",
       ${teacherContext ? `
         <nav class="platform-teacher-menu" aria-label="Teacher tools">
           <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_DASHBOARD ? " is-active" : ""}"><summary>Today</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Teacher Command Center</strong><a href="#${ROUTES.TEACHER_DASHBOARD}">Run Today’s Class</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-workshop">Inventor’s Workshop</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-live-lesson-dashboard">Live Lesson Dashboard</a></div></details>
-          <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_CLASSES ? " is-active" : ""}"><summary>Classes</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Manage Classes</strong><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-schedule">Class Schedule</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-sharing">Share Setup &amp; Messages</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-create-classroom">Create Classroom &amp; Add Students</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-setup-tools">Connections &amp; Safeguards</a></div></details>
+          <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_CLASSES ? " is-active" : ""}"><summary>Classes</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Manage Classes</strong><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-existing-class">Edit Existing Class</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-schedule">Class Schedule</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-sharing">Share Setup &amp; Messages</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-create-classroom">Create a New Class</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-setup-tools">Connections &amp; Safeguards</a></div></details>
           <details class="platform-teacher-menu-category"><summary>Evidence</summary><div class="platform-teacher-menu-panel"><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-data">Student Evidence</a></div></details>
           <details class="platform-teacher-menu-category"><summary>Account</summary><div class="platform-teacher-menu-panel"><button type="button" data-action="reserved-nav" data-label="Settings">Settings</button><button type="button" data-action="sign-out">Sign Out</button></div></details>
         </nav>
@@ -1977,10 +1977,9 @@ function studentEntryView() {
 function classRosterPanelMarkup(classroom) {
   if (!productionIdentityConfig.enabled || !classroom || !productionTeacherClasses.some((item) => item.id === classroom.id)) return "";
   return `<section class="platform-class-roster" data-class-roster data-class-id="${escapeHtml(classroom.id)}" aria-labelledby="class-roster-title">
-    <h4 id="class-roster-title">Current Classroom</h4>
-    <p>${escapeHtml(classroom.displayName)}</p>
+    <h4 id="class-roster-title">Roster &amp; Sign-In</h4>
     <p>Class code ${currentClassCodeMarkup(classroom)}</p>
-    <button type="button" data-action="load-class-roster">Open Roster &amp; Sign-In Settings</button>
+    <button class="platform-button platform-button-primary" type="button" data-action="load-class-roster">Open Roster &amp; Sign-In Settings</button>
     <div data-class-roster-content></div>
   </section>`;
 }
@@ -2063,11 +2062,10 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
 
 function classroomSetupMarkup() {
   const classroom = oneTimeClassroomCodes;
-  const currentClass = currentTeacherClass(session.read().teacherId);
-  return `<section id="teacher-create-classroom" class="platform-command-card platform-classroom-setup platform-manage-step" aria-labelledby="classroom-setup-title" data-classroom-setup data-manage-step="1">
-    <div class="platform-manage-step-heading"><span aria-hidden="true">1</span><div><p class="platform-command-label">Start here</p><h3 id="classroom-setup-title">Create a Class &amp; Add Students</h3><p>Give the class a name, then type or paste one student name per line.</p></div></div>
-    <a class="platform-button platform-button-secondary" href="./picture-login-preview.html" target="_blank" rel="noopener">Preview Bob’s Secret Picture</a>
-    ${classRosterPanelMarkup(currentClass)}
+  return `<details id="teacher-create-classroom" class="platform-manage-advanced platform-manage-step" data-classroom-setup${classroom ? " open" : ""}>
+    <summary><span><strong>Create a New Class</strong></span><small>Set up a new roster and student sign-in codes</small></summary>
+    <div class="platform-classroom-setup">
+    <p>Give the class a name, then type or paste one student name per line.</p>
     <form data-form="production-classroom-setup" novalidate>
       <label for="production-classroom-name">Class name</label>
       <input id="production-classroom-name" name="name" maxlength="100"${productionIdentityConfig.enabled ? "" : " disabled"} required placeholder="Example: STEM Lab — Period 2">
@@ -2110,13 +2108,13 @@ function classroomSetupMarkup() {
     </form>
     ${classroom ? `<section class="platform-code-sheet" aria-labelledby="classroom-code-sheet-title">
       <p class="platform-code-warning">Print this sheet or reopen the roster to view student codes.</p>
-      <h4 id="classroom-code-sheet-title">${escapeHtml(classroom.name)}</h4>
+      <h4 id="classroom-code-sheet-title" tabindex="-1">${escapeHtml(classroom.name)}</h4>
       <p class="platform-class-code"><span>Class code</span><strong>${escapeHtml(classroom.classCode)}</strong></p>
       <table><thead><tr><th>Student</th><th>Private student code</th></tr></thead><tbody>${classroom.students.map((student) => `<tr><td>${escapeHtml(student.displayLabel)}</td><td><code>${escapeHtml(student.studentCode)}</code></td></tr>`).join("")}</tbody></table>
       <div class="platform-actions platform-code-sheet-actions"><button type="button" data-action="print-classroom-codes">Print Code Sheet</button><button type="button" data-action="close-classroom-codes">Close &amp; Hide Codes</button></div>
     </section>` : ""}
-    <a class="platform-button platform-button-secondary platform-back-to-today" href="#${ROUTES.TEACHER_DASHBOARD}">← Back to Today</a>
-  </section>`;
+    </div>
+  </details>`;
 }
 
 function studentRosterView(state) {
@@ -3172,16 +3170,21 @@ function teacherClassesView(state) {
           <div>
             <p class="platform-command-label">Teacher workspace</p>
             <h2 id="class-management-title">Manage Classes</h2>
-            <p>Set up one class at a time. Follow the steps below; optional tools stay out of the way until you need them.</p>
+            <p>Choose a class to edit its roster, sign-in, schedule, or reflection settings.</p>
           </div>
         </section>
-        <nav class="platform-manage-class-flow" aria-label="Manage classes steps">
-          <a href="#teacher-create-classroom"><span>1</span><strong>Class &amp; Students</strong><small>Create a roster</small></a>
-          <a href="#teacher-class-schedule"><span>2</span><strong>Schedule &amp; Reflection</strong><small>Set times and weekly logs</small></a>
-          <a href="#teacher-class-sharing"><span>3</span><strong>Reuse Setup</strong><small>Copy to other classes</small></a>
-          <a href="#teacher-setup-tools"><span>4</span><strong>Connections</strong><small>Optional safeguards</small></a>
+        <nav class="platform-manage-class-flow" aria-label="Class settings sections">
+          <a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-existing-class"><span>1</span><strong>Existing Class Settings</strong><small>Manage roster and sign-in</small></a>
+          <a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-schedule"><span>2</span><strong>Schedule &amp; Reflection</strong><small>Set times and weekly logs</small></a>
+          <a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-sharing"><span>3</span><strong>Reuse Setup</strong><small>Copy to other classes</small></a>
+          <a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-setup-tools"><span>4</span><strong>Connections</strong><small>Optional safeguards</small></a>
         </nav>
-        ${classroomSetupMarkup()}
+        <section id="teacher-existing-class" class="platform-command-card platform-classroom-setup platform-manage-step" aria-labelledby="teacher-existing-class-title">
+          <div class="platform-manage-step-heading"><span aria-hidden="true">1</span><div><h3 id="teacher-existing-class-title" tabindex="-1">Existing Class Settings</h3></div></div>
+          <label class="platform-existing-class-picker">Class to edit${teacherClassSelectMarkup(state.teacherId)}</label>
+          ${classRosterPanelMarkup(classRecord) || (classRecord ? "" : "<p>No classes yet. Open Create a New Class below to get started.</p>")}
+          <a class="platform-button platform-button-secondary" href="./picture-login-preview.html" target="_blank" rel="noopener">Preview Bob’s Secret Picture</a>
+        </section>
         ${classTimerScheduleMarkup(classRecord?.id)}
         <div class="platform-manage-reflection">${weeklyReflectionTeacherMarkup(classRecord?.id)}<a class="platform-button platform-button-secondary platform-back-to-today" href="#${ROUTES.TEACHER_DASHBOARD}">← Back to Today</a></div>
         <div id="teacher-class-sharing" tabindex="-1">${classSetupSharingMarkup(state.teacherId, "manage")}</div>
@@ -3190,6 +3193,7 @@ function teacherClassesView(state) {
           <div class="platform-today-primary-grid platform-class-management-setup">${teacherSetupMarkup()}</div>
           <a class="platform-button platform-button-secondary platform-back-to-today" href="#${ROUTES.TEACHER_DASHBOARD}">← Back to Today</a>
         </details>
+        ${classroomSetupMarkup()}
       </main>
     </div>
   `, {
@@ -4364,8 +4368,9 @@ async function handleSubmit(event) {
         element.outerHTML = currentClassCodeMarkup(current);
       });
       current.studentLabels = roster.students.filter((student) => student.active).map((student) => roster.signInName === "bob" ? student.bobName || student.name : student.name);
-      const picker = document.querySelector(".platform-teacher-class-picker select");
-      if (picker) Array.from(picker.options).filter((option) => option.value === roster.classId).forEach((option) => { option.textContent = teacherClassLabel(current); });
+      document.querySelectorAll("[data-current-teacher-class] option").forEach((option) => {
+        if (option.value === roster.classId) option.textContent = teacherClassLabel(current);
+      });
     }
     panel.querySelector("[data-class-roster-content]").innerHTML = classRosterDetailsMarkup(roster, issued, "Classroom changes saved.");
     return;
@@ -7951,6 +7956,13 @@ async function handleClick(event) {
   }
   if (action.dataset.action === "open-manage-classes-section") {
     event.preventDefault();
+    const target = document.getElementById(action.dataset.scrollTarget);
+    if (currentRoute() === ROUTES.TEACHER_CLASSES && target) {
+      if (target instanceof HTMLDetailsElement) target.open = true;
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      (target.querySelector("summary, h3") || target).focus({ preventScroll: true });
+      return;
+    }
     pendingScrollTarget = action.dataset.scrollTarget ?? "";
     navigate(ROUTES.TEACHER_CLASSES);
     return;
@@ -8145,7 +8157,10 @@ async function handleClick(event) {
   if (action.dataset.action === "close-classroom-codes") {
     oneTimeClassroomCodes = null;
     const region = document.querySelector("[data-classroom-setup]");
-    if (region) region.outerHTML = classroomSetupMarkup();
+    if (region) {
+      region.outerHTML = classroomSetupMarkup();
+      document.querySelector("#teacher-create-classroom > summary")?.focus();
+    }
     return;
   }
   if (action.dataset.action === "change-student-entry-class") {
@@ -8656,6 +8671,7 @@ function render() {
     const scrollTarget = pendingScrollTarget ? document.querySelector(`#${pendingScrollTarget}`) : null;
     if (scrollTarget) {
       if (scrollTarget.matches("[data-optional-dashboard-section]")) scrollTarget.hidden = false;
+      if (scrollTarget instanceof HTMLDetailsElement) scrollTarget.open = true;
       if (pendingOpenClassResourceEditor) {
         const resourceEditor = scrollTarget.querySelector(".platform-class-resource-editor");
         if (resourceEditor) resourceEditor.open = true;
@@ -8663,7 +8679,7 @@ function render() {
       }
       pendingScrollTarget = "";
       scrollTarget.scrollIntoView({ behavior: "smooth", block: "start" });
-      scrollTarget.querySelector("h3")?.focus({ preventScroll: true });
+      scrollTarget.querySelector("h3, summary")?.focus({ preventScroll: true });
     } else if (studentDisplayRestored) {
       document.querySelector("#platform-student-timer-display")?.focus({ preventScroll: true });
     } else {
