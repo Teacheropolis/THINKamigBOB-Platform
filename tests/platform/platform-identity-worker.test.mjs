@@ -109,6 +109,25 @@ test("student entry rate limit fails before private credential validation", asyn
   assert.equal(response.headers.get("retry-after"), "60");
 });
 
+test("compact and printed class code formats share a sign-in rate limit", async () => {
+  const env = environment();
+  const keys = [];
+  env.STUDENT_ENTRY_RATE_LIMIT = { async limit({ key }) {
+    keys.push(key);
+    return { success: false };
+  } };
+  const worker = createPlatformIdentityWorker();
+  for (const classCode of ["apple42", "APPLE-42", "Apple 42"]) {
+    const response = await worker.fetch(new Request(`${origin}/api/auth/v1/student`, {
+      method: "POST",
+      headers: { origin, "content-type": "application/json" },
+      body: JSON.stringify({ classCode, studentCode: "123" }),
+    }), env);
+    assert.equal(response.status, 429);
+  }
+  assert.equal(new Set(keys).size, 1);
+});
+
 test("teacher classroom setup remains authenticated through the private service", async () => {
   const worker = createPlatformIdentityWorker();
   const response = await worker.fetch(new Request(`${origin}/api/classrooms/v1`, { method: "POST", headers: { origin, cookie: `${PLATFORM_SESSION_COOKIE}=${token}` }, body: JSON.stringify({ name: "STEM Lab", studentLabels: ["Avery", "Jordan"] }) }), environment());

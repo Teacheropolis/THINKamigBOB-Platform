@@ -231,16 +231,18 @@ test("class code opens only that roster and three-digit codes are unique, name-b
     const [avery, jordan] = room.students;
     await repository.updateClassRoster({ teacherId: "owner", classId: room.classId,
       change: { operation: "edit", studentId: avery.studentId, name: "Avery S", bobName: "Avery Bobcraft" } });
-    assert.match(room.classCode, /^[A-Z]+-\d{2}$/);
+    assert.match(room.classCode, /^[a-z]+\d{2}$/);
     assert.match(avery.studentCode, /^\d{3}$/);
     assert.notEqual(avery.studentCode, jordan.studentCode);
-    const code = room.classCode.toLowerCase().replaceAll("-", " ");
+    const code = room.classCode;
+    const oldFormat = code.toUpperCase().replace(/(\d{2})$/, "-$1");
     const lookup = (classCode, requestOrigin = origin) => request("/api/auth/v1/student-roster", { body: { classCode }, requestOrigin });
     const found = await (await lookup(code)).json();
     assert.deepEqual(found.roster.students, [
       { id: avery.studentId, name: "Avery S", bobName: "Avery Bobcraft" },
       { id: jordan.studentId, name: "Jordan P", bobName: "" },
     ]);
+    assert.deepEqual((await (await lookup(oldFormat)).json()).roster, found.roster);
     assert.ok(found.roster.students.every((student) => !Object.hasOwn(student, "studentCode")));
     assert.equal((await lookup("WRONG")).status, 401);
     assert.equal((await lookup(code, "https://outside.example")).status, 403);
@@ -255,7 +257,7 @@ test("class code opens only that roster and three-digit codes are unique, name-b
     assert.notEqual(reset.issued.code, jordan.studentCode);
     assert.equal((await enter(code, reset.issued.code, avery.studentId)).status, 201);
     const replacement = await repository.updateClassRoster({ teacherId: "owner", classId: room.classId, change: { operation: "replace-class-code" } });
-    assert.match(replacement.issued.classCode, /^[A-Z]+-\d{2}$/);
+    assert.match(replacement.issued.classCode, /^[a-z]+\d{2}$/);
     assert.equal((await lookup(code)).status, 401);
     assert.equal((await enter(replacement.issued.classCode, reset.issued.code, avery.studentId)).status, 201);
   } finally {

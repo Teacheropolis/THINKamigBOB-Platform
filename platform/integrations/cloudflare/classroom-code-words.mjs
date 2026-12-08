@@ -30,11 +30,20 @@ WATER WAVE WEB WELL WHALE WHEEL WIND WING WOLF WOOD YARN ZEBRA ZOO
 export function makeClassroomCode(random) {
   const word = CLASSROOM_WORDS[random(4).readUInt32BE() % CLASSROOM_WORDS.length];
   const number = 10 + random(4).readUInt32BE() % 90;
-  return `${word}-${number}`;
+  return `${word.toLowerCase()}${number}`;
 }
 
-export function normalizeClassroomCode(value) {
+export function normalizeEntryCode(value) {
   return String(value || "").trim().toUpperCase().replace(/\s*-\s*|\s+/g, "-");
+}
+
+// Preserve the lookup key used by previously issued word-and-number codes.
+export function normalizeClassroomCode(value) {
+  return normalizeEntryCode(value).replace(/^([A-Z]+)-?(\d{2})$/, "$1-$2");
+}
+
+export function formatClassroomCode(value) {
+  return value?.replace(/^([A-Z]+)-(\d{2})$/i, (_, word, digits) => word.toLowerCase() + digits) ?? null;
 }
 
 export function makeStudentCode(random) {

@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-import { makeClassroomCode, makeStudentCode, normalizeClassroomCode } from "./classroom-code-words.mjs";
+import { formatClassroomCode, makeClassroomCode, makeStudentCode, normalizeClassroomCode, normalizeEntryCode } from "./classroom-code-words.mjs";
 import { randomNameBobChoices } from "../../scripts/namebob-generator.mjs";
 
 const DEFAULT_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
@@ -127,7 +127,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
   async function nextClassroomCode() {
     for (let attempt = 0; attempt < 100; attempt += 1) {
       const code = makeClassroomCode(random);
-      const hash = createHmac("sha256", lookupKey).update(`class-code:${code}`).digest("base64url");
+      const hash = createHmac("sha256", lookupKey).update(`class-code:${normalizeClassroomCode(code)}`).digest("base64url");
       const existing = await primary(db).prepare("SELECT class_id FROM platform_class_entry WHERE class_code_hash = ?1")
         .bind(hash).first();
       if (!existing) return { code, hash };
@@ -301,7 +301,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
         GROUP BY c.class_id, c.class_name, c.status
         ORDER BY c.created_at DESC
         LIMIT 50`).bind(clean(teacherId, "teacher-id")).all();
-      return Object.freeze((result?.results || []).map((row) => Object.freeze({ id: String(row.class_id), name: String(row.class_name), status: String(row.status), classCode: openCredential("class-code", row.class_id, row.teacher_code_encrypted), pictureLoginEnabled: row.picture_login_enabled === 1, studentCount: Number(row.student_count) || 0, studentLabels: String(row.student_labels || "").split(String.fromCharCode(31)).filter(Boolean) })));
+      return Object.freeze((result?.results || []).map((row) => Object.freeze({ id: String(row.class_id), name: String(row.class_name), status: String(row.status), classCode: formatClassroomCode(openCredential("class-code", row.class_id, row.teacher_code_encrypted)), pictureLoginEnabled: row.picture_login_enabled === 1, studentCount: Number(row.student_count) || 0, studentLabels: String(row.student_labels || "").split(String.fromCharCode(31)).filter(Boolean) })));
     },
 
     async findOrCreateGoogleTeacher({ subject, hostedDomain = null }) {
@@ -321,7 +321,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
 
     async findStudentEntry({ classCode, studentCode, studentId = null }) {
       const classroom = normalizeClassroomCode(classCode);
-      const student = normalizeClassroomCode(studentCode);
+      const student = normalizeEntryCode(studentCode);
       if (!/^[A-Z0-9-]{4,32}$/.test(classroom) || !/^(?:[A-Z0-9-]{4,32}|\d{3})$/.test(student)) return null;
       const classroomHash = createHmac("sha256", lookupKey).update(`class-code:${classroom}`).digest("base64url");
       const studentHash = createHmac("sha256", lookupKey).update(`student-code:${student}`).digest("base64url");
@@ -447,7 +447,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
       return {
         classId: classroom,
         name: state.class_name,
-        classCode: openCredential("class-code", classroom, state.teacher_code_encrypted),
+        classCode: formatClassroomCode(openCredential("class-code", classroom, state.teacher_code_encrypted)),
         signInName: state.sign_in_name,
         pictureLoginEnabled: state.picture_enabled === 1,
         students: (result.results || []).map((student) => ({
@@ -480,7 +480,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
         const hash = createHmac("sha256", lookupKey).update(`class-code:${code}`).digest("base64url");
         const result = await db.prepare(`UPDATE platform_class_entry SET teacher_code_encrypted = ?4
           WHERE class_id = ?1 AND class_code_hash = ?3 AND ${ownedClass}`)
-          .bind(classroom, owner, hash, sealCredential("class-code", classroom, code)).run();
+          .bind(classroom, owner, hash, sealCredential("class-code", classroom, formatClassroomCode(code))).run();
         if (!result.meta?.changes) throw rosterError("class-code-not-recognized", 409);
       } else if (operation === "replace-class-code") {
         const { code, hash } = await nextClassroomCode();

@@ -1948,7 +1948,7 @@ function studentEntryView() {
       <form class="platform-panel platform-production-entry" data-form="find-production-class" aria-labelledby="student-production-entry-title" novalidate>
         <h2 id="student-production-entry-title">Enter your classroom</h2>
         <label for="production-class-code">Class Code</label>
-        <input id="production-class-code" name="classCode" type="text" placeholder="Example: APPLE-42"${productionIdentityConfig.studentEnabled ? "" : " disabled"} autocomplete="off" autocapitalize="characters" maxlength="32" required>
+        <input id="production-class-code" name="classCode" type="text" placeholder="Example: apple42"${productionIdentityConfig.studentEnabled ? "" : " disabled"} autocomplete="off" autocapitalize="none" maxlength="32" required>
         <p class="platform-error" data-error role="alert" tabindex="-1" hidden></p>
         <button class="platform-button platform-button-primary" type="submit"${productionIdentityConfig.studentEnabled ? "" : " disabled"}>Find My Class</button>
       </form>
