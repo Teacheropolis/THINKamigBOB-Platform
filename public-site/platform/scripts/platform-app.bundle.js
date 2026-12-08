@@ -2894,11 +2894,14 @@ function tileArt(kind, index) {
   return `<span class="picture-${kind}" aria-hidden="true" style="background-position:${index % 4 / 3 * 100}% ${Math.floor(index / 4) / 3 * 100}%"></span>`;
 }
 var optionArt = (group, option, index) => group === 0 ? bobArt(option[1]) : tileArt(group === 1 ? "pet" : "place", index);
-function studentPictureChoicesMarkup() {
-  return groups.map((group, category) => `<details class="platform-picture-category"${category === 0 ? " open" : ""}>
-    <summary>${category + 1}. ${group.title}<span data-picture-selected></span></summary>
-    <div class="platform-picture-options">${group.options.map((option, index) => `<label><input type="radio" name="picture-${category}" value="${category === 0 ? option[1] : index}" data-picture-label="${option[0]}">${optionArt(category, option, index)}<span>${option[0]}</span></label>`).join("")}</div>
-  </details>`).join("");
+function studentPictureChoicesMarkup(picture = []) {
+  return groups.map((group, category) => {
+    const current = group.options.find((option, index) => (category === 0 ? option[1] : index) === picture[category]);
+    return `<details class="platform-picture-category"${category === 0 ? " open" : ""}>
+    <summary>${category + 1}. ${group.title}<span data-picture-selected>${current ? ` \xB7 ${current[0]}` : ""}</span></summary>
+    <div class="platform-picture-options">${group.options.map((option, index) => `<label><input type="radio" name="picture-${category}" value="${category === 0 ? option[1] : index}" data-picture-label="${option[0]}"${(category === 0 ? option[1] : index) === picture[category] ? " checked" : ""}>${optionArt(category, option, index)}<span>${option[0]}</span></label>`).join("")}</div>
+  </details>`;
+  }).join("");
 }
 var panel = document.querySelector("[data-picture-panel]");
 var scene = document.querySelector("[data-picture-scene]");
@@ -4771,6 +4774,9 @@ function googleConnectionPreviewMarkup() {
     <p class="platform-evidence-boundary">Preview only. No OAuth token, Google identity, school account, or Drive file is created or stored.</p>
   </div>`;
 }
+function currentClassCodeMarkup(classroom) {
+  return classroom?.classCode ? `<strong data-current-class-code>${escapeHtml2(classroom.classCode)}</strong>` : "<span data-current-class-code>Open Roster to set up</span>";
+}
 function shell(content, { title: title2, eyebrow = "Platform Foundation", subtitle = "", headingAction = "", signedIn = false, teacherContext = null } = {}) {
   document.title = `${title2} | THINKamigBOB`;
   const activeTeacherRoute = currentRoute();
@@ -4793,7 +4799,7 @@ function shell(content, { title: title2, eyebrow = "Platform Foundation", subtit
         </nav>
       ` : signedIn ? '<button class="platform-button platform-button-quiet" type="button" data-action="sign-out">Sign out</button>' : ""}
     </header>
-    ${teacherContext ? `<aside class="platform-teacher-context" aria-label="Current teacher and class"><span><small>Teacher</small><strong>${escapeHtml2(teacherContext.teacherName)}</strong></span><label class="platform-teacher-class-picker"><small>Current class</small>${teacherClassSelectMarkup(session.read().teacherId)}</label><span><small>Current period</small><strong>${escapeHtml2(teacherContext.periodLabel)}</strong></span></aside>` : ""}
+    ${teacherContext ? `<aside class="platform-teacher-context" aria-label="Current teacher and class"><span><small>Teacher</small><strong>${escapeHtml2(teacherContext.teacherName)}</strong></span><label class="platform-teacher-class-picker"><small>Current class</small>${teacherClassSelectMarkup(session.read().teacherId)}</label><span><small>Class code</small>${currentClassCodeMarkup(currentTeacherClass(session.read().teacherId))}</span><span><small>Current period</small><strong>${escapeHtml2(teacherContext.periodLabel)}</strong></span></aside>` : ""}
     <main id="platform-main" class="platform-main" tabindex="-1">
       <div class="platform-page-heading">
         <p class="platform-eyebrow">${escapeHtml2(eyebrow)}</p>
@@ -4963,6 +4969,7 @@ function classRosterPanelMarkup(classroom) {
   return `<section class="platform-class-roster" data-class-roster data-class-id="${escapeHtml2(classroom.id)}" aria-labelledby="class-roster-title">
     <h4 id="class-roster-title">Current Classroom</h4>
     <p>${escapeHtml2(classroom.displayName)}</p>
+    <p>Class code ${currentClassCodeMarkup(classroom)}</p>
     <button type="button" data-action="load-class-roster">Open Roster &amp; Sign-In Settings</button>
     <div data-class-roster-content></div>
   </section>`;
@@ -4977,7 +4984,17 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
       <label>Roster name / username<input name="name" maxlength="40" value="${escapeHtml2(student.name)}"></label>
       <label>Bob Name<input name="bobName" maxlength="40" value="${escapeHtml2(student.bobName)}" placeholder="Optional"></label>
     </div>
-    <p>Picture sign-in setup: ${student.pictureIsSet ? "Complete" : "Pending"}</p>
+    <button type="submit" name="operation" value="edit">Save Names</button>
+    <details class="platform-student-roster-credentials">
+      <summary>View or Edit Student Sign-In</summary>
+      <p>Current private code: ${student.studentCode ? `<code>${escapeHtml2(student.studentCode)}</code>` : "Replace the existing code to make it viewable."}</p>
+      <label>New private code<input name="newStudentCode" type="text" inputmode="numeric" pattern="[0-9]{3}" maxlength="3" autocomplete="off"></label>
+      <button type="submit" name="operation" value="set-code">Save Private Code</button>
+      <h6>Secret Picture</h6>
+      ${student.pictureIsSet && !student.picture ? "<p>This older sequence can be replaced with a new one.</p>" : ""}
+      ${roster.pictureLoginEnabled || student.picture ? studentPictureChoicesMarkup(student.picture ?? []) : "<p>Enable Secret Picture for this class to edit a sequence.</p>"}
+      ${roster.pictureLoginEnabled ? '<button type="submit" name="operation" value="set-picture">Save Secret Picture</button>' : ""}
+    </details>
     ${student.bobNameRequest ? `<div class="platform-bob-name-request">
       <input type="hidden" name="requestId" value="${escapeHtml2(student.bobNameRequest.id)}">
       <p>Bob Name request: <strong>${escapeHtml2(student.bobNameRequest.bobName || "Use roster name")}</strong></p>
@@ -4985,7 +5002,6 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
       <button type="submit" name="operation" value="decline-bob-name">Decline Name Change</button>
     </div>` : ""}
     <div class="platform-actions">
-      <button type="submit" name="operation" value="edit">Save Names</button>
       <button type="submit" name="operation" value="reset-code">Reset Private Code</button>
       <button type="submit" name="operation" value="remove">Remove Student</button>
     </div>
@@ -4996,7 +5012,7 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
     ${issued ? `<div class="platform-roster-issued" data-roster-issued>
       <strong>${issued.classCode ? `Class code for ${escapeHtml2(issued.className)}` : `Private code for ${escapeHtml2(issued.studentName)}`}</strong>
       <code>${escapeHtml2(issued.classCode || issued.code)}</code>
-      <p>${issued.classCode ? "Share this new code with your class. The old class code no longer works." : "Give this code privately to the student. It is shown once."}</p>
+      <p>${issued.classCode ? "Share this new code with your class. The old class code no longer works." : "Give this code privately to the student."}</p>
       <button type="button" data-action="hide-roster-code">Hide Code</button>
     </div>` : ""}
     <form data-form="class-roster-change" aria-label="Classroom sign-in settings">
@@ -5012,6 +5028,8 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
         <option value="on"${roster.pictureLoginEnabled ? " selected" : ""}>Secret Picture or private code</option>
       </select></label>
       <button type="submit" name="operation" value="settings">Save Sign-In Settings</button>
+      ${roster.classCode ? "" : `<label>Existing class code<input name="existingClassCode" maxlength="32" autocomplete="off"></label>
+        <button type="submit" name="operation" value="save-existing-class-code">Show My Existing Class Code</button>`}
       <button type="submit" name="operation" value="replace-class-code">Generate a New Class Code</button>
     </form>
     <form data-form="class-roster-change" aria-label="Add a student">
@@ -5076,10 +5094,10 @@ function classroomSetupMarkup() {
       <p class="platform-entry-status" data-namebob-status role="status" aria-live="polite">Paste a class list, then generate NameBobs\u2014or enter your own labels.</p>
       <button class="platform-manage-primary-action" type="submit"${productionIdentityConfig.enabled ? "" : " disabled"}>Create Class &amp; Student Codes</button>
       <p class="platform-error" data-error role="alert" hidden></p>
-      <p class="platform-entry-status" role="status" aria-live="polite">${productionIdentityConfig.enabled ? "Ready. Codes will be shown once after the class is created." : "Setup preview only. Production identity stays off on localhost and no classroom will be created."}</p>
+      <p class="platform-entry-status" role="status" aria-live="polite">${productionIdentityConfig.enabled ? "Ready. Codes will be available in the class roster." : "Setup preview only. Production identity stays off on localhost and no classroom will be created."}</p>
     </form>
     ${classroom ? `<section class="platform-code-sheet" aria-labelledby="classroom-code-sheet-title">
-      <p class="platform-code-warning">Print this sheet now. Student codes are shown once and are not saved in the browser.</p>
+      <p class="platform-code-warning">Print this sheet or reopen the roster to view student codes.</p>
       <h4 id="classroom-code-sheet-title">${escapeHtml2(classroom.name)}</h4>
       <p class="platform-class-code"><span>Class code</span><strong>${escapeHtml2(classroom.classCode)}</strong></p>
       <table><thead><tr><th>Student</th><th>Private student code</th></tr></thead><tbody>${classroom.students.map((student) => `<tr><td>${escapeHtml2(student.displayLabel)}</td><td><code>${escapeHtml2(student.studentCode)}</code></td></tr>`).join("")}</tbody></table>
@@ -7311,6 +7329,12 @@ async function handleSubmit(event) {
     if (!panel2 || !operation || panel2.dataset.busy) return;
     if (operation === "remove" && !window.confirm("Remove this student from the active class roster and sign them out? You can restore their roster entry later.")) return;
     if (operation === "replace-class-code" && !window.confirm("Replace this class code? Students will need the new code the next time they sign in.")) return;
+    if (operation === "set-code" && !window.confirm("Change this student\u2019s private code? They will be signed out.")) return;
+    const picture = [0, 1, 2].map((index) => data.get(`picture-${index}`));
+    if (operation === "set-picture" && picture.some((value) => value === null)) {
+      panel2.querySelector("[data-roster-status]").textContent = "Choose a costume, pet, and place before saving.";
+      return;
+    }
     if (operation === "reset-code" && !window.confirm("Replace this student's private code and clear their Secret Picture? They will be signed out.")) return;
     const button = event.submitter;
     if (button) button.disabled = true;
@@ -7319,6 +7343,9 @@ async function handleSubmit(event) {
       operation,
       studentId: form.dataset.studentId,
       requestId: data.get("requestId"),
+      ...operation === "save-existing-class-code" ? { classCode: data.get("existingClassCode") } : {},
+      ...operation === "set-code" ? { studentCode: data.get("newStudentCode") } : {},
+      ...operation === "set-picture" ? { picture: picture.map(Number) } : {},
       name: data.get("name"),
       bobName: data.get("bobName"),
       signInName: data.get("signInName"),
@@ -7332,6 +7359,10 @@ async function handleSubmit(event) {
         "duplicate-roster-name": "That roster name or Bob Name is already used by an active student in this class.",
         "classroom-roster-full": "This class has reached its 40-student limit.",
         "invalid-roster-name": "Enter a roster name of 1\u201340 characters. A Bob Name is optional.",
+        "duplicate-private-code": "That code is already assigned in this class.",
+        "invalid-private-code": "Enter exactly three digits, such as 073.",
+        "class-code-not-recognized": "That code does not match the current class code.",
+        "picture-settings-invalid": "Choose a costume, pet, and place and check that Secret Picture is enabled.",
         "invalid-classroom-settings": "Enter a class name of 2\u201380 characters.",
         "roster-change-conflict": "The roster changed while you were working. Reopen the roster and try again.",
         "bob-name-request-changed": "This request changed or was already reviewed. Reopen the roster before trying again."
@@ -7345,6 +7376,10 @@ async function handleSubmit(event) {
       current.name = roster.name;
       current.displayName = roster.name;
       current.pictureLoginEnabled = roster.pictureLoginEnabled;
+      current.classCode = roster.classCode;
+      document.querySelectorAll("[data-current-class-code]").forEach((element) => {
+        element.outerHTML = currentClassCodeMarkup(current);
+      });
       current.studentLabels = roster.students.filter((student) => student.active).map((student) => roster.signInName === "bob" ? student.bobName || student.name : student.name);
       const picker = document.querySelector(".platform-teacher-class-picker select");
       if (picker) Array.from(picker.options).filter((option) => option.value === roster.classId).forEach((option) => {
@@ -7696,7 +7731,7 @@ async function submitProductionClassroom(form, data) {
   preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
   oneTimeClassroomCodes = result.value.classroom;
   const { classId, name: className, students: students2 } = oneTimeClassroomCodes;
-  const newClass = { classId, name: className, studentLabels: students2.map((student) => student.displayLabel) };
+  const newClass = { classId, name: className, classCode: oneTimeClassroomCodes.classCode, studentLabels: students2.map((student) => student.displayLabel) };
   setProductionTeacherClasses([newClass, ...productionTeacherClasses], classId);
   activateClassSetup(classId);
   backupAssignments.set(classId, null);

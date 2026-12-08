@@ -126,7 +126,8 @@ test("teacher manages names, sign-in options, codes, and recoverable roster remo
     const initial = await (await read()).json();
     assert.equal(initial.roster.students[0].name, "Original Student");
     assert.equal(initial.roster.signInName, "roster");
-    assert.ok(!JSON.stringify(initial).includes(classroom.students[0].studentCode));
+    assert.equal(initial.roster.classCode, classroom.classCode);
+    assert.equal(initial.roster.students[0].studentCode, classroom.students[0].studentCode);
     assert.equal((await change({ operation: "add", name: "Avery" }, other)).status, 403);
     assert.equal((await change({ operation: "add", name: "Original Student" })).status, 409);
 
@@ -284,5 +285,34 @@ test("official roster labels may repeat in different classes", async () => {
     assert.notEqual(first.students[0].studentId, second.students[0].studentId);
     assert.deepEqual((await repository.studentSignInRoster({ classCode: second.classCode })).students.map(({ id }) => id), [second.students[0].studentId]);
     await assert.rejects(repository.createClassroom({ teacherId: "owner", name: "STEM 3", studentLabels: ["Ava M", "ava m"] }), /unique-student-labels-required/);
+  } finally { sql.close(); }
+});
+
+test("teachers can reopen and edit classroom credentials while student roster data stays scoped", async () => {
+  const { sql, repository } = setup();
+  try {
+    const room = await repository.createClassroom({ teacherId: "owner", name: "STEM", studentLabels: ["Ava M", "Liam C"] });
+    const [ava, liam] = room.students;
+    const read = () => repository.readClassRoster({ teacherId: "owner", classId: room.classId });
+    const update = (change) => repository.updateClassRoster({ teacherId: "owner", classId: room.classId, change });
+    assert.equal((await repository.listTeacherClassrooms({ teacherId: "owner" }))[0].classCode, room.classCode);
+    assert.notEqual(sql.prepare("SELECT teacher_code_encrypted AS encrypted FROM platform_student_entries WHERE student_id=?").get(ava.studentId).encrypted, ava.studentCode);
+    await assert.rejects(repository.readClassRoster({ teacherId: "other", classId: room.classId }), { status: 403 });
+    sql.prepare("UPDATE platform_class_entry SET teacher_code_encrypted=NULL WHERE class_id=?").run(room.classId);
+    assert.equal((await read()).classCode, null);
+    await update({ operation: "save-existing-class-code", classCode: room.classCode });
+    assert.equal((await read()).classCode, room.classCode);
+    await update({ operation: "settings", name: "STEM", signInName: "roster", pictureLoginEnabled: true });
+    await update({ operation: "set-picture", studentId: ava.studentId, picture: [0, 2, 3] });
+    await assert.rejects(update({ operation: "set-code", studentId: ava.studentId, studentCode: liam.studentCode }), /duplicate-private-code/);
+    const replacement = ["073", "074", "075"].find((code) => !room.students.some((student) => student.studentCode === code));
+    await update({ operation: "set-code", studentId: ava.studentId, studentCode: replacement });
+    const record = (await read()).students.find(({ id }) => id === ava.studentId);
+    assert.equal(record.studentCode, replacement);
+    assert.deepEqual(record.picture, [0, 2, 3]);
+    assert.equal((await repository.findStudentEntry({ classCode: room.classCode, studentId: ava.studentId, studentCode: replacement }))?.studentId, ava.studentId);
+    assert.equal((await repository.findStudentPictureEntry({ classCode: room.classCode, studentId: ava.studentId, picture: [0, 2, 3] }))?.studentId, ava.studentId);
+    const roster = await repository.studentSignInRoster({ classCode: room.classCode });
+    assert.deepEqual(Object.keys(roster.students[0]).sort(), ["bobName", "id", "name"]);
   } finally { sql.close(); }
 });

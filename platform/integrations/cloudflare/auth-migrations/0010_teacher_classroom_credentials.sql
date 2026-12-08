@@ -1,0 +1,3 @@
+ALTER TABLE platform_class_entry ADD COLUMN teacher_code_encrypted TEXT;
+ALTER TABLE platform_student_entries ADD COLUMN teacher_code_encrypted TEXT;
+ALTER TABLE platform_student_picture_credentials ADD COLUMN teacher_picture_encrypted TEXT;

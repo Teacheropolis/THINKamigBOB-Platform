@@ -52,11 +52,14 @@ function tileArt(kind, index) {
 
 const optionArt = (group, option, index) => group === 0 ? bobArt(option[1]) : tileArt(group === 1 ? "pet" : "place", index);
 
-export function studentPictureChoicesMarkup() {
-  return groups.map((group, category) => `<details class="platform-picture-category"${category === 0 ? " open" : ""}>
-    <summary>${category + 1}. ${group.title}<span data-picture-selected></span></summary>
-    <div class="platform-picture-options">${group.options.map((option, index) => `<label><input type="radio" name="picture-${category}" value="${category === 0 ? option[1] : index}" data-picture-label="${option[0]}">${optionArt(category, option, index)}<span>${option[0]}</span></label>`).join("")}</div>
-  </details>`).join("");
+export function studentPictureChoicesMarkup(picture = []) {
+  return groups.map((group, category) => {
+    const current = group.options.find((option, index) => (category === 0 ? option[1] : index) === picture[category]);
+    return `<details class="platform-picture-category"${category === 0 ? " open" : ""}>
+    <summary>${category + 1}. ${group.title}<span data-picture-selected>${current ? ` · ${current[0]}` : ""}</span></summary>
+    <div class="platform-picture-options">${group.options.map((option, index) => `<label><input type="radio" name="picture-${category}" value="${category === 0 ? option[1] : index}" data-picture-label="${option[0]}"${(category === 0 ? option[1] : index) === picture[category] ? " checked" : ""}>${optionArt(category, option, index)}<span>${option[0]}</span></label>`).join("")}</div>
+  </details>`;
+  }).join("");
 }
 
 const panel = document.querySelector("[data-picture-panel]");
