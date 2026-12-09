@@ -3287,10 +3287,11 @@ strong[data-current-class-code],
   --mission-metal-ink: #493317;
 }
 :is(.platform-teacher-mission-step[data-mission-step="4"], .platform-student-reflection, .platform-student-finish, .platform-student-quest-stop:nth-child(4)) {
-  --mission-metal-light: #fbe7d8;
-  --mission-metal-mid: #daa98e;
-  --mission-metal-edge: #9c6549;
-  --mission-metal-ink: #4c3023;
+  --mission-metal-edge: #885032;
+  --mission-metal-ink: #30190f;
+  --mission-metal-surface:
+    repeating-linear-gradient(0deg, #fff1d51c 0 1px, transparent 1px 3px, #5d271b19 3px 4px, transparent 4px 7px),
+    linear-gradient(104deg, #c99370 0%, #e6b78e 16%, #f5d6af 31%, #db9d73 48%, #bb805f 69%, #e7bb94 86%, #c68f6a 100%);
 }
 
 .platform-student-step-heading,
@@ -3299,9 +3300,9 @@ strong[data-current-class-code],
   border-color: var(--mission-metal-edge, #987d57);
   border-radius: 0.55rem;
   color: var(--mission-metal-ink, #3f3425);
-  background:
+  background: var(--mission-metal-surface,
     repeating-linear-gradient(0deg, #ffffff36 0 1px, #3a332315 1px 2px, transparent 2px 5px),
-    linear-gradient(110deg, var(--mission-metal-mid, #cdbda5), var(--mission-metal-light, #f4ebdb) 38%, var(--mission-metal-mid, #cdbda5) 76%, var(--mission-metal-light, #f4ebdb));
+    linear-gradient(110deg, var(--mission-metal-mid, #cdbda5), var(--mission-metal-light, #f4ebdb) 38%, var(--mission-metal-mid, #cdbda5) 76%, var(--mission-metal-light, #f4ebdb)));
 }
 
 .platform-student-step-heading,
@@ -3512,4 +3513,8 @@ strong[data-current-class-code],
   border-color: #f0d7a5;
   color: #fff;
   background: var(--platform-blue-dark);
+}
+
+:is(.platform-teacher-mission-step[data-mission-step="4"], .platform-student-reflection, .platform-student-finish) > .platform-student-step-heading {
+  box-shadow: inset 0 1px 0 #ffe6c9, inset 0 -3px 0 #79442f65, 0 2px 4px #502c231c;
 }
