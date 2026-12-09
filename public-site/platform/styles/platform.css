@@ -3341,7 +3341,9 @@ strong[data-current-class-code],
 }
 
 .platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview {
-  --zone-background: #315a57;
+  --zone-background:
+    repeating-linear-gradient(0deg, #ffffff06 0 1px, #0c242312 1px 2px, transparent 2px 5px),
+    linear-gradient(180deg, #3a625e 0%, #315a57 27%, #315a57 72%, #2a4e4c 100%);
   --zone-border: #a88a67;
   --zone-top-border: 3px solid #a88a67;
   color: var(--platform-navy);
