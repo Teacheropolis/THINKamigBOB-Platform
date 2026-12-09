@@ -1,7 +1,7 @@
 // platform/scripts/student-recovery.mjs
 var STUDENT_RECOVERY_QUESTIONS = [
-  ["color", "Favorite color", ["Blue", "Green", "Orange", "Pink", "Purple", "Red", "Yellow", "Other"]],
-  ["food", "Favorite food", ["Fruit", "Pasta", "Pizza", "Rice", "Sandwich", "Soup", "Tacos", "Other"]],
+  ["color", "Favorite color", ["Aqua", "Black (it's a shade, not a color!)", "Blue", "Green", "Orange", "Pink", "Purple", "Red", "Teal", "Yellow", "Other"]],
+  ["food", "Favorite food", ["Burgers", "Burritos", "Cereal", "Chicken", "Cookies", "Dumplings", "Eggs", "Fish", "French fries", "Fruit", "Grilled cheese", "Ice cream", "Mac and cheese", "Noodles", "Pancakes", "Pasta", "Pizza", "Popcorn", "Potatoes", "Quesadillas", "Rice", "Salad", "Sandwich", "Soup", "Sushi", "Tacos", "Vegetables", "Waffles", "Yogurt", "Other"]],
   ["season", "Favorite season", ["Spring", "Summer", "Fall", "Winter"]]
 ];
 function validRecoveryAnswers(answers) {
@@ -1234,8 +1234,21 @@ var EVIDENCE_TYPES = Object.freeze({
   VIDEO: "Video",
   REFLECTION: "Reflection",
   MORE: "More Evidence",
-  SLIDES: "Google Slides"
+  SLIDES: "Google Slides",
+  LINK: "Project Link"
 });
+function evidenceProjectUrl(value, type) {
+  const url = String(value ?? "").trim();
+  if (url.length > 2e3 || /[\s\u0000-\u001f\u007f]/.test(url)) return "";
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return "";
+    if (type === EVIDENCE_TYPES.SLIDES && (parsed.origin !== "https://docs.google.com" || !/^\/presentation\/d\/[A-Za-z0-9_-]+(?:\/|$)/.test(parsed.pathname))) return "";
+    return url;
+  } catch {
+    return "";
+  }
+}
 var PILOT_ACTIVITY = "No activity set";
 var PILOT_EVIDENCE = Object.freeze([
   { id: "pilot-3", type: "Reflection", title: "What changed after testing", activity: PILOT_ACTIVITY, time: "Today, 10:42 AM", detail: "I added triangle braces because the middle bent during our first test." },
@@ -1390,7 +1403,15 @@ function createEvidenceFoundation({ storage, weeklyStorage, startOfWeek, now = D
       if (owner && startOfWeek && weeklyStorage) {
         const items = currentWeek(scope, savedAt).map((entry) => {
           if (entry.id !== item.id) return entry;
-          return { id: item.id, type, title: item.title, activity: item.activity, savedAt, thumbnail };
+          return {
+            id: item.id,
+            type,
+            title: item.title,
+            activity: item.activity,
+            savedAt,
+            thumbnail,
+            ...[EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(type) ? { projectUrl: evidenceProjectUrl(item.detail, type) } : {}
+          };
         });
         try {
           weeklyStorage.setItem(`${key}.week.${owner}`, JSON.stringify({ week: startOfWeek(savedAt), items }));
@@ -4822,6 +4843,11 @@ function renderEvidenceLogEntries(state) {
   const expanded = new Set([...region.querySelectorAll("details[open][data-evidence-folder]")].map((node) => node.dataset.evidenceFolder));
   region.innerHTML = evidenceLogEntries(state, false, expanded);
 }
+function evidenceProjectLinkMarkup(item, label = "Open Project") {
+  if (![EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(item.type)) return "";
+  const url = evidenceProjectUrl(item.projectUrl || item.slidesUrl || item.detail, item.type);
+  return url ? `<a href="${escapeHtml2(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml2(label)}</a>` : "";
+}
 function evidenceLogEntries(state, preview, expanded) {
   const items = preview ? [] : archiveItems(state);
   const archive = preview ? null : evidenceArchive.get(evidenceAccountKey(state));
@@ -4839,7 +4865,7 @@ function evidenceLogEntries(state, preview, expanded) {
           <strong data-evidence-label>${title2}</strong><p>${escapeHtml2(item.activity)}</p>
           ${url ? `<a href="${url}" target="_blank" rel="noopener">Open ${escapeHtml2(item.type.toLowerCase())}</a>` : ""}
           ${thumb ? `<img class="platform-evidence-log-thumbnail" src="${thumb}" loading="lazy" alt="">` : ""}
-          ${item.type === EVIDENCE_TYPES.SLIDES && /^https:\/\/docs\.google\.com\/presentation\/d\/[A-Za-z0-9_-]+(?:\/.*)?$/.test(item.slidesUrl || item.detail || "") ? `<a href="${escapeHtml2(item.slidesUrl || item.detail)}" target="_blank" rel="noopener">Open Google Slides</a>` : `<small>${escapeHtml2(item.detail || "")}</small>`}
+          ${evidenceProjectLinkMarkup(item) || `<small>${escapeHtml2(item.detail || "")}</small>`}
           ${editable ? `<details><summary>Edit label</summary>
             <form data-form="rename-evidence" data-evidence-id="${escapeHtml2(item.id)}" data-evidence-class="${escapeHtml2(item.classId || "")}">
               <label>Label<input name="label" maxlength="150" required value="${title2}"></label>
@@ -4865,7 +4891,7 @@ function weeklyEvidenceMarkup(state, preview = false) {
     <h3 id="weekly-evidence-title">My Evidence This Week</h3>
     ${items.length ? `<ul>${items.map((item) => {
     const thumbnail = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.thumbnail || "") ? `<img src="${item.thumbnail}" loading="lazy" alt="">` : `<span class="platform-weekly-evidence-placeholder" aria-hidden="true">${escapeHtml2(item.type)}</span>`;
-    return `<li>${thumbnail}<strong>${escapeHtml2(item.title)}</strong><small>${escapeHtml2(item.type)} \xB7 ${escapeHtml2(dateLabel.format(item.savedAt))}</small><small>${escapeHtml2(item.activity)}</small></li>`;
+    return `<li>${thumbnail}${evidenceProjectLinkMarkup(item, item.title) || `<strong>${escapeHtml2(item.title)}</strong>`}<small>${escapeHtml2(item.type)} \xB7 ${escapeHtml2(dateLabel.format(item.savedAt))}</small><small>${escapeHtml2(item.activity)}</small></li>`;
   }).join("")}</ul>` : "<p>Photos, videos, and other evidence you save this week will appear here.</p>"}
   </section>`;
 }
@@ -4874,13 +4900,14 @@ function evidenceCaptureMarkup(state = session.read(), preview = false) {
   const draft = preview ? null : evidenceDraft;
   const logOpen = !preview && evidenceLogOpen;
   const inputAccept = draft?.type === EVIDENCE_TYPES.VIDEO ? "video/*" : draft?.type === EVIDENCE_TYPES.MORE ? "*/*" : "image/*";
-  const needsFile = draft && ![EVIDENCE_TYPES.REFLECTION, EVIDENCE_TYPES.SLIDES].includes(draft.type);
+  const needsFile = draft && ![EVIDENCE_TYPES.REFLECTION, EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft.type);
   return `
     <div class="platform-evidence-workspace">
       <div class="platform-evidence-context"><span>Current activity</span><strong>${activity}</strong><small>Added automatically to new evidence</small></div>
       <div class="platform-evidence-actions" aria-label="Add evidence">
         ${["Photo", "Screenshot", "Video", "Reflection", "More Evidence"].map((type) => `<button type="button" data-action="evidence-start" data-evidence-type="${type}">${type}</button>`).join("")}
         <button type="button" data-action="evidence-start" data-evidence-type="Google Slides">Google Slides</button>
+        <button type="button" data-action="evidence-start" data-evidence-type="Project Link">Project Link</button>
         <button class="platform-button platform-button-secondary" type="button" data-action="evidence-open-log" aria-controls="student-evidence-log" aria-expanded="${logOpen}">${logOpen ? "Close Evidence Log" : "Open Evidence Log"}</button>
       </div>
       <div class="platform-evidence-drop" tabindex="0">
@@ -4889,7 +4916,12 @@ function evidenceCaptureMarkup(state = session.read(), preview = false) {
       </div>
       ${draft ? `<section class="platform-evidence-capture" aria-labelledby="evidence-capture-title">
         <p class="platform-stem-work-label">Capture</p><h4 id="evidence-capture-title" tabindex="-1">Add ${escapeHtml2(draft.type)}</h4>
-        ${needsFile ? `<label class="platform-evidence-file">Choose ${draft.type.toLowerCase()}<input data-evidence-file type="file" accept="${inputAccept}"></label>` : draft.type === EVIDENCE_TYPES.SLIDES ? `<div><a href="https://slides.google.com/create" target="_blank" rel="noopener noreferrer">Open a blank Google Slides presentation</a><label for="evidence-slides-link">Paste your presentation\u2019s share link<input id="evidence-slides-link" data-evidence-slides-link type="url" maxlength="512" value="${escapeHtml2(draft.detail || "")}"></label><p>Give your teacher access in Google Slides before saving the link.</p></div>` : `<label for="evidence-reflection">What did you try, notice, or change?</label><textarea id="evidence-reflection" data-evidence-reflection maxlength="600" rows="4">${escapeHtml2(draft.detail || "")}</textarea>`}
+        ${needsFile ? `<label class="platform-evidence-file">Choose ${draft.type.toLowerCase()}<input data-evidence-file type="file" accept="${inputAccept}"></label>` : [EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft.type) ? `<div>
+          ${draft.type === EVIDENCE_TYPES.SLIDES ? '<a href="https://slides.google.com/create" target="_blank" rel="noopener noreferrer">Open a blank Google Slides presentation</a>' : ""}
+          <label>Project name<input data-evidence-project-title maxlength="150" placeholder="Example: My robot design"></label>
+          <label>Link to your saved project<input data-evidence-project-url type="url" maxlength="2000" placeholder="https://\u2026"></label>
+          <p>${draft.type === EVIDENCE_TYPES.LINK ? "Use the link to your saved Docs, Sheets, Drawings, Canva, Pixilart, Piskel, or other project. " : ""}Give your teacher access in the project\u2019s sharing settings before saving the link.</p>
+        </div>` : `<label for="evidence-reflection">What did you try, notice, or change?</label><textarea id="evidence-reflection" data-evidence-reflection maxlength="600" rows="4">${escapeHtml2(draft.detail || "")}</textarea>`}
         ${isCameraEvidence(draft.type) && !draft.hasSelection ? `<div data-evidence-camera>
           <video data-evidence-camera-preview autoplay muted playsinline hidden aria-label="Live camera preview"></video>
           <p data-evidence-camera-status role="status"></p>
@@ -4908,7 +4940,7 @@ function evidenceCaptureMarkup(state = session.read(), preview = false) {
         <div>${productionIdentityConfig.enabled ? "" : '<p class="platform-stem-work-label">Fictional pilot data</p>'}<h4 id="evidence-log-title" tabindex="-1">Evidence Timeline</h4></div>
         <div data-evidence-log-entries>${evidenceLogEntries(state, preview)}</div>
       </section>
-      <p class="platform-evidence-boundary">${productionIdentityConfig.enabled ? "Your teacher can see evidence details and available previews. Google Slides access is managed in Google Drive." : "Fictional pilot only. Photo and Screenshot use the teacher-owned Drive when the local pilot service is running; all other evidence remains in this browser session."}</p>
+      <p class="platform-evidence-boundary">${productionIdentityConfig.enabled ? "Your teacher can see evidence details and available previews. Project links are sent to your teacher. Access is managed in the project\u2019s sharing settings." : "Fictional pilot only. Photo and Screenshot use the teacher-owned Drive when the local pilot service is running; all other evidence remains in this browser session."}</p>
     </div>`;
 }
 function teacherEvidenceReviewMarkup() {
@@ -5859,11 +5891,11 @@ function missionWorkReviewMarkup(classId) {
 }
 function missionWorkDetailMarkup(entry) {
   const preview = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(entry.thumbnail || "") ? `<img src="${entry.thumbnail}" alt="Student evidence preview">` : "";
-  const slides = /^https:\/\/docs\.google\.com\/presentation\/d\/[A-Za-z0-9_-]+(?:\/.*)?$/.test(entry.slidesUrl || "") ? `<a href="${escapeHtml2(entry.slidesUrl)}" target="_blank" rel="noopener noreferrer">Open Google Slides</a>` : "";
+  const projectLink = evidenceProjectLinkMarkup(entry);
   return `<h4>${escapeHtml2(entry.title || entry.prompt || "Captain\u2019s Log")}</h4>
     <p>${escapeHtml2(entry.activity || "No activity set")} \xB7 ${escapeHtml2(new Date(entry.savedAt).toLocaleString())}</p>
-    ${preview}${slides}
-    ${entry.type && !preview && !slides && !entry.detail ? `<p>${escapeHtml2(entry.type)} \xB7 no preview available</p>` : ""}
+    ${preview}${projectLink}
+    ${entry.type && !preview && !projectLink && !entry.detail ? `<p>${escapeHtml2(entry.type)} \xB7 no preview available</p>` : ""}
     ${entry.detail || entry.explanation ? `<p>${escapeHtml2(entry.detail || entry.explanation)}</p>` : ""}
     ${entry.followUps?.length ? `<dl>${entry.followUps.map(({ question, answer }) => `<dt>${escapeHtml2(question)}</dt><dd>${escapeHtml2(answer)}</dd>`).join("")}</dl>` : ""}`;
 }
@@ -8505,12 +8537,14 @@ async function saveEvidenceDraft() {
   const state = session.read();
   const activity = currentEvidenceActivity();
   const error = document.querySelector("[data-evidence-error]");
-  const isSlides = draft?.type === EVIDENCE_TYPES.SLIDES;
-  const detail = isSlides ? document.querySelector("[data-evidence-slides-link]")?.value.trim() : draft?.type === EVIDENCE_TYPES.REFLECTION ? draft.detail : draft?.fileName;
-  if (isSlides && !/^https:\/\/docs\.google\.com\/presentation\/d\/[A-Za-z0-9_-]+(?:\/.*)?$/.test(detail || "")) {
+  const isLinked = [EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft?.type);
+  const projectUrl = isLinked ? evidenceProjectUrl(document.querySelector("[data-evidence-project-url]")?.value, draft.type) : "";
+  const projectTitle = document.querySelector("[data-evidence-project-title]")?.value.trim();
+  const detail = isLinked ? projectUrl : draft?.type === EVIDENCE_TYPES.REFLECTION ? draft.detail : draft?.fileName;
+  if (isLinked && !projectUrl) {
     if (error) {
       error.hidden = false;
-      error.textContent = "Paste a Google Slides presentation link.";
+      error.textContent = "Paste a valid HTTPS link to your saved project.";
     }
     return;
   }
@@ -8583,7 +8617,7 @@ async function saveEvidenceDraft() {
   const timelineDetail = driveEvidence ? `Teacher Drive pilot \xB7 ${driveEvidence.name}` : detail;
   const thumbnail = await thumbnailPromise;
   if (evidenceDraft !== draft) return;
-  const result = evidenceFoundation.save({ type: draft.type, title: isSlides ? "Google Slides presentation" : draft.type === EVIDENCE_TYPES.REFLECTION ? "New reflection" : label || draft.fileName, activity: activity || "No activity set", detail: timelineDetail, scope: state, thumbnail });
+  const result = evidenceFoundation.save({ type: draft.type, title: isLinked ? projectTitle || draft.type : draft.type === EVIDENCE_TYPES.REFLECTION ? "New reflection" : label || draft.fileName, activity: activity || "No activity set", detail: timelineDetail, scope: state, thumbnail });
   if (!result.ok) {
     if (error) {
       error.hidden = false;
@@ -8603,7 +8637,7 @@ async function saveEvidenceDraft() {
       activity,
       type: draft.type,
       detail,
-      slidesUrl: isSlides ? detail : "",
+      projectUrl,
       thumbnail: thumbnail?.length <= 22e3 ? thumbnail : ""
     });
     if (session.read().studentId !== state.studentId || session.read().classId !== state.classId) return;

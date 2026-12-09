@@ -3,7 +3,7 @@ import { selectedSidePathActivities, sidePathActivityKey } from "../../scripts/s
 import {
   CAPTAINS_LOG_ASSIGNMENT_OPTIONS, CAPTAINS_LOG_WEEKDAYS, createWeeklyReflections,
 } from "../../scripts/weekly-reflections.mjs";
-import { EVIDENCE_TYPES } from "../../scripts/evidence-foundation.mjs";
+import { EVIDENCE_TYPES, evidenceProjectUrl } from "../../scripts/evidence-foundation.mjs";
 
 const workshopTools = ["builder", "dance", "zap", "studio"];
 
@@ -76,9 +76,10 @@ function workContent(input) {
   const detail = type === EVIDENCE_TYPES.REFLECTION ? text(input.detail, 600) : "";
   const thumbnail = typeof input.thumbnail === "string" && input.thumbnail.length <= 22000 &&
     /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(input.thumbnail) ? input.thumbnail : "";
-  const slidesUrl = type === EVIDENCE_TYPES.SLIDES ? text(input.slidesUrl, 512) : "";
-  if (type === EVIDENCE_TYPES.SLIDES && !/^https:\/\/docs\.google\.com\/presentation\/d\/[A-Za-z0-9_-]+(?:\/.*)?$/.test(slidesUrl)) failure("invalid-slides-link");
-  return { title, activity, type, detail, thumbnail, slidesUrl };
+  const isLinked = [EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(type);
+  const projectUrl = isLinked ? evidenceProjectUrl(input.projectUrl || input.slidesUrl, type) : "";
+  if (isLinked && !projectUrl) failure(type === EVIDENCE_TYPES.SLIDES ? "invalid-slides-link" : "invalid-project-link");
+  return { title, activity, type, detail, thumbnail, ...(projectUrl ? { projectUrl } : {}) };
 }
 
 export async function requireStudentMembership(db, session) {

@@ -116,6 +116,12 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     assert.equal((await request(amy, { studentId: "amy", entryId: "capture-1" })).entry, undefined);
     assert.equal((await request(cy)).logs.length, 0);
     await assert.rejects(() => request(amy, {}, { id: "bad", kind: "evidence", type: "Google Slides", title: "Slides", slidesUrl: "https://example.com/" }), { status: 400 });
+    const projectUrl = "https://docs.google.com/spreadsheets/d/design/edit";
+    const link = { kind: "evidence", id: "project-1", type: "Project Link", title: "Design data", projectUrl };
+    await assert.rejects(() => request(amy, {}, { ...link, projectUrl: "javascript:alert(1)" }), { status: 400 });
+    await request(amy, {}, link);
+    assert.equal((await request(owner, { studentId: "amy", entryId: "project-1", classId: "one" })).entry.projectUrl, projectUrl);
+    assert.ok((await request(amy, { kind: "evidence" })).entries.some((entry) => entry.projectUrl === projectUrl));
   } finally {
     sql.close();
   }

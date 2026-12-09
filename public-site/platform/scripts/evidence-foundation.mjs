@@ -5,7 +5,20 @@ export const EVIDENCE_TYPES = Object.freeze({
   REFLECTION: "Reflection",
   MORE: "More Evidence",
   SLIDES: "Google Slides",
+  LINK: "Project Link",
 });
+
+export function evidenceProjectUrl(value, type) {
+  const url = String(value ?? "").trim();
+  if (url.length > 2000 || /[\s\u0000-\u001f\u007f]/.test(url)) return "";
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return "";
+    if (type === EVIDENCE_TYPES.SLIDES && (parsed.origin !== "https://docs.google.com" ||
+        !/^\/presentation\/d\/[A-Za-z0-9_-]+(?:\/|$)/.test(parsed.pathname))) return "";
+    return url;
+  } catch { return ""; }
+}
 
 export const PILOT_ACTIVITY = "No activity set";
 
@@ -164,7 +177,9 @@ export function createEvidenceFoundation({ storage, weeklyStorage, startOfWeek, 
       if (owner && startOfWeek && weeklyStorage) {
         const items = currentWeek(scope, savedAt).map((entry) => {
           if (entry.id !== item.id) return entry;
-          return { id: item.id, type, title: item.title, activity: item.activity, savedAt, thumbnail };
+          return { id: item.id, type, title: item.title, activity: item.activity, savedAt, thumbnail,
+            ...([EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(type) ? { projectUrl: evidenceProjectUrl(item.detail, type) } : {}),
+          };
         });
         try {
           weeklyStorage.setItem(`${key}.week.${owner}`, JSON.stringify({ week: startOfWeek(savedAt), items }));

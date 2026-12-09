@@ -1,6 +1,6 @@
 export const STUDENT_RECOVERY_QUESTIONS = [
-  ["color", "Favorite color", ["Blue", "Green", "Orange", "Pink", "Purple", "Red", "Yellow", "Other"]],
-  ["food", "Favorite food", ["Fruit", "Pasta", "Pizza", "Rice", "Sandwich", "Soup", "Tacos", "Other"]],
+  ["color", "Favorite color", ["Aqua", "Black (it's a shade, not a color!)", "Blue", "Green", "Orange", "Pink", "Purple", "Red", "Teal", "Yellow", "Other"]],
+  ["food", "Favorite food", ["Burgers", "Burritos", "Cereal", "Chicken", "Cookies", "Dumplings", "Eggs", "Fish", "French fries", "Fruit", "Grilled cheese", "Ice cream", "Mac and cheese", "Noodles", "Pancakes", "Pasta", "Pizza", "Popcorn", "Potatoes", "Quesadillas", "Rice", "Salad", "Sandwich", "Soup", "Sushi", "Tacos", "Vegetables", "Waffles", "Yogurt", "Other"]],
   ["season", "Favorite season", ["Spring", "Summer", "Fall", "Winter"]],
 ];
 
