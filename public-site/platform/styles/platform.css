@@ -3452,3 +3452,25 @@ strong[data-current-class-code],
 .platform-teacher-mission-layout .platform-teacher-overview > .platform-classroom-tools-chooser {
   background: var(--classroom-ivory, #fffaf0);
 }
+
+.platform-teacher-mission-layout .platform-teacher-overview .platform-today-class-name {
+  margin: 0.35rem 0 0;
+  font-size: clamp(1.65rem, 2.8vw, 2.5rem);
+  font-weight: 850;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.platform-teacher-mission-layout .platform-teacher-overview .platform-today-evidence-status {
+  margin: 0.45rem 0 0.55rem;
+}
+
+#platform-main.platform-main:has(> .platform-teacher-mission-layout) > .platform-page-heading .platform-page-subtitle {
+  margin: 0.5rem 0 0;
+  padding: 0.35rem 0.7rem;
+  border-inline-start: 3px solid #997653;
+  color: var(--platform-navy);
+  font-size: clamp(1rem, 1.5vw, 1.25rem);
+  font-weight: 750;
+  line-height: 1.45;
+}

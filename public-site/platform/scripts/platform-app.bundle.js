@@ -5775,7 +5775,8 @@ function teacherDashboardView(state) {
           <div>
             <p class="platform-command-label">Teacher workspace</p>
             <h2 id="teacher-overview-title">Run today\u2019s class</h2>
-            <p><strong>${escapeHtml2(className)}</strong> \xB7 Evidence Vault open</p>
+            <p class="platform-today-class-name">${escapeHtml2(className)}</p>
+            <p class="platform-today-evidence-status">Evidence Vault open</p>
             <p>${escapeHtml2(currentEvidenceActivity() || missionState.title || "Introduce today\u2019s activity to the class.")}</p>
           </div>
           <div class="platform-teacher-overview-status platform-run-class-actions" aria-label="Run class actions">
