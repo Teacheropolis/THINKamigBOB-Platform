@@ -1575,9 +1575,10 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 .platform-todays-lesson-heading .platform-button { justify-self: start; margin-top: 0.45rem; }
 .platform-todays-lesson-actions { display: flex; flex-wrap: wrap; gap: 0.55rem; }
 .platform-todays-lesson-sections { display: grid; gap: 1rem; }
-.platform-todays-lesson-sections > details { border: 2px solid var(--platform-border); border-radius: 0.8rem; background: #fff; overflow: clip; }
-.platform-todays-lesson-sections > details > summary { cursor: pointer; padding: 0.9rem 1rem; color: var(--platform-navy); background: #edf7fc; font-size: 1.05rem; font-weight: 900; }
-.platform-todays-lesson-sections > details[open] > summary { border-bottom: 2px solid var(--platform-border); background: #dceef8; }
+.platform-todays-lesson-sections > details { border: 2px solid #92bcd7; border-radius: 0.8rem; background: #fff; overflow: clip; }
+.platform-todays-lesson-sections > details > summary { cursor: pointer; padding: 0.9rem 1rem; color: var(--platform-navy); background: #dbeffc; font-size: 1.05rem; font-weight: 900; }
+.platform-todays-lesson-sections > details > summary:hover { background: #cbe5f6; }
+.platform-todays-lesson-sections > details[open] > summary { border-bottom: 2px solid #92bcd7; background: #bcdff4; }
 .platform-todays-lesson-sections > details > section { margin: 0; border: 0 !important; border-radius: 0; box-shadow: none; }
 .platform-direction-more { position: relative; }
 .platform-direction-more > summary { cursor: pointer; padding: 0.55rem 0.8rem; border: 2px solid var(--platform-border); border-radius: 0.5rem; background: #fff; font-weight: 800; list-style: none; }
