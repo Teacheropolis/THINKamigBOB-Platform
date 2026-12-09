@@ -1303,6 +1303,14 @@ function directionMediaMarkup(card) {
   const resources = card.resources?.length ? card.resources : card.url && card.mediaType !== "none" ? [{ mediaType: card.mediaType, url: card.url }] : [];
   return resources.length ? `<div class="platform-direction-resources">${resources.map((resource) => directionResourceMarkup(resource, card.title)).join("")}</div>` : "";
 }
+const BLANK_GOOGLE_PROJECTS = {
+  slides: { title: "Blank Google Slides", url: "https://slides.new/" },
+  sheets: { title: "Blank Google Sheets", url: "https://sheets.new/" },
+  docs: { title: "Blank Google Docs", url: "https://docs.new/" },
+  drawings: { title: "Blank Google Drawings", url: "https://docs.google.com/drawings/create" },
+  vids: { title: "Blank Google Vids", url: "https://vids.new/" },
+};
+
 function directionResourceEditorRow(resource = { mediaType: "image", url: "" }) {
   const labels = { image: "Image", "google-slides": "Google Slides", youtube: "YouTube video", pdf: "PDF", webpage: "Webpage", builder: "STEM Builder", "mission-activity": "Mission Activity", "side-path": "Side Path" };
   return `<div class="platform-direction-resource-row"><label>Type<select name="resourceType">${Object.entries(labels).map(([value, label]) => `<option value="${value}"${resource.mediaType === value ? " selected" : ""}>${label}</option>`).join("")}</select></label><label>Student-facing title<input name="resourceTitle" maxlength="100" placeholder="Example: Bridge design slides" value="${escapeHtml(resource.title || "")}"></label><label>Link or platform address<input name="resourceUrl" type="text" placeholder="https://… or ../index.html" value="${escapeHtml(resource.url || "")}"></label><div class="platform-direction-actions"><button type="button" data-action="move-direction-resource" data-offset="-1" aria-label="Move resource up">↑</button><button type="button" data-action="move-direction-resource" data-offset="1" aria-label="Move resource down">↓</button><button type="button" data-action="remove-direction-resource">Remove</button></div></div>`;
@@ -1393,7 +1401,11 @@ function activityDirectionsTeacherMarkup(classId) {
       <form data-form="activity-direction" novalidate><input type="hidden" name="id">
         <label>Card title<input name="title" maxlength="100" placeholder="Example: Step 1 — Investigate" required></label>
         <label>Directions<textarea name="directions" maxlength="2000" rows="4" placeholder="Tell students exactly what to do next." required></textarea></label>
-        <fieldset class="platform-direction-resource-editor"><legend>Activities and resources for this step</legend><p>Attach slides, images, video, webpages, Builder, a mission activity, or a Side Path. Students will find each item directly under these directions.</p><div data-direction-resource-list></div><button type="button" data-action="add-direction-resource">+ Add an Activity or Resource</button></fieldset>
+        <fieldset class="platform-direction-resource-editor"><legend>Activities and resources for this step</legend><p>Attach slides, images, video, webpages, Builder, a mission activity, or a Side Path. Students will find each item directly under these directions.</p><div data-direction-resource-list></div><button type="button" data-action="add-direction-resource">+ Add an Activity or Resource</button>
+          <div class="platform-actions" aria-label="Add a blank Google file">
+            ${Object.entries(BLANK_GOOGLE_PROJECTS).map(([key, { title }]) => `<button type="button" data-action="add-blank-google-project" data-google-project="${key}">${title}</button>`).join("")}
+          </div>
+          <p>Students can create their own file when you release this step. Ask them to save its project link in the Evidence Vault.</p></fieldset>
         <label>Student visibility<select name="visibility"><option value="draft">Keep private draft</option><option value="released">Show to students</option></select></label>
         <div class="platform-direction-actions"><button type="button" data-action="save-direction-card">Save Lesson Step</button><button type="reset" data-action="cancel-direction-edit">Clear</button></div>
         <p data-activity-direction-status role="status">${escapeHtml(classroomLessonServiceNotice || "Choose whether students can see this step, then save it.")}</p>
@@ -1810,6 +1822,7 @@ function evidenceCaptureMarkup(state = session.read(), preview = false) {
         ${["Photo", "Screenshot", "Video", "Reflection", "More Evidence"].map((type) => `<button type="button" data-action="evidence-start" data-evidence-type="${type}">${type}</button>`).join("")}
         <button type="button" data-action="evidence-start" data-evidence-type="Google Slides">Google Slides</button>
         <button type="button" data-action="evidence-start" data-evidence-type="Project Link">Project Link</button>
+        <button type="button" data-action="evidence-start" data-evidence-type="Project Link" data-google-project="vids">Google Vids</button>
         <button class="platform-button platform-button-secondary" type="button" data-action="evidence-open-log" aria-controls="student-evidence-log" aria-expanded="${logOpen}">${logOpen ? "Close Evidence Log" : "Open Evidence Log"}</button>
       </div>
       <div class="platform-evidence-drop" tabindex="0">
@@ -1819,8 +1832,8 @@ function evidenceCaptureMarkup(state = session.read(), preview = false) {
       ${draft ? `<section class="platform-evidence-capture" aria-labelledby="evidence-capture-title">
         <p class="platform-stem-work-label">Capture</p><h4 id="evidence-capture-title" tabindex="-1">Add ${escapeHtml(draft.type)}</h4>
         ${needsFile ? `<label class="platform-evidence-file">Choose ${draft.type.toLowerCase()}<input data-evidence-file type="file" accept="${inputAccept}"></label>` : [EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft.type) ? `<div>
-          ${draft.type === EVIDENCE_TYPES.SLIDES ? '<a href="https://slides.google.com/create" target="_blank" rel="noopener noreferrer">Open a blank Google Slides presentation</a>' : ""}
-          <label>Project name<input data-evidence-project-title maxlength="150" placeholder="Example: My robot design"></label>
+          ${draft.type === EVIDENCE_TYPES.SLIDES || draft.googleProject === "vids" ? `<a href="${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].url}" target="_blank" rel="noopener noreferrer">Open ${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].title}</a>` : ""}
+          <label>Project name<input data-evidence-project-title maxlength="150" placeholder="Example: My robot design" value="${draft.googleProject === "vids" ? "Google Vids project" : ""}"></label>
           <label>Link to your saved project<input data-evidence-project-url type="url" maxlength="2000" placeholder="https://…"></label>
           <p>${draft.type === EVIDENCE_TYPES.LINK ? "Use the link to your saved Docs, Sheets, Drawings, Canva, Pixilart, Piskel, or other project. " : ""}Give your teacher access in the project’s sharing settings before saving the link.</p>
         </div>` : `<label for="evidence-reflection">What did you try, notice, or change?</label><textarea id="evidence-reflection" data-evidence-reflection maxlength="600" rows="4">${escapeHtml(draft.detail || "")}</textarea>`}
@@ -8539,6 +8552,17 @@ async function handleClick(event) {
     region.outerHTML = activityDirectionsTeacherMarkup(classId);
     return;
   }
+  if (action.dataset.action === "add-blank-google-project") {
+    const list = action.closest('[data-form="activity-direction"]')?.querySelector("[data-direction-resource-list]");
+    const project = BLANK_GOOGLE_PROJECTS[action.dataset.googleProject];
+    if (!list || !project) return;
+    if (![...list.querySelectorAll('[name="resourceUrl"]')].some((input) => input.value === project.url)) {
+      list.insertAdjacentHTML("beforeend", directionResourceEditorRow({ mediaType: "webpage", ...project }));
+    }
+    [...list.querySelectorAll('[name="resourceUrl"]')].find((input) => input.value === project.url)
+      ?.closest(".platform-direction-resource-row")?.querySelector('[name="resourceTitle"]')?.focus();
+    return;
+  }
   if (["add-direction-resource", "remove-direction-resource", "move-direction-resource"].includes(action.dataset.action)) {
     const list = action.closest('[data-form="activity-direction"]')?.querySelector("[data-direction-resource-list]"); if (!list) return;
     if (action.dataset.action === "add-direction-resource") list.insertAdjacentHTML("beforeend", directionResourceEditorRow());
@@ -8758,6 +8782,7 @@ async function handleClick(event) {
   if (action.dataset.action === "evidence-start") {
     if (evidenceSaving) return;
     resetEvidenceDraft(action.dataset.evidenceType);
+    evidenceDraft.googleProject = action.dataset.googleProject;
     evidenceNotice = "";
     renderEvidenceFoundation();
     document.querySelector("#evidence-capture-title")?.focus();
