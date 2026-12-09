@@ -3324,8 +3324,7 @@ strong[data-current-class-code],
 }
 
 /* Pewter distinguishes the teacher's daily workspace from the mission colors. */
-#platform-main.platform-main:has(> .platform-teacher-mission-layout) > .platform-page-heading,
-.platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview {
+#platform-main.platform-main:has(> .platform-teacher-mission-layout) > .platform-page-heading {
   --pewter-light: #e9eef2;
   --pewter-mid: #c4cdd4;
   --pewter-edge: #788791;
@@ -3337,9 +3336,11 @@ strong[data-current-class-code],
 }
 
 .platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview {
-  --pewter-light: #f5f7f9;
-  --pewter-mid: #dde5ea;
-  --pewter-edge: #a0aeb8;
+  color: var(--platform-navy);
+  border-color: #d6c8ae;
+  border-top-color: #4d6879;
+  border-left-color: #4d6879;
+  background: var(--classroom-ivory, #fffaf0);
 }
 
 #platform-main.platform-main:has(> .platform-teacher-mission-layout) > .platform-page-heading {
@@ -3410,3 +3411,26 @@ strong[data-current-class-code],
   background: #fff;
   font-weight: 700;
 }
+
+#teacher-mission-workshop:not([hidden]) {
+  display: grid;
+  gap: clamp(1.1rem, 2.5vw, 1.85rem);
+}
+
+#teacher-mission-workshop > section,
+#student-todays-activities > section,
+#student-todays-activities [aria-labelledby="student-side-paths-title"] {
+  min-width: 0;
+  margin: 0;
+  padding: clamp(0.9rem, 2vw, 1.4rem);
+  border: 1px solid #a9c8d7;
+  border-radius: 0.75rem;
+  background: var(--classroom-ivory, #fffaf0);
+}
+
+#teacher-mission-workshop > section { border-inline-start: 4px solid var(--teacher-mission-color); }
+#teacher-mission-workshop > section > :is(h2, h3):first-child,
+#student-todays-activities [aria-labelledby="student-side-paths-title"] > h4 { margin-top: 0; }
+#teacher-mission-workshop .platform-todays-lesson-sections { gap: 1rem; }
+#student-todays-activities { gap: clamp(1rem, 2.4vw, 1.6rem); }
+#student-todays-activities [aria-labelledby="student-side-paths-title"] { margin-block: 1.3rem 0.85rem; background: #f0f7fb; }
