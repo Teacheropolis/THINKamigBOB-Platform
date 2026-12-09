@@ -1,3 +1,4 @@
+import { STUDENT_RECOVERY_QUESTIONS, validRecoveryAnswers } from "./student-recovery.mjs";
 import { CLASSROOM_TOOLS, PINNABLE_CLASSROOM_TOOLS, normalizeClassroomTools, resolveClassroomTools } from "./classroom-tools.mjs";
 import {
   DEVELOPMENT_FIXTURE_ACCESS,
@@ -140,9 +141,13 @@ function productionClassRecord(classroom = {}) {
   return { ...classroom, id, displayName: name, periodLabel: "", teacherId: session.read().teacherId };
 }
 
+let archivedTeacherClasses = [];
+
 function setProductionTeacherClasses(classrooms = [], preferredClassId = "") {
-  productionTeacherClasses = classrooms.map(productionClassRecord).filter((item) => item.id);
-  classSetupProfiles = createBrowserClassSetupProfiles(window, productionTeacherClasses.map((item) => item.id));
+  const records = classrooms.map(productionClassRecord).filter((item) => item.id);
+  archivedTeacherClasses = records.filter((item) => item.status === "inactive");
+  productionTeacherClasses = records.filter((item) => item.status !== "inactive");
+  classSetupProfiles = createBrowserClassSetupProfiles(window, [...productionTeacherClasses, ...archivedTeacherClasses].map((item) => item.id));
   const saved = preferredClassId || window.sessionStorage.getItem(PRODUCTION_CURRENT_CLASS_KEY) || "";
   const selected = productionTeacherClasses.some((item) => item.id === saved) ? saved : productionTeacherClasses[0]?.id || "";
   if (selected) {
@@ -1919,6 +1924,22 @@ function teacherRecoveryView() {
   `, { title: "Password Recovery", eyebrow: "Future account service" });
 }
 
+function studentRecoveryQuestionsMarkup() {
+  return STUDENT_RECOVERY_QUESTIONS.map(([key, prompt, choices]) => `<label>${prompt}
+    <select name="recovery-${key}"><option value="">Choose an answer</option>
+      ${choices.map((choice) => `<option>${choice}</option>`).join("")}
+    </select></label>`).join("");
+}
+
+function studentRecoverySavedOnThisBrowser(studentId) {
+  try { return window.localStorage.getItem(`thinkamigbob.recovery-ready.${studentId}`) === "yes"; }
+  catch { return false; }
+}
+
+function recoveryAnswers(data) {
+  return Object.fromEntries(STUDENT_RECOVERY_QUESTIONS.map(([key]) => [key, data.get(`recovery-${key}`)]));
+}
+
 function studentSignInRosterMarkup(roster, classCode) {
   return `<form class="platform-panel platform-class-entry-roster" data-form="production-student-entry" novalidate>
     <h2>${escapeHtml(roster.name)}</h2>
@@ -1938,6 +1959,13 @@ function studentSignInRosterMarkup(roster, classCode) {
       </select></label>` : '<input type="hidden" name="mode" value="code">'}
       <label data-picture-private-code${roster.pictureRequired ? " hidden" : ""}>Private student code<input name="studentCode" type="password" autocomplete="off" maxlength="32"></label>
       ${roster.pictureLoginEnabled ? `<div data-entry-picture-choices${roster.pictureRequired ? "" : " hidden"}>${studentPictureChoicesMarkup()}</div>` : ""}
+      <details class="platform-student-recovery">
+        <summary>Forgot both sign-in methods?</summary>
+        <p>Answer your three questions, then ask your teacher to reset your sign-in.</p>
+        ${studentRecoveryQuestionsMarkup()}
+        <button type="button" data-action="request-student-recovery">Ask My Teacher for Help</button>
+        <p data-recovery-status role="status"></p>
+      </details>
     </div>
     <p class="platform-error" data-error role="alert" tabindex="-1" hidden></p>
     <button class="platform-button platform-button-primary" type="submit" disabled>Open Student Dashboard</button>
@@ -1993,6 +2021,8 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
   const active = roster.students.filter((student) => student.active);
   const removed = roster.students.filter((student) => !student.active);
   const pending = active.filter((student) => student.bobNameRequest).length;
+  const destinations = productionTeacherClasses.filter(({ id }) => id !== roster.classId);
+  const printRows = active.map((student) => `<tr><td>${escapeHtml(student.name)}</td><td>${escapeHtml(student.bobName || "—")}</td><td>${student.studentCode ? `<code>${escapeHtml(student.studentCode)}</code>` : "Reset code to print"}</td></tr>`).join("");
   const activeForm = (student) => `<form data-form="class-roster-change" data-student-id="${escapeHtml(student.id)}" aria-label="Settings for ${escapeHtml(student.name)}">
     <h5>${escapeHtml(student.name)}</h5>
     <div class="platform-roster-fields">
@@ -2005,6 +2035,7 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
       <button type="button" data-action="generate-roster-bob-names">Generate 3 Bob Names</button>
       <button type="submit" name="operation" value="edit">Save Names</button>
     </div>
+    ${student.recoveryRequested ? '<p><strong>Sign-in reset requested</strong> · The student answered all three questions. Confirm their identity before selecting Reset Private Code.</p>' : ""}
     <details class="platform-student-roster-credentials">
       <summary>View or Edit Student Sign-In</summary>
       <p>Current private code: ${student.studentCode ? `<code>${escapeHtml(student.studentCode)}</code>` : "Replace the existing code to make it viewable."}</p>
@@ -2021,12 +2052,22 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
       <button type="submit" name="operation" value="approve-bob-name">Approve Name Change</button>
       <button type="submit" name="operation" value="decline-bob-name">Decline Name Change</button>
     </div>` : ""}
+    ${destinations.length ? `<details><summary>Move to Another Class</summary>
+      <label>Destination class<select name="destinationClassId"><option value="">Choose a class</option>${destinations.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(teacherClassLabel(item))}</option>`).join("")}</select></label>
+      <label><input type="checkbox" name="moveCurrentYearWork" checked> Move this school year’s Evidence Vault and Captain’s Log records</label>
+      <small>For a new school year, clear this checkbox so the work stays in the original class.</small>
+      <button type="submit" name="operation" value="move-student">Move Student</button>
+    </details>` : ""}
     <div class="platform-actions">
       <button type="submit" name="operation" value="reset-code">Reset Private Code</button>
       <button type="submit" name="operation" value="remove">Remove Student</button>
     </div>
   </form>`;
   return `
+    <button class="platform-button platform-button-secondary" type="button" data-action="print-current-roster">Print Class Roster &amp; Private Codes</button>
+    <template data-print-class-roster><h1>${escapeHtml(roster.name)}</h1><p>Teacher copy · Private sign-in codes</p>
+      <table><thead><tr><th>Student name</th><th>Bob Name</th><th>Private code</th></tr></thead><tbody>${printRows}</tbody></table></template>
+    <form data-form="class-roster-change"><button type="submit" name="operation" value="archive-class">Archive This Class</button></form>
     <p data-roster-status role="status">${escapeHtml(message)}</p>
     ${pending ? `<p><strong>${pending} Bob Name ${pending === 1 ? "request" : "requests"} to review</strong></p>` : ""}
     ${issued ? `<div class="platform-roster-issued" data-roster-issued>
@@ -2050,6 +2091,7 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
         <button type="submit" name="operation" value="save-existing-class-code">Show My Existing Class Code</button>`}
       <button type="submit" name="operation" value="replace-class-code">Generate a New Class Code</button>
     </form>
+    <form data-form="class-roster-change"><button type="submit" name="operation" value="offer-sign-in-choice-in-all-classes">Offer Code or Picture in All My Active Classes</button></form>
     <form data-form="class-roster-change" aria-label="Add a student">
       <h5>Add a Student</h5>
       <div class="platform-roster-fields">
@@ -2094,9 +2136,9 @@ function classroomSetupMarkup() {
       <div data-new-class-bob-names hidden></div>
       <fieldset class="platform-create-class-sign-in">
         <legend>How will students sign in?</legend>
-        <label><input type="radio" name="signInMethod" value="code" checked> Student code</label>
+        <label><input type="radio" name="signInMethod" value="code"> Student code</label>
         <label><input type="radio" name="signInMethod" value="picture"> Secret Picture</label>
-        <label><input type="radio" name="signInMethod" value="choice"> Let students choose each time</label>
+        <label><input type="radio" name="signInMethod" value="choice" checked> Let students choose each time</label>
         <small>Students use their private code to set up their first Secret Picture.</small>
       </fieldset>
       <button class="platform-button platform-button-primary" type="submit"${productionIdentityConfig.enabled ? "" : " disabled"}>Create Class</button>
@@ -3275,6 +3317,10 @@ function teacherClassesView(state) {
           <div class="platform-today-primary-grid platform-class-management-setup">${teacherSetupMarkup()}</div>
           <a class="platform-button platform-button-secondary platform-back-to-today" href="#${ROUTES.TEACHER_DASHBOARD}">← Back to Today</a>
         </details>
+        ${productionIdentityConfig.enabled && archivedTeacherClasses.length ? `<details class="platform-manage-advanced">
+          <summary><strong>Archived Classes</strong></summary>
+          ${archivedTeacherClasses.map((item) => `<form data-form="restore-archived-class" data-class-id="${escapeHtml(item.id)}"><strong>${escapeHtml(item.displayName)}</strong> <button type="submit">Restore Class</button><p role="status"></p></form>`).join("")}
+        </details>` : ""}
         ${classroomSetupMarkup()}
       </main>
     </div>
@@ -3377,6 +3423,15 @@ function studentDashboardView(state) {
       ${state.studentId === "student-preview-1" ? `<aside class="platform-student-preview-banner"><div><strong>Student Preview — No Sign-In Code</strong><p>You are viewing fictional student Ada Rivera in Preview STEM Class. Work completed here is only preview data in this browser.</p></div><a class="platform-button platform-button-secondary" href="#${ROUTES.WELCOME}">Exit Student Preview</a></aside>` : ""}
       ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
       ${studentBobNameMarkup(state)}
+      ${productionIdentityConfig.enabled && state.studentId !== "student-preview-1" ? `<details class="platform-student-recovery" data-student-recovery-setup${studentRecoverySavedOnThisBrowser(state.studentId) ? "" : " open"}>
+        <summary>Set Up Sign-In Recovery</summary>
+        <form data-form="save-student-recovery">
+          <p>Choose an answer for each question. Your teacher can help you reset your sign-in if you forget both methods.</p>
+          ${studentRecoveryQuestionsMarkup()}
+          <button type="submit">Save My Answers</button>
+          <p data-recovery-status role="status"></p>
+        </form>
+      </details>` : ""}
       <div class="platform-student-header-tools">
         ${studentClassLimerickMarkup(state.classId)}
         <aside${classroomTools.timer ? "" : " hidden"} class="platform-student-pomodoro-status" data-student-pomodoro-status aria-live="polite">
@@ -4379,6 +4434,22 @@ async function handleSubmit(event) {
     document.querySelector("[data-entry-student-picker]")?.focus();
     return;
   }
+  if (form.dataset.form === "save-student-recovery") {
+    const status = form.querySelector("[data-recovery-status]");
+    const answers = recoveryAnswers(data);
+    const button = form.querySelector("button");
+    if (button.disabled) return;
+    if (!validRecoveryAnswers(answers)) { status.textContent = "Choose all three answers."; return; }
+    button.disabled = true;
+    const result = await productionIdentity.studentRecovery({ answers }, "PATCH");
+    button.disabled = false;
+    status.textContent = result.ok ? "Your recovery answers are saved." : "Couldn’t save your answers. Try again.";
+    if (result.ok) {
+      try { window.localStorage.setItem(`thinkamigbob.recovery-ready.${session.read().studentId}`, "yes"); } catch {}
+      form.reset();
+    }
+    return;
+  }
   if (form.dataset.form === "production-student-entry") {
     if (data.get("mode") === "code") void submitProductionStudentEntry(form, data);
     else void submitStudentPicture(form, data);
@@ -4426,6 +4497,22 @@ async function handleSubmit(event) {
     }
     return;
   }
+  if (form.dataset.form === "restore-archived-class") {
+    const button = form.querySelector("button");
+    if (button.disabled) return;
+    button.disabled = true;
+    const result = await productionIdentity.updateClassRoster(form.dataset.classId, { operation: "restore-class" });
+    if (result.ok) {
+      preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
+      setProductionTeacherClasses(result.value.classrooms, form.dataset.classId);
+      activateClassSetup(form.dataset.classId);
+      render();
+    } else {
+      button.disabled = false;
+      form.querySelector('[role="status"]').textContent = "The class could not be restored. Try refreshing.";
+    }
+    return;
+  }
   if (form.dataset.form === "class-roster-change") {
     const panel = form.closest("[data-class-roster]");
     const operation = event.submitter?.value || (form.dataset.studentId ? "edit" : "");
@@ -4433,6 +4520,13 @@ async function handleSubmit(event) {
     if (operation === "remove" && !window.confirm("Remove this student from the active class roster and sign them out? You can restore their roster entry later.")) return;
     if (operation === "replace-class-code" && !window.confirm("Replace this class code? Students will need the new code the next time they sign in.")) return;
     if (operation === "set-code" && !window.confirm("Change this student’s private code? They will be signed out.")) return;
+    if (operation === "offer-sign-in-choice-in-all-classes" && !window.confirm("Let students in all your active classes choose a private code or Secret Picture each time?")) return;
+    if (operation === "archive-class" && !window.confirm("Archive this class and sign its students out? You can restore it later.")) return;
+    if (operation === "move-student" && !data.get("destinationClassId")) {
+      form.elements.destinationClassId.focus();
+      return;
+    }
+    if (operation === "move-student" && !window.confirm("Move this student to the selected class and sign them out of the original class?")) return;
     const picture = [0, 1, 2].map((index) => data.get(`picture-${index}`));
     if (operation === "set-picture" && picture.some((value) => value === null)) {
       panel.querySelector("[data-roster-status]").textContent = "Choose a costume, pet, and place before saving.";
@@ -4446,6 +4540,7 @@ async function handleSubmit(event) {
       operation,
       studentId: form.dataset.studentId,
       requestId: data.get("requestId"),
+      ...(operation === "move-student" ? { destinationClassId: data.get("destinationClassId"), moveCurrentYearWork: data.has("moveCurrentYearWork") } : {}),
       ...(operation === "save-existing-class-code" ? { classCode: data.get("existingClassCode") } : {}),
       ...(operation === "set-code" ? { studentCode: data.get("newStudentCode") } : {}),
       ...(operation === "set-picture" ? { picture: picture.map(Number) } : {}),
@@ -4474,6 +4569,13 @@ async function handleSubmit(event) {
       panel.querySelector("[data-roster-status]").textContent = messages[result.reason] || "The classroom change could not be saved. Try reopening the roster.";
       return;
     }
+    if (operation === "archive-class") {
+      preserveCurrentClassSetup(panel.dataset.classId);
+      setProductionTeacherClasses(result.value.classrooms);
+      activateClassSetup(currentTeacherClass(session.read().teacherId)?.id);
+      render();
+      return;
+    }
     const { roster, issued, assignedBobNames } = result.value;
     const current = productionTeacherClasses.find((item) => item.id === roster.classId);
     if (current) {
@@ -4491,7 +4593,8 @@ async function handleSubmit(event) {
     }
     const message = operation === "assign-class-bob-names"
       ? assignedBobNames ? `Assigned ${assignedBobNames} Bob ${assignedBobNames === 1 ? "Name" : "Names"}.` : "No students needed a Bob Name."
-      : "Classroom changes saved.";
+      : operation === "move-student" ? "Student moved to the selected class."
+        : operation === "offer-sign-in-choice-in-all-classes" ? "Students in all your active classes can now choose a code or picture." : "Classroom changes saved.";
     panel.querySelector("[data-class-roster-content]").innerHTML = classRosterDetailsMarkup(roster, issued, message);
     return;
   }
@@ -4856,7 +4959,7 @@ async function submitProductionClassroom(form, data) {
   oneTimeClassroomCodes = result.value.classroom;
   const { classId, name: className, students } = oneTimeClassroomCodes;
   const newClass = { classId, name: className, classCode: oneTimeClassroomCodes.classCode, studentLabels: students.map((student) => student.displayLabel) };
-  setProductionTeacherClasses([newClass, ...productionTeacherClasses], classId);
+  setProductionTeacherClasses([newClass, ...productionTeacherClasses, ...archivedTeacherClasses], classId);
   activateClassSetup(classId);
   backupAssignments.set(classId, null);
   render();
@@ -8202,6 +8305,37 @@ async function handleClick(event) {
       const status = document.querySelector("[data-class-resource-status]");
       if (status) status.textContent = "Every current slot is full. Choose Add an Additional Slot, replace a slot, or uncheck a resource.";
     }
+    return;
+  }
+  if (action.dataset.action === "request-student-recovery") {
+    const form = action.closest("form");
+    const data = new FormData(form);
+    const answers = recoveryAnswers(data);
+    const status = action.closest("details").querySelector("[data-recovery-status]");
+    if (action.disabled) return;
+    if (!data.get("studentId") || !validRecoveryAnswers(answers)) {
+      status.textContent = "Choose your name and all three answers.";
+      return;
+    }
+    action.disabled = true;
+    const result = await productionIdentity.studentRecovery({ classCode: data.get("classCode"), studentId: data.get("studentId"), answers });
+    action.disabled = false;
+    status.textContent = result.ok ? "Ask your teacher for help resetting your sign-in." : "Couldn’t send the request. Ask your teacher for help.";
+    STUDENT_RECOVERY_QUESTIONS.forEach(([key]) => { form.elements[`recovery-${key}`].value = ""; });
+    return;
+  }
+  if (action.dataset.action === "print-current-roster") {
+    const template = action.closest("[data-class-roster]")?.querySelector("[data-print-class-roster]");
+    if (!template) return;
+    const frame = document.createElement("iframe");
+    frame.title = "Print class roster";
+    frame.className = "platform-roster-print-frame";
+    frame.addEventListener("load", () => {
+      frame.contentWindow.addEventListener("afterprint", () => frame.remove(), { once: true });
+      frame.contentWindow.print();
+    }, { once: true });
+    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>Print Class Roster</title><style>body{font:12pt system-ui;color:#111}table{width:100%;border-collapse:collapse}th,td{padding:.45em;text-align:left;border-bottom:1px solid #aaa}tr{break-inside:avoid}</style></head><body>${template.innerHTML}</body></html>`;
+    document.body.append(frame);
     return;
   }
   if (action.dataset.action === "print-classroom-codes") {

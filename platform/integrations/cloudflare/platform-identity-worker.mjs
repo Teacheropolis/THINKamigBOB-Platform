@@ -12,6 +12,7 @@ const SIGNOUT_PATH = "/api/auth/v1/signout";
 const SESSION_PATH = "/api/auth/v1/session";
 const HEALTH_PATH = "/api/auth/v1/health";
 const CLASSROOMS_PATH = "/api/classrooms/v1";
+const STUDENT_RECOVERY_PATH = "/api/classrooms/v1/student-recovery";
 const STUDENT_BOB_NAME_PATH = "/api/classrooms/v1/student-bob-name";
 const CLASS_ROSTER_PATH = "/api/classrooms/v1/roster";
 const MISSION_WORKSPACE_PATH = "/api/classrooms/v1/mission-workspace";
@@ -85,7 +86,7 @@ export function createPlatformIdentityWorker({ verifierFactory = (options) => cr
     async fetch(request, env) {
       const url = new URL(request.url);
       if (url.pathname === HEALTH_PATH && request.method === "GET") return json(200, { ok: true, productionReady: ready(env) });
-      if (![GOOGLE_PATH, STUDENT_ROSTER_PATH, STUDENT_PATH, STUDENT_PICTURE_PATH, SIGNOUT_PATH, SESSION_PATH, CLASSROOMS_PATH, CLASS_ROSTER_PATH, STUDENT_BOB_NAME_PATH, LESSON_STEPS_PATH, MISSION_WORKSPACE_PATH].includes(url.pathname)) return json(404, { error: "not-found" });
+      if (![GOOGLE_PATH, STUDENT_ROSTER_PATH, STUDENT_PATH, STUDENT_PICTURE_PATH, SIGNOUT_PATH, SESSION_PATH, CLASSROOMS_PATH, CLASS_ROSTER_PATH, STUDENT_BOB_NAME_PATH, STUDENT_RECOVERY_PATH, LESSON_STEPS_PATH, MISSION_WORKSPACE_PATH].includes(url.pathname)) return json(404, { error: "not-found" });
       if (!ready(env)) return json(503, { status: "setup-required" });
       const origin = new URL(env.PLATFORM_ORIGIN).origin;
       try {
@@ -167,6 +168,20 @@ export function createPlatformIdentityWorker({ verifierFactory = (options) => cr
           const result = await internal(env.PLATFORM_AUTH, PLATFORM_IDENTITY_INTERNAL_PATHS.classrooms, {}, request, "GET");
           if (!result.ok) return json(result.status, result.value);
           return json(200, result.value);
+        }
+
+        if (url.pathname === STUDENT_RECOVERY_PATH && ["POST", "PATCH"].includes(request.method)) {
+          if (request.headers.get("origin") !== origin) return json(403, { error: "same-origin-request-required" });
+          let input;
+          try { input = JSON.parse(await boundedText(request)); } catch { return json(400, { error: "invalid-json" }); }
+          if (request.method === "POST") {
+            if (env.STUDENT_ACCESS_ENABLED !== "true" || typeof env.STUDENT_ENTRY_RATE_LIMIT?.limit !== "function") return json(503, { status: "setup-required" });
+            const network = request.headers.get("cf-connecting-ip") || "unknown";
+            const limit = await env.STUDENT_ENTRY_RATE_LIMIT.limit({ key: `student-recovery:${network}` });
+            if (!limit.success) return json(429, { error: "too-many-classroom-entry-attempts" }, { "retry-after": "60" });
+          }
+          const result = await internal(env.PLATFORM_AUTH, PLATFORM_IDENTITY_INTERNAL_PATHS.studentRecovery, input, request, request.method);
+          return json(result.status, result.value);
         }
 
         if (url.pathname === STUDENT_BOB_NAME_PATH && ["GET", "PATCH"].includes(request.method)) {

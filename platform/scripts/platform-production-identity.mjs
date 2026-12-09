@@ -74,6 +74,11 @@ export function createProductionIdentityClient({ fetchImpl = globalThis.fetch, e
     setClassPictureLogin({ classId, enabled }) {
       return request("/api/classrooms/v1", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ classId, enabled }) });
     },
+    studentRecovery(payload, method = "POST") {
+      return request("/api/classrooms/v1/student-recovery", {
+        method, headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
+      });
+    },
     studentBobNameOptions() {
       return request("/api/classrooms/v1/student-bob-name");
     },

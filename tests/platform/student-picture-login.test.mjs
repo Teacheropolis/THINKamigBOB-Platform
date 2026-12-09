@@ -376,3 +376,82 @@ test("class creation saves Bob Names separately and enforces the selected sign-i
     sql.close();
   }
 });
+
+test("moving a student carries current-year work, preserves older work, and revokes their old session", async () => {
+  const { sql, repository } = setup();
+  try {
+    const owner = "owner";
+    const source = await repository.createClassroom({ teacherId: owner, name: "Period 1", studentLabels: ["Ava M"], bobNames: ["Ava Bobcraft"], signInMethod: "choice" });
+    const destination = await repository.createClassroom({ teacherId: owner, name: "Period 2", studentLabels: ["Liam C"], signInMethod: "choice" });
+    const [{ studentId, studentCode }] = source.students;
+    const oldSession = await repository.createSession({ role: "student", userId: studentId, classId: source.classId });
+    assert.equal(await repository.setStudentPicture({ studentId, classId: source.classId, picture: [0, 2, 3] }), true);
+    const now = new Date();
+    const july = Date.UTC(now.getUTCFullYear() - (now.getUTCMonth() < 6 ? 1 : 0), 6, 1);
+    const evidence = sql.prepare("INSERT INTO platform_mission_work VALUES (?, ?, ?, ?, ?, '{}')");
+    evidence.run(source.classId, studentId, "old", "evidence", july - 1);
+    evidence.run(source.classId, studentId, "photo", "evidence", july);
+    evidence.run(source.classId, studentId, "log", "captains-log", july);
+    const change = { operation: "move-student", studentId, destinationClassId: destination.classId, moveCurrentYearWork: true };
+    await assert.rejects(repository.updateClassRoster({ teacherId: "other", classId: source.classId, change }), /teacher-class-authorization-required/);
+    const moved = await repository.updateClassRoster({ teacherId: owner, classId: source.classId, change });
+    assert.equal(moved.roster.students.length, 0);
+    const target = await repository.readClassRoster({ teacherId: owner, classId: destination.classId });
+    const record = target.students.find((student) => student.id === studentId);
+    assert.equal(record.bobName, "Ava Bobcraft");
+    assert.equal(record.studentCode, moved.issued?.code ?? studentCode);
+    assert.deepEqual(record.picture, [0, 2, 3]);
+    assert.equal(await repository.findSession(oldSession.token), null);
+    const locations = Object.fromEntries(sql.prepare("SELECT entry_id, class_id FROM platform_mission_work").all().map((row) => [row.entry_id, row.class_id]));
+    assert.deepEqual(locations, { old: source.classId, photo: destination.classId, log: destination.classId });
+  } finally {
+    sql.close();
+  }
+});
+
+test("archiving blocks student sign-in and restoring preserves the same roster and code", async () => {
+  const { sql, repository } = setup();
+  try {
+    const teacherId = "owner";
+    const room = await repository.createClassroom({ teacherId, name: "STEM Lab", studentLabels: ["Ava M"] });
+    const session = await repository.createSession({ role: "student", userId: room.students[0].studentId, classId: room.classId });
+    const change = (operation) => ({ teacherId, classId: room.classId, change: { operation } });
+    await assert.rejects(repository.updateClassRoster({ ...change("archive-class"), teacherId: "other" }), /roster-change-conflict/);
+    const archived = await repository.updateClassRoster(change("archive-class"));
+    assert.equal(archived.classrooms[0].status, "inactive");
+    assert.equal(await repository.studentSignInRoster({ classCode: room.classCode }), null);
+    assert.equal(await repository.findSession(session.token), null);
+    const restored = await repository.updateClassRoster(change("restore-class"));
+    assert.equal(restored.classrooms[0].status, "active");
+    assert.equal((await repository.studentSignInRoster({ classCode: room.classCode })).students[0].name, "Ava M");
+  } finally {
+    sql.close();
+  }
+});
+
+test("matching recovery answers only request a teacher reset and never issue a session", async () => {
+  const { sql, request, repository } = setup();
+  try {
+    const teacherId = "owner";
+    const classroom = await repository.createClassroom({ teacherId, name: "STEM Lab", studentLabels: ["Ava M"] });
+    const [{ studentId }] = classroom.students;
+    const session = await repository.createSession({ role: "student", userId: studentId, classId: classroom.classId });
+    const answers = { color: "Blue", food: "Pizza", season: "Winter" };
+    const recovery = "/api/classrooms/v1/student-recovery";
+    const enroll = { method: "PATCH", body: { answers }, cookie: `__Host-thinkamigbob_session=${session.token}` };
+    assert.equal((await request(recovery, { method: "PATCH", body: { answers } })).status, 401);
+    assert.equal((await request(recovery, enroll)).status, 200);
+    const body = { classCode: classroom.classCode, studentId, answers };
+    const roster = () => repository.readClassRoster({ teacherId, classId: classroom.classId });
+    const wrong = await request(recovery, { body: { ...body, answers: { ...answers, color: "Red" } } });
+    assert.equal((await roster()).students[0].recoveryRequested, false);
+    const correct = await request(recovery, { body });
+    assert.deepEqual(await correct.json(), await wrong.json());
+    assert.equal(correct.headers.get("set-cookie"), null);
+    assert.equal((await roster()).students[0].recoveryRequested, true);
+    await repository.updateClassRoster({ teacherId, classId: classroom.classId, change: { operation: "reset-code", studentId } });
+    assert.equal((await roster()).students[0].recoveryRequested, false);
+  } finally {
+    sql.close();
+  }
+});
