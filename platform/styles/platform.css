@@ -3270,3 +3270,64 @@ strong[data-current-class-code],
 @media print {
   :where(.platform-teacher-mission-layout, .platform-class-management-layout, .platform-student-home) *::after { background-image: none; }
 }
+
+/* Shared patinas keep each mission section and its route button paired. */
+:is(.platform-teacher-mission-step[data-mission-step="1"], .platform-student-goal, .platform-student-quest-stop:nth-child(1)) {
+  --mission-metal-light: #e8f3e9;
+  --mission-metal-mid: #afcbb9;
+  --mission-metal-edge: #527963;
+  --mission-metal-ink: #203e31;
+}
+:is(.platform-teacher-mission-step[data-mission-step="2"], .platform-todays-lesson-student, .platform-student-quest-stop:nth-child(2)) {
+  --mission-metal-light: #e8f5f9;
+  --mission-metal-mid: #abcbdc;
+  --mission-metal-edge: #46788d;
+  --mission-metal-ink: #183c52;
+}
+:is(.platform-teacher-mission-step[data-mission-step="3"], .platform-student-show, .platform-student-quest-stop:nth-child(3)) {
+  --mission-metal-light: #fff3ce;
+  --mission-metal-mid: #ddbf7b;
+  --mission-metal-edge: #9b743b;
+  --mission-metal-ink: #493317;
+}
+:is(.platform-teacher-mission-step[data-mission-step="4"], .platform-student-reflection, .platform-student-finish, .platform-student-quest-stop:nth-child(4)) {
+  --mission-metal-light: #fbe7d8;
+  --mission-metal-mid: #daa98e;
+  --mission-metal-edge: #9c6549;
+  --mission-metal-ink: #4c3023;
+}
+
+.platform-student-step-heading,
+.platform-student-quest-stop,
+.platform-class-management .platform-manage-step-heading {
+  border-color: var(--mission-metal-edge, #987d57);
+  border-radius: 0.55rem;
+  color: var(--mission-metal-ink, #3f3425);
+  background:
+    repeating-linear-gradient(0deg, #ffffff36 0 1px, #3a332315 1px 2px, transparent 2px 5px),
+    linear-gradient(110deg, var(--mission-metal-mid, #cdbda5), var(--mission-metal-light, #f4ebdb) 38%, var(--mission-metal-mid, #cdbda5) 76%, var(--mission-metal-light, #f4ebdb));
+}
+
+.platform-student-step-heading,
+.platform-class-management .platform-manage-step-heading {
+  padding: clamp(0.65rem, 1.6vw, 1rem);
+  border-style: solid;
+  border-width: 1px;
+  box-shadow: inset 0 1px 0 #ffffffa8, inset 0 -2px 0 #3e2c222e;
+}
+
+.platform-student-step-heading :is(h2, .platform-student-section-label),
+.platform-student-quest-stop :is(strong, small),
+.platform-student-quest-stop.is-current small {
+  color: var(--mission-metal-ink, #3f3425);
+  text-shadow: 0 1px 0 #ffffff7a;
+}
+
+.platform-teacher-mission-route button.platform-student-quest-stop {
+  cursor: pointer;
+  text-align: start;
+}
+
+@media (forced-colors: active) {
+  .platform-student-quest-stop.is-current { outline-color: Highlight; }
+}
