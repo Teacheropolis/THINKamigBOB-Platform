@@ -1248,6 +1248,56 @@ var PILOT_TEACHER_EVIDENCE = Object.freeze([
   { id: "teacher-pilot-3", student: "Mia S.", type: "Screenshot", title: "Revised bridge plan", activity: PILOT_ACTIVITY, time: "Today, 10:35 AM", detail: "Fictional preview: a labeled plan with two added triangle braces." },
   { id: "teacher-pilot-4", student: "Noah T.", type: "Video", title: "Second test", activity: PILOT_ACTIVITY, time: "Today, 10:29 AM", detail: "Fictional preview: a 12-second video placeholder describing the second test." }
 ]);
+var schoolDate = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York",
+  year: "numeric",
+  month: "numeric",
+  day: "numeric"
+});
+var weekDate = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+var weekMillis = 7 * 864e5;
+function schoolCalendarDate(time) {
+  const parts = Object.fromEntries(schoolDate.formatToParts(time).map(({ type, value }) => [type, Number(value)]));
+  return new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+}
+function evidenceMonday(date) {
+  date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+  return date.getTime();
+}
+function schoolYearStart(date) {
+  return date.getUTCFullYear() - Number(date.getUTCMonth() < 6);
+}
+function evidenceWeekFolders(items, time = Date.now()) {
+  const currentYear = schoolYearStart(schoolCalendarDate(time));
+  const years = /* @__PURE__ */ new Map();
+  for (const item of [...items].sort((a, b) => b.savedAt - a.savedAt)) {
+    if (!Number.isFinite(item.savedAt)) continue;
+    const day = schoolCalendarDate(item.savedAt);
+    const year = schoolYearStart(day);
+    const monday = evidenceMonday(day);
+    if (!years.has(year)) years.set(year, /* @__PURE__ */ new Map());
+    const weeks = years.get(year);
+    if (!weeks.has(monday)) weeks.set(monday, []);
+    weeks.get(monday).push(item);
+  }
+  return [...years].map(([year, weeks]) => {
+    let firstMonday = [...weeks.keys()].at(-1);
+    for (const items2 of weeks.values()) {
+      for (const { yearFirstSavedAt } of items2) {
+        if (Number.isFinite(yearFirstSavedAt)) firstMonday = Math.min(firstMonday, evidenceMonday(schoolCalendarDate(yearFirstSavedAt)));
+      }
+    }
+    return {
+      label: `${year}-${year + 1}`,
+      current: year === currentYear,
+      weeks: [...weeks].map(([monday, items2]) => ({
+        monday,
+        items: items2,
+        label: `Week ${(monday - firstMonday) / weekMillis + 1} of ${weekDate.format(monday).replace(/^([A-Za-z]{3})(?= )/, "$1.")}`
+      }))
+    };
+  });
+}
 function createEvidenceFoundation({ storage, weeklyStorage, startOfWeek, now = Date.now } = {}) {
   const key = "thinkamigbob.evidence-foundation.v1";
   let sessionItems = [];
@@ -1298,6 +1348,27 @@ function createEvidenceFoundation({ storage, weeklyStorage, startOfWeek, now = D
       return [...readSaved().filter((item) => (item.owner ?? null) === owner), ...PILOT_EVIDENCE];
     },
     currentWeek,
+    rename(scope, id, title2) {
+      const owner = studentKey(scope);
+      const items = readSaved();
+      const item = items.find((entry) => entry.owner === owner && entry.id === id);
+      if (!item || ![EVIDENCE_TYPES.PHOTO, EVIDENCE_TYPES.VIDEO].includes(item.type)) return false;
+      item.title = title2;
+      if (!writeSaved(items)) return false;
+      if (owner && startOfWeek && weeklyStorage) {
+        const keyName = `${key}.week.${owner}`;
+        try {
+          const week = JSON.parse(weeklyStorage.getItem(keyName) || "null");
+          const cached = week?.items?.find((entry) => entry.id === id);
+          if (cached) {
+            cached.title = title2;
+            weeklyStorage.setItem(keyName, JSON.stringify(week));
+          }
+        } catch {
+        }
+      }
+      return true;
+    },
     save({ type, title: title2, activity, detail, scope, thumbnail }) {
       if (!Object.values(EVIDENCE_TYPES).includes(type) || !String(detail || "").trim()) {
         return { ok: false, reason: "missing-evidence" };
@@ -1777,7 +1848,18 @@ async function requestJson2(fetchImpl, url, options = {}) {
 function createClassroomLessonClient({ serviceOrigin = "", fetchImpl = fetch } = {}) {
   const endpoint = `${String(serviceOrigin).replace(/\/$/, "")}/api/classrooms/v1/lesson-steps`;
   const workspace = endpoint.replace(/lesson-steps$/, "mission-workspace");
+  const media = endpoint.replace(/lesson-steps$/, "evidence-media");
   return Object.freeze({
+    evidenceMediaUrl(id) {
+      return `${media}?id=${encodeURIComponent(id)}`;
+    },
+    saveEvidenceMedia(id, file) {
+      return fetchImpl(`${media}?id=${encodeURIComponent(id)}`, {
+        method: "PUT",
+        credentials: "include",
+        body: file
+      }).then((response) => ({ ok: response.ok, status: response.status })).catch(() => ({ ok: false }));
+    },
     workspace(query) {
       return requestJson2(fetchImpl, `${workspace}?${new URLSearchParams(query)}`).catch(() => ({ ok: false }));
     },
@@ -3269,7 +3351,10 @@ async function loadMissionWorkspace(classId, state) {
   }
   missionWorkspaceByClass.set(classId, result);
   applyMissionSettings(classId, result.settings);
-  if (state.role === PLATFORM_ROLES.STUDENT) weeklyReflections.mergeStudentLogs(classId, state.studentId, result.logs ?? []);
+  if (state.role === PLATFORM_ROLES.STUDENT) {
+    weeklyReflections.mergeStudentLogs(classId, state.studentId, result.logs ?? []);
+    if (!evidenceArchive.has(evidenceAccountKey(state))) void loadEvidenceArchive(state);
+  }
 }
 function pendingMissionWork() {
   try {
@@ -4700,8 +4785,81 @@ function weeklyReflectionTeacherMarkup(classId) {
     </form>
   </section>`;
 }
+var evidenceArchive = /* @__PURE__ */ new Map();
+function evidenceAccountKey(state) {
+  return JSON.stringify([state.classId, state.studentId]);
+}
+function archiveItems(state) {
+  const local = evidenceFoundation.timeline(state).filter((item) => item.savedAt);
+  const synced = evidenceArchive.get(evidenceAccountKey(state))?.entries ?? [];
+  const sharedIds = new Set(synced.map(({ id }) => id));
+  return [...synced, ...local.filter(({ id }) => !sharedIds.has(id))];
+}
+async function loadEvidenceArchive(state, next = null) {
+  const key = evidenceAccountKey(state);
+  const previous = evidenceArchive.get(key);
+  if (previous?.loading) return;
+  evidenceArchive.set(key, { ...previous, loading: true });
+  renderEvidenceLogEntries(state);
+  const result = await classroomLesson.workspace({ kind: "evidence", ...next });
+  if (key !== evidenceAccountKey(session.read()) || session.read().role !== PLATFORM_ROLES.STUDENT) {
+    evidenceArchive.delete(key);
+    return;
+  }
+  if (!result.ok || !Array.isArray(result.entries)) {
+    evidenceArchive.set(key, { ...previous, loading: false, error: true });
+  } else {
+    const entries = next ? [...previous.entries, ...result.entries] : result.entries;
+    evidenceArchive.set(key, { entries, next: result.next });
+  }
+  renderEvidenceLogEntries(state);
+}
+function renderEvidenceLogEntries(state) {
+  const gallery = document.querySelector("[data-weekly-evidence]");
+  if (gallery) gallery.outerHTML = weeklyEvidenceMarkup(state);
+  const region = document.querySelector("[data-evidence-log-entries]");
+  if (!region) return;
+  const expanded = new Set([...region.querySelectorAll("details[open][data-evidence-folder]")].map((node) => node.dataset.evidenceFolder));
+  region.innerHTML = evidenceLogEntries(state, false, expanded);
+}
+function evidenceLogEntries(state, preview, expanded) {
+  const items = preview ? [] : archiveItems(state);
+  const archive = preview ? null : evidenceArchive.get(evidenceAccountKey(state));
+  const groups2 = evidenceWeekFolders(items);
+  const open = (key, fallback = false) => (expanded ? expanded.has(key) : fallback) ? " open" : "";
+  const weeksMarkup = (weeks, current) => weeks.map(({ monday, label, items: items2 }, index) => `
+    <details class="platform-evidence-folder" data-evidence-folder="${monday}"${open(String(monday), current && index === 0)}>
+      <summary>${escapeHtml2(label)}</summary>
+      <ol>${items2.map((item) => {
+    const title2 = escapeHtml2(item.title);
+    const editable = isCameraEvidence(item.type);
+    const url = item.mediaSaved ? escapeHtml2(classroomLesson.evidenceMediaUrl(item.id)) : "";
+    const thumb = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.thumbnail || "") ? item.thumbnail : "";
+    return `<li><span class="platform-evidence-type">${escapeHtml2(item.type)}</span><div>
+          <strong data-evidence-label>${title2}</strong><p>${escapeHtml2(item.activity)}</p>
+          ${url ? `<a href="${url}" target="_blank" rel="noopener">Open ${escapeHtml2(item.type.toLowerCase())}</a>` : ""}
+          ${thumb ? `<img class="platform-evidence-log-thumbnail" src="${thumb}" loading="lazy" alt="">` : ""}
+          ${item.type === EVIDENCE_TYPES.SLIDES && /^https:\/\/docs\.google\.com\/presentation\/d\/[A-Za-z0-9_-]+(?:\/.*)?$/.test(item.slidesUrl || item.detail || "") ? `<a href="${escapeHtml2(item.slidesUrl || item.detail)}" target="_blank" rel="noopener">Open Google Slides</a>` : `<small>${escapeHtml2(item.detail || "")}</small>`}
+          ${editable ? `<details><summary>Edit label</summary>
+            <form data-form="rename-evidence" data-evidence-id="${escapeHtml2(item.id)}" data-evidence-class="${escapeHtml2(item.classId || "")}">
+              <label>Label<input name="label" maxlength="150" required value="${title2}"></label>
+              <button type="submit">Save Label</button><p role="status"></p>
+            </form></details>` : ""}
+        </div></li>`;
+  }).join("")}</ol>
+    </details>`).join("");
+  return `${groups2.map((group) => group.current ? weeksMarkup(group.weeks, true) : `<details class="platform-evidence-folder" data-evidence-folder="${group.label}"${open(group.label)}>
+        <summary>${group.label}</summary>${weeksMarkup(group.weeks, false)}</details>`).join("")}
+    ${!items.length && !archive?.loading ? "<p>No evidence saved yet.</p>" : ""}
+    ${archive?.loading ? '<p role="status">Loading evidence\u2026</p>' : ""}
+    ${archive?.error ? '<p role="status">Evidence history couldn\u2019t load.</p>' : ""}
+    ${!archive?.loading && (archive?.next || archive?.error) ? '<button type="button" data-action="evidence-load-older">Load Older Evidence</button>' : ""}`;
+}
 function weeklyEvidenceMarkup(state, preview = false) {
-  const items = preview ? [] : evidenceFoundation.currentWeek(state);
+  const local = preview ? [] : evidenceFoundation.currentWeek(state);
+  const now = Date.now();
+  const synced = preview ? [] : archiveItems(state).filter((item) => item.classId && item.savedAt >= startOfLocalWeek(now) && item.savedAt <= now);
+  const items = [...new Map([...local, ...synced].map((item) => [item.id, item])).values()].sort((a, b) => b.savedAt - a.savedAt);
   const dateLabel = new Intl.DateTimeFormat(void 0, { weekday: "short", month: "short", day: "numeric" });
   return `<section class="platform-weekly-evidence" data-weekly-evidence aria-labelledby="weekly-evidence-title">
     <h3 id="weekly-evidence-title">My Evidence This Week</h3>
@@ -4713,7 +4871,6 @@ function weeklyEvidenceMarkup(state, preview = false) {
 }
 function evidenceCaptureMarkup(state = session.read(), preview = false) {
   const activity = escapeHtml2((preview ? missionSettings(state.classId).activity : currentEvidenceActivity()) || "No activity set");
-  const items = preview ? [] : evidenceFoundation.timeline(state).filter((item) => !productionIdentityConfig.enabled || item.savedAt);
   const draft = preview ? null : evidenceDraft;
   const logOpen = !preview && evidenceLogOpen;
   const inputAccept = draft?.type === EVIDENCE_TYPES.VIDEO ? "video/*" : draft?.type === EVIDENCE_TYPES.MORE ? "*/*" : "image/*";
@@ -4742,13 +4899,14 @@ function evidenceCaptureMarkup(state = session.read(), preview = false) {
         <div class="platform-evidence-preview" data-evidence-preview>
           ${draft.previewUrl ? draft.type === EVIDENCE_TYPES.VIDEO ? `<video src="${draft.previewUrl}" controls></video>` : draft.type === EVIDENCE_TYPES.MORE ? `<p><strong>${escapeHtml2(draft.fileName)}</strong><br>${escapeHtml2(draft.detail)}</p>` : `<img src="${draft.previewUrl}" alt="Preview of evidence ready to save">` : `<p>${draft.detail ? escapeHtml2(draft.detail) : "Your preview will appear here before anything is saved."}</p>`}
         </div>
+        ${isCameraEvidence(draft.type) && draft.hasSelection ? `<label>Label for this ${draft.type.toLowerCase()}<input data-evidence-label-input maxlength="150" value="${escapeHtml2(draft.label || "")}" placeholder="Example: My tower test"></label>` : ""}
         <div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-action="evidence-save">Save Evidence</button>${draft.hasSelection ? `<button class="platform-button platform-button-secondary" type="button" data-action="evidence-retake">Retake</button>` : ""}<button class="platform-button platform-button-secondary" type="button" data-action="evidence-cancel">Cancel</button></div>
         <p class="platform-error" data-evidence-error role="alert" hidden></p>
       </section>` : ""}
       <p class="platform-evidence-notice" role="status" aria-live="polite">${escapeHtml2(preview ? "" : evidenceNotice)}</p>
       <section class="platform-evidence-log" id="student-evidence-log" aria-labelledby="evidence-log-title"${logOpen ? "" : " hidden"}>
         <div>${productionIdentityConfig.enabled ? "" : '<p class="platform-stem-work-label">Fictional pilot data</p>'}<h4 id="evidence-log-title" tabindex="-1">Evidence Timeline</h4></div>
-        <ol>${items.map((item) => `<li><span class="platform-evidence-type">${escapeHtml2(item.type)}</span><div><strong>${escapeHtml2(item.title)}</strong><p>${escapeHtml2(item.activity)} \xB7 ${escapeHtml2(item.time)}</p><small>${escapeHtml2(item.detail)}</small></div></li>`).join("")}</ol>
+        <div data-evidence-log-entries>${evidenceLogEntries(state, preview)}</div>
       </section>
       <p class="platform-evidence-boundary">${productionIdentityConfig.enabled ? "Your teacher can see evidence details and available previews. Google Slides access is managed in Google Drive." : "Fictional pilot only. Photo and Screenshot use the teacher-owned Drive when the local pilot service is running; all other evidence remains in this browser session."}</p>
     </div>`;
@@ -7440,6 +7598,33 @@ async function handleSubmit(event) {
     if (saved) document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
     return;
   }
+  if (form.dataset.form === "rename-evidence") {
+    const state = session.read();
+    const title2 = String(data.get("label") || "").trim();
+    const { evidenceId: id, evidenceClass: classId } = form.dataset;
+    const status2 = form.querySelector('[role="status"]');
+    if (!title2) {
+      status2.textContent = "Enter a label first.";
+      return;
+    }
+    const button = form.querySelector('button[type="submit"]');
+    if (button.disabled) return;
+    button.disabled = true;
+    const saved = classId ? (await classroomLesson.saveWorkspace({ kind: "rename-evidence", id, evidenceClassId: classId, title: title2 })).ok : evidenceFoundation.rename(state, id, title2);
+    if (!form.isConnected || evidenceAccountKey(session.read()) !== evidenceAccountKey(state)) return;
+    button.disabled = false;
+    if (!saved) {
+      status2.textContent = "The label couldn\u2019t save. Try again.";
+      return;
+    }
+    const entry = evidenceArchive.get(evidenceAccountKey(state))?.entries.find((entry2) => entry2.id === id && entry2.classId === classId);
+    if (entry) entry.title = title2;
+    form.closest("li").querySelector("[data-evidence-label]").textContent = title2;
+    status2.textContent = "Label saved.";
+    const gallery = document.querySelector("[data-weekly-evidence]");
+    if (gallery) gallery.outerHTML = weeklyEvidenceMarkup(state);
+    return;
+  }
   if (form.dataset.form === "captains-log-plan") {
     const state = session.read();
     const classId = currentTeacherClass(state.teacherId)?.id;
@@ -8336,6 +8521,48 @@ async function saveEvidenceDraft() {
     }
     return;
   }
+  const label = document.querySelector("[data-evidence-label-input]")?.value.trim();
+  const liveMedia = productionIdentityConfig.enabled && state.studentId !== "student-preview-1" && isCameraEvidence(draft.type) && draft.file;
+  if (liveMedia) {
+    const supported = draft.type === EVIDENCE_TYPES.PHOTO ? /^(image\/(jpeg|png|webp|gif))$/ : /^(video\/(webm|mp4|quicktime))$/;
+    if (draft.file.size > 40 * 1024 * 1024 || !supported.test(draft.file.type.split(";")[0])) {
+      error.hidden = false;
+      error.textContent = "Choose a supported photo or video under 40 MB.";
+      return;
+    }
+    const retry = Boolean(draft.saveId);
+    draft.saveId ||= `media-${crypto.randomUUID()}`;
+    const title2 = label || draft.fileName;
+    const thumbnail2 = await createEvidenceThumbnail(draft);
+    if (evidenceDraft !== draft) return;
+    const metadata = await classroomLesson.saveWorkspace({
+      kind: "evidence",
+      id: draft.saveId,
+      title: title2,
+      type: draft.type,
+      activity,
+      thumbnail: thumbnail2?.length <= 22e3 ? thumbnail2 : ""
+    });
+    const renamed = metadata.ok && (!retry || (await classroomLesson.saveWorkspace({
+      kind: "rename-evidence",
+      id: draft.saveId,
+      evidenceClassId: state.classId,
+      title: title2
+    })).ok);
+    const saved = renamed && await classroomLesson.saveEvidenceMedia(draft.saveId, draft.file);
+    if (evidenceDraft !== draft || evidenceAccountKey(session.read()) !== evidenceAccountKey(state)) return;
+    if (!saved?.ok) {
+      error.hidden = false;
+      error.textContent = "The file couldn\u2019t upload. Your capture is still here. Try Save Evidence again.";
+      return;
+    }
+    resetEvidenceDraft();
+    evidenceLogOpen = true;
+    evidenceNotice = "Evidence saved to your account.";
+    renderEvidenceFoundation();
+    await loadEvidenceArchive(state);
+    return;
+  }
   const thumbnailPromise = createEvidenceThumbnail(draft);
   let driveEvidence = null;
   let driveFailure = "drive-upload-not-attempted";
@@ -8356,7 +8583,7 @@ async function saveEvidenceDraft() {
   const timelineDetail = driveEvidence ? `Teacher Drive pilot \xB7 ${driveEvidence.name}` : detail;
   const thumbnail = await thumbnailPromise;
   if (evidenceDraft !== draft) return;
-  const result = evidenceFoundation.save({ type: draft.type, title: isSlides ? "Google Slides presentation" : draft.type === EVIDENCE_TYPES.REFLECTION ? "New reflection" : draft.fileName, activity: activity || "No activity set", detail: timelineDetail, scope: state, thumbnail });
+  const result = evidenceFoundation.save({ type: draft.type, title: isSlides ? "Google Slides presentation" : draft.type === EVIDENCE_TYPES.REFLECTION ? "New reflection" : label || draft.fileName, activity: activity || "No activity set", detail: timelineDetail, scope: state, thumbnail });
   if (!result.ok) {
     if (error) {
       error.hidden = false;
@@ -8377,7 +8604,7 @@ async function saveEvidenceDraft() {
       type: draft.type,
       detail,
       slidesUrl: isSlides ? detail : "",
-      thumbnail: thumbnail.length <= 22e3 ? thumbnail : ""
+      thumbnail: thumbnail?.length <= 22e3 ? thumbnail : ""
     });
     if (session.read().studentId !== state.studentId || session.read().classId !== state.classId) return;
     evidenceNotice = synced ? "Evidence added to your teacher\u2019s inbox." : "Saved in this browser. Sharing is pending while the classroom service is unavailable.";
@@ -13856,7 +14083,16 @@ async function handleClick(event) {
     if (evidenceLogOpen) {
       document.getElementById("evidence-log-title")?.focus({ preventScroll: true });
       log.scrollIntoView({ block: "nearest" });
+      const state = session.read();
+      if (productionIdentityConfig.enabled && state.studentId !== "student-preview-1" && !evidenceArchive.get(evidenceAccountKey(state))?.entries) {
+        void loadEvidenceArchive(state);
+      }
     }
+    return;
+  }
+  if (action.dataset.action === "evidence-load-older") {
+    const state = session.read();
+    await loadEvidenceArchive(state, evidenceArchive.get(evidenceAccountKey(state))?.next);
     return;
   }
   if (action.dataset.action === "evidence-save") {

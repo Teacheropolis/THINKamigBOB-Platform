@@ -3665,3 +3665,23 @@ strong[data-current-class-code],
 :is(#teacher-mission-workshop, #student-todays-activities) input:is([type="checkbox"], [type="radio"]) {
   accent-color: var(--platform-blue-dark);
 }
+
+.platform-evidence-folder {
+  margin-block: .6rem;
+  padding: .6rem .8rem;
+  border: 1px solid var(--platform-border);
+  border-radius: .6rem;
+}
+
+.platform-evidence-folder > summary {
+  color: var(--platform-navy);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.platform-evidence-log-thumbnail {
+  display: block;
+  width: min(12rem, 100%);
+  height: auto;
+  margin-block: .5rem;
+}

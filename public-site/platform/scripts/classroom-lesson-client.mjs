@@ -9,7 +9,16 @@ async function requestJson(fetchImpl, url, options = {}) {
 export function createClassroomLessonClient({ serviceOrigin = "", fetchImpl = fetch } = {}) {
   const endpoint = `${String(serviceOrigin).replace(/\/$/, "")}/api/classrooms/v1/lesson-steps`;
   const workspace = endpoint.replace(/lesson-steps$/, "mission-workspace");
+  const media = endpoint.replace(/lesson-steps$/, "evidence-media");
   return Object.freeze({
+    evidenceMediaUrl(id) {
+      return `${media}?id=${encodeURIComponent(id)}`;
+    },
+    saveEvidenceMedia(id, file) {
+      return fetchImpl(`${media}?id=${encodeURIComponent(id)}`, {
+        method: "PUT", credentials: "include", body: file,
+      }).then((response) => ({ ok: response.ok, status: response.status })).catch(() => ({ ok: false }));
+    },
     workspace(query) {
       return requestJson(fetchImpl, `${workspace}?${new URLSearchParams(query)}`).catch(() => ({ ok: false }));
     },

@@ -20,6 +20,7 @@
       "migrations_dir": "auth-migrations"
     }
   ],
+  "r2_buckets": [{ "binding": "STUDENT_EVIDENCE_MEDIA", "bucket_name": "thinkamigbob-student-evidence" }],
   "vars": {
     "PRODUCTION_ENABLED": "false",
     "AUDIT_POLICY_APPROVED": "false",

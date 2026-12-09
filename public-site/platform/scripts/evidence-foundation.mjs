@@ -22,6 +22,56 @@ export const PILOT_TEACHER_EVIDENCE = Object.freeze([
   { id: "teacher-pilot-4", student: "Noah T.", type: "Video", title: "Second test", activity: PILOT_ACTIVITY, time: "Today, 10:29 AM", detail: "Fictional preview: a 12-second video placeholder describing the second test." },
 ]);
 
+const schoolDate = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/New_York", year: "numeric", month: "numeric", day: "numeric",
+});
+const weekDate = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
+const weekMillis = 7 * 86400000;
+
+function schoolCalendarDate(time) {
+  const parts = Object.fromEntries(schoolDate.formatToParts(time).map(({ type, value }) => [type, Number(value)]));
+  return new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+}
+
+function evidenceMonday(date) {
+  date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+  return date.getTime();
+}
+
+function schoolYearStart(date) {
+  return date.getUTCFullYear() - Number(date.getUTCMonth() < 6);
+}
+
+export function evidenceWeekFolders(items, time = Date.now()) {
+  const currentYear = schoolYearStart(schoolCalendarDate(time));
+  const years = new Map();
+  for (const item of [...items].sort((a, b) => b.savedAt - a.savedAt)) {
+    if (!Number.isFinite(item.savedAt)) continue;
+    const day = schoolCalendarDate(item.savedAt);
+    const year = schoolYearStart(day);
+    const monday = evidenceMonday(day);
+    if (!years.has(year)) years.set(year, new Map());
+    const weeks = years.get(year);
+    if (!weeks.has(monday)) weeks.set(monday, []);
+    weeks.get(monday).push(item);
+  }
+  return [...years].map(([year, weeks]) => {
+    let firstMonday = [...weeks.keys()].at(-1);
+    for (const items of weeks.values()) {
+      for (const { yearFirstSavedAt } of items) {
+        if (Number.isFinite(yearFirstSavedAt)) firstMonday = Math.min(firstMonday, evidenceMonday(schoolCalendarDate(yearFirstSavedAt)));
+      }
+    }
+    return {
+      label: `${year}-${year + 1}`, current: year === currentYear,
+      weeks: [...weeks].map(([monday, items]) => ({
+        monday, items,
+        label: `Week ${(monday - firstMonday) / weekMillis + 1} of ${weekDate.format(monday).replace(/^([A-Za-z]{3})(?= )/, "$1.")}`,
+      })),
+    };
+  });
+}
+
 export function createEvidenceFoundation({ storage, weeklyStorage, startOfWeek, now = Date.now } = {}) {
   const key = "thinkamigbob.evidence-foundation.v1";
   let sessionItems = [];
@@ -76,6 +126,23 @@ export function createEvidenceFoundation({ storage, weeklyStorage, startOfWeek, 
       return [...readSaved().filter((item) => (item.owner ?? null) === owner), ...PILOT_EVIDENCE];
     },
     currentWeek,
+    rename(scope, id, title) {
+      const owner = studentKey(scope);
+      const items = readSaved();
+      const item = items.find((entry) => entry.owner === owner && entry.id === id);
+      if (!item || ![EVIDENCE_TYPES.PHOTO, EVIDENCE_TYPES.VIDEO].includes(item.type)) return false;
+      item.title = title;
+      if (!writeSaved(items)) return false;
+      if (owner && startOfWeek && weeklyStorage) {
+        const keyName = `${key}.week.${owner}`;
+        try {
+          const week = JSON.parse(weeklyStorage.getItem(keyName) || "null");
+          const cached = week?.items?.find((entry) => entry.id === id);
+          if (cached) { cached.title = title; weeklyStorage.setItem(keyName, JSON.stringify(week)); }
+        } catch {}
+      }
+      return true;
+    },
     save({ type, title, activity, detail, scope, thumbnail }) {
       if (!Object.values(EVIDENCE_TYPES).includes(type) || !String(detail || "").trim()) {
         return { ok: false, reason: "missing-evidence" };

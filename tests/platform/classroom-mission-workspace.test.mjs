@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
+import { studentEvidenceMedia } from "../../platform/integrations/cloudflare/student-evidence-media.mjs";
 import { classroomMissionWorkspace } from "../../platform/integrations/cloudflare/classroom-mission-workspace.mjs";
 import { CAPTAINS_LOG_WEEKDAYS, CAPTAINS_LOG_PRESET_PROMPTS } from "../../platform/scripts/weekly-reflections.mjs";
 
@@ -71,6 +72,39 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     await request(amy, {}, evidence);
     await request(amy, {}, evidence);
     await request(amy, {}, { id: "log-1", kind: "captains-log", prompt: days.Monday.prompt, response: { promptId: days.Monday.promptId, explanation: "I changed the base so it stands up." } });
+    sql.exec(`INSERT INTO platform_mission_work VALUES ('two', 'amy', 'prior-photo', 'evidence',
+      ${Date.UTC(2026, 5, 12, 18)}, '{"title":"Old label","type":"Photo"}')`);
+    const archive = await request(amy, { kind: "evidence" });
+    assert.deepEqual(archive.entries.map(({ id }) => id), ["capture-1", "prior-photo"]);
+    assert.deepEqual((await request(amy, { kind: "evidence", ...archive.next })).entries, []);
+    assert.deepEqual((await request(cy, { kind: "evidence" })).entries, []);
+    const rename = { kind: "rename-evidence", id: "prior-photo", evidenceClassId: "two", title: "Tower model" };
+    await assert.rejects(() => request(cy, {}, rename), { status: 404 });
+    await request(amy, {}, rename);
+    assert.equal((await request(amy, { kind: "evidence" })).entries[1].title, "Tower model");
+    const objects = new Map();
+    const bucket = {
+      async put(key, body, { httpMetadata }) {
+        const bytes = await new Response(body).arrayBuffer();
+        objects.set(key, { bytes, httpMetadata });
+      },
+      async get(key) {
+        const object = objects.get(key);
+        return object && { body: object.bytes, size: object.bytes.byteLength, httpMetadata: object.httpMetadata };
+      },
+    };
+    const mediaRequest = (session, id, init) => studentEvidenceMedia({
+      db, bucket, session, request: new Request(`https://internal.test/evidence-media?id=${id}`, init),
+    });
+    assert.equal((await mediaRequest(amy, "capture-1", {
+      method: "PUT", headers: { "content-type": "image/png", "content-length": "3" }, body: "abc",
+    })).status, 204);
+    assert.equal((await mediaRequest(cy, "capture-1")).status, 404);
+    sql.exec("UPDATE platform_student_entries SET class_id = 'two' WHERE student_id = 'amy'");
+    const movedAmy = { ...amy, classId: "two" };
+    assert.equal(await (await mediaRequest(movedAmy, "capture-1")).text(), "abc");
+    assert.equal((await request(movedAmy, { kind: "evidence" })).entries[0].mediaSaved, true);
+    sql.exec("UPDATE platform_student_entries SET class_id = 'one' WHERE student_id = 'amy'");
     const inbox = await request(owner, { classId: "one", since: now - 1000 });
     assert.equal(inbox.work.length, 1);
     assert.equal(inbox.work[0].student, "Amy");

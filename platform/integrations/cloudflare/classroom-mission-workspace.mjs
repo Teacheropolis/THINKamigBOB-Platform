@@ -81,6 +81,14 @@ function workContent(input) {
   return { title, activity, type, detail, thumbnail, slidesUrl };
 }
 
+export async function requireStudentMembership(db, session) {
+  if (session?.role !== "student" || !session.classId) failure("authenticated-student-required", 401);
+  const member = await db.prepare(`SELECT 1 AS active FROM platform_student_entries s JOIN platform_class_entry c ON c.class_id = s.class_id
+      WHERE s.student_id = ?1 AND s.class_id = ?2 AND s.status = 'active' AND c.status = 'active'`)
+      .bind(session.id, session.classId).first();
+  if (!member) failure("active-student-required", 403);
+}
+
 export async function classroomMissionWorkspace({ db, repository, session, method, query, input, now }) {
   if (!session || !["student", "teacher"].includes(session.role)) failure("authenticated-classroom-session-required", 401);
   const classId = session.role === "student" ? session.classId : (method === "GET" ? query.get("classId") : input?.classId);
@@ -89,12 +97,7 @@ export async function classroomMissionWorkspace({ db, repository, session, metho
     failure("teacher-class-authorization-required", 403);
   }
 
-  if (session.role === "student") {
-    const member = await db.prepare(`SELECT 1 AS active FROM platform_student_entries s JOIN platform_class_entry c ON c.class_id = s.class_id
-      WHERE s.student_id = ?1 AND s.class_id = ?2 AND s.status = 'active' AND c.status = 'active'`)
-      .bind(session.id, classId).first();
-    if (!member) failure("active-student-required", 403);
-  }
+  if (session.role === "student") await requireStudentMembership(db, session);
 
   if (method === "POST" && session.role === "teacher") {
     const patch = settingsPatch(input.settings);
@@ -107,6 +110,18 @@ export async function classroomMissionWorkspace({ db, repository, session, metho
   if (method === "POST" && session.role === "student") {
     const id = text(input?.id, 120);
     if (!/^[\w-]{1,120}$/.test(id)) failure("invalid-entry-id");
+    if (input.kind === "rename-evidence") {
+      const title = text(input.title, 150);
+      if (!title) failure("evidence-label-required");
+      const evidenceClassId = text(input.evidenceClassId, 120);
+      if (!evidenceClassId) failure("invalid-evidence-class");
+      const result = await db.prepare(`UPDATE platform_mission_work SET content_json = json_set(content_json, '$.title', ?1)
+        WHERE student_id = ?2 AND class_id = ?3 AND entry_id = ?4 AND kind = 'evidence'
+        AND json_extract(content_json, '$.type') IN ('Photo', 'Video')`)
+        .bind(title, session.id, evidenceClassId, id).run();
+      if (!result.meta?.changes) failure("entry-not-found", 404);
+      return { saved: true, title };
+    }
     const content = workContent(input);
     const savedAt = Number.isSafeInteger(input.savedAt) && input.savedAt <= now && input.savedAt >= now - 8 * 86400000 ? input.savedAt : now;
     const result = await db.prepare(`INSERT INTO platform_mission_work (class_id, student_id, entry_id, kind, saved_at, content_json)
@@ -123,6 +138,22 @@ export async function classroomMissionWorkspace({ db, repository, session, metho
   }
 
   const reader = typeof db.withSession === "function" ? db.withSession("first-primary") : db;
+  if (session.role === "student" && query.get("kind") === "evidence") {
+    const before = Number(query.get("before")) || Number.MAX_SAFE_INTEGER;
+    const beforeClass = query.get("beforeClass") || "";
+    const beforeId = query.get("beforeId") || "";
+    const { results } = await reader.prepare(`WITH evidence AS (
+      SELECT class_id, entry_id, saved_at, content_json,
+        MIN(saved_at) OVER (PARTITION BY strftime('%Y', saved_at / 1000 - 14400, 'unixepoch', '-6 months')) AS yearFirstSavedAt
+      FROM platform_mission_work WHERE student_id = ?1 AND kind = 'evidence'
+    )
+    SELECT class_id AS classId, entry_id AS id, saved_at AS savedAt, content_json AS content, yearFirstSavedAt
+    FROM evidence WHERE (saved_at, class_id, entry_id) < (?2, ?3, ?4)
+    ORDER BY saved_at DESC, class_id DESC, entry_id DESC LIMIT 2`).bind(session.id, before, beforeClass, beforeId).all();
+    const entries = results.map(({ content, ...entry }) => ({ ...JSON.parse(content), ...entry }));
+    const last = entries.at(-1);
+    return { entries, next: entries.length === 2 ? { before: last.savedAt, beforeClass: last.classId, beforeId: last.id } : null };
+  }
   const record = await reader.prepare("SELECT settings_json FROM platform_mission_settings WHERE class_id = ?1").bind(classId).first();
   const settings = JSON.parse(record?.settings_json || "{}");
   const cutoff = Math.max(now - 8 * 86400000, Math.min(now, Number(query.get("since")) || now - 7 * 86400000));

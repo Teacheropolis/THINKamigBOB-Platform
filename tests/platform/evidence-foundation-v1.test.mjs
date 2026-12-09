@@ -63,3 +63,19 @@ test("weekly evidence persists for its student and class, and resets on Monday",
   assert.deepEqual(store.currentWeek(scope), []);
   assert.deepEqual(reopened.currentWeek(scope), []);
 });
+
+
+test("evidence folders use Eastern Mondays and retain prior school years", async () => {
+  const { evidenceWeekFolders } = await import("../../platform/scripts/evidence-foundation.mjs");
+  const first = Date.UTC(2026, 11, 7, 13);
+  const items = [
+    { id: "new", savedAt: Date.UTC(2026, 11, 21, 16), yearFirstSavedAt: first },
+    { id: "old", savedAt: Date.UTC(2026, 5, 12, 15) },
+  ];
+  const folders = evidenceWeekFolders(items, Date.UTC(2026, 11, 22));
+  assert.equal(folders[0].weeks[0].label, "Week 3 of Dec. 21, 2026");
+  assert.equal(folders[1].label, "2025-2026");
+  assert.equal(folders[1].current, false);
+  assert.equal(evidenceWeekFolders([{ savedAt: first }], first)[0].weeks[0].label, "Week 1 of Dec. 7, 2026");
+  assert.match(evidenceWeekFolders([{ savedAt: Date.UTC(2026, 11, 7, 2) }], first)[0].weeks[0].label, /Nov\. 30/);
+});
