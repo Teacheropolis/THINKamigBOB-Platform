@@ -4567,13 +4567,13 @@ function captainsLogStudentWeekMarkup(classId, studentId) {
   }).join("")}</ul></div></li>` : "";
   return `<section class="platform-captains-log-week-map" aria-labelledby="captains-log-week-map-title"><div><h3 id="captains-log-week-map-title">Your Week</h3><p><strong>${done} of ${required} done</strong> \xB7 ${remaining} left</p></div><p class="platform-captains-log-week-instruction">Complete the assigned prompts and ${choiceRequired ? `choose ${choiceRequired} more` : "follow the assigned days"}.</p><ol>${assignedPrompts}${choiceGroup}</ol><div class="platform-captains-log-student-timeline"><strong>Suggested plan</strong>${timeline.map((item) => `<p>${escapeHtml2(item)}</p>`).join("")}</div></section>`;
 }
-function studentReflectionMarkup(reflectionStatus, teacherActivities, reflectionOptions, classId) {
+function studentReflectionMarkup(reflectionStatus, teacherActivities, reflectionOptions, classId, studentId) {
   if (!reflectionStatus.required) return "";
   const due = new Date(reflectionActivityWindowStart(/* @__PURE__ */ new Date()) + 6 * 24 * 60 * 60 * 1e3);
   const dueLabel = due.toLocaleDateString(void 0, { weekday: "long", month: "short", day: "numeric" });
   const plan = weeklyReflections.captainLogPlan(classId);
-  const choices = weeklyReflections.captainLogChoices(classId, session.read().studentId);
-  const weekMap = captainsLogStudentWeekMarkup(classId, session.read().studentId);
+  const choices = weeklyReflections.captainLogChoices(classId, studentId);
+  const weekMap = captainsLogStudentWeekMarkup(classId, studentId);
   const promptChoice = choices.length > 1 ? `<label class="platform-student-prompt-choice">Choose a prompt<select name="promptId" required><option value="">Choose one</option>${choices.map((item) => `<option value="${escapeHtml2(item.promptId)}">${escapeHtml2(item.prompt)}</option>`).join("")}</select></label>` : `<input type="hidden" name="promptId" value="${escapeHtml2(choices[0]?.promptId ?? plan.promptId)}"><p class="platform-captains-log-prompt"><strong>${escapeHtml2(choices[0]?.prompt ?? plan.prompt)}</strong></p>`;
   const availableToday = weeklyReflections.captainLogAvailableToday(classId) && choices.length;
   return `<section class="platform-student-reflection platform-student-reflection-inline platform-student-zone platform-student-zone-review platform-student-trail-stop platform-student-trail-stop-right" data-reflection-state="${reflectionStatus.state}" aria-labelledby="reflection-check-title"><p class="platform-student-section-label">Step 4</p><div class="platform-student-step-heading"><img src="./assets/images/student-path/captains-log-brass-badge.png" alt=""><h2 id="reflection-check-title">Captain\u2019s Log</h2></div><p class="platform-student-status" data-weekly-reflection-status>${reflectionStatus.remaining === 0 ? `Done! ${reflectionStatus.completed} finished this week.` : `Exit ticket \xB7 ${reflectionStatus.remaining} left this week \xB7 Due ${escapeHtml2(dueLabel)}.`}</p>${weekMap}${reflectionStatus.remaining === 0 ? "" : availableToday ? `<details class="platform-student-reflection-form"><summary>Open Captain\u2019s Log</summary><form data-form="weekly-reflection" data-coaching-started-at="${Date.now()}" novalidate>${promptChoice}<label for="weekly-reflection-activity">Activity Worked On Today</label><select id="weekly-reflection-activity" name="activityChoice" required><option value="">Choose an activity</option>${teacherActivities.map((activity) => `<option value="${escapeHtml2(activity)}">${escapeHtml2(activity)}</option>`).join("")}<option value="__other__">Other activity \u2014 type my own</option></select><label data-reflection-other-activity hidden>Type the activity name<input name="activityOther" maxlength="120"></label><label for="weekly-reflection-progress">Mission Progress</label><select id="weekly-reflection-progress" name="progress" required>${reflectionOptions(REFLECTION_PROGRESS_OPTIONS)}</select><label for="weekly-reflection-response">Your answer</label><textarea id="weekly-reflection-response" name="explanation" minlength="10" maxlength="500" required></textarea><button class="platform-reflection-speech-button" type="button" data-action="reflection-dictate" aria-pressed="false">Speak Answer</button><button class="platform-reflection-speech-stop" type="button" data-action="reflection-dictate-stop" hidden>Stop Speaking</button><p class="platform-reflection-speech-status" data-reflection-speech-status role="status">Type or speak.</p><label>Did you improve your idea?<select name="improved" required>${reflectionOptions(REFLECTION_IMPROVEMENT_OPTIONS)}</select></label><label>Badge<select name="badge" required>${reflectionOptions(REFLECTION_BADGE_OPTIONS)}</select></label><label>Need help next class?<select name="help" required>${reflectionOptions(REFLECTION_HELP_OPTIONS)}</select></label><label>Could you help someone?<select name="helpOther" required>${reflectionOptions(REFLECTION_HELP_OTHER_OPTIONS)}</select></label><label>How did it go?<select name="rating" required>${reflectionOptions(REFLECTION_ACTIVITY_RATING_OPTIONS)}</select></label><section class="platform-bob-coaching" data-bob-coaching hidden aria-labelledby="bob-coaching-title"><h3 id="bob-coaching-title">Bob\u2019s Next Questions</h3><p>Show a little more of your thinking.</p><div data-bob-coaching-questions></div></section><button type="submit" data-weekly-reflection-submit>Continue with Bob</button><p class="platform-error" data-weekly-reflection-error role="alert" hidden></p></form></details>` : `<p class="platform-student-status">No Captain\u2019s Log is due today. Check the plan above for your next prompt.</p>`}</section>`;
@@ -4609,8 +4609,8 @@ function weeklyReflectionTeacherMarkup(classId) {
     </form>
   </section>`;
 }
-function weeklyEvidenceMarkup(state) {
-  const items = evidenceFoundation.currentWeek(state);
+function weeklyEvidenceMarkup(state, preview = false) {
+  const items = preview ? [] : evidenceFoundation.currentWeek(state);
   const dateLabel = new Intl.DateTimeFormat(void 0, { weekday: "short", month: "short", day: "numeric" });
   return `<section class="platform-weekly-evidence" data-weekly-evidence aria-labelledby="weekly-evidence-title">
     <h3 id="weekly-evidence-title">My Evidence This Week</h3>
@@ -4620,10 +4620,11 @@ function weeklyEvidenceMarkup(state) {
   }).join("")}</ul>` : "<p>Photos, videos, and other evidence you save this week will appear here.</p>"}
   </section>`;
 }
-function evidenceCaptureMarkup() {
-  const activity = escapeHtml2(currentEvidenceActivity() || "No activity set");
-  const items = evidenceFoundation.timeline(session.read()).filter((item) => !productionIdentityConfig.enabled || item.savedAt);
-  const draft = evidenceDraft;
+function evidenceCaptureMarkup(state = session.read(), preview = false) {
+  const activity = escapeHtml2((preview ? missionSettings(state.classId).activity : currentEvidenceActivity()) || "No activity set");
+  const items = preview ? [] : evidenceFoundation.timeline(state).filter((item) => !productionIdentityConfig.enabled || item.savedAt);
+  const draft = preview ? null : evidenceDraft;
+  const logOpen = !preview && evidenceLogOpen;
   const inputAccept = draft?.type === EVIDENCE_TYPES.VIDEO ? "video/*" : draft?.type === EVIDENCE_TYPES.MORE ? "*/*" : "image/*";
   const needsFile = draft && ![EVIDENCE_TYPES.REFLECTION, EVIDENCE_TYPES.SLIDES].includes(draft.type);
   return `
@@ -4632,7 +4633,7 @@ function evidenceCaptureMarkup() {
       <div class="platform-evidence-actions" aria-label="Add evidence">
         ${["Photo", "Screenshot", "Video", "Reflection", "More Evidence"].map((type) => `<button type="button" data-action="evidence-start" data-evidence-type="${type}">${type}</button>`).join("")}
         <button type="button" data-action="evidence-start" data-evidence-type="Google Slides">Google Slides</button>
-        <button class="platform-button platform-button-secondary" type="button" data-action="evidence-open-log" aria-controls="student-evidence-log" aria-expanded="${evidenceLogOpen}">${evidenceLogOpen ? "Close Evidence Log" : "Open Evidence Log"}</button>
+        <button class="platform-button platform-button-secondary" type="button" data-action="evidence-open-log" aria-controls="student-evidence-log" aria-expanded="${logOpen}">${logOpen ? "Close Evidence Log" : "Open Evidence Log"}</button>
       </div>
       <div class="platform-evidence-drop" tabindex="0">
         Drop a file from Files here, or press Ctrl+V to paste an image.
@@ -4653,8 +4654,8 @@ function evidenceCaptureMarkup() {
         <div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-action="evidence-save">Save Evidence</button>${draft.hasSelection ? `<button class="platform-button platform-button-secondary" type="button" data-action="evidence-retake">Retake</button>` : ""}<button class="platform-button platform-button-secondary" type="button" data-action="evidence-cancel">Cancel</button></div>
         <p class="platform-error" data-evidence-error role="alert" hidden></p>
       </section>` : ""}
-      <p class="platform-evidence-notice" role="status" aria-live="polite">${escapeHtml2(evidenceNotice)}</p>
-      <section class="platform-evidence-log" id="student-evidence-log" aria-labelledby="evidence-log-title"${evidenceLogOpen ? "" : " hidden"}>
+      <p class="platform-evidence-notice" role="status" aria-live="polite">${escapeHtml2(preview ? "" : evidenceNotice)}</p>
+      <section class="platform-evidence-log" id="student-evidence-log" aria-labelledby="evidence-log-title"${logOpen ? "" : " hidden"}>
         <div>${productionIdentityConfig.enabled ? "" : '<p class="platform-stem-work-label">Fictional pilot data</p>'}<h4 id="evidence-log-title" tabindex="-1">Evidence Timeline</h4></div>
         <ol>${items.map((item) => `<li><span class="platform-evidence-type">${escapeHtml2(item.type)}</span><div><strong>${escapeHtml2(item.title)}</strong><p>${escapeHtml2(item.activity)} \xB7 ${escapeHtml2(item.time)}</p><small>${escapeHtml2(item.detail)}</small></div></li>`).join("")}</ol>
       </section>
@@ -4782,8 +4783,8 @@ function googleConnectionPreviewMarkup() {
 function currentClassCodeMarkup(classroom) {
   return classroom?.classCode ? `<strong data-current-class-code>${escapeHtml2(classroom.classCode)}</strong>` : "<span data-current-class-code>Open Roster to set up</span>";
 }
-function shell(content, { title: title2, eyebrow = "Platform Foundation", subtitle = "", headingAction = "", signedIn = false, teacherContext = null } = {}) {
-  document.title = `${title2} | THINKamigBOB`;
+function shell(content, { title: title2, eyebrow = "Platform Foundation", subtitle = "", headingAction = "", signedIn = false, teacherContext = null, preview = false } = {}) {
+  if (!preview) document.title = `${title2} | THINKamigBOB`;
   const activeTeacherRoute = currentRoute();
   return `
     <header class="platform-header">
@@ -5052,7 +5053,7 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
     <button class="platform-button platform-button-secondary" type="button" data-action="print-current-roster">Print Class Roster &amp; Private Codes</button>
     <template data-print-class-roster><h1>${escapeHtml2(roster.name)}</h1><p>Teacher copy \xB7 Private sign-in codes</p>
       <table><thead><tr><th>Student name</th><th>Bob Name</th><th>Private code</th></tr></thead><tbody>${printRows}</tbody></table></template>
-    <form data-form="class-roster-change"><button type="submit" name="operation" value="archive-class">Archive This Class</button></form>
+    <form data-form="class-roster-change"><button class="platform-archive-class-button" type="submit" name="operation" value="archive-class">Archive This Class</button></form>
     <p data-roster-status role="status">${escapeHtml2(message)}</p>
     ${pending ? `<p><strong>${pending} Bob Name ${pending === 1 ? "request" : "requests"} to review</strong></p>` : ""}
     ${issued ? `<div class="platform-roster-issued" data-roster-issued>
@@ -5557,11 +5558,11 @@ function teacherMissionRouteMarkup(classId) {
     <nav class="platform-student-quest-path" aria-label="Mission steps in order">
       ${TEACHER_MISSION_STEPS.map(({ id, icon, title: title2 }, index) => {
     const current = id === selectedTeacherMissionStep;
-    return `<a class="platform-student-quest-stop${current ? " is-current" : ""}" href="#${id}"${current ? ' aria-current="step"' : ""}>
+    return `<button type="button" class="platform-student-quest-stop${current ? " is-current" : ""}" data-action="jump-to-teacher-mission-step" data-step-id="${id}"${current ? ' aria-current="step"' : ""}>
           <span class="platform-student-quest-number">${index + 1}</span>
           <img class="platform-student-quest-icon" src="./assets/images/student-path/${icon}-brass-badge.png" alt="">
           <strong>${title2}</strong><small>${escapeHtml2(summaries[index])}</small>
-        </a>`;
+        </button>`;
   }).join("")}
     </nav>
   </section>`;
@@ -5650,18 +5651,40 @@ function classroomToolsChooserMarkup(classId, teacherId, tools) {
     </form>
   </details>`;
 }
-function classroomStudentPreviewMarkup(classId, tools) {
-  const goals = missionSettings(classId).goals ?? [];
-  return `<details class="platform-classroom-tools-chooser">
-    <summary>Preview Student View</summary>
-    <div class="platform-classroom-preview">
-      ${tools.directions ? `<section><h3>Mission Briefing</h3>${missionGoalsMarkup(goals)}${activityDirectionsStudentMarkup(classId)}</section>` : ""}
-      ${tools.extras ? `<section><h3>Inventor\u2019s Workshop</h3><p>${(missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme)).length} machines and ${missionSettings(classId).sidePaths?.length ?? 0} Side Path activities available.</p></section>` : ""}
-      ${tools.backup && backupAssignments.get(classId)?.status === "released" ? `<section><h3>Backup Activity</h3><p>${escapeHtml2(backupAssignments.get(classId).title)}</p></section>` : ""}
-      <section><h3>Evidence Vault</h3><p>${escapeHtml2(currentEvidenceActivity() || "Students can add evidence from today\u2019s activity.")}</p></section>
-      ${tools.reflection ? "<section><h3>Captain\u2019s Log</h3><p>Students see their assigned prompts.</p></section>" : ""}
-    </div>
-  </details>`;
+function classroomStudentPreviewMarkup() {
+  return `<div class="platform-classroom-tools-chooser">
+    <button class="platform-button platform-button-secondary" type="button" data-action="open-todays-student-preview">Preview Student View</button>
+    <dialog class="platform-todays-student-preview" aria-labelledby="todays-student-preview-title">
+      <header><div><h2 id="todays-student-preview-title">Today\u2019s Student View</h2><p>Preview as a sample student. No student work is shown or saved.</p></div>
+        <form method="dialog"><button class="platform-button platform-button-secondary" type="submit">Close Preview</button></form>
+      </header>
+      <iframe title="Student dashboard preview" sandbox></iframe>
+    </dialog>
+  </div>`;
+}
+function showTodaysStudentPreview(trigger) {
+  const classroom = currentTeacherClass(session.read().teacherId);
+  const dialog = trigger.parentElement.querySelector("dialog");
+  if (!classroom || !dialog) return;
+  const preview = document.createElement("template");
+  const state = { role: PLATFORM_ROLES.STUDENT, classId: classroom.id, studentId: "student-today-preview" };
+  preview.innerHTML = studentDashboardView(state, { previewClass: classroom });
+  preview.content.querySelectorAll("a[href]").forEach((link) => {
+    const href = link.getAttribute("href");
+    if (href.startsWith("#") && !href.startsWith("#/")) link.href = `about:srcdoc${href}`;
+    else {
+      link.removeAttribute("href");
+      link.setAttribute("aria-disabled", "true");
+    }
+  });
+  preview.content.querySelectorAll("button, input[type=file]").forEach((control) => {
+    control.disabled = true;
+  });
+  const styles = [...document.querySelectorAll('link[rel="stylesheet"]')].map((link) => `<link rel="stylesheet" href="${escapeHtml2(link.href)}">`).join("");
+  dialog.querySelector("iframe").srcdoc = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1"><title>Student dashboard preview</title>${styles}</head>
+    <body class="platform-app"><div class="platform-root">${preview.innerHTML}</div></body></html>`;
+  dialog.showModal();
 }
 function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBank, className, tools) {
   if (!classId) return "<p>Select a class to plan its mission.</p>";
@@ -5781,7 +5804,7 @@ function teacherDashboardView(state) {
             <p data-classroom-window-status role="status"></p>
           </details>` : ""}
           ${classroomToolsChooserMarkup(classRecord?.id, state.teacherId, classroomTools)}
-          ${classRecord ? classroomStudentPreviewMarkup(classRecord.id, classroomTools) : ""}
+          ${classRecord ? classroomStudentPreviewMarkup() : ""}
           <form class="platform-class-readiness-panel" data-form="class-readiness" hidden>
             <div class="platform-class-readiness-heading"><div><p class="platform-command-label">Quick class setup</p><h3>Settings for ${escapeHtml2(className)}</h3><p>These choices stay with this class when you move to another period and return later.</p></div><button type="button" data-action="close-class-readiness">Minimize Quick Setup</button></div>
             <label>Today\u2019s plan<select name="mission" data-readiness-setting="mission"><option value="previous"${readiness.mission === "previous" ? " selected" : ""}>Continue current settings</option><option value="new"${readiness.mission === "new" ? " selected" : ""}>Start a new mission</option><option value="none"${readiness.mission === "none" ? " selected" : ""}>No mission needed today</option></select></label>
@@ -6291,14 +6314,14 @@ function teacherClassesView(state) {
     teacherContext: { teacherName, className, periodLabel }
   });
 }
-function studentTwoWeekCalendarMarkup() {
+function studentTwoWeekCalendarMarkup(state, preview = false) {
   const today = /* @__PURE__ */ new Date();
   today.setHours(12, 0, 0, 0);
   const thisWeekStart = new Date(today);
   thisWeekStart.setDate(today.getDate() - (today.getDay() + 6) % 7);
   const pastWeekStart = new Date(thisWeekStart);
   pastWeekStart.setDate(thisWeekStart.getDate() - 7);
-  const evidence = evidenceFoundation.timeline(session.read());
+  const evidence = preview ? [] : evidenceFoundation.timeline(state);
   const todayWork = evidence.filter((item) => /^(?:Today|Saved just now)/i.test(item.time));
   const yesterdayWork = evidence.filter((item) => /^Yesterday/i.test(item.time));
   const sameDay = (left, right) => left.toDateString() === right.toDateString();
@@ -6344,10 +6367,10 @@ function studentBobNameMarkup(state) {
     <p data-student-bob-status role="status"></p>
   </details>`;
 }
-function studentDashboardView(state) {
-  weeklyReflections.recordStudentVisit(state.classId, state.studentId);
+function studentDashboardView(state, { previewClass } = {}) {
+  if (!previewClass) weeklyReflections.recordStudentVisit(state.classId, state.studentId);
   const student = getStudentById(state.studentId);
-  const classRecord = getClassById(state.classId);
+  const classRecord = previewClass ?? getClassById(state.classId);
   const classResourceState = classResourceSharing.read(state.classId);
   const activeClassResources = classResourceState.activeResources;
   const assignedResearch = readTeacherAssignedResearch(state.classId);
@@ -6370,9 +6393,9 @@ function studentDashboardView(state) {
     todaysMission.read().title
   ].filter(Boolean))];
   const reflectionOptions = (options) => `<option value="">Choose one</option>${options.map((option) => `<option value="${escapeHtml2(option)}">${escapeHtml2(option)}</option>`).join("")}`;
-  const assignedReflection = studentReflectionMarkup(reflectionStatus, teacherActivities, reflectionOptions, state.classId);
+  const assignedReflection = studentReflectionMarkup(reflectionStatus, teacherActivities, reflectionOptions, state.classId, state.studentId);
   const finishMarkup = assignedReflection || `<section class="platform-student-finish platform-student-zone platform-student-zone-review platform-student-trail-stop platform-student-trail-stop-right" aria-labelledby="reflection-check-title"><p class="platform-student-section-label">Step 4</p><div class="platform-student-step-heading"><img src="./assets/images/student-path/captains-log-brass-badge.png" alt=""><h2 id="reflection-check-title">Captain\u2019s Log</h2></div><p>Mission complete for today!</p></section>`;
-  const rawStudentName = productionStudentDisplayLabel || student?.displayName || "Student";
+  const rawStudentName = previewClass ? "Sample Student" : productionStudentDisplayLabel || student?.displayName || "Student";
   const studentName = escapeHtml2(rawStudentName);
   const className = escapeHtml2(classRecord?.displayName ?? "STEM Class");
   return shell(`
@@ -6390,7 +6413,7 @@ function studentDashboardView(state) {
         </form>
       </details>` : ""}
       <div class="platform-student-header-tools">
-        ${studentClassLimerickMarkup(state.classId)}
+        ${previewClass ? "" : studentClassLimerickMarkup(state.classId)}
         <aside${classroomTools.timer ? "" : " hidden"} class="platform-student-pomodoro-status" data-student-pomodoro-status aria-live="polite">
           <span class="platform-student-pomodoro-dot" data-student-pomodoro-color="${timerPhase?.color ?? "default"}" aria-hidden="true"></span>
           <div><strong data-student-pomodoro-phase>${escapeHtml2(timerPhase?.name ?? "Today\u2019s Engineering Time")}</strong><small>Current class phase</small></div>
@@ -6416,8 +6439,8 @@ function studentDashboardView(state) {
       <section${classroomTools.directions ? "" : " hidden"} class="platform-student-goal platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-left" aria-labelledby="current-goal-title">
         <p class="platform-student-section-label">Step 1</p>
         <div class="platform-student-step-heading"><img src="./assets/images/student-path/mission-briefing-brass-badge.png" alt=""><h2 id="current-goal-title">Mission Briefing</h2></div>
-        ${missionSettings(state.classId).goals ? missionGoalsMarkup(missionSettings(state.classId).goals) : '<div data-pb002j-current-goal><p class="platform-student-empty-state">Checking your goal\u2026</p></div>'}
-        ${classroomTools.directions ? weeklyEvidenceMarkup(state) : ""}
+        ${missionSettings(state.classId).goals ? missionGoalsMarkup(missionSettings(state.classId).goals) : previewClass ? "<p>No mission goal has been shared yet.</p>" : '<div data-pb002j-current-goal><p class="platform-student-empty-state">Checking your goal\u2026</p></div>'}
+        ${classroomTools.directions ? weeklyEvidenceMarkup(state, Boolean(previewClass)) : ""}
         <div${classroomTools.reflection ? "" : " hidden"} class="platform-student-captains-log-brief" data-captains-log-obligation="${promptGate ? "due" : "clear"}">
           <strong>Captain\u2019s Log: ${reflectionStatus.remaining} prompt${reflectionStatus.remaining === 1 ? "" : "s"} left this week</strong>
           <p>${promptGate ? captainLogObligations.choiceDue ? `Choose and finish ${captainLogObligations.choiceDue} prompt${captainLogObligations.choiceDue === 1 ? "" : "s"} today.` : "A prompt from a day you attended still needs to be finished." : reflectionStatus.remaining ? "Watch the class phase. Complete a prompt during the yellow phase or final 10 minutes." : "Your Captain\u2019s Log is complete for this week."}</p>
@@ -6436,8 +6459,8 @@ function studentDashboardView(state) {
         ${showWorkshop || classroomTools.reflection ? '<p class="platform-student-section-label">Step 3</p>' : ""}
         <div class="platform-student-step-heading"><img src="./assets/images/student-path/evidence-vault-brass-badge.png" alt=""><h2 id="evidence-connections-title">Evidence Vault</h2></div>
         <p>Add evidence.</p>
-        ${evidenceCaptureMarkup()}
-        ${classroomTools.directions ? "" : weeklyEvidenceMarkup(state)}
+        ${evidenceCaptureMarkup(state, Boolean(previewClass))}
+        ${classroomTools.directions ? "" : weeklyEvidenceMarkup(state, Boolean(previewClass))}
       </section>
 
       <a${classroomTools.reflection ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#reflection-check-title" aria-label="Go to step 4, Captain\u2019s Log"><span>Next: Captain\u2019s Log</span><b aria-hidden="true">\u2198</b></a>
@@ -6454,7 +6477,7 @@ function studentDashboardView(state) {
       <details class="platform-student-later">
         <summary>Archive Room</summary>
         <p>Calendar and saved work</p>
-        ${studentTwoWeekCalendarMarkup()}
+        ${studentTwoWeekCalendarMarkup(state, Boolean(previewClass))}
       <section class="platform-stem-work platform-student-zone platform-student-zone-work" aria-labelledby="stem-work-title">
         <div class="platform-student-section-heading">
           <p class="platform-student-section-label">Saved work</p>
@@ -6496,7 +6519,7 @@ function studentDashboardView(state) {
       </section>
       </details>
     </div>
-  `, { title: "Student Home", eyebrow: "Student Dashboard", signedIn: true });
+  `, { title: "Student Home", eyebrow: "Student Dashboard", signedIn: !previewClass, preview: Boolean(previewClass) });
 }
 function viewForRoute(route, state) {
   switch (route) {
@@ -11632,16 +11655,6 @@ async function handleClick(event) {
       event.preventDefault();
       const section = gated ? document.getElementById("reflection-check-title") : destination;
       if (section) {
-        const teacherRoute = sectionLink.closest(".platform-teacher-mission-route");
-        if (teacherRoute && section.matches("[data-mission-step]")) {
-          selectedTeacherMissionStep = section.id;
-          teacherRoute.querySelectorAll(".platform-student-quest-stop").forEach((stop) => {
-            const current = stop === sectionLink;
-            stop.classList.toggle("is-current", current);
-            if (current) stop.setAttribute("aria-current", "step");
-            else stop.removeAttribute("aria-current");
-          });
-        }
         section.setAttribute("tabindex", "-1");
         section.focus({ preventScroll: true });
         section.scrollIntoView({ block: "start" });
@@ -11650,6 +11663,27 @@ async function handleClick(event) {
     }
   }
   if (!action) return;
+  if (action.dataset.action === "jump-to-teacher-mission-step") {
+    const route = action.closest(".platform-teacher-mission-route");
+    const section = document.getElementById(action.dataset.stepId);
+    if (!route || !section?.matches("[data-mission-step]")) return;
+    selectedTeacherMissionStep = section.id;
+    section.hidden = false;
+    route.querySelectorAll("[data-step-id]").forEach((button) => {
+      const current = button === action;
+      button.classList.toggle("is-current", current);
+      if (current) button.setAttribute("aria-current", "step");
+      else button.removeAttribute("aria-current");
+    });
+    section.tabIndex = -1;
+    section.focus({ preventScroll: true });
+    section.scrollIntoView({ block: "start" });
+    return;
+  }
+  if (action.dataset.action === "open-todays-student-preview") {
+    showTodaysStudentPreview(action);
+    return;
+  }
   if (action.dataset.action === "start-due-captains-log") {
     const reminder = document.querySelector("[data-student-captains-log-reminder]");
     if (reminder) reminder.hidden = true;

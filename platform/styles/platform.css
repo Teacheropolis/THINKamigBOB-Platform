@@ -3176,3 +3176,27 @@ strong[data-current-class-code],
 .platform-student-recovery label { display: grid; gap: 0.35rem; margin-block: 0.65rem; }
 .platform-student-recovery select { min-height: 2.75rem; padding: 0.45rem 0.6rem; }
 .platform-student-recovery [role="status"]:empty { display: none; }
+
+.platform-main .platform-archive-class-button {
+  padding: 0.55rem 0.8rem;
+  border: 2px solid #a54840;
+  border-radius: 0.45rem;
+  color: #7d2d27;
+  background: #fff;
+}
+.platform-main .platform-archive-class-button:hover:not(:disabled) { background: #fff1ed; border-color: #a54840; }
+
+.platform-todays-student-preview {
+  width: min(95vw, 100rem);
+  max-width: none;
+  max-height: 94vh;
+  padding: 0;
+  border: 2px solid var(--platform-blue);
+  border-radius: 0.9rem;
+  color: var(--platform-ink);
+  background: var(--platform-surface);
+}
+.platform-todays-student-preview::backdrop { background: #102f45bc; }
+.platform-todays-student-preview > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.65rem; padding: 0.85rem 1rem; }
+.platform-todays-student-preview :is(h2, p) { margin: 0; }
+.platform-todays-student-preview > iframe { display: block; width: 100%; height: 76vh; border: 0; border-top: 1px solid var(--platform-border); }

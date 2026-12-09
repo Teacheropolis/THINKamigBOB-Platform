@@ -28,7 +28,7 @@ test("teacher Today view links to protected class management", () => {
 });
 
 test("Create a Classroom lives on the dedicated Manage Classes screen", () => {
-  const classes = between("function teacherClassesView(state)", "function studentDashboardView(state)");
+  const classes = between("function teacherClassesView(state)", "function studentDashboardView(");
   assert.match(classes, /id="class-management-title">Manage Classes/);
   assert.match(classes, /\$\{classroomSetupMarkup\(\)\}/);
   assert.match(classes, /\$\{teacherSetupMarkup\(\)\}/);
@@ -49,7 +49,7 @@ test("Create a Classroom lives on the dedicated Manage Classes screen", () => {
 });
 
 test("Manage Classes prioritizes existing settings and keeps new class setup collapsed", () => {
-  const classes = between("function teacherClassesView(state)", "function studentDashboardView(state)");
+  const classes = between("function teacherClassesView(state)", "function studentDashboardView(");
   for (const label of ["Existing Class Settings", "Schedule", "Reuse Setup", "Connections"]) assert.match(classes, new RegExp(label));
   assert.ok(classes.indexOf("classRosterPanelMarkup") < classes.indexOf("classTimerScheduleMarkup"));
   assert.ok(classes.indexOf("classSetupSharingMarkup") < classes.indexOf("classroomSetupMarkup"));
@@ -62,4 +62,16 @@ test("Manage Classes prioritizes existing settings and keeps new class setup col
   assert.match(app, /Optional Timer &amp; Message Settings/);
   assert.match(classes, /<details class="platform-manage-advanced"/);
   assert.match(css, /\.platform-manage-class-flow \{ display: grid;/);
+});
+
+test("teacher preview uses the student dashboard renderer without a student session", () => {
+  const preview = between("function showTodaysStudentPreview", "function teacherMissionWorkspaceMarkup");
+  const student = between("function studentDashboardView(", "function viewForRoute");
+  assert.match(preview, /currentTeacherClass\(session\.read\(\)\.teacherId\)/);
+  assert.match(preview, /studentDashboardView\(state, \{ previewClass: classroom \}\)/);
+  assert.match(preview, /student-today-preview/);
+  assert.match(student, /if \(!previewClass\) weeklyReflections\.recordStudentVisit/);
+  assert.match(app, /<iframe title="Student dashboard preview" sandbox>/);
+  assert.match(app, /data-action="jump-to-teacher-mission-step" data-step-id=/);
+  assert.match(app, /section\.hidden = false;\s+route\.querySelectorAll\("\[data-step-id\]"\)/);
 });
