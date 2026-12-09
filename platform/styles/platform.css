@@ -3337,10 +3337,9 @@ strong[data-current-class-code],
 
 .platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview {
   color: var(--platform-navy);
-  border-color: #d6c8ae;
-  border-top-color: #4d6879;
-  border-left-color: #4d6879;
-  background: var(--classroom-ivory, #fffaf0);
+  border-color: #a88a67;
+  border-left-width: 2px;
+  background: #315a57;
 }
 
 #platform-main.platform-main:has(> .platform-teacher-mission-layout) > .platform-page-heading {
@@ -3434,3 +3433,16 @@ strong[data-current-class-code],
 #teacher-mission-workshop .platform-todays-lesson-sections { gap: 1rem; }
 #student-todays-activities { gap: clamp(1rem, 2.4vw, 1.6rem); }
 #student-todays-activities [aria-labelledby="student-side-paths-title"] { margin-block: 1.3rem 0.85rem; background: #f0f7fb; }
+
+.platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview > div:first-child,
+.platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview > div:first-child :is(h2, p) {
+  color: #fffaf0;
+}
+
+.platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview > div:first-child .platform-command-label {
+  color: #f2d8a2;
+}
+
+.platform-teacher-mission-layout .platform-teacher-overview > .platform-classroom-tools-chooser {
+  background: var(--classroom-ivory, #fffaf0);
+}
