@@ -8568,7 +8568,7 @@ async function saveEvidenceDraft() {
     return;
   }
   const label = document.querySelector("[data-evidence-label-input]")?.value.trim();
-  const liveMedia = productionIdentityConfig.enabled && state.studentId !== "student-preview-1" && isCameraEvidence(draft.type) && draft.file;
+  const liveMedia = missionWorkspaceByClass.get(state.classId)?.evidenceMediaAvailable === true && isCameraEvidence(draft.type) && draft.file;
   if (liveMedia) {
     const supported = draft.type === EVIDENCE_TYPES.PHOTO ? /^(image\/(jpeg|png|webp|gif))$/ : /^(video\/(webm|mp4|quicktime))$/;
     if (draft.file.size > 40 * 1024 * 1024 || !supported.test(draft.file.type.split(";")[0])) {

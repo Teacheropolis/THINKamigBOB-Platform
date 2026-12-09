@@ -169,6 +169,7 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
           const result = await classroomMissionWorkspace({ db: env.AUTH_DB, repository, session,
             method: request.method, query: new URL(request.url).searchParams,
             input: request.method === "POST" ? await body(request) : null, now: now() });
+          if (session?.role === "student" && result.settings) result.evidenceMediaAvailable = Boolean(env.STUDENT_EVIDENCE_MEDIA);
           return json(200, result);
         }
 
