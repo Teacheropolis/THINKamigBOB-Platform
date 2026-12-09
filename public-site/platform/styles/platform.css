@@ -2401,6 +2401,11 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 .platform-main button:is([data-action^="close-"], [data-action^="return-"], [data-action^="remove-"], [data-action^="delete-"], [data-action^="clear-"]):not(:disabled) { box-shadow: none; }
 
 /* Visual area map: consistent colors make teacher and student workspaces scannable. */
+.platform-visual-zone, #teacher-live-lesson-dashboard .platform-current-class-plan {
+  --zone-background: initial;
+  --zone-border: initial;
+  --zone-top-border: initial;
+}
 .platform-visual-zone { --zone-color: var(--platform-green); --zone-soft: #edf8f2; }
 .platform-zone-today { --zone-color: #2d7d5b; --zone-soft: #e8f6ee; }
 .platform-zone-present, #teacher-live-lesson-dashboard .platform-current-class-plan { --zone-color: #17698e; --zone-soft: #e8f5fa; }
@@ -2409,9 +2414,9 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 .platform-zone-review { --zone-color: #b57a09; --zone-soft: #fff6dc; }
 .platform-zone-settings { --zone-color: #657780; --zone-soft: #eef2f4; }
 .platform-visual-zone, #teacher-live-lesson-dashboard .platform-current-class-plan {
-  border-color: color-mix(in srgb, var(--zone-color) 42%, white) !important;
-  border-top: 8px solid var(--zone-color) !important;
-  background: linear-gradient(145deg, #fff 0%, var(--zone-soft) 100%) !important;
+  border-color: var(--zone-border, color-mix(in srgb, var(--zone-color) 42%, white)) !important;
+  border-top: var(--zone-top-border, 8px solid var(--zone-color)) !important;
+  background: var(--zone-background, linear-gradient(145deg, #fff 0%, var(--zone-soft) 100%)) !important;
 }
 .platform-visual-zone > .platform-command-label, .platform-visual-zone .platform-command-label,
 #teacher-live-lesson-dashboard .platform-command-label { color: var(--zone-color); }
@@ -3336,10 +3341,11 @@ strong[data-current-class-code],
 }
 
 .platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview {
+  --zone-background: #315a57;
+  --zone-border: #a88a67;
+  --zone-top-border: 3px solid #a88a67;
   color: var(--platform-navy);
-  border-color: #a88a67;
   border-left-width: 2px;
-  background: #315a57;
 }
 
 #platform-main.platform-main:has(> .platform-teacher-mission-layout) > .platform-page-heading {
