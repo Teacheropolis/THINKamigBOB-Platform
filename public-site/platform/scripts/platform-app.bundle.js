@@ -5574,7 +5574,7 @@ function teacherAuxiliaryMachinesMarkup(classId) {
     <p>Check which machines students can open from Inventor\u2019s Workshop.</p>
     <form data-form="teacher-mission-tools">
       <div class="platform-teacher-machine-grid">${STUDENT_WORKSHOP_TOOLS.map(({ name, theme }) => `<label><input type="checkbox" name="tool" value="${theme}"${selected.includes(theme) ? " checked" : ""}>
-          <img src="./assets/images/workshop-launcher/${theme}-title.webp" alt=""><span>${escapeHtml2(name)}</span></label>`).join("")}</div>
+          <img src="./assets/images/workshop-launcher/${theme}-title.webp" alt="${escapeHtml2(name)}"></label>`).join("")}</div>
       <button type="submit">Save Auxiliary Machines</button>
       <p data-mission-settings-status role="status"></p>
     </form>

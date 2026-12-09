@@ -2698,7 +2698,8 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 }
 
 .platform-teacher-machine-grid label {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 0.65rem;
   padding: 0.7rem;
@@ -2707,6 +2708,7 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
   border: 2px solid #a8bdcf;
   border-radius: 0.65rem;
   text-decoration: none;
+  cursor: pointer;
 }
 
 .platform-teacher-mission-route {
@@ -2762,11 +2764,6 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
   color: var(--teacher-mission-color);
 }
 
-.platform-teacher-machine-grid label {
-  flex-wrap: wrap;
-  cursor: pointer;
-}
-
 .platform-teacher-machine-grid label:has(input:checked) {
   border-color: var(--teacher-mission-color);
   background: #e8f5fa;
@@ -2774,14 +2771,12 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 }
 
 .platform-teacher-machine-grid img {
-  width: min(100%, 7rem);
-  max-height: 2.3rem;
+  display: block;
+  width: 100%;
+  max-width: 18rem;
+  height: clamp(3rem, 4.5vw, 4.75rem);
   object-fit: contain;
-}
-
-.platform-teacher-machine-grid label span {
-  flex-basis: 100%;
-  font-size: var(--platform-small-text);
+  object-position: left center;
 }
 
 #teacher-mission-data {
