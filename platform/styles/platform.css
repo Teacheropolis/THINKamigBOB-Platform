@@ -3587,3 +3587,26 @@ strong[data-current-class-code],
   .platform-student-quest-path::before { top: 1rem; bottom: 1rem; left: 1.6rem; width: .4rem; height: auto; background: repeating-linear-gradient(180deg, #563817 0 .8rem, transparent .8rem 1.25rem); }
   .platform-student-quest-stop:nth-child(even) { margin-top: 0; }
 }
+
+.platform-lesson-priority,
+.platform-workshop-start-rule {
+  color: #543709;
+  background: #fff0c9;
+  border-radius: .4rem;
+  padding: .3rem .6rem;
+  font-weight: 750;
+}
+
+.platform-lesson-priority { display: inline-block; }
+.platform-lesson-drag { cursor: grab; }
+.platform-lesson-drag:active { cursor: grabbing; }
+.platform-workshop-start-settings {
+  display: grid;
+  gap: 1.25rem;
+  padding: 1rem;
+  border: 1px solid var(--platform-border);
+  border-radius: .7rem;
+}
+
+.platform-workshop-start-settings select { max-width: 100%; margin-block: .4rem .8rem; }
+.platform-todays-lesson .platform-class-readiness-panel { margin-block: .75rem; }

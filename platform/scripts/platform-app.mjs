@@ -1150,7 +1150,8 @@ function suggestedClassTimeline(classId) {
 function todaysGoalInputsMarkup(classId) {
   const profile = classSetupProfiles.profile(classId) ?? {};
   const automatic = automaticGoalsForClass(classId);
-  const goals = (profile.todayGoalsMode === "custom" ? (profile.todayGoals ?? []) : automatic).map(iCanGoal).filter(Boolean);
+  const savedGoals = missionSettings(classId).goals;
+  const goals = (savedGoals ?? (profile.todayGoalsMode === "custom" ? profile.todayGoals ?? [] : automatic)).map(iCanGoal).filter(Boolean);
   return `<div class="platform-quick-goals" data-quick-goals data-goals-mode="${profile.todayGoalsMode === "custom" ? "custom" : "automatic"}"><div><h4>Today’s “I Can” Goals</h4><p>${profile.todayGoalsMode === "custom" ? "Teacher-edited student goals" : "Suggested automatically from the class grade, mission goal, and selected activities"}</p><p class="platform-quick-goals-timeline"><strong>Suggested timeline:</strong> ${escapeHtml(suggestedClassTimeline(classId))}</p></div><div data-quick-goal-list>${goals.length ? goals.map((goal, index) => `<label>I Can Goal ${index + 1}<span><input name="todayGoal" maxlength="90" value="${escapeHtml(goal)}"><button type="button" data-action="delete-quick-goal" aria-label="Delete I Can goal ${index + 1}">Delete</button></span></label>`).join("") : `<p data-no-quick-goals>No goal is currently assigned.</p>`}</div><button type="button" data-action="add-quick-goal">+ Add an I Can Goal</button></div>`;
 }
 
@@ -1304,17 +1305,86 @@ function directionResourceEditorRow(resource = { mediaType: "image", url: "" }) 
   return `<div class="platform-direction-resource-row"><label>Type<select name="resourceType">${Object.entries(labels).map(([value, label]) => `<option value="${value}"${resource.mediaType === value ? " selected" : ""}>${label}</option>`).join("")}</select></label><label>Student-facing title<input name="resourceTitle" maxlength="100" placeholder="Example: Bridge design slides" value="${escapeHtml(resource.title || "")}"></label><label>Link or platform address<input name="resourceUrl" type="text" placeholder="https://… or ../index.html" value="${escapeHtml(resource.url || "")}"></label><div class="platform-direction-actions"><button type="button" data-action="move-direction-resource" data-offset="-1" aria-label="Move resource up">↑</button><button type="button" data-action="move-direction-resource" data-offset="1" aria-label="Move resource down">↓</button><button type="button" data-action="remove-direction-resource">Remove</button></div></div>`;
 }
 
+const WORKSHOP_START_OPTIONS = {
+  anytime: "Start anytime",
+  "after-starred": "Start after you finish the starred activities",
+  "teacher-signal": "Start when your teacher says to start",
+};
+
+function workshopStartSelect(classId, group) {
+  const selected = missionSettings(classId)[group] ?? "anytime";
+  return `<label>When students may start<select name="startRule">${Object.entries(WORKSHOP_START_OPTIONS).map(([value, label]) =>
+    `<option value="${value}"${value === selected ? " selected" : ""}>${label}</option>`).join("")}</select></label>`;
+}
+
+function lessonCardsInPlanOrder(classId, cards) {
+  const positions = new Map((missionSettings(classId).lessonOrder ?? []).map((id, index) => [id, index]));
+  return [...cards].sort((a, b) => (positions.get(a.id) ?? Infinity) - (positions.get(b.id) ?? Infinity));
+}
+
+async function saveLessonPriorities(region, classId, patch, id) {
+  if (!region || region.dataset.savingPriorities) return;
+  region.dataset.savingPriorities = "true";
+  const status = region.querySelector("[data-lesson-priority-status]");
+  status.textContent = "Saving lesson priorities…";
+  const saved = await saveMissionSettings(classId, patch);
+  delete region.dataset.savingPriorities;
+  if (!region.isConnected) return;
+  if (saved) {
+    const updated = new DOMParser().parseFromString(activityDirectionsTeacherMarkup(classId), "text/html");
+    region.querySelector(".platform-direction-list").innerHTML = updated.querySelector(".platform-direction-list").innerHTML;
+    region.querySelector(`[data-direction-card-id="${CSS.escape(id)}"] [data-action="star-direction-card"]`)?.focus();
+    region.querySelector("[data-lesson-priority-status]").textContent = "Lesson priorities saved.";
+  } else status.textContent = "Couldn’t save lesson priorities. Try again.";
+}
+
+async function moveLessonCard(region, classId, source, target) {
+  const order = lessonCardsInPlanOrder(classId, activityDirections.read(classId).cards).map(({ id }) => id);
+  const from = order.indexOf(source);
+  const to = order.indexOf(target);
+  if (from < 0 || to < 0 || from === to) return;
+  order.splice(from, 1);
+  order.splice(to, 0, source);
+  await saveLessonPriorities(region, classId, { lessonOrder: order }, source);
+}
+
+let draggedLessonCard = null;
+document.addEventListener("dragstart", (event) => {
+  const card = event.target.closest?.("[data-lesson-drag]")?.closest("[data-direction-card-id]");
+  if (!card || !event.dataTransfer) return;
+  draggedLessonCard = card;
+  event.dataTransfer.effectAllowed = "move";
+  event.dataTransfer.setData("text/plain", card.dataset.directionCardId);
+});
+document.addEventListener("dragend", () => { draggedLessonCard = null; });
+document.addEventListener("dragover", (event) => {
+  const target = event.target.closest?.("[data-direction-card-id]");
+  if (draggedLessonCard && target && target.parentElement === draggedLessonCard.parentElement) event.preventDefault();
+});
+document.addEventListener("drop", (event) => {
+  const target = event.target.closest?.("[data-direction-card-id]");
+  if (!draggedLessonCard || !target || target.parentElement !== draggedLessonCard.parentElement) return;
+  event.preventDefault();
+  const classId = currentTeacherClass(session.read().teacherId)?.id;
+  if (classId) void moveLessonCard(target.closest("[data-activity-directions-teacher]"), classId,
+    draggedLessonCard.dataset.directionCardId, target.dataset.directionCardId);
+  draggedLessonCard = null;
+});
+
 function activityDirectionsTeacherMarkup(classId) {
   const state = activityDirections.read(classId);
-  const cards = state.cards.map((card, index) => `<article class="platform-direction-card" data-direction-card-id="${escapeHtml(card.id)}" data-status="${card.status}">
+  const ordered = lessonCardsInPlanOrder(classId, state.cards);
+  const starred = new Set(missionSettings(classId).starredLessonSteps);
+  const cards = ordered.map((card, index) => `<article class="platform-direction-card" data-direction-card-id="${escapeHtml(card.id)}" data-status="${card.status}">
     <div><span class="platform-direction-number">${index + 1}</span><span class="platform-direction-status">${card.status === "released" ? "Visible to students" : "Draft — teacher only"}</span></div>
-    <h4>${escapeHtml(card.title)}</h4><p>${escapeHtml(card.directions)}</p>${directionMediaMarkup(card)}
-    <div class="platform-direction-actions"><button type="button" data-action="edit-direction-card" data-direction-id="${escapeHtml(card.id)}">Edit</button>${card.status === "released" ? `<button type="button" data-action="withdraw-direction-card" data-direction-id="${escapeHtml(card.id)}">Withdraw</button>` : `<button type="button" data-action="release-direction-card" data-direction-id="${escapeHtml(card.id)}">Release</button>`}<details class="platform-direction-more"><summary>More</summary><div><button type="button" data-action="duplicate-direction-card" data-direction-id="${escapeHtml(card.id)}">Duplicate</button><button type="button" data-action="move-direction-card" data-direction-id="${escapeHtml(card.id)}" data-direction-offset="-1"${index === 0 ? " disabled" : ""}>Move Up</button><button type="button" data-action="move-direction-card" data-direction-id="${escapeHtml(card.id)}" data-direction-offset="1"${index === state.cards.length - 1 ? " disabled" : ""}>Move Down</button><button type="button" data-action="remove-direction-card" data-direction-id="${escapeHtml(card.id)}">Delete</button></div></details></div>
+    <h4>${escapeHtml(card.title)} ${starred.has(card.id) ? '<span class="platform-lesson-priority">★ Must Do</span>' : ""}</h4><p>${escapeHtml(card.directions)}</p>${directionMediaMarkup(card)}
+    <div class="platform-direction-actions"><button type="button" data-action="star-direction-card" data-direction-id="${escapeHtml(card.id)}" aria-pressed="${starred.has(card.id)}">★ Must Do</button><button class="platform-lesson-drag" type="button" draggable="true" data-lesson-drag aria-label="Drag to reorder; use Move Up or Move Down with a keyboard">↕ Drag</button><button type="button" data-action="edit-direction-card" data-direction-id="${escapeHtml(card.id)}">Edit</button>${card.status === "released" ? `<button type="button" data-action="withdraw-direction-card" data-direction-id="${escapeHtml(card.id)}">Withdraw</button>` : `<button type="button" data-action="release-direction-card" data-direction-id="${escapeHtml(card.id)}">Release</button>`}<details class="platform-direction-more"><summary>More</summary><div><button type="button" data-action="duplicate-direction-card" data-direction-id="${escapeHtml(card.id)}">Duplicate</button><button type="button" data-action="move-direction-card" data-direction-id="${escapeHtml(card.id)}" data-direction-offset="-1"${index === 0 ? " disabled" : ""}>Move Up</button><button type="button" data-action="move-direction-card" data-direction-id="${escapeHtml(card.id)}" data-direction-offset="1"${index === state.cards.length - 1 ? " disabled" : ""}>Move Down</button><button type="button" data-action="remove-direction-card" data-direction-id="${escapeHtml(card.id)}">Delete</button></div></details></div>
   </article>`).join("");
   return `<section class="platform-command-card platform-activity-directions platform-visual-zone platform-zone-create" data-activity-directions-teacher aria-labelledby="activity-directions-title">
     <p class="platform-command-label">Directions, activities, and resources together</p><h2 id="activity-directions-title">Lesson Steps</h2>
     <p>Add each step as the lesson develops, then attach everything students need directly to that step. Draft steps stay private until you release them.</p>
     <label class="platform-activity-title">Activity title<input data-activity-directions-title maxlength="100" value="${escapeHtml(state.title)}"></label>
+    <p data-lesson-priority-status role="status"></p>
     <div class="platform-direction-list">${cards || `<p class="platform-student-empty-state">No direction cards yet. Add the first card below.</p>`}</div>
     <details class="platform-direction-editor"><summary>Add or Edit a Lesson Step</summary>
       <form data-form="activity-direction" novalidate><input type="hidden" name="id">
@@ -1330,10 +1400,15 @@ function activityDirectionsTeacherMarkup(classId) {
 }
 
 function activityDirectionsStudentMarkup(classId) {
-  const state = activityDirections.read(classId), cards = activityDirections.releasedForStudents(classId);
+  const state = activityDirections.read(classId);
+  const settings = missionSettings(classId);
+  const cards = lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId));
+  const starred = new Set(settings.starredLessonSteps);
   return `<section class="platform-activity-directions platform-activity-directions-student platform-student-zone platform-student-zone-now" aria-labelledby="student-directions-title">
     <p class="platform-student-section-label">Teacher directions</p><h2 id="student-directions-title">${escapeHtml(state.title)}</h2>
-    ${cards.length ? `<ol class="platform-student-direction-list">${cards.map((card) => `<li><h3>${escapeHtml(card.title)}</h3><p>${escapeHtml(card.directions)}</p>${directionMediaMarkup(card)}</li>`).join("")}</ol>` : `<p class="platform-student-empty-state">Your teacher has not released any directions yet.</p>`}
+    ${settings.goals?.length ? `<h3>Today’s “I Can” Goals</h3>${missionGoalsMarkup(settings.goals)}` : ""}
+    ${cards.some((card) => starred.has(card.id)) ? "<p><strong>Do starred activities first.</strong></p>" : ""}
+    ${cards.length ? `<ol class="platform-student-direction-list">${cards.map((card) => `<li><h3>${escapeHtml(card.title)} ${starred.has(card.id) ? '<span class="platform-lesson-priority">★ Must Do</span>' : ""}</h3><p>${escapeHtml(card.directions)}</p>${directionMediaMarkup({ ...card, mediaType: card.mediaType === "side-path" ? "none" : card.mediaType, resources: card.resources.filter((resource) => resource.mediaType !== "side-path") })}</li>`).join("")}</ol>` : `<p class="platform-student-empty-state">Your teacher has not released any directions yet.</p>`}
   </section>`;
 }
 
@@ -1389,8 +1464,22 @@ function backupAssignmentStudentMarkup(state) {
 }
 
 function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, className) {
+  const readiness = classReadiness(classId);
+  const planningRange = classSetupProfiles.profile(classId)?.planningWindow?.scope ?? "today";
+  const missionState = todaysMission.read();
   const state = activityDirections.read(classId), resources = state.cards.flatMap((card) => card.resources || []).length;
-  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><p class="platform-command-label">Build and release as students learn</p><h2 id="todays-lesson-title">Today’s Lesson</h2><p>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} · ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} · ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><button type="button" data-action="open-teacher-side-paths">Side Paths</button><a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview as Student</a></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps" open><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><details data-lesson-builder="research"><summary>Approved Research</summary>${assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, className)}</details>${backupAssignmentTeacherMarkup(classId)}</div></section>`;
+  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><p class="platform-command-label">Build and release as students learn</p><h2 id="todays-lesson-title" tabindex="-1">Today’s Lesson</h2><p>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} · ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} · ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><button type="button" data-action="open-teacher-side-paths">Side Paths</button><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps" open><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><form class="platform-class-readiness-panel" data-form="class-readiness">
+            <div class="platform-class-readiness-heading"><div><h3>Goals and Plan Duration</h3></div></div>
+            ${todaysGoalInputsMarkup(classId)}
+            <label>Today’s plan<select name="mission" data-readiness-setting="mission"><option value="previous"${readiness.mission === "previous" ? " selected" : ""}>Continue current settings</option><option value="new"${readiness.mission === "new" ? " selected" : ""}>Start a new mission</option><option value="none"${readiness.mission === "none" ? " selected" : ""}>No mission needed today</option></select></label>
+            <fieldset class="platform-planning-range"><legend>How long should this plan be used?</legend><label><input type="radio" name="planningRange" value="today"${planningRange === "today" ? " checked" : ""}> Today only</label><label><input type="radio" name="planningRange" value="week"${planningRange === "week" ? " checked" : ""}> This school week (5 days)</label><label><input type="radio" name="planningRange" value="seven-weeks"${planningRange === "seven-weeks" ? " checked" : ""}> Seven school weeks (35 days)</label><p>You can change any day later. Activities and directions may still be added as students learn.</p></fieldset>
+            <div class="platform-actions"><button type="button" data-action="save-class-readiness" aria-label="Save Today’s Plan Setting">Save Plan</button></div>
+            <div class="platform-todays-mission-confirmation" data-readiness-no-mission-confirmation hidden role="dialog" aria-modal="true" aria-labelledby="readiness-no-mission-title"><div class="platform-todays-mission-confirmation-panel"><h4 id="readiness-no-mission-title">Remove today’s mission?</h4><p>The selected mission is <strong data-readiness-current-mission>${escapeHtml(missionState.title || "No mission selected")}</strong>. Are you sure you want no mission for this class today?</p><div class="platform-todays-mission-confirmation-actions"><button type="button" data-action="keep-readiness-mission">Keep Selected Mission</button><button type="button" data-action="confirm-readiness-no-mission">Use No Mission Today</button></div></div></div>
+          </form><section class="platform-workshop-start-settings" aria-labelledby="workshop-start-title">
+      <h3 id="workshop-start-title">When Extra Activities May Start</h3>
+      ${teacherAuxiliaryMachinesMarkup(classId)}
+      ${teacherSidePathsMarkup(classId)}
+    </section><details data-lesson-builder="research"><summary>Approved Research</summary>${assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, className)}</details>${backupAssignmentTeacherMarkup(classId)}</div></section>`;
 }
 
 function readStudentNameplate(studentId) {
@@ -1454,6 +1543,7 @@ function teacherSidePathsMarkup(classId) {
     <h3 id="teacher-side-paths-title" tabindex="-1">Side Paths</h3>
     <p>Choose an activity to preview its directions. Check an entire path or individual activities, then release your selection to this class.</p>
     <form data-form="teacher-side-paths">
+      ${workshopStartSelect(classId, "sidePathsStart")}
       ${SIDE_PATH_CATALOG.map(({ id, name, activities }) =>
         `<details class="platform-side-path-group" data-side-path-group="${id}">
           <summary>${escapeHtml(name)} Side Path <small data-side-path-count>${activities.filter(([key]) => released.has(sidePathActivityKey(id, key))).length} / ${activities.length} selected</small></summary>
@@ -1479,6 +1569,7 @@ function teacherSidePathsMarkup(classId) {
 function openTeacherSidePaths() {
   const section = document.getElementById("teacher-side-paths");
   if (!section) return;
+  section.closest("[data-mission-step]").hidden = false;
   section.scrollIntoView({ behavior: "smooth", block: "start" });
   section.querySelector("h3")?.focus({ preventScroll: true });
 }
@@ -1503,12 +1594,13 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked,
       <small>${description}</small>
     </a>`).join("");
   const researchMarkup = assignedResearch.topic || assignedResearch.links.length ? `<section class="platform-assigned-research platform-assigned-research-student" aria-labelledby="assigned-research-student-title"><p class="platform-student-section-label">Teacher links</p><h3 id="assigned-research-student-title">Research</h3>${assignedResearch.topic ? `<p>${escapeHtml(assignedResearch.topic)}</p>` : ""}${assignedResearch.links.length ? `<div class="platform-assigned-research-links">${assignedResearch.links.map((link) => `<button type="button" data-action="open-assigned-research" data-research-url="${escapeHtml(link.url)}">${escapeHtml(link.title)}</button>`).join("")}</div>` : ""}</section>` : "";
-  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? " aria-disabled=\"true\"" : ""}>${locked ? `<p class="platform-student-prompt-gate">🔒 Finish the Captain’s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step ${stepNumber}</p><h2 id="student-todays-lesson-title">Inventor’s Workshop</h2></div></div><p>Follow the mission orders. Use the machines you need.</p>${tools.directions ? activityDirectionsStudentMarkup(classId) : ""}<section${tools.extras ? "" : " hidden"} class="platform-school-start-launcher platform-school-start-launcher-inline" aria-labelledby="school-start-launcher-title"><h3 id="school-start-launcher-title">Auxiliary Machines</h3>${toolLaunches ? `<div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>` : "<p>Your teacher hasn’t opened any machines.</p>"}
+  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? " aria-disabled=\"true\"" : ""}>${locked ? `<p class="platform-student-prompt-gate">🔒 Finish the Captain’s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step ${stepNumber}</p><h2 id="student-todays-lesson-title">Inventor’s Workshop</h2></div></div>${tools.directions ? activityDirectionsStudentMarkup(classId) : ""}<section${tools.extras || sidePathLaunches ? "" : " hidden"} class="platform-school-start-launcher platform-school-start-launcher-inline" aria-label="Extra activities"><div${tools.extras ? "" : " hidden"}><h3 id="school-start-launcher-title">Auxiliary Machines</h3><p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).machinesStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>${toolLaunches ? `<div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>` : "<p>Your teacher hasn’t opened any machines.</p>"}</div>
     <section aria-labelledby="student-side-paths-title">
       <h4 id="student-side-paths-title">Side Paths</h4>
-      ${catalogSidePaths ? `<div data-student-side-paths>${catalogSidePaths}</div>` : ""}
+      <p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).sidePathsStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>
+      ${tools.extras && catalogSidePaths ? `<div data-student-side-paths>${catalogSidePaths}</div>` : ""}
       ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : ""}
-      ${catalogSidePaths || sidePathLaunches ? "" : "<p>No Side Paths assigned yet.</p>"}
+      ${(tools.extras && catalogSidePaths) || sidePathLaunches ? "" : "<p>No Side Paths assigned yet.</p>"}
     </section>
     <button class="platform-student-listen-button" type="button" data-action="read-student-launches" aria-pressed="false">Listen</button></section>${researchMarkup}</section>`;
 }
@@ -2597,6 +2689,7 @@ function teacherAuxiliaryMachinesMarkup(classId) {
     <h3 id="teacher-auxiliary-machines-title">Auxiliary Machines</h3>
     <p>Check which machines students can open from Inventor’s Workshop.</p>
     <form data-form="teacher-mission-tools">
+      ${workshopStartSelect(classId, "machinesStart")}
       <div class="platform-teacher-machine-grid">${STUDENT_WORKSHOP_TOOLS.map(({ name, theme }) =>
         `<label><input type="checkbox" name="tool" value="${theme}"${selected.includes(theme) ? " checked" : ""}>
           <img src="./assets/images/workshop-launcher/${theme}-title.webp" alt="${escapeHtml(name)}"></label>`).join("")}</div>
@@ -2696,9 +2789,9 @@ function classroomStudentPreviewMarkup() {
     </dialog>`;
 }
 
-function showTodaysStudentPreview(trigger) {
+function showTodaysStudentPreview() {
   const classroom = currentTeacherClass(session.read().teacherId);
-  const dialog = trigger.parentElement.querySelector("dialog");
+  const dialog = document.querySelector(".platform-todays-student-preview");
   if (!classroom || !dialog) return;
   const preview = document.createElement("template");
   const state = { role: PLATFORM_ROLES.STUDENT, classId: classroom.id, studentId: "student-today-preview" };
@@ -2732,9 +2825,6 @@ function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBa
     </section>
     <section class="platform-teacher-mission-step" id="teacher-mission-workshop" data-optional-dashboard-section${tools.extras || tools.directions || tools.backup ? "" : " hidden"} data-mission-step="2" aria-labelledby="teacher-mission-workshop-title">
       ${teacherMissionStepHeading(1)}
-      ${teacherAuxiliaryMachinesMarkup(classId)}
-      ${teacherSidePathsMarkup(classId)}
-      ${activityDirectionsStudentMarkup(classId)}
       ${todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, className)}
     </section>
     <section class="platform-teacher-mission-step" id="teacher-mission-evidence" data-mission-step="3" aria-labelledby="teacher-mission-evidence-title">
@@ -2841,22 +2931,13 @@ function teacherDashboardView(state) {
             <p data-classroom-window-status role="status"></p>
           </details>` : ""}
           ${classroomToolsChooserMarkup(classRecord?.id, state.teacherId, classroomTools)}
-          <form class="platform-class-readiness-panel" data-form="class-readiness" hidden>
-            <div class="platform-class-readiness-heading"><div><p class="platform-command-label">Quick class setup</p><h3>Settings for ${escapeHtml(className)}</h3><p>These choices stay with this class when you move to another period and return later.</p></div><button type="button" data-action="close-class-readiness">Minimize Quick Setup</button></div>
-            <label>Today’s plan<select name="mission" data-readiness-setting="mission"><option value="previous"${readiness.mission === "previous" ? " selected" : ""}>Continue current settings</option><option value="new"${readiness.mission === "new" ? " selected" : ""}>Start a new mission</option><option value="none"${readiness.mission === "none" ? " selected" : ""}>No mission needed today</option></select></label>
-            <fieldset class="platform-planning-range"><legend>How long should this plan be used?</legend><label><input type="radio" name="planningRange" value="today" checked> Today only</label><label><input type="radio" name="planningRange" value="week"> This school week (5 days)</label><label><input type="radio" name="planningRange" value="seven-weeks"> Seven school weeks (35 days)</label><p>You can change any day later. Activities and directions may still be added as students learn.</p></fieldset>
-            ${todaysGoalInputsMarkup(classRecord?.id)}
-            <div class="platform-actions"><button type="button" data-action="save-class-readiness" aria-label="Save Today’s Plan Setting">Apply Today’s Plan</button><button type="button" data-action="close-class-readiness">Minimize</button></div>
-            <div class="platform-todays-mission-confirmation" data-readiness-no-mission-confirmation hidden role="dialog" aria-modal="true" aria-labelledby="readiness-no-mission-title"><div class="platform-todays-mission-confirmation-panel"><h4 id="readiness-no-mission-title">Remove today’s mission?</h4><p>The selected mission is <strong data-readiness-current-mission>${escapeHtml(missionState.title || "No mission selected")}</strong>. Are you sure you want no mission for this class today?</p><div class="platform-todays-mission-confirmation-actions"><button type="button" data-action="keep-readiness-mission">Keep Selected Mission</button><button type="button" data-action="confirm-readiness-no-mission">Use No Mission Today</button></div></div></div>
-            <button class="platform-return-current-plan" type="button" data-action="return-to-current-class-plan">Return to Today’s Class Plan</button>
-          </form>
           <section class="platform-message-board-quick-panel" data-message-board-quick-panel hidden>
             <div class="platform-message-board-quick-heading"><div><p class="platform-command-label">Quick class communication</p><h3>Message Board for ${escapeHtml(className)}</h3></div><button type="button" data-action="close-message-board-quick">Close Message Board</button></div>
             <div data-message-board-quick-host></div>
             <button class="platform-return-current-plan" type="button" data-action="return-to-current-class-plan">Return to Today’s Class Plan</button>
           </section>
           <section class="platform-message-board-quick-panel" data-class-schedule-quick-panel hidden>
-            <div class="platform-message-board-quick-heading"><div><p class="platform-command-label">Quick class setup</p><h3>Schedule for ${escapeHtml(className)}</h3></div><button type="button" data-action="close-class-schedule-quick">Close Class Schedule</button></div>
+            <div class="platform-message-board-quick-heading"><div><h3>Schedule for ${escapeHtml(className)}</h3></div><button type="button" data-action="close-class-schedule-quick">Close Class Schedule</button></div>
             <div data-class-schedule-quick-host></div>
             <a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-sharing">Choose What to Share With Other Classes</a>
             <button class="platform-return-current-plan" type="button" data-action="return-to-current-class-plan">Return to Today’s Class Plan</button>
@@ -4350,8 +4431,8 @@ async function handleSubmit(event) {
     if (button.disabled) return;
     button.disabled = true;
     const pathsForm = form.dataset.form === "teacher-side-paths";
-    const patch = pathsForm ? { sidePaths: data.getAll("sidePathActivity") }
-      : form.dataset.form === "teacher-mission-tools" ? { tools: data.getAll("tool") }
+    const patch = pathsForm ? { sidePaths: data.getAll("sidePathActivity"), sidePathsStart: data.get("startRule") }
+      : form.dataset.form === "teacher-mission-tools" ? { tools: data.getAll("tool"), machinesStart: data.get("startRule") }
         : { activity: String(data.get("activity") ?? "").trim() };
     const saved = await saveMissionSettings(classId, patch);
     if (!form.isConnected) return;
@@ -7148,7 +7229,7 @@ async function handleClick(event) {
     return;
   }
   if (action.dataset.action === "open-todays-student-preview") {
-    showTodaysStudentPreview(action);
+    showTodaysStudentPreview();
     return;
   }
   if (action.dataset.action === "start-due-captains-log") {
@@ -7369,11 +7450,14 @@ async function handleClick(event) {
       const state = session.read();
       const classId = currentTeacherClass(state.teacherId)?.id;
       const goals = panel.querySelector("[data-quick-goals]");
-      if (classId && goals?.dataset.goalsMode === "automatic") goals.outerHTML = todaysGoalInputsMarkup(classId);
+      if (classId && goals?.dataset.goalsMode === "automatic" && !missionSettings(classId).goals) goals.outerHTML = todaysGoalInputsMarkup(classId);
       closeQuickMessageBoard();
       closeQuickClassSchedule();
+      panel.closest("[data-mission-step]").hidden = false;
       panel.hidden = false;
-      panel.querySelector(`[data-readiness-setting="${action.dataset.readinessFocus}"]`)?.focus();
+      const lesson = panel.closest(".platform-todays-lesson");
+      lesson.scrollIntoView({ block: "start" });
+      lesson.querySelector("#todays-lesson-title").focus({ preventScroll: true });
     }
     return;
   }
@@ -7440,18 +7524,8 @@ async function handleClick(event) {
     return;
   }
   if (action.dataset.action === "open-class-schedule-quick") {
-    const settings = document.querySelector("[data-form='class-readiness']");
-    const panel = document.querySelector("[data-class-schedule-quick-panel]");
-    const host = panel?.querySelector("[data-class-schedule-quick-host]");
-    const schedule = document.querySelector("#teacher-class-schedule");
-    if (settings) settings.hidden = true;
-    closeQuickMessageBoard();
-    if (panel && host && schedule) {
-      panel.hidden = false;
-      host.append(schedule);
-      panel.scrollIntoView({ behavior: "smooth", block: "start" });
-      schedule.querySelector('[name="durationMinutes"]')?.focus({ preventScroll: true });
-    }
+    pendingScrollTarget = "teacher-class-schedule";
+    navigate(ROUTES.TEACHER_CLASSES);
     return;
   }
   if (action.dataset.action === "close-class-schedule-quick") {
@@ -7514,12 +7588,6 @@ async function handleClick(event) {
     const planningWindows = { today: { label: "Today", schoolDays: 1 }, week: { label: "This week", schoolDays: 5 }, "seven-weeks": { label: "7 weeks", schoolDays: 35 } };
     const selectedWindow = planningWindows[planningRange] || planningWindows.today;
     const planningWindow = { ...selectedWindow, scope: planningRange, startsOn: new Date().toISOString().slice(0, 10), savedAt: Date.now() };
-    if (missionChoice === "previous") {
-      if (planningRange !== "today") classSetupProfiles.save(classId, { ...(classSetupProfiles.profile(classId) ?? {}), planningWindow });
-      form.hidden = true;
-      if (planningRange !== "today") render();
-      return;
-    }
     const currentMission = todaysMission.read();
     if (missionChoice === "none" && currentMission.title && form.dataset.noMissionConfirmed !== "true") {
       const confirmation = form.querySelector("[data-readiness-no-mission-confirmation]");
@@ -7548,10 +7616,7 @@ async function handleClick(event) {
       status.textContent = "Shared goals couldn’t be saved. Try applying the plan again.";
       return;
     }
-    if (readiness.timer !== "saved") classTimerSchedule.save({ ...classTimerSchedule.read(), enabled: false });
-    if (readiness.mission === "new") {
-      pendingScrollTarget = "teacher-mission-workshop";
-    }
+    pendingScrollTarget = "teacher-mission-workshop";
     render();
     return;
   }
@@ -8266,7 +8331,24 @@ async function handleClick(event) {
     editor?.querySelector('[name="title"]')?.focus();
     return;
   }
-  if (["save-direction-card", "save-release-direction-card", "edit-direction-card", "release-direction-card", "withdraw-direction-card", "duplicate-direction-card", "move-direction-card", "remove-direction-card", "cancel-direction-edit"].includes(action.dataset.action)) {
+  if (["star-direction-card", "move-direction-card"].includes(action.dataset.action)) {
+    const region = action.closest("[data-activity-directions-teacher]");
+    const classId = currentTeacherClass(session.read().teacherId)?.id;
+    if (!region || !classId) return;
+    const { directionId, directionOffset } = action.dataset;
+    if (action.dataset.action === "move-direction-card") {
+      const ids = lessonCardsInPlanOrder(classId, activityDirections.read(classId).cards).map(({ id }) => id);
+      const index = ids.indexOf(directionId);
+      const target = ids[index + Number(directionOffset)];
+      if (target) await moveLessonCard(region, classId, directionId, target);
+    } else {
+      const starred = new Set(missionSettings(classId).starredLessonSteps);
+      if (!starred.delete(directionId)) starred.add(directionId);
+      await saveLessonPriorities(region, classId, { starredLessonSteps: [...starred] }, directionId);
+    }
+    return;
+  }
+  if (["save-direction-card", "save-release-direction-card", "edit-direction-card", "release-direction-card", "withdraw-direction-card", "duplicate-direction-card", "remove-direction-card", "cancel-direction-edit"].includes(action.dataset.action)) {
     const state = session.read(), classId = currentTeacherClass(state.teacherId)?.id;
     const region = action.closest("[data-activity-directions-teacher]") ?? document.querySelector("[data-activity-directions-teacher]");
     const form = region?.querySelector('[data-form="activity-direction"]');
@@ -8301,7 +8383,6 @@ async function handleClick(event) {
       await saveLessonStepToService(classId, activityDirections.read(classId).cards.find((item) => item.id === id));
     }
     if (action.dataset.action === "duplicate-direction-card") activityDirections.duplicate(classId, id);
-    if (action.dataset.action === "move-direction-card") activityDirections.move(classId, id, Number(action.dataset.directionOffset));
     if (action.dataset.action === "remove-direction-card") activityDirections.remove(classId, id);
     region.outerHTML = activityDirectionsTeacherMarkup(classId);
     return;
@@ -8966,6 +9047,7 @@ function render() {
     if (scrollTarget) {
       if (scrollTarget.matches("[data-optional-dashboard-section]")) scrollTarget.hidden = false;
       if (scrollTarget instanceof HTMLDetailsElement) scrollTarget.open = true;
+      if (scrollTarget.matches("[data-mission-step]")) scrollTarget.hidden = false;
       for (let parent = scrollTarget.parentElement; parent; parent = parent.parentElement) {
         if (parent instanceof HTMLDetailsElement) parent.open = true;
       }

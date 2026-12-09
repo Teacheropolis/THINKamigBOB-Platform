@@ -17,6 +17,14 @@ function text(value, max) {
 
 function settingsPatch(input) {
   const patch = {};
+  for (const key of ["lessonOrder", "starredLessonSteps"]) {
+    if (Array.isArray(input?.[key])) {
+      patch[key] = [...new Set(input[key].filter((id) => typeof id === "string" && /^[\w-]{1,100}$/.test(id)))].slice(0, 100);
+    }
+  }
+  for (const key of ["machinesStart", "sidePathsStart"]) {
+    if (["anytime", "after-starred", "teacher-signal"].includes(input?.[key])) patch[key] = input[key];
+  }
   const classroomTools = classroomToolsPatch(input?.classroomTools);
   if (Object.keys(classroomTools).length) patch.classroomTools = classroomTools;
   if (typeof input?.activity === "string") patch.activity = text(input.activity, 100);

@@ -41,7 +41,16 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     await request(owner, {}, { classId: "one", settings: { goals: ["I can test my design."], sidePaths: ["build/toy-theater", "unknown/item", "build/toy-theater"] } });
     await request(owner, {}, { classId: "one", settings: { classroomTools: { defaults: { timer: true, reflection: true } } } });
     await request(owner, {}, { classId: "one", settings: { classroomTools: { today: { date: "2026-12-07", tools: { extras: true } } } } });
+    await request(owner, {}, { classId: "one", settings: {
+      lessonOrder: ["direction-2", "direction-1", "direction-2", "bad id"],
+      starredLessonSteps: ["direction-2"], machinesStart: "after-starred", sidePathsStart: "teacher-signal",
+    } });
+    await assert.rejects(() => request(owner, {}, { classId: "one", settings: { machinesStart: "invalid" } }), { status: 400 });
     const studentView = await request(amy, { classId: "two" });
+    assert.deepEqual(studentView.settings.lessonOrder, ["direction-2", "direction-1"]);
+    assert.deepEqual(studentView.settings.starredLessonSteps, ["direction-2"]);
+    assert.equal(studentView.settings.machinesStart, "after-starred");
+    assert.equal(studentView.settings.sidePathsStart, "teacher-signal");
     const todayTools = resolveClassroomTools(studentView.settings.classroomTools, "2026-12-07");
     const tomorrowTools = resolveClassroomTools(studentView.settings.classroomTools, "2026-12-08");
     assert.equal(todayTools.extras, true);
