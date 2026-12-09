@@ -1551,7 +1551,7 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 .platform-activity-title { display: grid; gap: 0.35rem; max-width: 42rem; font-weight: 800; }
 .platform-direction-list, .platform-student-direction-list { display: grid; gap: 0.8rem; margin: 1rem 0; padding: 0; }
 .platform-direction-card, .platform-student-direction-list > li { display: grid; gap: 0.55rem; padding: 1rem; border: 2px solid var(--platform-border); border-left: 0.55rem solid var(--platform-gold); border-radius: 0.8rem; background: #fffaf0; list-style: none; }
-.platform-direction-card[data-status="released"] { border-left-color: var(--platform-green); background: #f0f8f3; }
+.platform-direction-card[data-status="released"] { border-left-color: var(--platform-blue); background: #edf7fc; }
 .platform-direction-card > div:first-child { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .platform-direction-number { display: grid; width: 2rem; height: 2rem; place-items: center; border-radius: 50%; color: #fff; background: var(--platform-blue-dark); font-weight: 900; }
 .platform-direction-status { color: var(--platform-muted); font-size: var(--platform-small-text); font-weight: 800; }
@@ -1569,15 +1569,15 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 .platform-direction-image { display: block; width: auto; max-width: 100%; max-height: 28rem; margin-inline: auto; border-radius: 0.65rem; object-fit: contain; }
 .platform-direction-embed { display: block; width: 100%; min-height: clamp(18rem, 48vw, 38rem); border: 0; border-radius: 0.65rem; background: #fff; }
 .platform-activity-directions-student { grid-column: 1 / -1; }
-.platform-todays-lesson { grid-column: 1 / -1; display: grid; gap: 1rem; padding: 1rem; border: 3px solid var(--platform-blue); border-top: 0.7rem solid var(--platform-green); border-radius: 1rem; background: #fffaf0; }
+.platform-todays-lesson { grid-column: 1 / -1; display: grid; gap: 1rem; padding: 1rem; border: 3px solid var(--platform-blue); border-top: 0.7rem solid var(--platform-blue); border-radius: 1rem; background: #fffaf0; }
 .platform-todays-lesson-heading { display: grid; gap: 0.4rem; }
 .platform-todays-lesson-heading > * { margin: 0; }
 .platform-todays-lesson-heading .platform-button { justify-self: start; margin-top: 0.45rem; }
 .platform-todays-lesson-actions { display: flex; flex-wrap: wrap; gap: 0.55rem; }
 .platform-todays-lesson-sections { display: grid; gap: 1rem; }
 .platform-todays-lesson-sections > details { border: 2px solid var(--platform-border); border-radius: 0.8rem; background: #fff; overflow: clip; }
-.platform-todays-lesson-sections > details > summary { cursor: pointer; padding: 0.9rem 1rem; color: var(--platform-navy); background: #eef7f3; font-size: 1.05rem; font-weight: 900; }
-.platform-todays-lesson-sections > details[open] > summary { border-bottom: 2px solid var(--platform-border); background: #dfeee7; }
+.platform-todays-lesson-sections > details > summary { cursor: pointer; padding: 0.9rem 1rem; color: var(--platform-navy); background: #edf7fc; font-size: 1.05rem; font-weight: 900; }
+.platform-todays-lesson-sections > details[open] > summary { border-bottom: 2px solid var(--platform-border); background: #dceef8; }
 .platform-todays-lesson-sections > details > section { margin: 0; border: 0 !important; border-radius: 0; box-shadow: none; }
 .platform-direction-more { position: relative; }
 .platform-direction-more > summary { cursor: pointer; padding: 0.55rem 0.8rem; border: 2px solid var(--platform-border); border-radius: 0.5rem; background: #fff; font-weight: 800; list-style: none; }
@@ -1595,7 +1595,7 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 .platform-todays-lesson-student > section > h2, .platform-todays-lesson-student > section > h3 { margin-top: 0; }
 .platform-student-direction-list { counter-reset: direction-step; }
 .platform-student-direction-list > li { position: relative; border-left-color: var(--platform-blue); }
-.platform-student-direction-list > li::before { counter-increment: direction-step; content: "Step " counter(direction-step); color: var(--platform-green); font-size: var(--platform-small-text); font-weight: 900; text-transform: uppercase; }
+.platform-student-direction-list > li::before { counter-increment: direction-step; content: "Step " counter(direction-step); color: var(--platform-blue-dark); font-size: var(--platform-small-text); font-weight: 900; text-transform: uppercase; }
 .platform-automatic-resource-visual { display: block; width: min(100%, 24rem); max-height: 14rem; margin: 0.75rem 0; border-radius: 0.8rem; object-fit: contain; object-position: left center; }
 .platform-rainbow-button-text { color: #fff; background: linear-gradient(90deg, #ff6b6b, #ffd43b, #69db7c, #4dabf7, #b197fc, #ff6bcb, #ff6b6b); background-size: 240% 100%; background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: brightness(1.15) saturate(1.15); text-shadow: 0 0 0.8rem rgba(255, 255, 255, 0.3); animation: platform-rainbow-text-pulse 3.2s ease-in-out infinite; }
 @keyframes platform-rainbow-text-pulse { 0%, 100% { background-position: 0% 50%; filter: brightness(1.05) saturate(1.05); } 50% { background-position: 100% 50%; filter: brightness(1.45) saturate(1.35); } }
@@ -2455,7 +2455,7 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 .platform-student-zone-review { --student-zone-color: #b57a09; --student-zone-soft: #fff6dc; }
 .platform-student-zone-history { --student-zone-color: #84959d; --student-zone-soft: #f1f4f5; opacity: .9; }
 .platform-student-goal { --student-zone-color: #2d7d5b; --student-zone-soft: #e8f6ee; }
-.platform-todays-lesson-student { --student-zone-color: #16749b; --student-zone-soft: #e8f5fa; }
+.platform-todays-lesson-student, .platform-todays-lesson-student .platform-activity-directions-student { --student-zone-color: #16749b; --student-zone-soft: #e8f5fa; }
 .platform-student-show { --student-zone-color: #b57a09; --student-zone-soft: #fff6dc; }
 .platform-student-reflection, .platform-student-finish { --student-zone-color: #9a4f24; --student-zone-soft: #faeadf; }
 .platform-student-zone .platform-student-section-label, .platform-student-zone .platform-stem-work-label, .platform-student-zone .platform-mission-choice-label { color: var(--student-zone-color); }
@@ -3610,3 +3610,57 @@ strong[data-current-class-code],
 
 .platform-workshop-start-settings select { max-width: 100%; margin-block: .4rem .8rem; }
 .platform-todays-lesson .platform-class-readiness-panel { margin-block: .75rem; }
+
+/* Workshop controls use the same blues in the teacher and student views. */
+:is(#teacher-mission-workshop, #student-todays-activities) {
+  --platform-green: var(--platform-blue);
+  --workshop-control-light: #edf7fc;
+  --workshop-control-hover: #dceef8;
+}
+
+:is(#teacher-mission-workshop, #student-todays-activities) select {
+  min-height: 2.75rem;
+  padding: .4rem .65rem;
+  border: 1px solid var(--platform-blue);
+  border-radius: .45rem;
+  color: var(--platform-navy);
+  background-color: var(--workshop-control-light);
+  box-shadow: none;
+}
+
+:is(#teacher-mission-workshop, #student-todays-activities) select:hover:not(:disabled) {
+  background-color: var(--workshop-control-hover);
+}
+
+:is(#teacher-mission-workshop, #student-todays-activities) :is(button, .platform-button, .platform-direction-more > summary) {
+  border: 1px solid var(--platform-blue);
+  border-radius: .45rem;
+  color: var(--platform-blue-dark);
+  background: var(--workshop-control-light);
+}
+
+:is(#teacher-mission-workshop, #student-todays-activities) :is(button, .platform-button, .platform-direction-more > summary):hover:not(:disabled) {
+  background: var(--workshop-control-hover);
+}
+
+:is(#teacher-mission-workshop, #student-todays-activities) :is(button[type="submit"], button[data-action="save-class-readiness"], button[data-action="save-direction-card"], button[aria-pressed="true"]) {
+  color: #fff;
+  background: var(--platform-blue);
+}
+
+:is(#teacher-mission-workshop, #student-todays-activities) :is(button[type="submit"], button[data-action="save-class-readiness"], button[data-action="save-direction-card"], button[aria-pressed="true"]):hover:not(:disabled) {
+  background: var(--platform-blue-dark);
+}
+
+:is(#teacher-mission-workshop, #student-todays-activities) :is(button, select, .platform-button, summary):focus-visible {
+  outline: 2px solid var(--platform-blue-dark);
+  outline-offset: 2px;
+}
+
+:is(#teacher-mission-workshop, #student-todays-activities) :is(button, select):disabled {
+  opacity: .65;
+}
+
+:is(#teacher-mission-workshop, #student-todays-activities) input:is([type="checkbox"], [type="radio"]) {
+  accent-color: var(--platform-blue-dark);
+}
