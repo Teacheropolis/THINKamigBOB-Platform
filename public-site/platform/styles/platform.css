@@ -2763,8 +2763,9 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 }
 
 .platform-teacher-machine-grid label:has(input:checked) {
-  border-color: #7832ce;
-  box-shadow: 0 0 0.6rem #ae68f1;
+  border-color: var(--teacher-mission-color);
+  background: #e8f5fa;
+  box-shadow: 0 0 0 2px #16749b40;
 }
 
 .platform-teacher-machine-grid img {
@@ -2857,7 +2858,7 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 .platform-side-path-preview {
   margin-block: 0.65rem;
   padding: 0.7rem;
-  border-inline-start: 4px solid #7832ce;
+  border-inline-start: 4px solid var(--teacher-mission-color, #16749b);
   background: #fff;
 }
 
@@ -3200,3 +3201,30 @@ strong[data-current-class-code],
 .platform-todays-student-preview > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.65rem; padding: 0.85rem 1rem; }
 .platform-todays-student-preview :is(h2, p) { margin: 0; }
 .platform-todays-student-preview > iframe { display: block; width: 100%; height: 76vh; border: 0; border-top: 1px solid var(--platform-border); }
+
+
+#teacher-mission-workshop :is([data-form="teacher-mission-tools"], [data-form="teacher-side-paths"]) > button[type="submit"] {
+  border: 2px solid var(--teacher-mission-color);
+  border-radius: 0.45rem;
+  padding: 0.55rem 0.85rem;
+  color: #fff;
+  background: var(--teacher-mission-color);
+  font-weight: 800;
+}
+
+#teacher-mission-workshop :is([data-form="teacher-mission-tools"], [data-form="teacher-side-paths"]) > button[type="submit"]:hover:not(:disabled) {
+  background: var(--platform-blue-dark);
+}
+
+#student-todays-activities :is(.platform-workshop-program, .platform-school-start-launch-link-side-path) {
+  --workshop-accent: #16749b;
+  --workshop-background: #e8f5fa;
+  --workshop-ink: var(--platform-navy);
+  border-color: var(--workshop-accent);
+  color: var(--workshop-ink);
+  background: var(--workshop-background);
+}
+
+#student-todays-activities :is(.platform-workshop-program, .platform-school-start-launch-link-side-path):is(:hover, :focus-visible) {
+  background: #d5edf7;
+}
