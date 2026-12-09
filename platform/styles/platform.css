@@ -3331,3 +3331,27 @@ strong[data-current-class-code],
 @media (forced-colors: active) {
   .platform-student-quest-stop.is-current { outline-color: Highlight; }
 }
+
+/* Pewter distinguishes the teacher's daily workspace from the mission colors. */
+#platform-main.platform-main:has(> .platform-teacher-mission-layout) > .platform-page-heading,
+.platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview {
+  --pewter-light: #e9eef2;
+  --pewter-mid: #c4cdd4;
+  --pewter-edge: #788791;
+  color: var(--platform-navy);
+  border-color: var(--pewter-edge);
+  background:
+    repeating-linear-gradient(0deg, #ffffff36 0 1px, #34485712 1px 2px, transparent 2px 5px),
+    linear-gradient(110deg, var(--pewter-mid), var(--pewter-light) 38%, var(--pewter-mid) 78%, var(--pewter-light));
+}
+
+.platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview {
+  --pewter-light: #f5f7f9;
+  --pewter-mid: #dde5ea;
+  --pewter-edge: #a0aeb8;
+}
+
+#platform-main.platform-main:has(> .platform-teacher-mission-layout) > .platform-page-heading {
+  border-inline-color: #a88a67;
+  border-bottom-color: #997653;
+}
