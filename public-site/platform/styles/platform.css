@@ -3342,8 +3342,8 @@ strong[data-current-class-code],
 
 .platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview {
   --zone-background:
-    repeating-linear-gradient(0deg, #ffffff06 0 1px, #0c242312 1px 2px, transparent 2px 5px),
-    linear-gradient(180deg, #3a625e 0%, #315a57 27%, #315a57 72%, #2a4e4c 100%);
+    repeating-linear-gradient(0deg, #d2ebe427 0 1px, #092a2833 1px 2px, transparent 2px 4px, #e0f4ef16 4px 5px, transparent 5px 8px),
+    linear-gradient(180deg, #284a48 0%, #47716c 18%, #345c58 35%, #294d4a 63%, #385e5a 83%, #294e4b 100%);
   --zone-border: #a88a67;
   --zone-top-border: 3px solid #a88a67;
   color: var(--platform-navy);
@@ -3455,10 +3455,19 @@ strong[data-current-class-code],
   background: var(--classroom-ivory, #fffaf0);
 }
 
-.platform-teacher-mission-layout .platform-teacher-overview .platform-today-class-name {
-  margin: 0.35rem 0 0;
+.platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview > div:first-child .platform-today-class-name {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.65rem 0 0;
+  padding: 0.35rem 0.85rem;
+  border: 1px solid #b38e52;
+  border-radius: 0.4rem;
+  color: #382819;
+  background: linear-gradient(165deg, #f9e5b8, #dec18c 62%, #e8ce9b);
+  box-shadow: inset 0 1px 0 #fff4d4, 0 2px 4px #102f4566;
+  font-family: Georgia, "Times New Roman", serif;
   font-size: clamp(1.65rem, 2.8vw, 2.5rem);
-  font-weight: 850;
+  font-weight: 700;
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
