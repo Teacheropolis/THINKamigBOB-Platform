@@ -1483,7 +1483,7 @@ function openTeacherSidePaths() {
   section.querySelector("h3")?.focus({ preventScroll: true });
 }
 
-function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked, tools) {
+function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked, tools, stepNumber) {
   const releasedSidePaths = activityDirections.releasedForStudents(classId)
     .flatMap((card) => card.resources ?? []).filter((resource) => resource.mediaType === "side-path" && resource.url);
   const assignedSidePaths = classResourceSharing.resourcesForStudent(classId, studentId)
@@ -1503,7 +1503,7 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked,
       <small>${description}</small>
     </a>`).join("");
   const researchMarkup = assignedResearch.topic || assignedResearch.links.length ? `<section class="platform-assigned-research platform-assigned-research-student" aria-labelledby="assigned-research-student-title"><p class="platform-student-section-label">Teacher links</p><h3 id="assigned-research-student-title">Research</h3>${assignedResearch.topic ? `<p>${escapeHtml(assignedResearch.topic)}</p>` : ""}${assignedResearch.links.length ? `<div class="platform-assigned-research-links">${assignedResearch.links.map((link) => `<button type="button" data-action="open-assigned-research" data-research-url="${escapeHtml(link.url)}">${escapeHtml(link.title)}</button>`).join("")}</div>` : ""}</section>` : "";
-  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? " aria-disabled=\"true\"" : ""}>${locked ? `<p class="platform-student-prompt-gate">🔒 Finish the Captain’s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step 2</p><h2 id="student-todays-lesson-title">Inventor’s Workshop</h2></div></div><p>Follow the mission orders. Use the machines you need.</p>${tools.directions ? activityDirectionsStudentMarkup(classId) : ""}<section${tools.extras ? "" : " hidden"} class="platform-school-start-launcher platform-school-start-launcher-inline" aria-labelledby="school-start-launcher-title"><h3 id="school-start-launcher-title">Auxiliary Machines</h3>${toolLaunches ? `<div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>` : "<p>Your teacher hasn’t opened any machines.</p>"}
+  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? " aria-disabled=\"true\"" : ""}>${locked ? `<p class="platform-student-prompt-gate">🔒 Finish the Captain’s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step ${stepNumber}</p><h2 id="student-todays-lesson-title">Inventor’s Workshop</h2></div></div><p>Follow the mission orders. Use the machines you need.</p>${tools.directions ? activityDirectionsStudentMarkup(classId) : ""}<section${tools.extras ? "" : " hidden"} class="platform-school-start-launcher platform-school-start-launcher-inline" aria-labelledby="school-start-launcher-title"><h3 id="school-start-launcher-title">Auxiliary Machines</h3>${toolLaunches ? `<div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>` : "<p>Your teacher hasn’t opened any machines.</p>"}
     <section aria-labelledby="student-side-paths-title">
       <h4 id="student-side-paths-title">Side Paths</h4>
       ${catalogSidePaths ? `<div data-student-side-paths>${catalogSidePaths}</div>` : ""}
@@ -1555,7 +1555,7 @@ function captainsLogStudentWeekMarkup(classId, studentId) {
   return `<section class="platform-captains-log-week-map" aria-labelledby="captains-log-week-map-title"><div><h3 id="captains-log-week-map-title">Your Week</h3><p><strong>${done} of ${required} done</strong> · ${remaining} left</p></div><p class="platform-captains-log-week-instruction">Complete the assigned prompts and ${choiceRequired ? `choose ${choiceRequired} more` : "follow the assigned days"}.</p><ol>${assignedPrompts}${choiceGroup}</ol><div class="platform-captains-log-student-timeline"><strong>Suggested plan</strong>${timeline.map((item) => `<p>${escapeHtml(item)}</p>`).join("")}</div></section>`;
 }
 
-function studentReflectionMarkup(reflectionStatus, teacherActivities, reflectionOptions, classId, studentId) {
+function studentReflectionMarkup(reflectionStatus, teacherActivities, reflectionOptions, classId, studentId, stepNumber) {
   if (!reflectionStatus.required) return "";
   const due = new Date(reflectionActivityWindowStart(new Date()) + (6 * 24 * 60 * 60 * 1000));
   const dueLabel = due.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" });
@@ -1566,7 +1566,7 @@ function studentReflectionMarkup(reflectionStatus, teacherActivities, reflection
     ? `<label class="platform-student-prompt-choice">Choose a prompt<select name="promptId" required><option value="">Choose one</option>${choices.map((item) => `<option value="${escapeHtml(item.promptId)}">${escapeHtml(item.prompt)}</option>`).join("")}</select></label>`
     : `<input type="hidden" name="promptId" value="${escapeHtml(choices[0]?.promptId ?? plan.promptId)}"><p class="platform-captains-log-prompt"><strong>${escapeHtml(choices[0]?.prompt ?? plan.prompt)}</strong></p>`;
   const availableToday = weeklyReflections.captainLogAvailableToday(classId) && choices.length;
-  return `<section class="platform-student-reflection platform-student-reflection-inline platform-student-zone platform-student-zone-review platform-student-trail-stop platform-student-trail-stop-right" data-reflection-state="${reflectionStatus.state}" aria-labelledby="reflection-check-title"><p class="platform-student-section-label">Step 4</p><div class="platform-student-step-heading"><img src="./assets/images/student-path/captains-log-brass-badge.png" alt=""><h2 id="reflection-check-title">Captain’s Log</h2></div><p class="platform-student-status" data-weekly-reflection-status>${reflectionStatus.remaining === 0 ? `Done! ${reflectionStatus.completed} finished this week.` : `Exit ticket · ${reflectionStatus.remaining} left this week · Due ${escapeHtml(dueLabel)}.`}</p>${weekMap}${reflectionStatus.remaining === 0 ? "" : availableToday ? `<details class="platform-student-reflection-form"><summary>Open Captain’s Log</summary><form data-form="weekly-reflection" data-coaching-started-at="${Date.now()}" novalidate>${promptChoice}<label for="weekly-reflection-activity">Activity Worked On Today</label><select id="weekly-reflection-activity" name="activityChoice" required><option value="">Choose an activity</option>${teacherActivities.map((activity) => `<option value="${escapeHtml(activity)}">${escapeHtml(activity)}</option>`).join("")}<option value="__other__">Other activity — type my own</option></select><label data-reflection-other-activity hidden>Type the activity name<input name="activityOther" maxlength="120"></label><label for="weekly-reflection-progress">Mission Progress</label><select id="weekly-reflection-progress" name="progress" required>${reflectionOptions(REFLECTION_PROGRESS_OPTIONS)}</select><label for="weekly-reflection-response">Your answer</label><textarea id="weekly-reflection-response" name="explanation" minlength="10" maxlength="500" required></textarea><button class="platform-reflection-speech-button" type="button" data-action="reflection-dictate" aria-pressed="false">Speak Answer</button><button class="platform-reflection-speech-stop" type="button" data-action="reflection-dictate-stop" hidden>Stop Speaking</button><p class="platform-reflection-speech-status" data-reflection-speech-status role="status">Type or speak.</p><label>Did you improve your idea?<select name="improved" required>${reflectionOptions(REFLECTION_IMPROVEMENT_OPTIONS)}</select></label><label>Badge<select name="badge" required>${reflectionOptions(REFLECTION_BADGE_OPTIONS)}</select></label><label>Need help next class?<select name="help" required>${reflectionOptions(REFLECTION_HELP_OPTIONS)}</select></label><label>Could you help someone?<select name="helpOther" required>${reflectionOptions(REFLECTION_HELP_OTHER_OPTIONS)}</select></label><label>How did it go?<select name="rating" required>${reflectionOptions(REFLECTION_ACTIVITY_RATING_OPTIONS)}</select></label><section class="platform-bob-coaching" data-bob-coaching hidden aria-labelledby="bob-coaching-title"><h3 id="bob-coaching-title">Bob’s Next Questions</h3><p>Show a little more of your thinking.</p><div data-bob-coaching-questions></div></section><button type="submit" data-weekly-reflection-submit>Continue with Bob</button><p class="platform-error" data-weekly-reflection-error role="alert" hidden></p></form></details>` : `<p class="platform-student-status">No Captain’s Log is due today. Check the plan above for your next prompt.</p>`}</section>`;
+  return `<section class="platform-student-reflection platform-student-reflection-inline platform-student-zone platform-student-zone-review platform-student-trail-stop platform-student-trail-stop-right" data-reflection-state="${reflectionStatus.state}" aria-labelledby="reflection-check-title"><p class="platform-student-section-label">Step ${stepNumber}</p><div class="platform-student-step-heading"><img src="./assets/images/student-path/captains-log-brass-badge.png" alt=""><h2 id="reflection-check-title">Captain’s Log</h2></div><p class="platform-student-status" data-weekly-reflection-status>${reflectionStatus.remaining === 0 ? `Done! ${reflectionStatus.completed} finished this week.` : `Exit ticket · ${reflectionStatus.remaining} left this week · Due ${escapeHtml(dueLabel)}.`}</p>${weekMap}${reflectionStatus.remaining === 0 ? "" : availableToday ? `<details class="platform-student-reflection-form"><summary>Open Captain’s Log</summary><form data-form="weekly-reflection" data-coaching-started-at="${Date.now()}" novalidate>${promptChoice}<label for="weekly-reflection-activity">Activity Worked On Today</label><select id="weekly-reflection-activity" name="activityChoice" required><option value="">Choose an activity</option>${teacherActivities.map((activity) => `<option value="${escapeHtml(activity)}">${escapeHtml(activity)}</option>`).join("")}<option value="__other__">Other activity — type my own</option></select><label data-reflection-other-activity hidden>Type the activity name<input name="activityOther" maxlength="120"></label><label for="weekly-reflection-progress">Mission Progress</label><select id="weekly-reflection-progress" name="progress" required>${reflectionOptions(REFLECTION_PROGRESS_OPTIONS)}</select><label for="weekly-reflection-response">Your answer</label><textarea id="weekly-reflection-response" name="explanation" minlength="10" maxlength="500" required></textarea><button class="platform-reflection-speech-button" type="button" data-action="reflection-dictate" aria-pressed="false">Speak Answer</button><button class="platform-reflection-speech-stop" type="button" data-action="reflection-dictate-stop" hidden>Stop Speaking</button><p class="platform-reflection-speech-status" data-reflection-speech-status role="status">Type or speak.</p><label>Did you improve your idea?<select name="improved" required>${reflectionOptions(REFLECTION_IMPROVEMENT_OPTIONS)}</select></label><label>Badge<select name="badge" required>${reflectionOptions(REFLECTION_BADGE_OPTIONS)}</select></label><label>Need help next class?<select name="help" required>${reflectionOptions(REFLECTION_HELP_OPTIONS)}</select></label><label>Could you help someone?<select name="helpOther" required>${reflectionOptions(REFLECTION_HELP_OTHER_OPTIONS)}</select></label><label>How did it go?<select name="rating" required>${reflectionOptions(REFLECTION_ACTIVITY_RATING_OPTIONS)}</select></label><section class="platform-bob-coaching" data-bob-coaching hidden aria-labelledby="bob-coaching-title"><h3 id="bob-coaching-title">Bob’s Next Questions</h3><p>Show a little more of your thinking.</p><div data-bob-coaching-questions></div></section><button type="submit" data-weekly-reflection-submit>Continue with Bob</button><p class="platform-error" data-weekly-reflection-error role="alert" hidden></p></form></details>` : `<p class="platform-student-status">No Captain’s Log is due today. Check the plan above for your next prompt.</p>`}</section>`;
 }
 
 function captainsLogPlannerMarkup(classId) {
@@ -2545,17 +2545,17 @@ function missionGoalsMarkup(goals) {
   return goals.length ? `<ul>${goals.map((goal) => `<li>${escapeHtml(goal)}</li>`).join("")}</ul>` : "<p>No goals set for this class.</p>";
 }
 
-const TEACHER_MISSION_STEPS = [
+const MISSION_STEPS = [
   { id: "teacher-mission-briefing", icon: "mission-briefing", title: "Mission Briefing" },
   { id: "teacher-mission-workshop", icon: "inventors-workshop", title: "Inventor’s Workshop" },
   { id: "teacher-mission-evidence", icon: "evidence-vault", title: "Evidence Vault" },
   { id: "teacher-mission-captains-log", icon: "captains-log", title: "Captain’s Log" },
 ];
 
-let selectedTeacherMissionStep = TEACHER_MISSION_STEPS[0].id;
+let selectedTeacherMissionStep = MISSION_STEPS[0].id;
 
 function teacherMissionStepHeading(index) {
-  const { id, icon, title } = TEACHER_MISSION_STEPS[index];
+  const { id, icon, title } = MISSION_STEPS[index];
   return `<div class="platform-student-step-heading platform-teacher-step-heading">
     <img src="./assets/images/student-path/${icon}-brass-badge.png" alt="">
     <div><p class="platform-student-section-label">Step ${index + 1}</p><h2 id="${id}-title">${title}</h2></div>
@@ -2577,11 +2577,11 @@ function teacherMissionRouteMarkup(classId) {
     progress ? `${progress.filter((student) => student.completed < required).length} students still due · ${required} per student` : `${required} per student this week`,
   ];
   return `<section class="platform-teacher-mission-route" aria-labelledby="teacher-mission-route-title">
-    <h2 id="teacher-mission-route-title">Mission Route</h2>
+    <div class="platform-student-quest-map-heading"><h2 id="teacher-mission-route-title">Mission Route</h2></div>
     <nav class="platform-student-quest-path" aria-label="Mission steps in order">
-      ${TEACHER_MISSION_STEPS.map(({ id, icon, title }, index) => {
+      ${MISSION_STEPS.map(({ id, icon, title }, index) => {
         const current = id === selectedTeacherMissionStep;
-        return `<button type="button" class="platform-student-quest-stop${current ? " is-current" : ""}" data-action="jump-to-teacher-mission-step" data-step-id="${id}"${current ? ' aria-current="step"' : ""}>
+        return `<button type="button" class="platform-student-quest-stop${current ? " is-current" : ""}" data-mission-stop="${icon}" data-action="jump-to-teacher-mission-step" data-step-id="${id}"${current ? ' aria-current="step"' : ""}>
           <span class="platform-student-quest-number">${index + 1}</span>
           <img class="platform-student-quest-icon" src="./assets/images/student-path/${icon}-brass-badge.png" alt="">
           <strong>${title}</strong><small>${escapeHtml(summaries[index])}</small>
@@ -3404,6 +3404,24 @@ function studentBobNameMarkup(state) {
   </details>`;
 }
 
+function studentMissionRouteMarkup(stops) {
+  return `<section class="platform-student-quest-map" aria-labelledby="student-quest-map-title">
+    <div class="platform-student-quest-map-heading">
+      <h2 id="student-quest-map-title">Mission Route</h2>
+    </div>
+    <nav class="platform-student-quest-path" data-stop-count="${stops.length}" aria-label="Mission steps in order">
+      ${stops.map(({ icon, title, target, description, locked }, index) => `
+        <a class="platform-student-quest-stop${locked ? " is-prompt-locked" : ""}"
+          data-mission-stop="${icon}" href="#${locked ? "reflection-check-title" : target}"
+          data-action="open-student-quest-step"${locked ? ' data-prompt-locked="true"' : ""}>
+          ${stops.length > 1 ? `<span class="platform-student-quest-number">${index + 1}</span>` : ""}
+          <img class="platform-student-quest-icon" src="./assets/images/student-path/${icon}-brass-badge.png" alt="">
+          <strong>${title}</strong><small>${locked ? "🔒 Finish Captain’s Log first" : description}</small>
+        </a>`).join("")}
+    </nav>
+  </section>`;
+}
+
 function studentDashboardView(state, { previewClass } = {}) {
   if (!previewClass) weeklyReflections.recordStudentVisit(state.classId, state.studentId);
   const student = getStudentById(state.studentId);
@@ -3418,6 +3436,14 @@ function studentDashboardView(state, { previewClass } = {}) {
   const promptGate = classroomTools.reflection && captainLogObligations.due;
   const backupActive = classroomTools.backup && isUsingBackupAssignment(state) && backupAssignments.get(state.classId)?.status === "released";
   const evidencePromptGate = promptGate && !backupActive;
+  const routeStops = [
+    { visible: classroomTools.directions, target: "current-goal-title", description: "See today’s directions" },
+    { visible: showWorkshop, target: "student-todays-activities", description: "Open activities and tools", locked: promptGate },
+    { visible: true, target: "evidence-connections-title", description: "Add photos, videos, and other evidence", locked: evidencePromptGate },
+    { visible: classroomTools.reflection, target: "reflection-check-title", description: "Answer your reflection prompt" },
+  ].map((stop, index) => ({ ...MISSION_STEPS[index], ...stop })).filter(({ visible }) => visible);
+  const stepNumber = (target) => routeStops.findIndex((stop) => stop.target === target) + 1;
+  const logStepNumber = stepNumber("reflection-check-title");
   const timerState = currentScheduledLessonTimerState();
   const timerVisual = presentationTimerVisualState(timerState);
   const timerPhase = timerVisual.active ? timerVisual.phase : null;
@@ -3432,8 +3458,8 @@ function studentDashboardView(state, { previewClass } = {}) {
     todaysMission.read().title,
   ].filter(Boolean))];
   const reflectionOptions = (options) => `<option value="">Choose one</option>${options.map((option) => `<option value="${escapeHtml(option)}">${escapeHtml(option)}</option>`).join("")}`;
-  const assignedReflection = studentReflectionMarkup(reflectionStatus, teacherActivities, reflectionOptions, state.classId, state.studentId);
-  const finishMarkup = assignedReflection || `<section class="platform-student-finish platform-student-zone platform-student-zone-review platform-student-trail-stop platform-student-trail-stop-right" aria-labelledby="reflection-check-title"><p class="platform-student-section-label">Step 4</p><div class="platform-student-step-heading"><img src="./assets/images/student-path/captains-log-brass-badge.png" alt=""><h2 id="reflection-check-title">Captain’s Log</h2></div><p>Mission complete for today!</p></section>`;
+  const assignedReflection = studentReflectionMarkup(reflectionStatus, teacherActivities, reflectionOptions, state.classId, state.studentId, logStepNumber);
+  const finishMarkup = assignedReflection || `<section class="platform-student-finish platform-student-zone platform-student-zone-review platform-student-trail-stop platform-student-trail-stop-right" aria-labelledby="reflection-check-title"><p class="platform-student-section-label">Step ${logStepNumber}</p><div class="platform-student-step-heading"><img src="./assets/images/student-path/captains-log-brass-badge.png" alt=""><h2 id="reflection-check-title">Captain’s Log</h2></div><p>Mission complete for today!</p></section>`;
   const rawStudentName = previewClass ? "Sample Student" : productionStudentDisplayLabel || student?.displayName || "Student";
   const studentName = escapeHtml(rawStudentName);
   const className = escapeHtml(classRecord?.displayName ?? "STEM Class");
@@ -3441,6 +3467,7 @@ function studentDashboardView(state, { previewClass } = {}) {
     <div class="platform-student-home">
       ${state.studentId === "student-preview-1" ? `<aside class="platform-student-preview-banner"><div><strong>Student Preview — No Sign-In Code</strong><p>You are viewing fictional student Ada Rivera in Preview STEM Class. Work completed here is only preview data in this browser.</p></div><a class="platform-button platform-button-secondary" href="#${ROUTES.WELCOME}">Exit Student Preview</a></aside>` : ""}
       ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
+      ${studentMissionRouteMarkup(routeStops)}
       ${studentBobNameMarkup(state)}
       ${productionIdentityConfig.enabled && state.studentId !== "student-preview-1" ? `<details class="platform-student-recovery" data-student-recovery-setup${studentRecoverySavedOnThisBrowser(state.studentId) ? "" : " open"}>
         <summary>Set Up Sign-In Recovery</summary>
@@ -3462,19 +3489,6 @@ function studentDashboardView(state, { previewClass } = {}) {
 
       ${classroomTools.backup ? backupAssignmentStudentMarkup(state) : ""}
 
-      <section${classroomTools.directions || showWorkshop || classroomTools.reflection ? "" : " hidden"} class="platform-student-quest-map" aria-labelledby="student-quest-map-title">
-        <div class="platform-student-quest-map-heading">
-          <h2 id="student-quest-map-title">Mission Route</h2>
-          <p>Tap each step.</p>
-        </div>
-        <nav class="platform-student-quest-path" aria-label="Mission steps in order">
-          <a${classroomTools.directions ? "" : " hidden"} class="platform-student-quest-stop is-current" href="#current-goal-title" data-action="open-student-quest-step" data-student-quest="look" aria-current="step"><span class="platform-student-quest-number">1</span><img class="platform-student-quest-icon" src="./assets/images/student-path/mission-briefing-brass-badge.png" alt=""><strong>Mission Briefing</strong><small data-student-quest-status>You are here</small></a>
-          <a${showWorkshop ? "" : " hidden"} class="platform-student-quest-stop${promptGate ? " is-prompt-locked" : ""}" href="${promptGate ? "#reflection-check-title" : "#student-todays-activities"}" data-action="open-student-quest-step" data-student-quest="do"${promptGate ? " data-prompt-locked=\"true\"" : ""}><span class="platform-student-quest-number">2</span><img class="platform-student-quest-icon" src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><strong>Inventor’s Workshop</strong><small data-student-quest-status>${promptGate ? "🔒 Finish Log First" : "Next"}</small></a>
-          <a class="platform-student-quest-stop${evidencePromptGate ? " is-prompt-locked" : ""}" href="${evidencePromptGate ? "#reflection-check-title" : "#evidence-connections-title"}" data-action="open-student-quest-step" data-student-quest="show"${evidencePromptGate ? " data-prompt-locked=\"true\"" : ""}><span class="platform-student-quest-number">3</span><img class="platform-student-quest-icon" src="./assets/images/student-path/evidence-vault-brass-badge.png" alt=""><strong>Evidence Vault</strong><small data-student-quest-status>${evidencePromptGate ? "🔒 Finish Log First" : "Then"}</small></a>
-          <a${classroomTools.reflection ? "" : " hidden"} class="platform-student-quest-stop" href="#reflection-check-title" data-action="open-student-quest-step" data-student-quest="finish"><span class="platform-student-quest-number">4</span><img class="platform-student-quest-icon" src="./assets/images/student-path/captains-log-brass-badge.png" alt=""><strong>Captain’s Log</strong><small data-student-quest-status>Last</small></a>
-        </nav>
-      </section>
-
       <section${classroomTools.directions ? "" : " hidden"} class="platform-student-goal platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-left" aria-labelledby="current-goal-title">
         <p class="platform-student-section-label">Step 1</p>
         <div class="platform-student-step-heading"><img src="./assets/images/student-path/mission-briefing-brass-badge.png" alt=""><h2 id="current-goal-title">Mission Briefing</h2></div>
@@ -3489,22 +3503,22 @@ function studentDashboardView(state, { previewClass } = {}) {
         </div>
       </section>
 
-      <a${showWorkshop && classroomTools.directions ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to step 2, Inventor’s Workshop"><span>Next: Workshop</span><b aria-hidden="true">↘</b></a>
+      <a${showWorkshop && classroomTools.directions ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to Inventor’s Workshop"><span>Next: Workshop</span><b aria-hidden="true">↘</b></a>
 
-      ${showWorkshop ? todaysLessonStudentMarkup(state.classId, state.studentId, assignedResearch, promptGate, classroomTools) : ""}
+      ${showWorkshop ? todaysLessonStudentMarkup(state.classId, state.studentId, assignedResearch, promptGate, classroomTools, stepNumber("student-todays-activities")) : ""}
 
-      <a${showWorkshop ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-left" href="#evidence-connections-title" aria-label="Go to step 3, Evidence Vault"><span>Next: Evidence Vault</span><b aria-hidden="true">↙</b></a>
+      <a${showWorkshop ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-left" href="#evidence-connections-title" aria-label="Go to Evidence Vault"><span>Next: Evidence Vault</span><b aria-hidden="true">↙</b></a>
 
       <section class="platform-student-show platform-student-zone platform-student-zone-tools platform-student-trail-stop platform-student-trail-stop-left${evidencePromptGate ? " is-captains-log-locked" : ""}" aria-labelledby="evidence-connections-title" data-evidence-foundation${evidencePromptGate ? " aria-disabled=\"true\"" : ""}>
         ${evidencePromptGate ? `<p class="platform-student-prompt-gate">🔒 Finish the Captain’s Log that is due before adding evidence.</p>` : ""}
-        ${showWorkshop || classroomTools.reflection ? '<p class="platform-student-section-label">Step 3</p>' : ""}
+        ${routeStops.length > 1 ? `<p class="platform-student-section-label">Step ${stepNumber("evidence-connections-title")}</p>` : ""}
         <div class="platform-student-step-heading"><img src="./assets/images/student-path/evidence-vault-brass-badge.png" alt=""><h2 id="evidence-connections-title">Evidence Vault</h2></div>
         <p>Add evidence.</p>
         ${evidenceCaptureMarkup(state, Boolean(previewClass))}
         ${classroomTools.directions ? "" : weeklyEvidenceMarkup(state, Boolean(previewClass))}
       </section>
 
-      <a${classroomTools.reflection ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#reflection-check-title" aria-label="Go to step 4, Captain’s Log"><span>Next: Captain’s Log</span><b aria-hidden="true">↘</b></a>
+      <a${classroomTools.reflection ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#reflection-check-title" aria-label="Go to Captain’s Log"><span>Next: Captain’s Log</span><b aria-hidden="true">↘</b></a>
 
       ${classroomTools.reflection ? finishMarkup : ""}
 
@@ -7176,16 +7190,10 @@ async function handleClick(event) {
   }
   if (action.dataset.action === "open-student-quest-step") {
     const map = action.closest(".platform-student-quest-map");
-    map?.querySelectorAll(".platform-student-quest-stop").forEach((stop, index) => {
-      const status = stop.querySelector("[data-student-quest-status]");
+    map?.querySelectorAll(".platform-student-quest-stop").forEach((stop) => {
       stop.classList.toggle("is-current", stop === action);
-      if (stop === action) {
-        stop.setAttribute("aria-current", "step");
-        if (status) status.textContent = "You are here";
-      } else {
-        stop.removeAttribute("aria-current");
-        if (status) status.textContent = index < Number(action.querySelector(".platform-student-quest-number")?.textContent || 1) - 1 ? "Visited" : index === 3 ? "Finish here" : index === 2 ? "Then" : "Next";
-      }
+      if (stop === action) stop.setAttribute("aria-current", "step");
+      else stop.removeAttribute("aria-current");
     });
     return;
   }

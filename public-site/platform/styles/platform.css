@@ -2428,7 +2428,7 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 .platform-zone-settings > h2::before, .platform-zone-settings > h3::before { content: "⚙"; }
 #teacher-live-lesson-dashboard .platform-current-class-plan-heading h3::before { content: "▶"; }
 
-.platform-student-home > .platform-student-quest-map { grid-column: 1 / -1; overflow: hidden; min-height: 21rem; margin-bottom: clamp(3rem, 7vw, 5.5rem); padding: 1.4rem 1.4rem 2rem; border: 7px double #5a3916; border-radius: .7rem; background: linear-gradient(rgba(248, 224, 171, .2), rgba(104, 61, 18, .12)), url("../assets/images/student-path/mission-route-antique-map.jpg") center / cover no-repeat; box-shadow: inset 0 0 2.5rem rgba(61, 34, 8, .42), 0 .7rem 1.5rem rgba(7,27,39,.2); }
+:is(.platform-student-home > .platform-student-quest-map, .platform-teacher-mission-layout .platform-teacher-mission-route) { grid-column: 1 / -1; padding: clamp(1rem, 2.5vw, 1.6rem) clamp(.75rem, 2vw, 1.5rem) 1.75rem; border: 7px double #5a3916; border-radius: .7rem; background: linear-gradient(rgba(248, 224, 171, .2), rgba(104, 61, 18, .12)), url("../assets/images/student-path/mission-route-antique-map.jpg") center / cover no-repeat; box-shadow: inset 0 0 2.5rem rgba(61, 34, 8, .42), 0 .7rem 1.5rem rgba(7,27,39,.2); }
 .platform-student-quest-map-heading { text-align: center; }
 .platform-student-quest-map-heading .platform-student-section-label { margin: 0; color: #2d7d5b; }
 .platform-student-quest-map-heading h2 { margin: .15rem 0; color: #39250d; font-family: "Roboto Slab", Rockwell, Georgia, serif; font-size: clamp(1.55rem, 3vw, 2.15rem); text-shadow: 0 1px 0 #f4d58f; }
@@ -2437,10 +2437,10 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 .platform-student-quest-path::before { position: absolute; top: 4.3rem; right: 5%; left: 5%; height: .42rem; border-radius: 999px; background: repeating-linear-gradient(90deg, #563817 0 .8rem, transparent .8rem 1.25rem); content: ""; opacity: .82; }
 .platform-student-quest-stop { --quest-color: #6c4518; --quest-soft: rgba(255, 239, 194, .9); position: relative; z-index: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; gap: 0 .5rem; align-items: center; min-height: 7rem; padding: .7rem; border: 4px double var(--quest-color); border-radius: .55rem; color: #2f210f; background: var(--quest-soft); text-decoration: none; box-shadow: 0 .45rem 0 #4b2e0f, 0 .8rem 1rem rgba(50,28,7,.28); backdrop-filter: blur(1.5px); transition: transform .18s ease, box-shadow .18s ease; }
 .platform-student-quest-stop:nth-child(even) { margin-top: 2rem; }
-.platform-student-quest-stop:nth-child(1) { --quest-color: #2d7d5b; --quest-soft: rgba(229, 243, 223, .92); }
-.platform-student-quest-stop:nth-child(2) { --quest-color: #16749b; --quest-soft: rgba(222, 240, 242, .92); }
-.platform-student-quest-stop:nth-child(3) { --quest-color: #b57a09; --quest-soft: rgba(249, 228, 166, .93); }
-.platform-student-quest-stop:nth-child(4) { --quest-color: #9a4f24; --quest-soft: rgba(243, 217, 190, .93); }
+.platform-student-quest-stop[data-mission-stop="mission-briefing"] { --quest-color: #2d7d5b; --quest-soft: rgba(229, 243, 223, .92); }
+.platform-student-quest-stop[data-mission-stop="inventors-workshop"] { --quest-color: #16749b; --quest-soft: rgba(222, 240, 242, .92); }
+.platform-student-quest-stop[data-mission-stop="evidence-vault"] { --quest-color: #b57a09; --quest-soft: rgba(249, 228, 166, .93); }
+.platform-student-quest-stop[data-mission-stop="captains-log"] { --quest-color: #9a4f24; --quest-soft: rgba(243, 217, 190, .93); }
 .platform-student-quest-stop:hover, .platform-student-quest-stop:focus-visible { transform: translateY(-4px); box-shadow: 0 .8rem 0 var(--quest-color), 0 1.1rem 1.4rem rgba(7,27,39,.2); }
 .platform-student-quest-stop.is-current { outline: 5px solid #fff; outline-offset: -9px; }
 .platform-student-quest-number { position: absolute; top: -.75rem; left: -.55rem; display: grid; width: 2.25rem; height: 2.25rem; place-items: center; border: 3px solid #fff; border-radius: 50%; color: #fff; background: var(--quest-color); box-shadow: 0 .2rem .45rem rgba(7,27,39,.25); font-size: 1.15rem; font-weight: 950; }
@@ -3278,25 +3278,25 @@ strong[data-current-class-code],
 }
 
 /* Shared patinas keep each mission section and its route button paired. */
-:is(.platform-teacher-mission-step[data-mission-step="1"], .platform-student-goal, .platform-student-quest-stop:nth-child(1)) {
+:is(.platform-teacher-mission-step[data-mission-step="1"], .platform-student-goal, .platform-student-quest-stop[data-mission-stop="mission-briefing"]) {
   --mission-metal-light: #e8f3e9;
   --mission-metal-mid: #afcbb9;
   --mission-metal-edge: #527963;
   --mission-metal-ink: #203e31;
 }
-:is(.platform-teacher-mission-step[data-mission-step="2"], .platform-todays-lesson-student, .platform-student-quest-stop:nth-child(2)) {
+:is(.platform-teacher-mission-step[data-mission-step="2"], .platform-todays-lesson-student, .platform-student-quest-stop[data-mission-stop="inventors-workshop"]) {
   --mission-metal-light: #e8f5f9;
   --mission-metal-mid: #abcbdc;
   --mission-metal-edge: #46788d;
   --mission-metal-ink: #183c52;
 }
-:is(.platform-teacher-mission-step[data-mission-step="3"], .platform-student-show, .platform-student-quest-stop:nth-child(3)) {
+:is(.platform-teacher-mission-step[data-mission-step="3"], .platform-student-show, .platform-student-quest-stop[data-mission-stop="evidence-vault"]) {
   --mission-metal-light: #fff3ce;
   --mission-metal-mid: #ddbf7b;
   --mission-metal-edge: #9b743b;
   --mission-metal-ink: #493317;
 }
-:is(.platform-teacher-mission-step[data-mission-step="4"], .platform-student-reflection, .platform-student-finish, .platform-student-quest-stop:nth-child(4)) {
+:is(.platform-teacher-mission-step[data-mission-step="4"], .platform-student-reflection, .platform-student-finish, .platform-student-quest-stop[data-mission-stop="captains-log"]) {
   --mission-metal-edge: #885032;
   --mission-metal-ink: #30190f;
   --mission-metal-surface:
@@ -3530,23 +3530,23 @@ strong[data-current-class-code],
 }
 
 /* Reuse the Captain's Log copper finish on its matching Mission Route control. */
-.platform-student-quest-stop:nth-child(4) {
+.platform-student-quest-stop[data-mission-stop="captains-log"] {
   border-color: #885032;
   box-shadow: 0 0.32rem 0 #704127, inset 0 1px 0 #ffe2c4, 0 0.65rem 0.9rem #502c232e;
 }
 
-.platform-student-quest-stop:nth-child(4).is-current {
+.platform-student-quest-stop[data-mission-stop="captains-log"].is-current {
   outline: 2px solid #fff0d7;
   outline-offset: -7px;
 }
 
-.platform-student-quest-stop:nth-child(4) .platform-student-quest-number {
+.platform-student-quest-stop[data-mission-stop="captains-log"] .platform-student-quest-number {
   border-color: #ffe5c2;
   background: linear-gradient(150deg, #9a552f, #69311d 70%);
 }
 
 @media (forced-colors: active) {
-  .platform-student-quest-stop:nth-child(4).is-current { outline-color: Highlight; }
+  .platform-student-quest-stop[data-mission-stop="captains-log"].is-current { outline-color: Highlight; }
 }
 
 .platform-student-home > .platform-student-recovery {
@@ -3568,3 +3568,22 @@ strong[data-current-class-code],
 .platform-student-home > .platform-student-recovery form > button { justify-self: start; }
 .platform-student-home > .platform-student-recovery form > label { min-width: 0; margin: 0; }
 .platform-student-home > .platform-student-recovery select { width: 100%; min-width: 0; }
+
+/* Route columns follow the number of stops students can open. */
+.platform-student-quest-path[data-stop-count="1"] { grid-template-columns: minmax(0, 30rem); justify-content: center; }
+.platform-student-quest-path[data-stop-count="1"]::before { display: none; }
+.platform-student-quest-path[data-stop-count="1"] .platform-student-quest-stop { min-height: 8rem; }
+.platform-student-quest-path[data-stop-count="1"] .platform-student-quest-stop strong { font-size: 1.4rem; }
+.platform-student-quest-stop :is(strong, small) { overflow-wrap: anywhere; }
+.platform-student-quest-stop:focus-visible { outline: 3px solid #173d56; outline-offset: 3px; }
+
+@media (min-width: 66rem) {
+  .platform-student-quest-path[data-stop-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .platform-student-quest-path[data-stop-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 65.99rem) {
+  .platform-student-quest-path { grid-template-columns: minmax(0, 1fr); gap: 1.15rem; padding-inline: .8rem .15rem; }
+  .platform-student-quest-path::before { top: 1rem; bottom: 1rem; left: 1.6rem; width: .4rem; height: auto; background: repeating-linear-gradient(180deg, #563817 0 .8rem, transparent .8rem 1.25rem); }
+  .platform-student-quest-stop:nth-child(even) { margin-top: 0; }
+}

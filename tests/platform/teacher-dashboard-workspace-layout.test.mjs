@@ -37,14 +37,13 @@ test("teacher and student workspaces use consistent visual zones for quick scann
   for (const badge of ["mission-briefing-brass-badge.png", "inventors-workshop-brass-badge.png", "evidence-vault-brass-badge.png", "captains-log-brass-badge.png"]) assert.match(app, new RegExp(badge.replace(".", "\\.")));
   assert.match(app, /platform-student-step-heading/);
   assert.match(css, /font-family: "Roboto Slab", Rockwell, Georgia, serif/);
-  assert.match(css, /margin-bottom: clamp\(3rem, 7vw, 5\.5rem\)/);
   assert.match(css, /mission-route-antique-map\.jpg/);
   for (const trim of ["#2d7d5b", "#16749b", "#b57a09", "#9a4f24"]) assert.match(css, new RegExp(trim));
   assert.doesNotMatch(app, /What I’m Doing Now/);
   assert.doesNotMatch(app, /<strong>Today<\/strong><small>Current goal and activity<\/small>/);
   for (const zone of ["platform-student-zone-now", "platform-student-zone-work", "platform-student-zone-review", "platform-student-zone-history"]) assert.match(app, new RegExp(zone));
   assert.match(css, /\.platform-student-quest-path \{[^}]*grid-template-columns: repeat\(4/);
-  for (const destination of ["current-goal-title", "student-todays-activities", "evidence-connections-title", "reflection-check-title"]) assert.match(app, new RegExp(`href="#${destination}"`));
+  for (const destination of ["current-goal-title", "student-todays-activities", "evidence-connections-title", "reflection-check-title"]) assert.match(app, new RegExp(`target: "${destination}"`));
   assert.match(app, /data-action="open-student-quest-step"/);
   assert.equal((app.match(/class="platform-student-trail-arrow/g) || []).length, 3);
   assert.match(css, /\.platform-student-home > \.platform-student-trail-stop-left \{ grid-column: 1 \/ 11/);
