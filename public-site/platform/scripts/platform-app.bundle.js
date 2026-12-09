@@ -5652,15 +5652,13 @@ function classroomToolsChooserMarkup(classId, teacherId, tools) {
   </details>`;
 }
 function classroomStudentPreviewMarkup() {
-  return `<div class="platform-classroom-tools-chooser">
-    <button class="platform-button platform-button-secondary" type="button" data-action="open-todays-student-preview">Preview Student View</button>
+  return `<button class="platform-button platform-button-secondary" type="button" data-action="open-todays-student-preview">Preview Student View</button>
     <dialog class="platform-todays-student-preview" aria-labelledby="todays-student-preview-title">
       <header><div><h2 id="todays-student-preview-title">Today\u2019s Student View</h2><p>Preview as a sample student. No student work is shown or saved.</p></div>
         <form method="dialog"><button class="platform-button platform-button-secondary" type="submit">Close Preview</button></form>
       </header>
       <iframe title="Student dashboard preview" sandbox></iframe>
-    </dialog>
-  </div>`;
+    </dialog>`;
 }
 function showTodaysStudentPreview(trigger) {
   const classroom = currentTeacherClass(session.read().teacherId);
@@ -5785,6 +5783,7 @@ function teacherDashboardView(state) {
             </div>
             ${classRecord ? `<a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-data">View Student Evidence</a>` : ""}
 
+          ${classRecord ? classroomStudentPreviewMarkup() : ""}
             ${PINNABLE_CLASSROOM_TOOLS.filter(([key]) => classroomTools[key] && (key !== "savedMessages" || !classroomTools.message)).map(([, label, action]) => `<button type="button" data-action="${action}">${label}</button>`).join("")}
             ${classroomTools.timer || classroomTools.message ? '<button class="platform-start-classroom-display" type="button" data-action="open-classroom-presentation-window">Start Classroom Display</button>' : ""}
           </div>
@@ -5805,7 +5804,6 @@ function teacherDashboardView(state) {
             <p data-classroom-window-status role="status"></p>
           </details>` : ""}
           ${classroomToolsChooserMarkup(classRecord?.id, state.teacherId, classroomTools)}
-          ${classRecord ? classroomStudentPreviewMarkup() : ""}
           <form class="platform-class-readiness-panel" data-form="class-readiness" hidden>
             <div class="platform-class-readiness-heading"><div><p class="platform-command-label">Quick class setup</p><h3>Settings for ${escapeHtml2(className)}</h3><p>These choices stay with this class when you move to another period and return later.</p></div><button type="button" data-action="close-class-readiness">Minimize Quick Setup</button></div>
             <label>Today\u2019s plan<select name="mission" data-readiness-setting="mission"><option value="previous"${readiness.mission === "previous" ? " selected" : ""}>Continue current settings</option><option value="new"${readiness.mission === "new" ? " selected" : ""}>Start a new mission</option><option value="none"${readiness.mission === "none" ? " selected" : ""}>No mission needed today</option></select></label>

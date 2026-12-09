@@ -3342,8 +3342,9 @@ strong[data-current-class-code],
 
 .platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview {
   --zone-background:
-    repeating-linear-gradient(0deg, #d2ebe427 0 1px, #092a2833 1px 2px, transparent 2px 4px, #e0f4ef16 4px 5px, transparent 5px 8px),
-    linear-gradient(180deg, #284a48 0%, #47716c 18%, #345c58 35%, #294d4a 63%, #385e5a 83%, #294e4b 100%);
+    repeating-linear-gradient(0deg, #d2ebe410 0 1px, transparent 1px 3px, #092a2818 3px 4px, transparent 4px 7px),
+    repeating-linear-gradient(0deg, transparent 0 9px, #e0f4ef0d 9px 10px, transparent 10px 17px),
+    linear-gradient(106deg, #284a48 0%, #426e67 22%, #315a57 44%, #294d4a 68%, #3e6863 88%, #294e4b 100%);
   --zone-border: #a88a67;
   --zone-top-border: 3px solid #a88a67;
   color: var(--platform-navy);
@@ -3486,4 +3487,29 @@ strong[data-current-class-code],
   font-size: clamp(1.25rem, 1.5vw, 1.375rem);
   font-weight: 400;
   line-height: 1.45;
+}
+
+.platform-teacher-mission-layout .platform-teacher-overview > :is(div:first-child, .platform-run-class-actions) {
+  grid-column: 1 / -1;
+}
+
+.platform-teacher-mission-layout .platform-run-class-actions {
+  justify-content: flex-start;
+  gap: 0.65rem;
+}
+
+.platform-teacher-mission-layout .platform-run-class-actions .platform-lesson-readiness-items { margin: 0; }
+
+.platform-teacher-mission-layout .platform-run-class-actions .platform-set-todays-plan {
+  min-height: 2.75rem;
+  border: 2px solid #d4b77f;
+  color: #fffaf0;
+  background: var(--platform-navy);
+  font-size: 1rem;
+}
+
+.platform-teacher-mission-layout .platform-run-class-actions .platform-set-todays-plan:is(:hover, :focus-visible) {
+  border-color: #f0d7a5;
+  color: #fff;
+  background: var(--platform-blue-dark);
 }
