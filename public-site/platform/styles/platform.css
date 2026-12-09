@@ -3232,11 +3232,8 @@ strong[data-current-class-code],
 /* Antique brass trim frames each section while leaving its color and surface intact. */
 :where(.platform-teacher-mission-layout, .platform-class-management-layout, .platform-student-home) :is(
   .platform-visual-zone, .platform-teacher-mission-step, .platform-teacher-mission-route,
-  .platform-classroom-tools-chooser, .platform-teacher-advanced-tools, .platform-current-class-plan,
-  .platform-class-readiness-panel, .platform-message-board-quick-panel,
-  .platform-classroom-setup, .platform-manage-advanced, .platform-manage-class-flow > a,
-  .platform-class-roster, .platform-student-zone, .platform-student-quest-map,
-  .platform-student-orientation, .platform-student-later, .platform-student-backup, .platform-student-recovery
+  .platform-classroom-setup, .platform-student-zone, .platform-student-quest-map,
+  .platform-student-orientation
 ) {
   --section-metal: linear-gradient(180deg, #58402d 0%, #a88658 26%, #e5c78e 45%, #87633d 72%, #5d432e 100%);
   --section-rivet: radial-gradient(circle at 35% 30%, #f2d8a2 0 15%, #b08a55 24% 45%, #674b30 55% 70%, transparent 74%);
@@ -3245,15 +3242,10 @@ strong[data-current-class-code],
   border-bottom-color: #997653;
 }
 
-.platform-teacher-overview .platform-message-board-quick-panel[data-message-board-quick-panel]:not([hidden]) { position: fixed; }
-
 :where(.platform-teacher-mission-layout, .platform-class-management-layout, .platform-student-home) :is(
   .platform-visual-zone, .platform-teacher-mission-step, .platform-teacher-mission-route,
-  .platform-classroom-tools-chooser, .platform-teacher-advanced-tools, .platform-current-class-plan,
-  .platform-class-readiness-panel, .platform-message-board-quick-panel,
-  .platform-classroom-setup, .platform-manage-advanced, .platform-manage-class-flow > a,
-  .platform-class-roster, .platform-student-zone, .platform-student-quest-map,
-  .platform-student-orientation, .platform-student-later, .platform-student-backup, .platform-student-recovery
+  .platform-classroom-setup, .platform-student-zone, .platform-student-quest-map,
+  .platform-student-orientation
 )::after {
   content: "";
   position: absolute;
@@ -3262,8 +3254,7 @@ strong[data-current-class-code],
   background:
     var(--section-rivet) left 0.4rem top 0.12rem / 0.42rem 0.42rem no-repeat,
     var(--section-rivet) right 0.4rem top 0.12rem / 0.42rem 0.42rem no-repeat,
-    var(--section-metal) center top / calc(100% - 1.65rem) 0.22rem no-repeat,
-    var(--section-metal) center bottom / calc(100% - 1.1rem) 0.2rem no-repeat;
+    var(--section-metal) center top / calc(100% - 1.65rem) 0.16rem no-repeat;
   pointer-events: none;
 }
 
@@ -3354,4 +3345,68 @@ strong[data-current-class-code],
 #platform-main.platform-main:has(> .platform-teacher-mission-layout) > .platform-page-heading {
   border-inline-color: #a88a67;
   border-bottom-color: #997653;
+}
+
+.platform-main {
+  --classroom-ivory: #fffaf0;
+  --classroom-ivory-border: #d6c8ae;
+}
+
+.platform-main :is(
+  .platform-class-readiness-panel, .platform-class-timer-schedule,
+  .platform-class-roster, .platform-class-roster form, .platform-create-class-flow fieldset,
+  .platform-quick-goals, .platform-current-plan-modal > section,
+  .platform-evidence-log li, .platform-weekly-evidence li
+) {
+  background: var(--classroom-ivory);
+  border-color: var(--classroom-ivory-border);
+}
+
+.platform-main .platform-mission-work-list button {
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  background: var(--classroom-ivory);
+  border: 1px solid var(--classroom-ivory-border);
+  border-radius: 0.5rem;
+}
+
+.platform-main :is(
+  .platform-classroom-tools-chooser button[value="today"],
+  .platform-teacher-mission-step > button[data-action="open-class-readiness"],
+  .platform-teacher-mission-step > button[data-jump-to-data],
+  [data-form="teacher-evidence-activity"] > button[type="submit"],
+  [data-form="class-timer-schedule"] > button[type="submit"]
+) {
+  min-height: 2.75rem;
+  padding: 0.55rem 0.85rem;
+  border: 2px solid var(--platform-blue-dark);
+  border-radius: 0.5rem;
+  color: #fff;
+  background: var(--platform-blue-dark);
+  font-weight: 800;
+}
+
+.platform-main :is(
+  .platform-classroom-tools-chooser button[value="today"],
+  .platform-teacher-mission-step > button[data-action="open-class-readiness"],
+  .platform-teacher-mission-step > button[data-jump-to-data],
+  [data-form="teacher-evidence-activity"] > button[type="submit"],
+  [data-form="class-timer-schedule"] > button[type="submit"]
+):is(:hover, :focus-visible):not(:disabled) {
+  color: #fff;
+  background: var(--platform-navy);
+}
+
+.platform-main :is(
+  .platform-classroom-tools-chooser button[value="defaults"],
+  #teacher-mission-data button[data-action="load-mission-data"]:not([aria-pressed]),
+  .platform-evidence-actions button[data-action="evidence-open-log"]
+) {
+  min-height: 2.75rem;
+  padding: 0.55rem 0.85rem;
+  border: 2px solid var(--platform-blue-dark);
+  border-radius: 0.5rem;
+  color: var(--platform-blue-dark);
+  background: #fff;
+  font-weight: 700;
 }
