@@ -3795,3 +3795,43 @@ strong[data-current-class-code],
   outline-offset: 2px;
   background: #edf7fc;
 }
+
+/* The Builder close-up rests on the card's blue-steel rail. */
+.platform-workshop-program-builder .platform-workshop-program-title {
+  border-radius: .3rem;
+  filter: drop-shadow(0 2px 2px #13394b45);
+}
+
+.platform-builder-card-stage {
+  position: relative;
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  align-self: stretch;
+  width: min(100%, 20rem);
+  isolation: isolate;
+  border-radius: .5rem;
+  background: radial-gradient(ellipse at 50% 95%, #6db7df50, transparent 68%);
+}
+
+.platform-builder-card-stage::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 .16rem;
+  height: .65rem;
+  border: 1px solid #163f59;
+  border-radius: .2rem;
+  background:
+    radial-gradient(circle at .38rem 50%, #f3d9a1 0 .07rem, #8a6a39 .08rem .13rem, transparent .14rem),
+    radial-gradient(circle at calc(100% - .38rem) 50%, #f3d9a1 0 .07rem, #8a6a39 .08rem .13rem, transparent .14rem),
+    linear-gradient(#7399ac, #426c86 38%, #21475e 72%, #537d94);
+  box-shadow: 0 2px 3px #16374738, inset 0 1px #a9d0e4;
+}
+
+.platform-builder-card-stage .platform-workshop-program-art {
+  width: min(100%, 12rem);
+  height: 6rem;
+  object-position: center bottom;
+  filter: drop-shadow(0 2px 2px #142e42a0);
+}
