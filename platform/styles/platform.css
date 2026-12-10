@@ -3835,3 +3835,17 @@ strong[data-current-class-code],
   object-position: center bottom;
   filter: drop-shadow(0 2px 2px #142e42a0);
 }
+
+.platform-student-assigned-projects,
+.platform-teacher-google-assignments {
+  padding: .8rem;
+  border: 1px solid var(--platform-border);
+  border-radius: .55rem;
+  background: #edf7fc;
+}
+
+.platform-student-assigned-projects[hidden],
+.platform-teacher-google-assignments form[hidden] { display: none; }
+.platform-teacher-google-assignments form { display: grid; gap: .6rem; margin-block: .6rem; }
+.platform-teacher-google-assignments li { margin-block: .55rem; }
+.platform-google-assignment-preview { width: 100%; height: min(65vh, 32rem); border: 1px solid var(--platform-border); }

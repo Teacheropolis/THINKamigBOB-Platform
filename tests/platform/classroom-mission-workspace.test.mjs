@@ -15,6 +15,7 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
       INSERT INTO platform_class_entry VALUES ('one', 'active'), ('two', 'active');
       INSERT INTO platform_student_entries VALUES ('amy', 'one', 'Amy', 'active'), ('bo', 'one', 'Bo', 'active'), ('cy', 'two', 'Cy', 'active');`);
     sql.exec(readFileSync(new URL("../../platform/integrations/cloudflare/auth-migrations/0009_classroom_mission_workspace.sql", import.meta.url), "utf8"));
+    sql.exec(readFileSync(new URL("../../platform/integrations/cloudflare/auth-migrations/0014_classroom_google_assignments.sql", import.meta.url), "utf8"));
     const db = {
       prepare(statement) {
         const prepared = sql.prepare(statement);
@@ -149,6 +150,20 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
       request: new Request("https://internal.test/evidence-media?id=file-1&classId=one&studentId=amy"),
     });
     assert.equal(await teacherAttachment.text(), "PDF");
+    const assigned = {
+      kind: "google-assignment", classId: "one", studentId: "amy", title: "Build plan",
+      url: "https://docs.google.com/presentation/d/amy-copy/edit?resourcekey=keyA&usp=sharing",
+    };
+    await request(owner, {}, assigned);
+    await request(owner, {}, assigned);
+    await assert.rejects(() => request(owner, {}, { ...assigned, studentId: "bo" }), { status: 409 });
+    await assert.rejects(() => request(owner, {}, { ...assigned, studentId: "cy" }), { status: 409 });
+    await assert.rejects(() => request(other, {}, assigned), { status: 403 });
+    assert.deepEqual((await request(cy, { kind: "google-assignments", classId: "one" })).assignments, []);
+    const ownAssignments = await request(amy, { kind: "google-assignments" });
+    assert.equal(ownAssignments.assignments.length, 1);
+    assert.equal(ownAssignments.assignments[0].url, "https://docs.google.com/presentation/d/amy-copy/edit?resourcekey=keyA");
+    assert.equal((await request(owner, { kind: "google-assignments", classId: "one" })).assignments[0].student, "Amy");
   } finally {
     sql.close();
   }

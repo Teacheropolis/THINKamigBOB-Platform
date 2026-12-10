@@ -20,6 +20,18 @@ export function evidenceProjectUrl(value, type) {
   } catch { return ""; }
 }
 
+export function googleAssignmentUrl(value) {
+  const url = evidenceProjectUrl(value);
+  if (!url) return "";
+  const parsed = new URL(url);
+  if (parsed.origin !== "https://docs.google.com") return "";
+  const match = parsed.pathname.match(/^\/(document|presentation|spreadsheets|drawings|videos)\/(?:u\/\d+\/)?d\/([\w-]{1,150})(?:\/(?:edit|view|preview))?\/?$/);
+  if (!match) return "";
+  const resourceKey = parsed.searchParams.get("resourcekey");
+  const query = resourceKey && /^[\w-]{1,150}$/.test(resourceKey) ? "?resourcekey=" + encodeURIComponent(resourceKey) : "";
+  return `https://docs.google.com/${match[1]}/d/${match[2]}/edit${query}`;
+}
+
 export const PILOT_ACTIVITY = "No activity set";
 
 export const PILOT_EVIDENCE = Object.freeze([

@@ -3,7 +3,7 @@ import { selectedSidePathActivities, sidePathActivityKey } from "../../scripts/s
 import {
   CAPTAINS_LOG_ASSIGNMENT_OPTIONS, CAPTAINS_LOG_WEEKDAYS, createWeeklyReflections,
 } from "../../scripts/weekly-reflections.mjs";
-import { EVIDENCE_TYPES, evidenceProjectUrl } from "../../scripts/evidence-foundation.mjs";
+import { EVIDENCE_TYPES, evidenceProjectUrl, googleAssignmentUrl } from "../../scripts/evidence-foundation.mjs";
 
 const workshopTools = ["builder", "dance", "zap", "studio"];
 
@@ -99,6 +99,42 @@ export async function classroomMissionWorkspace({ db, repository, session, metho
   }
 
   if (session.role === "student") await requireStudentMembership(db, session);
+
+  if (method === "GET" && query.get("kind") === "google-assignments") {
+    const reader = typeof db.withSession === "function" ? db.withSession("first-primary") : db;
+    const statement = session.role === "student"
+      ? reader.prepare(`SELECT title, project_url || resource_query AS url FROM platform_google_assignments
+          WHERE class_id = ?1 AND student_id = ?2 ORDER BY assigned_at DESC, project_url LIMIT 20`).bind(classId, session.id)
+      : reader.prepare(`SELECT a.title, a.project_url || a.resource_query AS url, s.display_label AS student
+          FROM platform_google_assignments a JOIN platform_student_entries s ON s.student_id = a.student_id AND s.class_id = a.class_id
+          WHERE a.class_id = ?1 AND s.status = 'active' ORDER BY a.assigned_at DESC, a.project_url LIMIT 40`).bind(classId);
+    const { results } = await statement.all();
+    return { assignments: results };
+  }
+
+  if (method === "POST" && session.role === "teacher" && input?.kind === "google-assignment") {
+    const title = text(input.title, 100);
+    const studentId = text(input.studentId, 120);
+    const url = googleAssignmentUrl(input.url);
+    if (!title || !studentId || !url) failure("invalid-google-assignment");
+    // Ignore resource-key query strings for ownership uniqueness.
+    const base = url.split("?")[0];
+    let result;
+    try {
+      result = await db.prepare(`INSERT INTO platform_google_assignments (class_id, student_id, project_url, title, assigned_at, resource_query)
+        SELECT ?1, student_id, ?3, ?4, ?5, ?6 FROM platform_student_entries
+        WHERE class_id = ?1 AND student_id = ?2 AND status = 'active'
+        AND NOT EXISTS (SELECT 1 FROM platform_google_assignments WHERE project_url = ?3
+          AND (class_id <> ?1 OR student_id <> ?2))
+        ON CONFLICT(class_id, student_id, project_url) DO UPDATE SET title = excluded.title, resource_query = excluded.resource_query`)
+        .bind(classId, studentId, base, title, now, url.slice(base.length)).run();
+    } catch (error) {
+      if (!/UNIQUE constraint failed/.test(String(error))) throw error;
+      failure("assignment-link-already-used", 409);
+    }
+    if (!result.meta?.changes) failure("assignment-link-unavailable", 409);
+    return { saved: true };
+  }
 
   if (method === "POST" && session.role === "teacher") {
     const patch = settingsPatch(input.settings);

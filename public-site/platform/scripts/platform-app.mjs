@@ -44,7 +44,7 @@ import {
 } from "./todays-mission.mjs";
 import { createPB002JClasswideClient } from "./pb-002j-classwide-client.mjs";
 import { createPB002JClasswideController } from "./pb-002j-classwide-controller.mjs";
-import { createEvidenceFoundation, evidenceProjectUrl, evidenceWeekFolders, EVIDENCE_TYPES, PILOT_TEACHER_EVIDENCE } from "./evidence-foundation.mjs";
+import { createEvidenceFoundation, evidenceProjectUrl, evidenceWeekFolders, googleAssignmentUrl, EVIDENCE_TYPES, PILOT_TEACHER_EVIDENCE } from "./evidence-foundation.mjs";
 import { createEvidenceDriveSetup, DRIVE_SETUP_STATUS, PILOT_DRIVE_DESTINATION } from "./evidence-drive-setup.mjs";
 import { createEvidenceUploadClient } from "./evidence-upload-client.mjs";
 import { createEvidenceGovernanceDraft, EVIDENCE_GOVERNANCE_OPTIONS, EVIDENCE_GOVERNANCE_STATUS } from "./evidence-governance.mjs";
@@ -261,6 +261,27 @@ function applyMissionSettings(classId, settings = {}) {
   Object.values(settings.plans ?? {}).forEach((plan) => weeklyReflections.saveCaptainLogWeekPlan(classId, plan));
 }
 
+const studentGoogleAssignments = new Map();
+
+async function loadStudentGoogleAssignments(state) {
+  const result = await classroomLesson.workspace({ kind: "google-assignments" });
+  const active = session.read();
+  if (!result.ok || active.role !== PLATFORM_ROLES.STUDENT ||
+      active.studentId !== state.studentId || active.classId !== state.classId) return;
+  studentGoogleAssignments.set(JSON.stringify([state.classId, state.studentId]), result.assignments ?? []);
+  const list = document.querySelector("[data-student-google-assignments]");
+  if (list) list.outerHTML = studentGoogleAssignmentsMarkup(state);
+}
+
+function studentGoogleAssignmentsMarkup(state) {
+  const assignments = studentGoogleAssignments.get(JSON.stringify([state.classId, state.studentId])) ?? [];
+  return `<section class="platform-student-assigned-projects" data-student-google-assignments${assignments.length ? "" : " hidden"}>
+    <h3>My Assigned Google Files</h3>
+    <ul>${assignments.map(({ title, url }) =>
+      `<li><strong>${escapeHtml(title)}</strong> <a href="${escapeHtml(googleAssignmentUrl(url))}" target="_blank" rel="noopener noreferrer">Open My Assignment</a></li>`).join("")}</ul>
+  </section>`;
+}
+
 async function loadMissionWorkspace(classId, state) {
   if (!productionIdentityConfig.enabled || !classId || state.teacherId === "teacher-preview-1" || state.studentId === "student-preview-1") return;
   const query = { since: startOfLocalWeek(Date.now()) };
@@ -277,6 +298,7 @@ async function loadMissionWorkspace(classId, state) {
   applyMissionSettings(classId, result.settings);
   if (state.role === PLATFORM_ROLES.STUDENT) {
     weeklyReflections.mergeStudentLogs(classId, state.studentId, result.logs ?? []);
+    void loadStudentGoogleAssignments(state);
     if (!evidenceArchive.has(evidenceAccountKey(state))) void loadEvidenceArchive(state);
   }
 }
@@ -2858,6 +2880,38 @@ function teacherAuxiliaryMachinesMarkup(classId) {
   </section>`;
 }
 
+function teacherGoogleAssignmentsMarkup(classId) {
+  return `<details class="platform-teacher-google-assignments" data-teacher-google-assignments data-class-id="${escapeHtml(classId)}">
+    <summary>Assign Individual Google Files</summary>
+    <p>Copy the student’s shared file URL from your Student Copies sheet. The student must already have Google Drive access.</p>
+    <button type="button" data-action="load-google-assignments">Load Roster and Assigned Files</button>
+    <form data-form="assign-google-file" hidden>
+      <label>Student<select name="studentId" required></select></label>
+      <label>Assignment title<input name="title" maxlength="100" required></label>
+      <label>Student’s Google file link<input name="url" type="url" maxlength="2000" required></label>
+      <button type="submit">Send to Student Dashboard</button>
+    </form>
+    <p data-google-assignment-status role="status"></p>
+    <div data-teacher-google-assignment-list></div>
+  </details>`;
+}
+
+async function loadTeacherGoogleAssignments(panel) {
+  const result = await classroomLesson.workspace({ classId: panel.dataset.classId, kind: "google-assignments" });
+  if (!panel.isConnected || !result.ok) return false;
+  const list = panel.querySelector("[data-teacher-google-assignment-list]");
+  list.innerHTML = result.assignments.length ? `<ul>${result.assignments.map(({ title, url, student }) => {
+    const file = googleAssignmentUrl(url);
+    if (!file) return "";
+    const preview = file.replace(/\/edit(?=\?|$)/, "/preview");
+    return `<li><strong>${escapeHtml(student)}</strong> · ${escapeHtml(title)}
+      <a href="${escapeHtml(file)}" target="_blank" rel="noopener noreferrer">Open in Google</a>
+      <button type="button" data-action="preview-google-assignment" data-preview-url="${escapeHtml(preview)}">Load or Refresh Preview</button>
+      <div data-google-assignment-preview></div></li>`;
+  }).join("")}</ul>` : "<p>No Google files assigned yet.</p>";
+  return true;
+}
+
 function missionWorkReviewMarkup(classId) {
   const state = missionWorkspaceByClass.get(classId);
   const progress = state?.progress;
@@ -2885,6 +2939,7 @@ function missionWorkReviewMarkup(classId) {
       ${state?.offset ? `<button type="button" data-action="load-mission-data" data-kind="${kind}" data-offset="${state.offset - 40}">Previous entries</button>` : ""}
       ${state?.work?.length === 40 ? `<button type="button" data-action="load-mission-data" data-kind="${kind}" data-offset="${(state.offset ?? 0) + 40}">More entries</button>` : ""}
     </div>
+    ${kind === "evidence" ? teacherGoogleAssignmentsMarkup(classId) : ""}
     <div data-mission-work-detail tabindex="-1"></div>
   </section>`;
 }
@@ -3923,6 +3978,7 @@ function studentDashboardView(state, { previewClass } = {}) {
         ${routeStops.length > 1 ? `<p class="platform-student-section-label">Step ${stepNumber("evidence-connections-title")}</p>` : ""}
         <div class="platform-student-step-heading"><img src="./assets/images/student-path/evidence-vault-brass-badge.png" alt=""><h2 id="evidence-connections-title">Evidence Vault</h2></div>
         <p>Add evidence.</p>
+        ${previewClass ? "" : studentGoogleAssignmentsMarkup(state)}
         ${evidenceCaptureMarkup(state, Boolean(previewClass))}
         ${classroomTools.directions ? "" : weeklyEvidenceMarkup(state, Boolean(previewClass))}
       </section>
@@ -4770,6 +4826,29 @@ async function handleSubmit(event) {
       ? pathsForm ? `${patch.sidePaths.length} activities released to this class.` : "Saved for this class."
       : "Couldn’t save for this class. Try again.";
     if (saved) document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
+    return;
+  }
+  if (form.dataset.form === "assign-google-file") {
+    const panel = form.closest("[data-teacher-google-assignments]");
+    const status = panel.querySelector("[data-google-assignment-status]");
+    const url = googleAssignmentUrl(data.get("url"));
+    if (!url) { status.textContent = "Paste the link to the student’s individual Google file."; return; }
+    const button = form.querySelector('[type="submit"]');
+    if (button.disabled) return;
+    button.disabled = true;
+    const result = await classroomLesson.saveWorkspace({
+      kind: "google-assignment", classId: panel.dataset.classId,
+      studentId: data.get("studentId"), title: data.get("title"), url,
+    });
+    if (!panel.isConnected) return;
+    button.disabled = false;
+    status.textContent = result.ok ? "Assignment added to that student’s dashboard."
+      : result.status === 409 ? "That link is already assigned or this student is no longer in the class."
+        : "The assignment couldn’t be saved.";
+    if (result.ok) {
+      form.elements.url.value = "";
+      await loadTeacherGoogleAssignments(panel);
+    }
     return;
   }
   if (form.dataset.form === "rename-evidence") {
@@ -8658,6 +8737,38 @@ async function handleClick(event) {
     }
     pendingScrollTarget = action.dataset.scrollTarget ?? "";
     navigate(ROUTES.TEACHER_CLASSES);
+    return;
+  }
+  if (action.dataset.action === "load-google-assignments") {
+    const panel = action.closest("[data-teacher-google-assignments]");
+    const status = panel.querySelector("[data-google-assignment-status]");
+    action.disabled = true;
+    status.textContent = "Loading roster and assignments…";
+    const [roster, assignmentsLoaded] = await Promise.all([
+      productionIdentity.classRoster(panel.dataset.classId), loadTeacherGoogleAssignments(panel),
+    ]);
+    if (!panel.isConnected) return;
+    action.disabled = false;
+    if (!roster.ok || !assignmentsLoaded) {
+      status.textContent = "Couldn’t load the roster and assignments.";
+      return;
+    }
+    const form = panel.querySelector("form");
+    form.elements.studentId.replaceChildren(new Option("Choose a student", ""), ...roster.value.roster.students
+      .filter((student) => student.active).map(({ id, name }) => new Option(name, id)));
+    form.hidden = false;
+    status.textContent = "";
+    return;
+  }
+  if (action.dataset.action === "preview-google-assignment") {
+    const host = action.closest("li").querySelector("[data-google-assignment-preview]");
+    const frame = document.createElement("iframe");
+    frame.title = "Google assignment preview";
+    frame.className = "platform-google-assignment-preview";
+    const url = new URL(action.dataset.previewUrl);
+    url.searchParams.set("refresh", String(Date.now()));
+    frame.src = url.href;
+    host.replaceChildren(frame);
     return;
   }
   if (action.dataset.action === "play-mission-video") {
