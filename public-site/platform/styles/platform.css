@@ -3753,3 +3753,13 @@ strong[data-current-class-code],
 [data-mission-video] [role="status"]:empty {
   display: none;
 }
+
+.platform-student-demo-navigation {
+  padding: .75rem clamp(.75rem, 3vw, 2rem);
+}
+
+[data-demo-student-entry][hidden],
+[data-demo-student-entry] form[hidden],
+[data-demo-student-dashboard][hidden] {
+  display: none;
+}

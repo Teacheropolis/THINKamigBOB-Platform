@@ -1,3 +1,184 @@
+// platform/scripts/student-signin-demo.mjs
+var demoClassCode = "apple42";
+var demoStudentCode = "123";
+var demoStudentName = "Sample Student";
+function mountStudentSignInDemo(page, { recoveryAnswers: recoveryAnswers2, validRecoveryAnswers: validRecoveryAnswers2, randomNameBobChoices: randomNameBobChoices2 }) {
+  const entry = page.querySelector("[data-demo-student-entry]");
+  const dashboard = page.querySelector("[data-demo-student-dashboard]");
+  const classForm = entry.querySelector('[data-form="find-production-class"]');
+  const roster = entry.querySelector('[data-form="production-student-entry"]');
+  const credentials = roster.querySelector("[data-entry-credentials]");
+  const signIn = roster.querySelector('[type="submit"]');
+  let picture = null;
+  let answers = null;
+  let bobName = "";
+  function report(container, message) {
+    const output = container.querySelector("[data-error], [data-recovery-status], [data-student-bob-status]");
+    output.textContent = message;
+    output.hidden = false;
+  }
+  function showEntry() {
+    entry.hidden = false;
+    dashboard.hidden = true;
+    classForm.elements.classCode.focus();
+  }
+  function showDashboard() {
+    entry.hidden = true;
+    dashboard.hidden = false;
+    const heading = dashboard.querySelector("#student-orientation-title");
+    heading.tabIndex = -1;
+    heading.focus();
+  }
+  page.addEventListener("change", (event) => {
+    const input = event.target;
+    if (input.matches("[data-entry-student-picker]")) {
+      roster.querySelector("[data-error]").hidden = true;
+      credentials.hidden = !input.value;
+      signIn.disabled = !input.value;
+    } else if (input.matches("[data-picture-entry-mode]")) {
+      roster.querySelector("[data-error]").hidden = true;
+      roster.querySelector("[data-picture-private-code]").hidden = input.value === "sign-in";
+      roster.querySelector("[data-entry-picture-choices]").hidden = input.value === "code";
+      roster.elements.studentCode.value = "";
+    } else if (input.matches("[data-picture-label]")) {
+      const category = input.closest(".platform-picture-category");
+      category.querySelector("[data-picture-selected]").textContent = " \xB7 " + input.dataset.pictureLabel;
+      if (category.nextElementSibling) category.nextElementSibling.open = true;
+    } else if (input.matches('[data-form="weekly-reflection"] [name="activityChoice"]')) {
+      const other = input.form.querySelector("[data-reflection-other-activity]");
+      other.hidden = input.value !== "__other__";
+      other.querySelector("input").required = !other.hidden;
+    }
+  });
+  page.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (![classForm, roster].includes(form) && form.dataset.form !== "save-student-recovery") return;
+    event.preventDefault();
+    const data = new FormData(form);
+    if (form === classForm) {
+      if (String(data.get("classCode")).trim().toLowerCase() !== demoClassCode) {
+        report(form, "For this demo, use class code " + demoClassCode + ".");
+        return;
+      }
+      form.hidden = true;
+      roster.hidden = false;
+      roster.elements.studentId.focus();
+      return;
+    }
+    if (form === roster) {
+      const mode = data.get("mode");
+      if (!data.get("studentId")) return;
+      if (mode !== "sign-in" && data.get("studentCode") !== demoStudentCode) {
+        report(form, "For this demo, use private code " + demoStudentCode + ".");
+        return;
+      }
+      const selected = [0, 1, 2].map((index) => data.get("picture-" + index));
+      if (mode !== "code" && selected.some((value) => value === null)) {
+        report(form, "Choose a Bob, a pet, and a place.");
+        return;
+      }
+      if (mode === "sign-in" && (!picture || picture.some((value, index) => value !== selected[index]))) {
+        report(form, picture ? "That picture didn\u2019t match. Try again." : "Set up your first Secret Picture, then try signing in with it.");
+        return;
+      }
+      if (mode === "setup") picture = selected;
+      form.querySelector("[data-error]").hidden = true;
+      form.reset();
+      form.querySelectorAll("[data-picture-selected]").forEach((label) => {
+        label.textContent = "";
+      });
+      credentials.hidden = true;
+      roster.querySelector("[data-picture-private-code]").hidden = false;
+      roster.querySelector("[data-entry-picture-choices]").hidden = true;
+      signIn.disabled = true;
+      showDashboard();
+      return;
+    }
+    const selection = recoveryAnswers2(data);
+    if (!validRecoveryAnswers2(selection)) {
+      report(form, "Choose all three recovery answers.");
+      return;
+    }
+    answers = selection;
+    report(form, "Recovery answers saved for this demo.");
+  });
+  page.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action]");
+    switch (button?.dataset.action) {
+      case "demo-first-sign-in":
+        roster.hidden = true;
+        classForm.hidden = false;
+        showEntry();
+        break;
+      case "demo-return-dashboard":
+        showDashboard();
+        break;
+      case "change-student-entry-class":
+        roster.hidden = true;
+        classForm.hidden = false;
+        showEntry();
+        break;
+      case "request-student-recovery": {
+        const selection = recoveryAnswers2(new FormData(roster));
+        const container = button.closest("details");
+        container.querySelector('[data-action="demo-reset-picture"]')?.remove();
+        if (answers && Object.keys(answers).every((key) => answers[key] === selection[key])) {
+          report(container, "In a real class, your teacher would receive a reset request. No request was sent in this demo.");
+          const reset = page.createElement("button");
+          reset.type = "button";
+          reset.dataset.action = "demo-reset-picture";
+          reset.textContent = "Practice an Approved Reset";
+          container.append(reset);
+        } else report(container, answers ? "The answers don\u2019t match the demo choices. Try again." : "Save your recovery answers on the demo dashboard first.");
+        break;
+      }
+      case "demo-reset-picture":
+        picture = null;
+        roster.elements.mode.value = "setup";
+        roster.querySelector("[data-picture-private-code]").hidden = false;
+        roster.querySelector("[data-entry-picture-choices]").hidden = false;
+        roster.elements.studentCode.value = "";
+        roster.querySelectorAll("[data-picture-label]:checked").forEach((input) => {
+          input.checked = false;
+        });
+        roster.querySelectorAll("[data-picture-selected]").forEach((label) => {
+          label.textContent = "";
+        });
+        button.closest("details").open = false;
+        button.remove();
+        roster.elements.studentCode.focus();
+        break;
+      case "generate-student-bob-name": {
+        const container = button.closest("[data-student-bob-name]");
+        const choices = container.querySelector("[data-student-bob-choices]");
+        choices.replaceChildren(...randomNameBobChoices2(demoStudentName).map((name) => {
+          const choice = page.createElement("button");
+          choice.type = "button";
+          choice.dataset.action = "save-student-bob-name";
+          choice.dataset.demoBobName = name;
+          choice.textContent = name;
+          return choice;
+        }));
+        break;
+      }
+      case "save-student-bob-name": {
+        const container = button.closest("[data-student-bob-name]");
+        const choice = button.dataset.demoBobName || "";
+        if (bobName && choice !== bobName) {
+          report(container, "A real Bob Name change would go to your teacher for approval. This was a practice request.");
+          break;
+        }
+        bobName = choice;
+        dashboard.querySelector("#student-orientation-title").textContent = bobName || demoStudentName;
+        const option = roster.elements.studentId.options[1];
+        option.textContent = bobName ? demoStudentName + " \xB7 " + bobName : demoStudentName;
+        report(container, bobName ? "Demo Bob Name saved." : "Using the demo roster name.");
+        break;
+      }
+    }
+  });
+}
+
 // platform/scripts/student-evidence-demo.mjs
 var demoLifetime = 15 * 60 * 1e3;
 function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, onExpire }) {
@@ -6230,21 +6411,66 @@ function showTodaysStudentPreview() {
   const preview = document.createElement("template");
   const state = { role: PLATFORM_ROLES.STUDENT, classId: classroom.id, studentId: "student-today-preview" };
   preview.innerHTML = studentDashboardView(state, { previewClass: classroom });
+  const demoResourceUrl = (href) => {
+    if (!href || href.startsWith("#")) return "";
+    try {
+      const url = new URL(href, window.location.href);
+      return evidenceProjectUrl(url.href);
+    } catch {
+      return "";
+    }
+  };
+  const activities = "#student-todays-activities, [data-student-backup], #student-lesson-resources";
   preview.content.querySelectorAll("a[href]").forEach((link) => {
     const href = link.getAttribute("href");
     if (href.startsWith("#") && !href.startsWith("#/")) link.href = `about:srcdoc${href}`;
-    else if (link.closest("#student-todays-activities, [data-student-backup]") && evidenceProjectUrl(href)) {
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-    } else {
-      link.removeAttribute("href");
-      link.setAttribute("aria-disabled", "true");
+    else {
+      const destination = link.closest(activities) && demoResourceUrl(href);
+      if (destination) {
+        link.href = destination;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+      } else {
+        link.removeAttribute("href");
+        link.setAttribute("aria-disabled", "true");
+      }
     }
   });
+  preview.content.querySelectorAll("#student-todays-activities .platform-direction-embed, #student-todays-activities .platform-direction-image").forEach((resource) => {
+    const url = demoResourceUrl(resource.getAttribute("src"));
+    if (!url) return;
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "Open activity file";
+    resource.after(link);
+  });
   preview.content.querySelectorAll("button").forEach((button) => {
-    const supported = button.closest("[data-evidence-foundation]") || button.matches('[data-action="start-due-captains-log"], [data-action="toggle-backup-assignment"]') || button.type === "submit" && button.closest('[data-form="weekly-reflection"]');
+    const supported = button.closest("[data-evidence-foundation], [data-student-bob-name]") || button.matches('[data-action="start-due-captains-log"], [data-action="toggle-backup-assignment"], [data-action="open-assigned-research"]') || button.type === "submit" && button.closest('[data-form="weekly-reflection"], [data-form="save-student-recovery"]');
     if (!supported) button.disabled = true;
   });
+  const sampleRoster = studentSignInRosterMarkup({
+    name: classroom.displayName,
+    pictureLoginEnabled: true,
+    pictureRequired: false,
+    students: [{ id: state.studentId, name: demoStudentName }]
+  }, demoClassCode);
+  const roster = document.createElement("template");
+  roster.innerHTML = sampleRoster;
+  roster.content.firstElementChild.hidden = true;
+  const demoEntry = `<div class="platform-form-layout" data-demo-student-entry hidden>
+    <div data-production-student-signin>
+      <form class="platform-panel platform-production-entry" data-form="find-production-class">
+        <h2>Enter your classroom</h2>
+        <p>Demo class code <strong>${demoClassCode}</strong> \xB7 Demo private code <strong>${demoStudentCode}</strong></p>
+        <label>Class Code<input name="classCode" autocomplete="off" autocapitalize="none" maxlength="32" required></label>
+        <p class="platform-error" data-error role="alert" hidden></p>
+        <button class="platform-button platform-button-primary" type="submit">Find My Class</button>
+      </form>
+      ${roster.innerHTML}
+    </div>
+  </div>`;
   const styles = [...document.querySelectorAll('link[rel="stylesheet"]')].map((link) => `<link rel="stylesheet" href="${escapeHtml2(link.href)}">`).join("");
   const frame = dialog.querySelector("iframe");
   clearStudentDashboardDemo?.();
@@ -6270,6 +6496,7 @@ function showTodaysStudentPreview() {
         frame.srcdoc = '<!doctype html><html lang="en"><meta charset="utf-8"><p role="status">Demo expired. Close Preview and open it again to start a new demo.</p></html>';
       }
     });
+    mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices });
     page.addEventListener("submit", (event) => {
       event.preventDefault();
       if (event.target.matches('[data-form="weekly-reflection"]')) {
@@ -6278,11 +6505,17 @@ function showTodaysStudentPreview() {
         const status2 = page.createElement("p");
         status2.setAttribute("role", "status");
         status2.textContent = "Captain\u2019s Log saved in this demo.";
-        event.target.replaceWith(status2);
+        const written = page.createElement("p");
+        written.textContent = response.value.trim();
+        event.target.replaceWith(status2, written);
       }
     });
     page.addEventListener("click", (event) => {
       const action = event.target.closest("button[data-action]");
+      if (action?.dataset.action === "open-assigned-research") {
+        const url = demoResourceUrl(action.dataset.researchUrl);
+        if (url) window.open(url, "_blank", "noopener,noreferrer");
+      }
       if (action?.dataset.action === "start-due-captains-log") {
         const heading = page.querySelector("#reflection-check-title");
         const form = page.querySelector(".platform-student-reflection-form");
@@ -6301,7 +6534,13 @@ function showTodaysStudentPreview() {
   frame.srcdoc = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="script-src 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width,initial-scale=1"><title>Student dashboard preview</title>${styles}</head>
-    <body class="platform-app"><div class="platform-root">${preview.innerHTML}</div></body></html>`;
+    <body class="platform-app"><div class="platform-root">
+      <div class="platform-actions platform-student-demo-navigation">
+        <button type="button" data-action="demo-first-sign-in">Practice First Sign-In</button>
+        <button type="button" data-action="demo-return-dashboard">Show Student Dashboard</button>
+      </div>
+      ${demoEntry}<div data-demo-student-dashboard>${preview.innerHTML}</div>
+    </div></body></html>`;
   dialog.showModal();
 }
 function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBank, className, tools) {
@@ -6962,7 +7201,7 @@ function studentTwoWeekCalendarMarkup(state, preview = false) {
   return `<section class="platform-student-calendar platform-student-zone platform-student-zone-history" aria-labelledby="student-calendar-title"><h2 id="student-calendar-title">Mission Ledger</h2><p class="platform-student-calendar-key"><span>Today</span><span>Saved</span><span>None</span></p><p class="platform-sr-only">${escapeHtml2(calendarDays.join(" "))}</p><div class="platform-student-calendar-weeks">${weeks}</div><div class="platform-student-calendar-detail" data-student-calendar-detail role="status"><strong>${defaultSymbol} ${escapeHtml2(defaultDateLabel)}</strong><span>${escapeHtml2(defaultActivity)}</span><a href="#student-todays-activities" data-student-calendar-activity-link${defaultActivity === "No saved work" ? " hidden" : ""}>Reopen Mission</a></div></section>`;
 }
 function studentBobNameMarkup(state) {
-  if (!productionIdentityConfig.enabled || state.studentId === "student-preview-1") return "";
+  if (!productionIdentityConfig.enabled && state.studentId !== "student-today-preview" || state.studentId === "student-preview-1") return "";
   return `<details class="platform-student-bob-name" data-student-bob-name>
     <summary>Choose or change my Bob Name</summary>
     <p>Choose from three random Bob Names or use your roster name. Your teacher approves changes after you have a Bob Name.</p>
@@ -7036,7 +7275,7 @@ function studentDashboardView(state, { previewClass } = {}) {
       ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
       ${studentMissionRouteMarkup(routeStops)}
       ${studentBobNameMarkup(state)}
-      ${productionIdentityConfig.enabled && state.studentId !== "student-preview-1" ? `<details class="platform-student-recovery" data-student-recovery-setup${studentRecoverySavedOnThisBrowser(state.studentId) ? "" : " open"}>
+      ${(previewClass || productionIdentityConfig.enabled) && state.studentId !== "student-preview-1" ? `<details class="platform-student-recovery" data-student-recovery-setup${studentRecoverySavedOnThisBrowser(state.studentId) ? "" : " open"}>
         <summary>Set Up Sign-In Recovery</summary>
         <form data-form="save-student-recovery">
           <p>Choose an answer for each question. Your teacher can help you reset your sign-in if you forget both methods.</p>
