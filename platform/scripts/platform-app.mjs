@@ -1,3 +1,4 @@
+import { matchGoogleAssignmentImport } from "./google-assignment-import.mjs";
 import { demoClassCode, demoStudentCode, demoStudentName, mountStudentSignInDemo } from "./student-signin-demo.mjs";
 import { mountStudentEvidenceDemo } from "./student-evidence-demo.mjs";
 import { STUDENT_RECOVERY_QUESTIONS, validRecoveryAnswers } from "./student-recovery.mjs";
@@ -2880,17 +2881,27 @@ function teacherAuxiliaryMachinesMarkup(classId) {
   </section>`;
 }
 
+const googleAssignmentImports = new WeakMap();
+
 function teacherGoogleAssignmentsMarkup(classId) {
   return `<details class="platform-teacher-google-assignments" data-teacher-google-assignments data-class-id="${escapeHtml(classId)}">
     <summary>Assign Individual Google Files</summary>
     <p>Copy the student’s shared file URL from your Student Copies sheet. The student must already have Google Drive access.</p>
     <button type="button" data-action="load-google-assignments">Load Roster and Assigned Files</button>
+    <form data-form="import-google-assignments" hidden>
+      <label>Class assignment links<textarea name="assignmentExport" rows="4" required></textarea></label>
+      <button type="submit">Review Class Links</button>
+      <div data-google-assignment-matches></div>
+      <button type="button" data-action="send-google-assignment-batch" hidden>Send Class Links</button>
+    </form>
+    <details><summary>Assign one file or fix an unmatched student</summary>
     <form data-form="assign-google-file" hidden>
       <label>Student<select name="studentId" required></select></label>
       <label>Assignment title<input name="title" maxlength="100" required></label>
       <label>Student’s Google file link<input name="url" type="url" maxlength="2000" required></label>
       <button type="submit">Send to Student Dashboard</button>
     </form>
+    </details>
     <p data-google-assignment-status role="status"></p>
     <div data-teacher-google-assignment-list></div>
   </details>`;
@@ -4826,6 +4837,26 @@ async function handleSubmit(event) {
       ? pathsForm ? `${patch.sidePaths.length} activities released to this class.` : "Saved for this class."
       : "Couldn’t save for this class. Try again.";
     if (saved) document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
+    return;
+  }
+  if (form.dataset.form === "import-google-assignments") {
+    const panel = form.closest("[data-teacher-google-assignments]");
+    const state = googleAssignmentImports.get(panel);
+    const input = String(data.get("assignmentExport") || "");
+    const parsed = matchGoogleAssignmentImport(input, state?.roster ?? []);
+    const review = form.querySelector("[data-google-assignment-matches]");
+    const send = form.querySelector('[data-action="send-google-assignment-batch"]');
+    googleAssignmentImports.set(panel, { ...state, parsed, input });
+    if (parsed.error) {
+      review.textContent = parsed.error;
+      send.hidden = true;
+      return;
+    }
+    review.innerHTML = `<p><strong>${escapeHtml(parsed.title)}</strong> · ${parsed.matches.length} matched in this class</p>
+      ${parsed.matches.length ? `<ul>${parsed.matches.map(({ name, url }) => `<li>${escapeHtml(name)} · <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Check copy</a></li>`).join("")}</ul>` : ""}
+      ${parsed.issues.length ? `<details><summary>${parsed.issues.length} rows will be skipped</summary><ul>${parsed.issues.map(({ name, message }) =>
+        `<li>${escapeHtml(name || "Unnamed row")} · ${escapeHtml(message)}</li>`).join("")}</ul></details>` : ""}`;
+    send.hidden = !parsed.matches.length;
     return;
   }
   if (form.dataset.form === "assign-google-file") {
@@ -8739,6 +8770,32 @@ async function handleClick(event) {
     navigate(ROUTES.TEACHER_CLASSES);
     return;
   }
+  if (action.dataset.action === "send-google-assignment-batch") {
+    const panel = action.closest("[data-teacher-google-assignments]");
+    const form = action.closest("form");
+    const status = panel.querySelector("[data-google-assignment-status]");
+    const state = googleAssignmentImports.get(panel);
+    if (!state?.parsed?.matches?.length || state.input !== form.elements.assignmentExport.value) {
+      status.textContent = "Review the current class links before sending.";
+      return;
+    }
+    if (action.disabled) return;
+    action.disabled = true;
+    const result = await classroomLesson.saveWorkspace({
+      kind: "google-assignment-batch", classId: panel.dataset.classId, title: state.parsed.title,
+      rows: state.parsed.matches.map(({ studentId, url }) => ({ studentId, url })),
+    });
+    if (!panel.isConnected) return;
+    action.disabled = false;
+    status.textContent = result.ok ? `Sent to ${result.assigned} student dashboards.`
+      : result.status === 409 ? "A roster entry or file assignment changed. No links were sent. Reload the roster and review again."
+        : "Couldn’t send the class links.";
+    if (result.ok) {
+      action.hidden = true;
+      await loadTeacherGoogleAssignments(panel);
+    }
+    return;
+  }
   if (action.dataset.action === "load-google-assignments") {
     const panel = action.closest("[data-teacher-google-assignments]");
     const status = panel.querySelector("[data-google-assignment-status]");
@@ -8753,10 +8810,15 @@ async function handleClick(event) {
       status.textContent = "Couldn’t load the roster and assignments.";
       return;
     }
-    const form = panel.querySelector("form");
-    form.elements.studentId.replaceChildren(new Option("Choose a student", ""), ...roster.value.roster.students
-      .filter((student) => student.active).map(({ id, name }) => new Option(name, id)));
+    const students = roster.value.roster.students.filter((student) => student.active).map(({ id, name }) => ({ id, name }));
+    googleAssignmentImports.set(panel, { roster: students });
+    const form = panel.querySelector('[data-form="assign-google-file"]');
+    form.elements.studentId.replaceChildren(new Option("Choose a student", ""), ...students.map(({ id, name }) => new Option(name, id)));
     form.hidden = false;
+    const importForm = panel.querySelector('[data-form="import-google-assignments"]');
+    importForm.hidden = false;
+    importForm.querySelector("[data-google-assignment-matches]").replaceChildren();
+    importForm.querySelector('[data-action="send-google-assignment-batch"]').hidden = true;
     status.textContent = "";
     return;
   }

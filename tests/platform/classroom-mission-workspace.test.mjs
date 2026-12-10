@@ -164,6 +164,16 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     assert.equal(ownAssignments.assignments.length, 1);
     assert.equal(ownAssignments.assignments[0].url, "https://docs.google.com/presentation/d/amy-copy/edit?resourcekey=keyA");
     assert.equal((await request(owner, { kind: "google-assignments", classId: "one" })).assignments[0].student, "Amy");
+    const batch = { kind: "google-assignment-batch", classId: "one", title: "Engineering notes", rows: [
+      { studentId: "amy", url: "https://docs.google.com/document/d/amy-notes/edit" },
+      { studentId: "bo", url: "https://docs.google.com/document/d/bo-notes/edit" },
+    ] };
+    await assert.rejects(() => request(owner, {}, { ...batch, rows: [batch.rows[0], { ...batch.rows[1], studentId: "cy" }] }), { status: 409 });
+    assert.equal((await request(amy, { kind: "google-assignments" })).assignments.length, 1);
+    assert.equal((await request(owner, {}, batch)).assigned, 2);
+    assert.equal((await request(owner, {}, batch)).assigned, 2);
+    assert.equal((await request(amy, { kind: "google-assignments" })).assignments.length, 2);
+    assert.equal((await request({ role: "student", classId: "one", id: "bo" }, { kind: "google-assignments" })).assignments.length, 1);
   } finally {
     sql.close();
   }

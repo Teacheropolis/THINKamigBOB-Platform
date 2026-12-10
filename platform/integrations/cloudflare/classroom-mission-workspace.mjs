@@ -112,6 +112,37 @@ export async function classroomMissionWorkspace({ db, repository, session, metho
     return { assignments: results };
   }
 
+  if (method === "POST" && session.role === "teacher" && input?.kind === "google-assignment-batch") {
+    const title = text(input.title, 100);
+    if (!title || !Array.isArray(input.rows) || !input.rows.length || input.rows.length > 40) failure("invalid-google-assignment");
+    const rows = input.rows.map((row) => {
+      const url = googleAssignmentUrl(row?.url);
+      const studentId = text(row?.studentId, 120);
+      if (!url || !studentId) failure("invalid-google-assignment");
+      const project = url.split("?")[0];
+      return { studentId, project, resourceQuery: url.slice(project.length) };
+    });
+    if (new Set(rows.map((row) => row.project)).size !== rows.length ||
+        new Set(rows.map((row) => row.studentId)).size !== rows.length) failure("duplicate-google-assignment");
+    const result = await db.prepare(`WITH incoming AS (
+        SELECT json_extract(value, '$.studentId') AS student_id, json_extract(value, '$.project') AS project_url,
+          json_extract(value, '$.resourceQuery') AS resource_query FROM json_each(?2)
+      )
+      INSERT INTO platform_google_assignments (class_id, student_id, project_url, title, assigned_at, resource_query)
+      SELECT ?1, student_id, project_url, ?3, ?4, resource_query FROM incoming
+      WHERE NOT EXISTS (
+        SELECT 1 FROM incoming i LEFT JOIN platform_student_entries s
+          ON s.student_id = i.student_id AND s.class_id = ?1 AND s.status = 'active'
+        LEFT JOIN platform_google_assignments a ON a.project_url = i.project_url
+        WHERE s.student_id IS NULL OR (a.project_url IS NOT NULL AND (a.class_id <> ?1 OR a.student_id <> i.student_id))
+      )
+      ON CONFLICT(class_id, student_id, project_url) DO UPDATE
+        SET title = excluded.title, resource_query = excluded.resource_query`)
+      .bind(classId, JSON.stringify(rows), title, now).run();
+    if (result.meta?.changes !== rows.length) failure("assignment-batch-conflict", 409);
+    return { saved: true, assigned: rows.length };
+  }
+
   if (method === "POST" && session.role === "teacher" && input?.kind === "google-assignment") {
     const title = text(input.title, 100);
     const studentId = text(input.studentId, 120);
