@@ -3685,3 +3685,34 @@ strong[data-current-class-code],
   height: auto;
   margin-block: .5rem;
 }
+
+.platform-mission-work-list button:has(.platform-mission-work-thumbnail img) {
+  display: grid;
+  grid-template-columns: clamp(4.5rem, 20%, 8rem) minmax(0, 1fr);
+  align-items: center;
+  gap: .75rem;
+}
+
+.platform-mission-work-thumbnail:empty,
+[data-mission-inline-link]:empty {
+  display: none;
+}
+
+.platform-mission-work-thumbnail img {
+  display: block;
+  width: 100%;
+  max-height: 6rem;
+  object-fit: contain;
+  border-radius: .35rem;
+}
+
+[data-mission-inline-link],
+.platform-mission-inline-detail {
+  padding: .6rem .75rem;
+}
+
+.platform-mission-inline-detail img {
+  display: block;
+  width: auto;
+  max-width: min(100%, 32rem);
+}

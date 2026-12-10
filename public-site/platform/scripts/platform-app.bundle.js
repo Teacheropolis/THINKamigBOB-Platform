@@ -5880,7 +5880,7 @@ function missionWorkReviewMarkup(classId) {
   const required = weeklyReflections.requirement(classId);
   const remaining = progress?.filter((student) => student.completed < required) ?? [];
   const kind = state?.filter === "captains-log" ? "captains-log" : "evidence";
-  return `<section id="teacher-mission-data" data-mission-work-review aria-labelledby="teacher-mission-data-title">
+  return `<section id="teacher-mission-data" data-mission-work-review data-class-id="${escapeHtml2(classId)}" aria-labelledby="teacher-mission-data-title">
     <h3 id="teacher-mission-data-title" tabindex="-1">Student Evidence &amp; Captain\u2019s Log Data</h3>
     <div class="platform-actions">
       <button type="button" data-action="load-mission-data" data-kind="evidence" aria-pressed="${kind === "evidence"}">Evidence</button>
@@ -5891,9 +5891,10 @@ function missionWorkReviewMarkup(classId) {
       ${remaining.length ? `<ul>${remaining.map((student) => `<li>${escapeHtml2(student.student)} \xB7 ${student.completed} of ${required} complete</li>`).join("")}</ul>` : ""}` : ""}
     <p data-mission-work-status role="status">${state?.unavailable ? "The classroom service could not be reached." : !state?.work ? "Choose a view to load class data." : state.work.length ? "" : "No student entries in this view yet."}</p>
     ${state?.work?.length ? `<ul class="platform-mission-work-list">${state.work.map((row) => `<li><button type="button" data-action="open-mission-work" data-entry-id="${escapeHtml2(row.id)}" data-student-id="${escapeHtml2(row.studentId)}">
-        <strong>${escapeHtml2(row.student)}</strong> \xB7 ${escapeHtml2(row.title || row.activity || "Captain\u2019s Log")}
-        <small>${escapeHtml2(new Date(row.savedAt).toLocaleString())}</small>
-      </button></li>`).join("")}</ul>` : ""}
+        ${kind === "evidence" ? '<span class="platform-mission-work-thumbnail" data-mission-inline-preview></span>' : ""}
+        <span><strong>${escapeHtml2(row.student)}</strong> \xB7 ${escapeHtml2(row.title || row.activity || "Captain\u2019s Log")}
+        <small>${escapeHtml2(new Date(row.savedAt).toLocaleString())}</small></span>
+      </button>${kind === "evidence" ? '<div data-mission-inline-link></div><div class="platform-mission-inline-detail" data-mission-inline-detail tabindex="-1" hidden></div>' : ""}</li>`).join("")}</ul>` : ""}
     <div class="platform-actions">
       ${state?.offset ? `<button type="button" data-action="load-mission-data" data-kind="${kind}" data-offset="${state.offset - 40}">Previous entries</button>` : ""}
       ${state?.work?.length === 40 ? `<button type="button" data-action="load-mission-data" data-kind="${kind}" data-offset="${(state.offset ?? 0) + 40}">More entries</button>` : ""}
@@ -5901,8 +5902,43 @@ function missionWorkReviewMarkup(classId) {
     <div data-mission-work-detail tabindex="-1"></div>
   </section>`;
 }
+var missionPreviewObserver;
+function loadVisibleMissionPreviews() {
+  missionPreviewObserver?.disconnect();
+  const review = document.querySelector("[data-mission-work-review]");
+  if (!review || !productionIdentityConfig.enabled || session.read().teacherId === "teacher-preview-1") return;
+  async function load(preview) {
+    const button = preview.closest("button");
+    const response = await classroomLesson.workspace({
+      classId: review.dataset.classId,
+      entryId: button.dataset.entryId,
+      studentId: button.dataset.studentId
+    });
+    if (!preview.isConnected || !response.ok || !response.entry) return;
+    const thumbnail = missionWorkThumbnailMarkup(response.entry);
+    if (thumbnail) preview.innerHTML = thumbnail;
+    const link = evidenceProjectLinkMarkup(response.entry);
+    if (link) button.closest("li").querySelector("[data-mission-inline-link]").innerHTML = link;
+  }
+  const previews = review.querySelectorAll("[data-mission-inline-preview]");
+  if (typeof IntersectionObserver !== "function") {
+    previews.forEach((preview) => void load(preview));
+    return;
+  }
+  missionPreviewObserver = new IntersectionObserver((entries, observer) => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting) continue;
+      observer.unobserve(target);
+      if (target.isConnected) void load(target.querySelector("[data-mission-inline-preview]"));
+    }
+  }, { rootMargin: "150px" });
+  previews.forEach((preview) => missionPreviewObserver.observe(preview.closest("button")));
+}
+function missionWorkThumbnailMarkup(entry) {
+  return /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(entry.thumbnail || "") ? `<img src="${entry.thumbnail}" alt="Student evidence preview">` : "";
+}
 function missionWorkDetailMarkup(entry) {
-  const preview = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(entry.thumbnail || "") ? `<img src="${entry.thumbnail}" alt="Student evidence preview">` : "";
+  const preview = missionWorkThumbnailMarkup(entry);
   const projectLink = evidenceProjectLinkMarkup(entry);
   return `<h4>${escapeHtml2(entry.title || entry.prompt || "Captain\u2019s Log")}</h4>
     <p>${escapeHtml2(entry.activity || "No activity set")} \xB7 ${escapeHtml2(new Date(entry.savedAt).toLocaleString())}</p>
@@ -13695,7 +13731,7 @@ async function handleClick(event) {
     const review = document.querySelector("[data-mission-work-review]");
     if (!classId || !review) return;
     const status2 = review.querySelector("[data-mission-work-status]");
-    const detail = review.querySelector("[data-mission-work-detail]");
+    const detail = action.closest("li")?.querySelector("[data-mission-inline-detail]") ?? review.querySelector("[data-mission-work-detail]");
     if (action.hasAttribute("data-jump-to-data")) {
       review.scrollIntoView({ behavior: "smooth", block: "start" });
       review.querySelector("h3")?.focus({ preventScroll: true });
@@ -13714,6 +13750,7 @@ async function handleClick(event) {
       status2.textContent = result2.ok ? "" : "Couldn\u2019t open this entry. Try again.";
       if (result2.ok) {
         detail.innerHTML = missionWorkDetailMarkup(result2.entry);
+        detail.hidden = false;
         detail.focus();
       }
       return;
@@ -13729,6 +13766,7 @@ async function handleClick(event) {
     missionWorkspaceByClass.set(classId, { ...result, filter: kind, offset });
     const highlight = review.classList.contains("is-highlighted");
     review.outerHTML = missionWorkReviewMarkup(classId);
+    loadVisibleMissionPreviews();
     document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
     const progress = document.querySelector("[data-captains-progress]");
     if (progress && result.progress) {
@@ -14497,6 +14535,7 @@ function render() {
   const allowedRoute = guardRoute(requestedRoute, state);
   if (allowedRoute !== requestedRoute) return navigate(allowedRoute, { replace: true });
   root.innerHTML = viewForRoute(allowedRoute, state);
+  loadVisibleMissionPreviews();
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
     installClassroomDisplayChoices();
     applyClassroomBobDisplay();
