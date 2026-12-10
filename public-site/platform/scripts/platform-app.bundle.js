@@ -1,3 +1,227 @@
+// platform/scripts/student-evidence-demo.mjs
+var demoLifetime = 15 * 60 * 1e3;
+function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, onExpire }) {
+  const region = page.querySelector("[data-evidence-foundation]");
+  const events = new AbortController();
+  const expiresAt = Date.now() + demoLifetime;
+  const demo = { draft: null, items: [], logOpen: false, notice: "" };
+  let stream;
+  let recorder;
+  function stopCamera() {
+    if (recorder?.state === "recording") recorder.stop();
+    recorder = null;
+    stream?.getTracks().forEach((track) => track.stop());
+    stream = null;
+  }
+  function resetDraft() {
+    const old = demo.draft;
+    demo.draft = null;
+    stopCamera();
+    if (old?.previewUrl) URL.revokeObjectURL(old.previewUrl);
+  }
+  function cleanup() {
+    clearTimeout(timer);
+    events.abort();
+    resetDraft();
+    demo.items.forEach((entry) => {
+      if (entry.demoMediaUrl) URL.revokeObjectURL(entry.demoMediaUrl);
+    });
+    demo.items.length = 0;
+  }
+  function expire() {
+    cleanup();
+    onExpire();
+  }
+  function checkTime() {
+    if (events.signal.aborted) return false;
+    if (Date.now() < expiresAt) return true;
+    expire();
+    return false;
+  }
+  const timer = setTimeout(expire, demoLifetime);
+  if (!region) return cleanup;
+  const cameraType = (type) => type === types.PHOTO || type === types.VIDEO;
+  const linkType = (type) => type === types.SLIDES || type === types.LINK;
+  const find = (selector) => region.querySelector(selector);
+  const render2 = () => {
+    find(".platform-evidence-workspace").outerHTML = renderMarkup(demo);
+  };
+  function error(message) {
+    const output = find("[data-evidence-error]");
+    if (!output) {
+      demo.notice = message;
+      render2();
+      return;
+    }
+    output.hidden = false;
+    output.textContent = message;
+  }
+  function start(type, googleProject) {
+    resetDraft();
+    demo.notice = "";
+    demo.draft = { type, googleProject };
+    render2();
+    find("#evidence-capture-title")?.focus();
+    if (cameraType(type)) void openCamera();
+  }
+  function stage(file, type = demo.draft?.type) {
+    if (!file || !checkTime()) return;
+    const inferred = file.type.startsWith("image/") ? types.PHOTO : file.type.startsWith("video/") ? types.VIDEO : types.MORE;
+    const chosen = type || inferred;
+    if ((chosen === types.PHOTO || chosen === types.SCREENSHOT) && inferred !== types.PHOTO || chosen === types.VIDEO && inferred !== types.VIDEO) {
+      error(chosen === types.VIDEO ? "Choose a video file." : "Choose an image file.");
+      return;
+    }
+    resetDraft();
+    demo.draft = {
+      type: chosen,
+      fileName: file.name,
+      detail: file.name,
+      hasSelection: true,
+      previewUrl: chosen === types.MORE ? "" : URL.createObjectURL(file)
+    };
+    render2();
+    find("#evidence-capture-title")?.focus();
+  }
+  async function openCamera() {
+    const draft = demo.draft;
+    const output = find("[data-evidence-camera-status]");
+    if (!draft || !output || stream) return;
+    try {
+      const next = await navigator.mediaDevices.getUserMedia({ video: true, audio: draft.type === types.VIDEO });
+      if (!checkTime() || draft !== demo.draft || stream) {
+        next.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      stream = next;
+      const video = find("[data-evidence-camera-preview]");
+      video.srcObject = stream;
+      video.hidden = false;
+      find('[data-action="evidence-camera-capture"]').hidden = false;
+      find('[data-action="evidence-camera-open"]').hidden = true;
+      output.textContent = "Camera ready.";
+    } catch {
+      if (output.isConnected) output.textContent = "Camera unavailable. You can still choose a file.";
+    }
+  }
+  function capture(button) {
+    const draft = demo.draft;
+    const video = find("[data-evidence-camera-preview]");
+    if (!video?.videoWidth || !stream || !draft) return;
+    if (draft.type === types.PHOTO) {
+      const canvas = page.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d").drawImage(video, 0, 0);
+      canvas.toBlob((blob) => {
+        if (blob && draft === demo.draft) stage(new File([blob], "Demo photo.jpg", { type: "image/jpeg" }), draft.type);
+      }, "image/jpeg");
+      return;
+    }
+    if (recorder?.state === "recording") {
+      recorder.stop();
+      return;
+    }
+    try {
+      const recording = new MediaRecorder(stream);
+      const chunks = [];
+      recording.addEventListener("dataavailable", (event) => {
+        if (event.data.size) chunks.push(event.data);
+      });
+      recording.addEventListener("stop", () => {
+        if (draft !== demo.draft || !chunks.length) return;
+        const mime = recording.mimeType || chunks[0].type || "video/webm";
+        stage(new File(chunks, mime.startsWith("video/mp4") ? "Demo video.mp4" : "Demo video.webm", { type: mime }), draft.type);
+      });
+      recording.start();
+      recorder = recording;
+      button.textContent = "Stop Recording";
+    } catch {
+      error("Recording is unavailable. You can still choose a video file.");
+    }
+  }
+  function save() {
+    const draft = demo.draft;
+    if (!draft) return;
+    const link = linkType(draft.type) ? projectUrl(find("[data-evidence-project-url]")?.value, draft.type) : "";
+    const detail = linkType(draft.type) ? link : draft.type === types.REFLECTION ? find("[data-evidence-reflection]").value.trim() : draft.fileName;
+    if (!detail) {
+      error(linkType(draft.type) ? "Paste a valid HTTPS project link." : "Add evidence before saving.");
+      return;
+    }
+    const label = find("[data-evidence-label-input]")?.value.trim() || find("[data-evidence-project-title]")?.value.trim();
+    demo.items.unshift({
+      id: String(demo.items.length + 1),
+      savedAt: Date.now(),
+      type: draft.type,
+      title: label || draft.fileName || draft.type,
+      detail,
+      projectUrl: link,
+      activity: find(".platform-evidence-context strong").textContent,
+      demoMediaUrl: draft.previewUrl
+    });
+    draft.previewUrl = "";
+    resetDraft();
+    demo.logOpen = true;
+    demo.notice = "Saved in this demo.";
+    render2();
+    find("#evidence-log-title")?.focus();
+  }
+  region.addEventListener("click", (event) => {
+    if (!checkTime()) return;
+    const button = event.target.closest("button[data-action]");
+    switch (button?.dataset.action) {
+      case "evidence-start":
+        start(button.dataset.evidenceType, button.dataset.googleProject);
+        break;
+      case "evidence-camera-open":
+        void openCamera();
+        break;
+      case "evidence-camera-capture":
+        capture(button);
+        break;
+      case "evidence-save":
+        save();
+        break;
+      case "evidence-retake":
+        start(demo.draft.type, demo.draft.googleProject);
+        break;
+      case "evidence-cancel":
+        resetDraft();
+        render2();
+        break;
+      case "evidence-open-log":
+        demo.logOpen = !demo.logOpen;
+        find("#student-evidence-log").hidden = !demo.logOpen;
+        button.setAttribute("aria-expanded", String(demo.logOpen));
+        button.textContent = demo.logOpen ? "Close Evidence Log" : "Open Evidence Log";
+        break;
+    }
+  }, { signal: events.signal });
+  region.addEventListener("change", (event) => {
+    if (event.target.matches("[data-evidence-file]")) {
+      stage(event.target.files[0], event.target.closest(".platform-evidence-drop") ? "" : demo.draft?.type);
+    }
+  }, { signal: events.signal });
+  region.addEventListener("dragover", (event) => {
+    if (event.target.closest(".platform-evidence-drop")) event.preventDefault();
+  }, { signal: events.signal });
+  region.addEventListener("drop", (event) => {
+    if (!event.target.closest(".platform-evidence-drop")) return;
+    event.preventDefault();
+    stage(event.dataTransfer.files[0], "");
+  }, { signal: events.signal });
+  page.addEventListener("paste", (event) => {
+    const image = [...event.clipboardData?.files || []].find((file) => file.type.startsWith("image/"));
+    if (image && !event.target.closest?.("input, textarea, [contenteditable]")) {
+      event.preventDefault();
+      stage(image, types.SCREENSHOT);
+    }
+  }, { signal: events.signal });
+  render2();
+  return cleanup;
+}
+
 // platform/scripts/student-recovery.mjs
 var STUDENT_RECOVERY_QUESTIONS = [
   ["color", "Favorite color", ["Aqua", "Black (it's a shade, not a color!)", "Blue", "Green", "Orange", "Pink", "Purple", "Red", "Teal", "Yellow", "Other"]],
@@ -4859,8 +5083,8 @@ function evidenceProjectLinkMarkup(item, label = "Open Project") {
   const url = evidenceProjectUrl(item.projectUrl || item.slidesUrl || item.detail, item.type);
   return url ? `<a href="${escapeHtml2(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml2(label)}</a>` : "";
 }
-function evidenceLogEntries(state, preview, expanded) {
-  const items = preview ? [] : archiveItems(state);
+function evidenceLogEntries(state, preview, expanded, demoItems) {
+  const items = demoItems ?? (preview ? [] : archiveItems(state));
   const archive = preview ? null : evidenceArchive.get(evidenceAccountKey(state));
   const groups2 = evidenceWeekFolders(items);
   const open = (key, fallback = false) => (expanded ? expanded.has(key) : fallback) ? " open" : "";
@@ -4869,12 +5093,13 @@ function evidenceLogEntries(state, preview, expanded) {
       <summary>${escapeHtml2(label)}</summary>
       <ol>${items2.map((item) => {
     const title2 = escapeHtml2(item.title);
-    const editable = isCameraEvidence(item.type);
+    const editable = !demoItems && isCameraEvidence(item.type);
     const url = item.mediaSaved ? escapeHtml2(classroomLesson.evidenceMediaUrl(item.id)) : "";
     const thumb = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.thumbnail || "") ? item.thumbnail : "";
     return `<li><span class="platform-evidence-type">${escapeHtml2(item.type)}</span><div>
           <strong data-evidence-label>${title2}</strong><p>${escapeHtml2(item.activity)}</p>
           ${url ? `<a href="${url}" target="_blank" rel="noopener">Open ${escapeHtml2(item.type.toLowerCase())}</a>` : ""}
+          ${item.demoMediaUrl ? item.type === EVIDENCE_TYPES.VIDEO ? `<video class="platform-evidence-log-thumbnail" src="${escapeHtml2(item.demoMediaUrl)}" controls playsinline></video>` : `<img class="platform-evidence-log-thumbnail" src="${escapeHtml2(item.demoMediaUrl)}" alt="Demo evidence">` : ""}
           ${thumb ? `<img class="platform-evidence-log-thumbnail" src="${thumb}" loading="lazy" alt="">` : ""}
           ${evidenceProjectLinkMarkup(item) || `<small>${escapeHtml2(item.detail || "")}</small>`}
           ${editable ? `<details><summary>Edit label</summary>
@@ -4906,10 +5131,10 @@ function weeklyEvidenceMarkup(state, preview = false) {
   }).join("")}</ul>` : "<p>Photos, videos, and other evidence you save this week will appear here.</p>"}
   </section>`;
 }
-function evidenceCaptureMarkup(state = session.read(), preview = false) {
+function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
   const activity = escapeHtml2((preview ? missionSettings(state.classId).activity : currentEvidenceActivity()) || "No activity set");
-  const draft = preview ? null : evidenceDraft;
-  const logOpen = !preview && evidenceLogOpen;
+  const draft = demo ? demo.draft : preview ? null : evidenceDraft;
+  const logOpen = demo ? demo.logOpen : !preview && evidenceLogOpen;
   const inputAccept = draft?.type === EVIDENCE_TYPES.VIDEO ? "video/*" : draft?.type === EVIDENCE_TYPES.MORE ? "*/*" : "image/*";
   const needsFile = draft && ![EVIDENCE_TYPES.REFLECTION, EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft.type);
   return `
@@ -4929,7 +5154,7 @@ function evidenceCaptureMarkup(state = session.read(), preview = false) {
       ${draft ? `<section class="platform-evidence-capture" aria-labelledby="evidence-capture-title">
         <p class="platform-stem-work-label">Capture</p><h4 id="evidence-capture-title" tabindex="-1">Add ${escapeHtml2(draft.type)}</h4>
         ${needsFile ? `<label class="platform-evidence-file">Choose ${draft.type.toLowerCase()}<input data-evidence-file type="file" accept="${inputAccept}"></label>` : [EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft.type) ? `<div>
-          ${draft.type === EVIDENCE_TYPES.SLIDES || draft.googleProject === "vids" ? `<a href="${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].url}" target="_blank" rel="noopener noreferrer">Open ${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].title}</a>` : ""}
+          ${!demo && (draft.type === EVIDENCE_TYPES.SLIDES || draft.googleProject === "vids") ? `<a href="${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].url}" target="_blank" rel="noopener noreferrer">Open ${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].title}</a>` : ""}
           <label>Project name<input data-evidence-project-title maxlength="150" placeholder="Example: My robot design" value="${draft.googleProject === "vids" ? "Google Vids project" : ""}"></label>
           <label>Link to your saved project<input data-evidence-project-url type="url" maxlength="2000" placeholder="https://\u2026"></label>
           <p>${draft.type === EVIDENCE_TYPES.LINK ? "Use the link to your saved Docs, Sheets, Drawings, Canva, Pixilart, Piskel, or other project. " : ""}Give your teacher access in the project\u2019s sharing settings before saving the link.</p>
@@ -4947,12 +5172,12 @@ function evidenceCaptureMarkup(state = session.read(), preview = false) {
         <div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-action="evidence-save">Save Evidence</button>${draft.hasSelection ? `<button class="platform-button platform-button-secondary" type="button" data-action="evidence-retake">Retake</button>` : ""}<button class="platform-button platform-button-secondary" type="button" data-action="evidence-cancel">Cancel</button></div>
         <p class="platform-error" data-evidence-error role="alert" hidden></p>
       </section>` : ""}
-      <p class="platform-evidence-notice" role="status" aria-live="polite">${escapeHtml2(preview ? "" : evidenceNotice)}</p>
+      <p class="platform-evidence-notice" role="status" aria-live="polite">${escapeHtml2(demo?.notice ?? (preview ? "" : evidenceNotice))}</p>
       <section class="platform-evidence-log" id="student-evidence-log" aria-labelledby="evidence-log-title"${logOpen ? "" : " hidden"}>
         <div>${productionIdentityConfig.enabled ? "" : '<p class="platform-stem-work-label">Fictional pilot data</p>'}<h4 id="evidence-log-title" tabindex="-1">Evidence Timeline</h4></div>
-        <div data-evidence-log-entries>${evidenceLogEntries(state, preview)}</div>
+        <div data-evidence-log-entries>${evidenceLogEntries(state, preview, void 0, demo?.items)}</div>
       </section>
-      <p class="platform-evidence-boundary">${productionIdentityConfig.enabled ? "Your teacher can see evidence details and available previews. Project links are sent to your teacher. Access is managed in the project\u2019s sharing settings." : "Fictional pilot only. Photo and Screenshot use the teacher-owned Drive when the local pilot service is running; all other evidence remains in this browser session."}</p>
+      <p class="platform-evidence-boundary">${demo ? "Practice evidence clears when you close the demo or after 15 minutes. Links open outside the demo." : productionIdentityConfig.enabled ? "Your teacher can see evidence details and available previews. Project links are sent to your teacher. Access is managed in the project\u2019s sharing settings." : "Fictional pilot only. Photo and Screenshot use the teacher-owned Drive when the local pilot service is running; all other evidence remains in this browser session."}</p>
     </div>`;
 }
 function teacherEvidenceReviewMarkup() {
@@ -5991,12 +6216,13 @@ function classroomToolsChooserMarkup(classId, teacherId, tools) {
 function classroomStudentPreviewMarkup() {
   return `<button class="platform-button platform-button-secondary" type="button" data-action="open-todays-student-preview">Preview Student View</button>
     <dialog class="platform-todays-student-preview" aria-labelledby="todays-student-preview-title">
-      <header><div><h2 id="todays-student-preview-title">Today\u2019s Student View</h2><p>Preview as a sample student. No student work is shown or saved.</p></div>
+      <header><div><h2 id="todays-student-preview-title">Today\u2019s Student View</h2><p>Practice the steps as a sample student. Demo work clears when you close this view or after 15 minutes.</p></div>
         <form method="dialog"><button class="platform-button platform-button-secondary" type="submit">Close Preview</button></form>
       </header>
-      <iframe title="Student dashboard preview" sandbox></iframe>
+      <iframe title="Interactive student dashboard demo" sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
     </dialog>`;
 }
+var clearStudentDashboardDemo;
 function showTodaysStudentPreview() {
   const classroom = currentTeacherClass(session.read().teacherId);
   const dialog = document.querySelector(".platform-todays-student-preview");
@@ -6007,16 +6233,73 @@ function showTodaysStudentPreview() {
   preview.content.querySelectorAll("a[href]").forEach((link) => {
     const href = link.getAttribute("href");
     if (href.startsWith("#") && !href.startsWith("#/")) link.href = `about:srcdoc${href}`;
-    else {
+    else if (link.closest("#student-todays-activities, [data-student-backup]") && evidenceProjectUrl(href)) {
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+    } else {
       link.removeAttribute("href");
       link.setAttribute("aria-disabled", "true");
     }
   });
-  preview.content.querySelectorAll("button, input[type=file]").forEach((control) => {
-    control.disabled = true;
+  preview.content.querySelectorAll("button").forEach((button) => {
+    const supported = button.closest("[data-evidence-foundation]") || button.matches('[data-action="start-due-captains-log"], [data-action="toggle-backup-assignment"]') || button.type === "submit" && button.closest('[data-form="weekly-reflection"]');
+    if (!supported) button.disabled = true;
   });
   const styles = [...document.querySelectorAll('link[rel="stylesheet"]')].map((link) => `<link rel="stylesheet" href="${escapeHtml2(link.href)}">`).join("");
-  dialog.querySelector("iframe").srcdoc = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+  const frame = dialog.querySelector("iframe");
+  clearStudentDashboardDemo?.();
+  let unmount;
+  const abort = new AbortController();
+  const clear = () => {
+    abort.abort();
+    unmount?.();
+    frame.removeAttribute("srcdoc");
+    if (clearStudentDashboardDemo === clear) clearStudentDashboardDemo = null;
+  };
+  clearStudentDashboardDemo = clear;
+  dialog.addEventListener("close", clear, { once: true, signal: abort.signal });
+  frame.addEventListener("load", () => {
+    const page = frame.contentDocument;
+    if (!page?.querySelector("[data-evidence-foundation]")) return;
+    unmount = mountStudentEvidenceDemo({
+      document: page,
+      types: EVIDENCE_TYPES,
+      projectUrl: evidenceProjectUrl,
+      renderMarkup: (demo) => evidenceCaptureMarkup(state, true, demo),
+      onExpire() {
+        frame.srcdoc = '<!doctype html><html lang="en"><meta charset="utf-8"><p role="status">Demo expired. Close Preview and open it again to start a new demo.</p></html>';
+      }
+    });
+    page.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (event.target.matches('[data-form="weekly-reflection"]')) {
+        const response = event.target.elements.explanation;
+        if (!response.reportValidity()) return;
+        const status2 = page.createElement("p");
+        status2.setAttribute("role", "status");
+        status2.textContent = "Captain\u2019s Log saved in this demo.";
+        event.target.replaceWith(status2);
+      }
+    });
+    page.addEventListener("click", (event) => {
+      const action = event.target.closest("button[data-action]");
+      if (action?.dataset.action === "start-due-captains-log") {
+        const heading = page.querySelector("#reflection-check-title");
+        const form = page.querySelector(".platform-student-reflection-form");
+        if (form) form.open = true;
+        heading?.scrollIntoView();
+      }
+      if (action?.dataset.action === "toggle-backup-assignment") {
+        const active = action.getAttribute("aria-pressed") !== "true";
+        action.setAttribute("aria-pressed", String(active));
+        action.textContent = active ? "Stop Using Backup Assignment" : "Start Backup Assignment";
+        const activity = page.querySelector(".platform-evidence-context strong");
+        activity.textContent = active ? action.closest("[data-student-backup]").querySelector("h2").textContent : missionSettings(state.classId).activity || "No activity set";
+      }
+    });
+  }, { signal: abort.signal });
+  frame.srcdoc = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="script-src 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width,initial-scale=1"><title>Student dashboard preview</title>${styles}</head>
     <body class="platform-app"><div class="platform-root">${preview.innerHTML}</div></body></html>`;
   dialog.showModal();
@@ -6719,7 +7002,7 @@ function studentDashboardView(state, { previewClass } = {}) {
   const captainLogObligations = weeklyReflections.captainLogObligations(state.classId, state.studentId);
   const classroomTools = activeClassroomTools(state.classId);
   const showWorkshop = classroomTools.directions || classroomTools.extras;
-  const promptGate = classroomTools.reflection && captainLogObligations.due;
+  const promptGate = !previewClass && classroomTools.reflection && captainLogObligations.due;
   const backupActive = classroomTools.backup && isUsingBackupAssignment(state) && backupAssignments.get(state.classId)?.status === "released";
   const evidencePromptGate = promptGate && !backupActive;
   const routeStops = [
@@ -14585,6 +14868,7 @@ function render() {
   const state = session.read();
   const allowedRoute = guardRoute(requestedRoute, state);
   if (allowedRoute !== requestedRoute) return navigate(allowedRoute, { replace: true });
+  clearStudentDashboardDemo?.();
   root.innerHTML = viewForRoute(allowedRoute, state);
   loadVisibleMissionPreviews();
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {

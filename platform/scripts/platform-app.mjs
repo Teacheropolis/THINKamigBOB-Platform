@@ -1,3 +1,4 @@
+import { mountStudentEvidenceDemo } from "./student-evidence-demo.mjs";
 import { STUDENT_RECOVERY_QUESTIONS, validRecoveryAnswers } from "./student-recovery.mjs";
 import { CLASSROOM_TOOLS, PINNABLE_CLASSROOM_TOOLS, normalizeClassroomTools, resolveClassroomTools } from "./classroom-tools.mjs";
 import {
@@ -1757,8 +1758,8 @@ function evidenceProjectLinkMarkup(item, label = "Open Project") {
   return url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>` : "";
 }
 
-function evidenceLogEntries(state, preview, expanded) {
-  const items = preview ? [] : archiveItems(state);
+function evidenceLogEntries(state, preview, expanded, demoItems) {
+  const items = demoItems ?? (preview ? [] : archiveItems(state));
   const archive = preview ? null : evidenceArchive.get(evidenceAccountKey(state));
   const groups = evidenceWeekFolders(items);
   const open = (key, fallback = false) => (expanded ? expanded.has(key) : fallback) ? " open" : "";
@@ -1767,12 +1768,15 @@ function evidenceLogEntries(state, preview, expanded) {
       <summary>${escapeHtml(label)}</summary>
       <ol>${items.map((item) => {
         const title = escapeHtml(item.title);
-        const editable = isCameraEvidence(item.type);
+        const editable = !demoItems && isCameraEvidence(item.type);
         const url = item.mediaSaved ? escapeHtml(classroomLesson.evidenceMediaUrl(item.id)) : "";
         const thumb = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.thumbnail || "") ? item.thumbnail : "";
         return `<li><span class="platform-evidence-type">${escapeHtml(item.type)}</span><div>
           <strong data-evidence-label>${title}</strong><p>${escapeHtml(item.activity)}</p>
           ${url ? `<a href="${url}" target="_blank" rel="noopener">Open ${escapeHtml(item.type.toLowerCase())}</a>` : ""}
+          ${item.demoMediaUrl ? item.type === EVIDENCE_TYPES.VIDEO
+            ? `<video class="platform-evidence-log-thumbnail" src="${escapeHtml(item.demoMediaUrl)}" controls playsinline></video>`
+            : `<img class="platform-evidence-log-thumbnail" src="${escapeHtml(item.demoMediaUrl)}" alt="Demo evidence">` : ""}
           ${thumb ? `<img class="platform-evidence-log-thumbnail" src="${thumb}" loading="lazy" alt="">` : ""}
           ${evidenceProjectLinkMarkup(item) || `<small>${escapeHtml(item.detail || "")}</small>`}
           ${editable ? `<details><summary>Edit label</summary>
@@ -1809,10 +1813,10 @@ function weeklyEvidenceMarkup(state, preview = false) {
   </section>`;
 }
 
-function evidenceCaptureMarkup(state = session.read(), preview = false) {
+function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
   const activity = escapeHtml((preview ? missionSettings(state.classId).activity : currentEvidenceActivity()) || "No activity set");
-  const draft = preview ? null : evidenceDraft;
-  const logOpen = !preview && evidenceLogOpen;
+  const draft = demo ? demo.draft : preview ? null : evidenceDraft;
+  const logOpen = demo ? demo.logOpen : !preview && evidenceLogOpen;
   const inputAccept = draft?.type === EVIDENCE_TYPES.VIDEO ? "video/*" : draft?.type === EVIDENCE_TYPES.MORE ? "*/*" : "image/*";
   const needsFile = draft && ![EVIDENCE_TYPES.REFLECTION, EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft.type);
   return `
@@ -1832,7 +1836,7 @@ function evidenceCaptureMarkup(state = session.read(), preview = false) {
       ${draft ? `<section class="platform-evidence-capture" aria-labelledby="evidence-capture-title">
         <p class="platform-stem-work-label">Capture</p><h4 id="evidence-capture-title" tabindex="-1">Add ${escapeHtml(draft.type)}</h4>
         ${needsFile ? `<label class="platform-evidence-file">Choose ${draft.type.toLowerCase()}<input data-evidence-file type="file" accept="${inputAccept}"></label>` : [EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft.type) ? `<div>
-          ${draft.type === EVIDENCE_TYPES.SLIDES || draft.googleProject === "vids" ? `<a href="${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].url}" target="_blank" rel="noopener noreferrer">Open ${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].title}</a>` : ""}
+          ${!demo && (draft.type === EVIDENCE_TYPES.SLIDES || draft.googleProject === "vids") ? `<a href="${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].url}" target="_blank" rel="noopener noreferrer">Open ${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].title}</a>` : ""}
           <label>Project name<input data-evidence-project-title maxlength="150" placeholder="Example: My robot design" value="${draft.googleProject === "vids" ? "Google Vids project" : ""}"></label>
           <label>Link to your saved project<input data-evidence-project-url type="url" maxlength="2000" placeholder="https://…"></label>
           <p>${draft.type === EVIDENCE_TYPES.LINK ? "Use the link to your saved Docs, Sheets, Drawings, Canva, Pixilart, Piskel, or other project. " : ""}Give your teacher access in the project’s sharing settings before saving the link.</p>
@@ -1850,12 +1854,12 @@ function evidenceCaptureMarkup(state = session.read(), preview = false) {
         <div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-action="evidence-save">Save Evidence</button>${draft.hasSelection ? `<button class="platform-button platform-button-secondary" type="button" data-action="evidence-retake">Retake</button>` : ""}<button class="platform-button platform-button-secondary" type="button" data-action="evidence-cancel">Cancel</button></div>
         <p class="platform-error" data-evidence-error role="alert" hidden></p>
       </section>` : ""}
-      <p class="platform-evidence-notice" role="status" aria-live="polite">${escapeHtml(preview ? "" : evidenceNotice)}</p>
+      <p class="platform-evidence-notice" role="status" aria-live="polite">${escapeHtml(demo?.notice ?? (preview ? "" : evidenceNotice))}</p>
       <section class="platform-evidence-log" id="student-evidence-log" aria-labelledby="evidence-log-title"${logOpen ? "" : " hidden"}>
         <div>${productionIdentityConfig.enabled ? "" : '<p class="platform-stem-work-label">Fictional pilot data</p>'}<h4 id="evidence-log-title" tabindex="-1">Evidence Timeline</h4></div>
-        <div data-evidence-log-entries>${evidenceLogEntries(state, preview)}</div>
+        <div data-evidence-log-entries>${evidenceLogEntries(state, preview, undefined, demo?.items)}</div>
       </section>
-      <p class="platform-evidence-boundary">${productionIdentityConfig.enabled ? "Your teacher can see evidence details and available previews. Project links are sent to your teacher. Access is managed in the project’s sharing settings." : "Fictional pilot only. Photo and Screenshot use the teacher-owned Drive when the local pilot service is running; all other evidence remains in this browser session."}</p>
+      <p class="platform-evidence-boundary">${demo ? "Practice evidence clears when you close the demo or after 15 minutes. Links open outside the demo." : productionIdentityConfig.enabled ? "Your teacher can see evidence details and available previews. Project links are sent to your teacher. Access is managed in the project’s sharing settings." : "Fictional pilot only. Photo and Screenshot use the teacher-owned Drive when the local pilot service is running; all other evidence remains in this browser session."}</p>
     </div>`;
 }
 
@@ -2937,12 +2941,14 @@ function classroomToolsChooserMarkup(classId, teacherId, tools) {
 function classroomStudentPreviewMarkup() {
   return `<button class="platform-button platform-button-secondary" type="button" data-action="open-todays-student-preview">Preview Student View</button>
     <dialog class="platform-todays-student-preview" aria-labelledby="todays-student-preview-title">
-      <header><div><h2 id="todays-student-preview-title">Today’s Student View</h2><p>Preview as a sample student. No student work is shown or saved.</p></div>
+      <header><div><h2 id="todays-student-preview-title">Today’s Student View</h2><p>Practice the steps as a sample student. Demo work clears when you close this view or after 15 minutes.</p></div>
         <form method="dialog"><button class="platform-button platform-button-secondary" type="submit">Close Preview</button></form>
       </header>
-      <iframe title="Student dashboard preview" sandbox></iframe>
+      <iframe title="Interactive student dashboard demo" sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
     </dialog>`;
 }
+
+let clearStudentDashboardDemo;
 
 function showTodaysStudentPreview() {
   const classroom = currentTeacherClass(session.read().teacherId);
@@ -2954,12 +2960,73 @@ function showTodaysStudentPreview() {
   preview.content.querySelectorAll("a[href]").forEach((link) => {
     const href = link.getAttribute("href");
     if (href.startsWith("#") && !href.startsWith("#/")) link.href = `about:srcdoc${href}`;
-    else { link.removeAttribute("href"); link.setAttribute("aria-disabled", "true"); }
+    else if (link.closest("#student-todays-activities, [data-student-backup]") && evidenceProjectUrl(href)) {
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+    } else { link.removeAttribute("href"); link.setAttribute("aria-disabled", "true"); }
   });
-  preview.content.querySelectorAll("button, input[type=file]").forEach((control) => { control.disabled = true; });
+  preview.content.querySelectorAll("button").forEach((button) => {
+    const supported = button.closest("[data-evidence-foundation]") ||
+      button.matches('[data-action="start-due-captains-log"], [data-action="toggle-backup-assignment"]') ||
+      (button.type === "submit" && button.closest('[data-form="weekly-reflection"]'));
+    if (!supported) button.disabled = true;
+  });
   const styles = [...document.querySelectorAll('link[rel="stylesheet"]')]
     .map((link) => `<link rel="stylesheet" href="${escapeHtml(link.href)}">`).join("");
-  dialog.querySelector("iframe").srcdoc = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+  const frame = dialog.querySelector("iframe");
+  clearStudentDashboardDemo?.();
+  let unmount;
+  const abort = new AbortController();
+  const clear = () => {
+    abort.abort();
+    unmount?.();
+    frame.removeAttribute("srcdoc");
+    if (clearStudentDashboardDemo === clear) clearStudentDashboardDemo = null;
+  };
+  clearStudentDashboardDemo = clear;
+  dialog.addEventListener("close", clear, { once: true, signal: abort.signal });
+  frame.addEventListener("load", () => {
+    const page = frame.contentDocument;
+    if (!page?.querySelector("[data-evidence-foundation]")) return;
+    unmount = mountStudentEvidenceDemo({
+      document: page, types: EVIDENCE_TYPES, projectUrl: evidenceProjectUrl,
+      renderMarkup: (demo) => evidenceCaptureMarkup(state, true, demo),
+      onExpire() {
+        frame.srcdoc = '<!doctype html><html lang="en"><meta charset="utf-8"><p role="status">Demo expired. Close Preview and open it again to start a new demo.</p></html>';
+      },
+    });
+    // The demo demonstrates form interactions without submitting to the platform.
+    page.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (event.target.matches('[data-form="weekly-reflection"]')) {
+        const response = event.target.elements.explanation;
+        if (!response.reportValidity()) return;
+        const status = page.createElement("p");
+        status.setAttribute("role", "status");
+        status.textContent = "Captain’s Log saved in this demo.";
+        event.target.replaceWith(status);
+      }
+    });
+    page.addEventListener("click", (event) => {
+      const action = event.target.closest("button[data-action]");
+      if (action?.dataset.action === "start-due-captains-log") {
+        const heading = page.querySelector("#reflection-check-title");
+        const form = page.querySelector(".platform-student-reflection-form");
+        if (form) form.open = true;
+        heading?.scrollIntoView();
+      }
+      if (action?.dataset.action === "toggle-backup-assignment") {
+        const active = action.getAttribute("aria-pressed") !== "true";
+        action.setAttribute("aria-pressed", String(active));
+        action.textContent = active ? "Stop Using Backup Assignment" : "Start Backup Assignment";
+        const activity = page.querySelector(".platform-evidence-context strong");
+        activity.textContent = active ? action.closest("[data-student-backup]").querySelector("h2").textContent
+          : missionSettings(state.classId).activity || "No activity set";
+      }
+    });
+  }, { signal: abort.signal });
+  frame.srcdoc = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="script-src 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width,initial-scale=1"><title>Student dashboard preview</title>${styles}</head>
     <body class="platform-app"><div class="platform-root">${preview.innerHTML}</div></body></html>`;
   dialog.showModal();
@@ -3669,7 +3736,7 @@ function studentDashboardView(state, { previewClass } = {}) {
   const captainLogObligations = weeklyReflections.captainLogObligations(state.classId, state.studentId);
   const classroomTools = activeClassroomTools(state.classId);
   const showWorkshop = classroomTools.directions || classroomTools.extras;
-  const promptGate = classroomTools.reflection && captainLogObligations.due;
+  const promptGate = !previewClass && classroomTools.reflection && captainLogObligations.due;
   const backupActive = classroomTools.backup && isUsingBackupAssignment(state) && backupAssignments.get(state.classId)?.status === "released";
   const evidencePromptGate = promptGate && !backupActive;
   const routeStops = [
@@ -9308,6 +9375,7 @@ function render() {
   const state = session.read();
   const allowedRoute = guardRoute(requestedRoute, state);
   if (allowedRoute !== requestedRoute) return navigate(allowedRoute, { replace: true });
+  clearStudentDashboardDemo?.();
   root.innerHTML = viewForRoute(allowedRoute, state);
   loadVisibleMissionPreviews();
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) { installClassroomDisplayChoices(); applyClassroomBobDisplay(); }

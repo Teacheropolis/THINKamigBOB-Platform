@@ -1,0 +1,203 @@
+const demoLifetime = 15 * 60 * 1000;
+
+export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, onExpire }) {
+  const region = page.querySelector("[data-evidence-foundation]");
+  const events = new AbortController();
+  const expiresAt = Date.now() + demoLifetime;
+  const demo = { draft: null, items: [], logOpen: false, notice: "" };
+  let stream;
+  let recorder;
+
+  function stopCamera() {
+    if (recorder?.state === "recording") recorder.stop();
+    recorder = null;
+    stream?.getTracks().forEach((track) => track.stop());
+    stream = null;
+  }
+
+  function resetDraft() {
+    const old = demo.draft;
+    demo.draft = null;
+    stopCamera();
+    if (old?.previewUrl) URL.revokeObjectURL(old.previewUrl);
+  }
+
+  function cleanup() {
+    clearTimeout(timer);
+    events.abort();
+    resetDraft();
+    demo.items.forEach((entry) => {
+      if (entry.demoMediaUrl) URL.revokeObjectURL(entry.demoMediaUrl);
+    });
+    demo.items.length = 0;
+  }
+
+  function expire() {
+    cleanup();
+    onExpire();
+  }
+
+  function checkTime() {
+    if (events.signal.aborted) return false;
+    if (Date.now() < expiresAt) return true;
+    expire();
+    return false;
+  }
+
+  const timer = setTimeout(expire, demoLifetime);
+  if (!region) return cleanup;
+
+  const cameraType = (type) => type === types.PHOTO || type === types.VIDEO;
+  const linkType = (type) => type === types.SLIDES || type === types.LINK;
+  const find = (selector) => region.querySelector(selector);
+  const render = () => { find(".platform-evidence-workspace").outerHTML = renderMarkup(demo); };
+  function error(message) {
+    const output = find("[data-evidence-error]");
+    if (!output) { demo.notice = message; render(); return; }
+    output.hidden = false;
+    output.textContent = message;
+  }
+
+  function start(type, googleProject) {
+    resetDraft();
+    demo.notice = "";
+    demo.draft = { type, googleProject };
+    render();
+    find("#evidence-capture-title")?.focus();
+    if (cameraType(type)) void openCamera();
+  }
+
+  function stage(file, type = demo.draft?.type) {
+    if (!file || !checkTime()) return;
+    const inferred = file.type.startsWith("image/") ? types.PHOTO : file.type.startsWith("video/") ? types.VIDEO : types.MORE;
+    const chosen = type || inferred;
+    if ((chosen === types.PHOTO || chosen === types.SCREENSHOT) && inferred !== types.PHOTO ||
+        chosen === types.VIDEO && inferred !== types.VIDEO) {
+      error(chosen === types.VIDEO ? "Choose a video file." : "Choose an image file.");
+      return;
+    }
+    resetDraft();
+    demo.draft = {
+      type: chosen, fileName: file.name, detail: file.name, hasSelection: true,
+      previewUrl: chosen === types.MORE ? "" : URL.createObjectURL(file),
+    };
+    render();
+    find("#evidence-capture-title")?.focus();
+  }
+
+  async function openCamera() {
+    const draft = demo.draft;
+    const output = find("[data-evidence-camera-status]");
+    if (!draft || !output || stream) return;
+    try {
+      const next = await navigator.mediaDevices.getUserMedia({ video: true, audio: draft.type === types.VIDEO });
+      if (!checkTime() || draft !== demo.draft || stream) {
+        next.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      stream = next;
+      const video = find("[data-evidence-camera-preview]");
+      video.srcObject = stream;
+      video.hidden = false;
+      find('[data-action="evidence-camera-capture"]').hidden = false;
+      find('[data-action="evidence-camera-open"]').hidden = true;
+      output.textContent = "Camera ready.";
+    } catch {
+      if (output.isConnected) output.textContent = "Camera unavailable. You can still choose a file.";
+    }
+  }
+
+  function capture(button) {
+    const draft = demo.draft;
+    const video = find("[data-evidence-camera-preview]");
+    if (!video?.videoWidth || !stream || !draft) return;
+    if (draft.type === types.PHOTO) {
+      const canvas = page.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d").drawImage(video, 0, 0);
+      canvas.toBlob((blob) => {
+        if (blob && draft === demo.draft) stage(new File([blob], "Demo photo.jpg", { type: "image/jpeg" }), draft.type);
+      }, "image/jpeg");
+      return;
+    }
+    if (recorder?.state === "recording") { recorder.stop(); return; }
+    try {
+      const recording = new MediaRecorder(stream);
+      const chunks = [];
+      recording.addEventListener("dataavailable", (event) => { if (event.data.size) chunks.push(event.data); });
+      recording.addEventListener("stop", () => {
+        if (draft !== demo.draft || !chunks.length) return;
+        const mime = recording.mimeType || chunks[0].type || "video/webm";
+        stage(new File(chunks, mime.startsWith("video/mp4") ? "Demo video.mp4" : "Demo video.webm", { type: mime }), draft.type);
+      });
+      recording.start();
+      recorder = recording;
+      button.textContent = "Stop Recording";
+    } catch { error("Recording is unavailable. You can still choose a video file."); }
+  }
+
+  function save() {
+    const draft = demo.draft;
+    if (!draft) return;
+    const link = linkType(draft.type) ? projectUrl(find("[data-evidence-project-url]")?.value, draft.type) : "";
+    const detail = linkType(draft.type) ? link : draft.type === types.REFLECTION
+      ? find("[data-evidence-reflection]").value.trim() : draft.fileName;
+    if (!detail) { error(linkType(draft.type) ? "Paste a valid HTTPS project link." : "Add evidence before saving."); return; }
+    const label = find("[data-evidence-label-input]")?.value.trim() || find("[data-evidence-project-title]")?.value.trim();
+    demo.items.unshift({
+      id: String(demo.items.length + 1), savedAt: Date.now(), type: draft.type,
+      title: label || draft.fileName || draft.type, detail, projectUrl: link,
+      activity: find(".platform-evidence-context strong").textContent,
+      demoMediaUrl: draft.previewUrl,
+    });
+    draft.previewUrl = "";
+    resetDraft();
+    demo.logOpen = true;
+    demo.notice = "Saved in this demo.";
+    render();
+    find("#evidence-log-title")?.focus();
+  }
+
+  region.addEventListener("click", (event) => {
+    if (!checkTime()) return;
+    const button = event.target.closest("button[data-action]");
+    switch (button?.dataset.action) {
+      case "evidence-start": start(button.dataset.evidenceType, button.dataset.googleProject); break;
+      case "evidence-camera-open": void openCamera(); break;
+      case "evidence-camera-capture": capture(button); break;
+      case "evidence-save": save(); break;
+      case "evidence-retake": start(demo.draft.type, demo.draft.googleProject); break;
+      case "evidence-cancel": resetDraft(); render(); break;
+      case "evidence-open-log":
+        demo.logOpen = !demo.logOpen;
+        find("#student-evidence-log").hidden = !demo.logOpen;
+        button.setAttribute("aria-expanded", String(demo.logOpen));
+        button.textContent = demo.logOpen ? "Close Evidence Log" : "Open Evidence Log";
+        break;
+    }
+  }, { signal: events.signal });
+  region.addEventListener("change", (event) => {
+    if (event.target.matches("[data-evidence-file]")) {
+      stage(event.target.files[0], event.target.closest(".platform-evidence-drop") ? "" : demo.draft?.type);
+    }
+  }, { signal: events.signal });
+  region.addEventListener("dragover", (event) => {
+    if (event.target.closest(".platform-evidence-drop")) event.preventDefault();
+  }, { signal: events.signal });
+  region.addEventListener("drop", (event) => {
+    if (!event.target.closest(".platform-evidence-drop")) return;
+    event.preventDefault();
+    stage(event.dataTransfer.files[0], "");
+  }, { signal: events.signal });
+  page.addEventListener("paste", (event) => {
+    const image = [...(event.clipboardData?.files || [])].find((file) => file.type.startsWith("image/"));
+    if (image && !event.target.closest?.("input, textarea, [contenteditable]")) {
+      event.preventDefault();
+      stage(image, types.SCREENSHOT);
+    }
+  }, { signal: events.signal });
+
+  render();
+  return cleanup;
+}
