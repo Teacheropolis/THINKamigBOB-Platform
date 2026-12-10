@@ -1545,13 +1545,56 @@ const STUDENT_WORKSHOP_TOOLS = [
   { name: "THINKamigBOB Challenge Creator Studio", theme: "studio", url: "https://thinkamigbob-classroom-test.pages.dev/", description: "Build and test levels in Level-Up Studio or Full Studio." },
 ];
 
+function sidePathActivityPreview(path, activity) {
+  const [, title, slide, directions, tool] = activity;
+  const deckUrl = `https://drive.google.com/file/d/${path.deck}/view`;
+  return `<div class="platform-side-path-activity-preview">
+    <div class="platform-side-path-slide-card">
+      <small>Directions preview · Slide ${slide}</small>
+      <strong>${escapeHtml(title)}</strong>
+      <p>${escapeHtml(directions)}</p>
+    </div>
+    <div class="platform-actions">
+      <a class="platform-button platform-button-secondary" href="${deckUrl}" target="_blank" rel="noopener noreferrer">Open slides · Slide ${slide}</a>
+      ${tool ? `<a class="platform-button platform-button-secondary" href="${escapeHtml(tool)}" target="_blank" rel="noopener noreferrer">Open activity tool</a>` : ""}
+    </div>
+  </div>`;
+}
+
 function studentCatalogSidePathsMarkup(classId) {
   return selectedSidePathActivities(missionSettings(classId).sidePaths).map((path) =>
     `<details class="platform-side-path-group"><summary>${escapeHtml(path.name)} Side Path · ${path.activities.length} available</summary>
-      <div>${path.activities.map(([, title, , directions, url]) =>
-        `<details class="platform-side-path-student-activity"><summary><strong>${escapeHtml(title)}</strong></summary>
-          <p>${escapeHtml(directions)}</p>${url ? `<a class="platform-button platform-button-secondary" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Open activity tool</a>` : ""}</details>`).join("")}</div>
+      <div data-side-path-navigation>${path.activities.map((activity) =>
+        `<details class="platform-side-path-student-activity" data-side-path-activity><summary><strong>${escapeHtml(activity[1])}</strong></summary>
+          ${sidePathActivityPreview(path, activity)}</details>`).join("")}</div>
     </details>`).join("");
+}
+
+function installSidePathNavigation(page) {
+  const summaryFor = (node) => node.closest?.("[data-side-path-activity] > summary");
+  const open = (summary) => {
+    const activity = summary.parentElement;
+    for (const candidate of activity.parentElement.children) candidate.open = candidate === activity;
+  };
+  page.addEventListener("focusin", (event) => {
+    const summary = summaryFor(event.target);
+    if (summary) open(summary);
+  });
+  page.addEventListener("click", (event) => {
+    const summary = summaryFor(event.target);
+    if (!summary) return;
+    event.preventDefault();
+    open(summary);
+  });
+  page.addEventListener("keydown", (event) => {
+    const summary = summaryFor(event.target);
+    if (!summary || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+      !["ArrowDown", "ArrowUp"].includes(event.key)) return;
+    event.preventDefault();
+    const activity = summary.parentElement;
+    const next = event.key === "ArrowDown" ? activity.nextElementSibling : activity.previousElementSibling;
+    next?.querySelector("summary")?.focus();
+  });
 }
 
 function teacherSidePathsMarkup(classId) {
@@ -1769,7 +1812,7 @@ function evidenceLogEntries(state, preview, expanded, demoItems) {
       <summary>${escapeHtml(label)}</summary>
       <ol>${items.map((item) => {
         const title = escapeHtml(item.title);
-        const editable = !demoItems && isCameraEvidence(item.type);
+        const editable = isCameraEvidence(item.type);
         const url = item.mediaSaved ? escapeHtml(classroomLesson.evidenceMediaUrl(item.id)) : "";
         const thumb = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.thumbnail || "") ? item.thumbnail : "";
         return `<li><span class="platform-evidence-type">${escapeHtml(item.type)}</span><div>
@@ -1837,10 +1880,10 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
       ${draft ? `<section class="platform-evidence-capture" aria-labelledby="evidence-capture-title">
         <p class="platform-stem-work-label">Capture</p><h4 id="evidence-capture-title" tabindex="-1">Add ${escapeHtml(draft.type)}</h4>
         ${needsFile ? `<label class="platform-evidence-file">Choose ${draft.type.toLowerCase()}<input data-evidence-file type="file" accept="${inputAccept}"></label>` : [EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft.type) ? `<div>
-          ${!demo && (draft.type === EVIDENCE_TYPES.SLIDES || draft.googleProject === "vids") ? `<a href="${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].url}" target="_blank" rel="noopener noreferrer">Open ${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].title}</a>` : ""}
+          ${(draft.type === EVIDENCE_TYPES.SLIDES || draft.googleProject === "vids") ? `<a href="${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].url}" target="_blank" rel="noopener noreferrer">Open ${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].title}</a>` : ""}
           <label>Project name<input data-evidence-project-title maxlength="150" placeholder="Example: My robot design" value="${draft.googleProject === "vids" ? "Google Vids project" : ""}"></label>
           <label>Link to your saved project<input data-evidence-project-url type="url" maxlength="2000" placeholder="https://…"></label>
-          <p>${draft.type === EVIDENCE_TYPES.LINK ? "Use the link to your saved Docs, Sheets, Drawings, Canva, Pixilart, Piskel, or other project. " : ""}Give your teacher access in the project’s sharing settings before saving the link.</p>
+          <p>${draft.type === EVIDENCE_TYPES.LINK ? "Use the link to your saved Docs, Sheets, Drawings, Canva, Pixilart, Piskel, or other project. " : ""}${demo ? "Files created in Google stay in Google Drive." : "Give your teacher access in the project’s sharing settings before saving the link."}</p>
         </div>` : `<label for="evidence-reflection">What did you try, notice, or change?</label><textarea id="evidence-reflection" data-evidence-reflection maxlength="600" rows="4">${escapeHtml(draft.detail || "")}</textarea>`}
         ${isCameraEvidence(draft.type) && !draft.hasSelection ? `<div data-evidence-camera>
           <video data-evidence-camera-preview autoplay muted playsinline hidden aria-label="Live camera preview"></video>
@@ -3038,6 +3081,7 @@ function showTodaysStudentPreview() {
       },
     });
     mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices });
+    installSidePathNavigation(page);
     // The demo demonstrates form interactions without submitting to the platform.
     page.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -10357,12 +10401,8 @@ root.addEventListener("change", (event) => {
       const activity = path?.activities.find(([id]) => id === event.target.value);
       const preview = pathGroup.querySelector("[data-side-path-preview]");
       preview.hidden = !activity;
-      if (activity) {
-        const [, title, slide, directions, tool] = activity;
-        preview.innerHTML = `<h4>${escapeHtml(title)}</h4><p>${escapeHtml(directions)}</p>
-          <a href="https://drive.google.com/file/d/${path.deck}/view" target="_blank" rel="noopener noreferrer">Open original deck · slide ${slide}</a>
-          ${tool ? `<a href="${escapeHtml(tool)}" target="_blank" rel="noopener noreferrer">Open activity tool</a>` : ""}`;
-      } else preview.replaceChildren();
+      if (activity) preview.innerHTML = sidePathActivityPreview(path, activity);
+      else preview.replaceChildren();
     }
     return;
   }
@@ -10669,6 +10709,8 @@ document.addEventListener("selectionchange", () => {
   const range = selection.getRangeAt(0);
   if (editor.contains(range.commonAncestorContainer)) memoSelectionRange = range.cloneRange();
 });
+installSidePathNavigation(document);
+
 document.addEventListener("focusin", (event) => {
   const row = event.target.closest?.("[data-mission-evidence-row]");
   if (row?.getAttribute("aria-expanded") === "false") row.click();

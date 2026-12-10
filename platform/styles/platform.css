@@ -3763,3 +3763,29 @@ strong[data-current-class-code],
 [data-demo-student-dashboard][hidden] {
   display: none;
 }
+
+.platform-side-path-activity-preview {
+  display: grid;
+  grid-template-columns: minmax(12rem, 24rem) minmax(0, 1fr);
+  align-items: start;
+  gap: .75rem;
+  padding-block: .5rem;
+}
+
+.platform-side-path-slide-card {
+  display: grid;
+  gap: .35rem;
+  padding: .8rem;
+  border: 1px solid #92bcd7;
+  border-radius: .55rem;
+  background: #edf7fc;
+  color: var(--platform-navy);
+}
+
+.platform-side-path-slide-card p {
+  margin: 0;
+}
+
+@media (max-width: 36rem) {
+  .platform-side-path-activity-preview { grid-template-columns: 1fr; }
+}

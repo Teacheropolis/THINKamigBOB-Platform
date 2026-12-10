@@ -177,6 +177,19 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
         break;
     }
   }, { signal: events.signal });
+  region.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (form.dataset.form !== "rename-evidence") return;
+    event.preventDefault();
+    if (!checkTime()) return;
+    const title = form.elements.label.value.trim();
+    const entry = demo.items.find((item) => item.id === form.dataset.evidenceId);
+    const status = form.querySelector('[role="status"]');
+    if (!title || !entry) { status.textContent = "Enter a label first."; return; }
+    entry.title = title;
+    form.closest("li").querySelector("[data-evidence-label]").textContent = title;
+    status.textContent = "Label saved in this demo.";
+  }, { signal: events.signal });
   region.addEventListener("change", (event) => {
     if (event.target.matches("[data-evidence-file]")) {
       stage(event.target.files[0], event.target.closest(".platform-evidence-drop") ? "" : demo.draft?.type);
