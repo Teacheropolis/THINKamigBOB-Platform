@@ -20,6 +20,7 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
     demo.draft = null;
     stopCamera();
     if (old?.previewUrl) URL.revokeObjectURL(old.previewUrl);
+    if (old?.fileUrl) URL.revokeObjectURL(old.fileUrl);
   }
 
   function cleanup() {
@@ -28,6 +29,7 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
     resetDraft();
     demo.items.forEach((entry) => {
       if (entry.demoMediaUrl) URL.revokeObjectURL(entry.demoMediaUrl);
+      if (entry.demoFileUrl) URL.revokeObjectURL(entry.demoFileUrl);
     });
     demo.items.length = 0;
   }
@@ -80,6 +82,7 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
     demo.draft = {
       type: chosen, fileName: file.name, detail: file.name, hasSelection: true,
       previewUrl: chosen === types.MORE ? "" : URL.createObjectURL(file),
+      fileUrl: chosen === types.MORE ? URL.createObjectURL(file.slice(0, file.size, "application/octet-stream")) : "",
     };
     render();
     find("#evidence-capture-title")?.focus();
@@ -149,9 +152,10 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
       id: String(demo.items.length + 1), savedAt: Date.now(), type: draft.type,
       title: label || draft.fileName || draft.type, detail, projectUrl: link,
       activity: find(".platform-evidence-context strong").textContent,
-      demoMediaUrl: draft.previewUrl,
+      demoMediaUrl: draft.previewUrl, demoFileUrl: draft.fileUrl, fileName: draft.fileName,
     });
     draft.previewUrl = "";
+    draft.fileUrl = "";
     resetDraft();
     demo.logOpen = true;
     demo.notice = "Saved in this demo.";
@@ -196,12 +200,12 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
     }
   }, { signal: events.signal });
   region.addEventListener("dragover", (event) => {
-    if (event.target.closest(".platform-evidence-drop")) event.preventDefault();
+    if (event.target.closest(".platform-evidence-drop, .platform-evidence-capture")) event.preventDefault();
   }, { signal: events.signal });
   region.addEventListener("drop", (event) => {
-    if (!event.target.closest(".platform-evidence-drop")) return;
+    if (!event.target.closest(".platform-evidence-drop, .platform-evidence-capture")) return;
     event.preventDefault();
-    stage(event.dataTransfer.files[0], "");
+    stage(event.dataTransfer.files[0], event.target.closest(".platform-evidence-file") ? demo.draft?.type : "");
   }, { signal: events.signal });
   page.addEventListener("paste", (event) => {
     const image = [...(event.clipboardData?.files || [])].find((file) => file.type.startsWith("image/"));

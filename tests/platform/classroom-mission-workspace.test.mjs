@@ -135,6 +135,20 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     assert.equal((await teacherVideo(other, "one", "amy")).status, 403);
     assert.equal((await teacherVideo(owner, "one", "cy")).status, 404);
     assert.equal((await teacherVideo(owner, "one", "amy", "PUT")).status, 405);
+    await request(amy, {}, { kind: "evidence", id: "file-1", type: "More Evidence", title: "Design file", fileName: "Tower design.pdf" });
+    assert.equal((await mediaRequest(amy, "file-1", {
+      method: "PUT", headers: { "content-type": "application/pdf", "content-length": "3" }, body: "PDF",
+    })).status, 204);
+    const attachment = await mediaRequest(amy, "file-1");
+    assert.equal(attachment.headers.get("content-type"), "application/octet-stream");
+    assert.match(attachment.headers.get("content-disposition"), /attachment;.*Tower%20design.pdf/);
+    assert.equal(await attachment.text(), "PDF");
+    assert.equal((await mediaRequest(cy, "file-1")).status, 404);
+    const teacherAttachment = await studentEvidenceMedia({
+      db, bucket, repository, session: owner,
+      request: new Request("https://internal.test/evidence-media?id=file-1&classId=one&studentId=amy"),
+    });
+    assert.equal(await teacherAttachment.text(), "PDF");
   } finally {
     sql.close();
   }

@@ -3789,3 +3789,9 @@ strong[data-current-class-code],
 @media (max-width: 36rem) {
   .platform-side-path-activity-preview { grid-template-columns: 1fr; }
 }
+
+:is(.platform-evidence-drop, .platform-evidence-capture).is-evidence-drag-over {
+  outline: 3px dashed var(--platform-blue);
+  outline-offset: 2px;
+  background: #edf7fc;
+}

@@ -1817,7 +1817,8 @@ function evidenceLogEntries(state, preview, expanded, demoItems) {
         const thumb = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.thumbnail || "") ? item.thumbnail : "";
         return `<li><span class="platform-evidence-type">${escapeHtml(item.type)}</span><div>
           <strong data-evidence-label>${title}</strong><p>${escapeHtml(item.activity)}</p>
-          ${url ? `<a href="${url}" target="_blank" rel="noopener">Open ${escapeHtml(item.type.toLowerCase())}</a>` : ""}
+          ${url ? `<a href="${url}" target="_blank" rel="noopener">${item.type === EVIDENCE_TYPES.MORE ? "Open File" : `Open ${escapeHtml(item.type.toLowerCase())}`}</a>` : ""}
+          ${item.demoFileUrl ? `<a href="${escapeHtml(item.demoFileUrl)}" download="${escapeHtml(item.fileName)}">Open File</a>` : ""}
           ${item.demoMediaUrl ? item.type === EVIDENCE_TYPES.VIDEO
             ? `<video class="platform-evidence-log-thumbnail" src="${escapeHtml(item.demoMediaUrl)}" controls playsinline></video>`
             : `<img class="platform-evidence-log-thumbnail" src="${escapeHtml(item.demoMediaUrl)}" alt="Demo evidence">` : ""}
@@ -1874,7 +1875,7 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
         <button class="platform-button platform-button-secondary" type="button" data-action="evidence-open-log" aria-controls="student-evidence-log" aria-expanded="${logOpen}">${logOpen ? "Close Evidence Log" : "Open Evidence Log"}</button>
       </div>
       <div class="platform-evidence-drop" tabindex="0">
-        Drop a file from Files here, or press Ctrl+V to paste an image.
+        Drag a file here from Files, or press Ctrl+V to paste an image.
         <label>Browse files<input data-evidence-file type="file"></label>
       </div>
       ${draft ? `<section class="platform-evidence-capture" aria-labelledby="evidence-capture-title">
@@ -2910,7 +2911,11 @@ function loadVisibleMissionPreviews() {
     const link = evidenceProjectLinkMarkup(response.entry);
     const play = response.entry.type === EVIDENCE_TYPES.VIDEO && response.entry.mediaSaved
       ? '<button type="button" data-action="play-mission-video">▶ Play Video</button>' : "";
-    if (link || play) button.closest("li").querySelector("[data-mission-inline-link]").innerHTML = link || play;
+    const file = response.entry.type === EVIDENCE_TYPES.MORE && response.entry.mediaSaved
+      ? `<a href="${escapeHtml(classroomLesson.evidenceMediaUrl(button.dataset.entryId, {
+          classId: review.dataset.classId, studentId: button.dataset.studentId,
+        }))}" target="_blank" rel="noopener noreferrer">Open File</a>` : "";
+    if (link || play || file) button.closest("li").querySelector("[data-mission-inline-link]").innerHTML = link || play || file;
   }
 
   const previews = review.querySelectorAll("[data-mission-inline-preview]");
@@ -2988,7 +2993,7 @@ function classroomStudentPreviewMarkup() {
       <header><div><h2 id="todays-student-preview-title">Today’s Student View</h2><p>Practice the steps as a sample student. Demo work clears when you close this view or after 15 minutes.</p></div>
         <form method="dialog"><button class="platform-button platform-button-secondary" type="submit">Close Preview</button></form>
       </header>
-      <iframe title="Interactive student dashboard demo" sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
+      <iframe title="Interactive student dashboard demo" sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
     </dialog>`;
 }
 
@@ -5671,12 +5676,19 @@ async function saveEvidenceDraft() {
     return;
   }
   const label = document.querySelector("[data-evidence-label-input]")?.value.trim();
-  const liveMedia = missionWorkspaceByClass.get(state.classId)?.evidenceMediaAvailable === true && isCameraEvidence(draft.type) && draft.file;
+  const isAttachment = draft.type === EVIDENCE_TYPES.MORE;
+  const storageReady = missionWorkspaceByClass.get(state.classId)?.evidenceMediaAvailable === true;
+  if (productionIdentityConfig.enabled && state.studentId !== "student-preview-1" && isAttachment && !storageReady) {
+    error.hidden = false;
+    error.textContent = "File storage is unavailable. Keep your file and try again later.";
+    return;
+  }
+  const liveMedia = storageReady && (isCameraEvidence(draft.type) || isAttachment || draft.type === EVIDENCE_TYPES.SCREENSHOT) && draft.file;
   if (liveMedia) {
-    const supported = draft.type === EVIDENCE_TYPES.PHOTO ? /^(image\/(jpeg|png|webp|gif))$/ : /^(video\/(webm|mp4|quicktime))$/;
-    if (draft.file.size > 40 * 1024 * 1024 || !supported.test(draft.file.type.split(";")[0])) {
+    const supported = draft.type !== EVIDENCE_TYPES.VIDEO ? /^(image\/(jpeg|png|webp|gif))$/ : /^(video\/(webm|mp4|quicktime))$/;
+    if (!draft.file.size || draft.file.size > 40 * 1024 * 1024 || (!isAttachment && !supported.test(draft.file.type.split(";")[0]))) {
       error.hidden = false;
-      error.textContent = "Choose a supported photo or video under 40 MB.";
+      error.textContent = isAttachment ? "Choose a nonempty file up to 40 MB." : "Choose a supported photo or video up to 40 MB.";
       return;
     }
     const retry = Boolean(draft.saveId);
@@ -5685,10 +5697,10 @@ async function saveEvidenceDraft() {
     const thumbnail = await createEvidenceThumbnail(draft);
     if (evidenceDraft !== draft) return;
     const metadata = await classroomLesson.saveWorkspace({
-      kind: "evidence", id: draft.saveId, title, type: draft.type, activity,
+      kind: "evidence", id: draft.saveId, title, type: draft.type, activity, fileName: draft.fileName,
       thumbnail: thumbnail?.length <= 22000 ? thumbnail : "",
     });
-    const renamed = metadata.ok && (!retry || (await classroomLesson.saveWorkspace({
+    const renamed = metadata.ok && (!retry || !isCameraEvidence(draft.type) || (await classroomLesson.saveWorkspace({
       kind: "rename-evidence", id: draft.saveId, evidenceClassId: state.classId, title,
     })).ok);
     const saved = renamed && await classroomLesson.saveEvidenceMedia(draft.saveId, draft.file);
@@ -9915,20 +9927,28 @@ root.addEventListener("dragover", (event) => {
   const vault = evidenceDropTarget(event);
   if (vault) {
     event.preventDefault();
-    event.dataTransfer.dropEffect = evidenceSaving || vault.matches('[aria-disabled="true"]') ? "none" : "copy";
+    const allowed = !evidenceSaving && !vault.matches('[aria-disabled="true"]');
+    event.dataTransfer.dropEffect = allowed ? "copy" : "none";
+    event.target.closest(".platform-evidence-drop, .platform-evidence-capture")?.classList.toggle("is-evidence-drag-over", allowed);
     return;
   }
   if (event.target.closest("[data-group-drop-row-id]")) event.preventDefault();
+});
+
+root.addEventListener("dragleave", (event) => {
+  const target = event.target.closest(".is-evidence-drag-over");
+  if (target && (!event.relatedTarget || !target.contains(event.relatedTarget))) target.classList.remove("is-evidence-drag-over");
 });
 
 root.addEventListener("drop", (event) => {
   const vault = evidenceDropTarget(event);
   if (vault) {
     event.preventDefault();
+    vault.querySelectorAll(".is-evidence-drag-over").forEach((item) => item.classList.remove("is-evidence-drag-over"));
     if (evidenceSaving || vault.matches('[aria-disabled="true"]')) return;
     const [file] = event.dataTransfer.files;
     if (file) {
-      stageEvidenceFile(file);
+      stageEvidenceFile(file, event.target.closest(".platform-evidence-capture [data-evidence-file], .platform-evidence-file") ? evidenceDraft?.type : undefined);
       if (event.dataTransfer.files.length > 1) {
         evidenceNotice = "One file is ready. Save it, then add the next file.";
         document.querySelector(".platform-evidence-notice").textContent = evidenceNotice;

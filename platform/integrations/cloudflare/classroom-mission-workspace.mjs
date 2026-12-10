@@ -79,7 +79,7 @@ function workContent(input) {
   const isLinked = [EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(type);
   const projectUrl = isLinked ? evidenceProjectUrl(input.projectUrl || input.slidesUrl, type) : "";
   if (isLinked && !projectUrl) failure(type === EVIDENCE_TYPES.SLIDES ? "invalid-slides-link" : "invalid-project-link");
-  return { title, activity, type, detail, thumbnail, ...(projectUrl ? { projectUrl } : {}) };
+  return { title, activity, type, detail, thumbnail, ...(type === EVIDENCE_TYPES.MORE ? { fileName: text(input.fileName, 150) } : {}), ...(projectUrl ? { projectUrl } : {}) };
 }
 
 export async function requireStudentMembership(db, session) {

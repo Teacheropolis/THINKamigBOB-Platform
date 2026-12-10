@@ -199,6 +199,7 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
     demo.draft = null;
     stopCamera();
     if (old?.previewUrl) URL.revokeObjectURL(old.previewUrl);
+    if (old?.fileUrl) URL.revokeObjectURL(old.fileUrl);
   }
   function cleanup() {
     clearTimeout(timer);
@@ -206,6 +207,7 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
     resetDraft();
     demo.items.forEach((entry) => {
       if (entry.demoMediaUrl) URL.revokeObjectURL(entry.demoMediaUrl);
+      if (entry.demoFileUrl) URL.revokeObjectURL(entry.demoFileUrl);
     });
     demo.items.length = 0;
   }
@@ -259,7 +261,8 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
       fileName: file.name,
       detail: file.name,
       hasSelection: true,
-      previewUrl: chosen === types.MORE ? "" : URL.createObjectURL(file)
+      previewUrl: chosen === types.MORE ? "" : URL.createObjectURL(file),
+      fileUrl: chosen === types.MORE ? URL.createObjectURL(file.slice(0, file.size, "application/octet-stream")) : ""
     };
     render2();
     find("#evidence-capture-title")?.focus();
@@ -339,9 +342,12 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
       detail,
       projectUrl: link,
       activity: find(".platform-evidence-context strong").textContent,
-      demoMediaUrl: draft.previewUrl
+      demoMediaUrl: draft.previewUrl,
+      demoFileUrl: draft.fileUrl,
+      fileName: draft.fileName
     });
     draft.previewUrl = "";
+    draft.fileUrl = "";
     resetDraft();
     demo.logOpen = true;
     demo.notice = "Saved in this demo.";
@@ -401,12 +407,12 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
     }
   }, { signal: events.signal });
   region.addEventListener("dragover", (event) => {
-    if (event.target.closest(".platform-evidence-drop")) event.preventDefault();
+    if (event.target.closest(".platform-evidence-drop, .platform-evidence-capture")) event.preventDefault();
   }, { signal: events.signal });
   region.addEventListener("drop", (event) => {
-    if (!event.target.closest(".platform-evidence-drop")) return;
+    if (!event.target.closest(".platform-evidence-drop, .platform-evidence-capture")) return;
     event.preventDefault();
-    stage(event.dataTransfer.files[0], "");
+    stage(event.dataTransfer.files[0], event.target.closest(".platform-evidence-file") ? demo.draft?.type : "");
   }, { signal: events.signal });
   page.addEventListener("paste", (event) => {
     const image = [...event.clipboardData?.files || []].find((file) => file.type.startsWith("image/"));
@@ -5335,7 +5341,8 @@ function evidenceLogEntries(state, preview, expanded, demoItems) {
     const thumb = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(item.thumbnail || "") ? item.thumbnail : "";
     return `<li><span class="platform-evidence-type">${escapeHtml2(item.type)}</span><div>
           <strong data-evidence-label>${title2}</strong><p>${escapeHtml2(item.activity)}</p>
-          ${url ? `<a href="${url}" target="_blank" rel="noopener">Open ${escapeHtml2(item.type.toLowerCase())}</a>` : ""}
+          ${url ? `<a href="${url}" target="_blank" rel="noopener">${item.type === EVIDENCE_TYPES.MORE ? "Open File" : `Open ${escapeHtml2(item.type.toLowerCase())}`}</a>` : ""}
+          ${item.demoFileUrl ? `<a href="${escapeHtml2(item.demoFileUrl)}" download="${escapeHtml2(item.fileName)}">Open File</a>` : ""}
           ${item.demoMediaUrl ? item.type === EVIDENCE_TYPES.VIDEO ? `<video class="platform-evidence-log-thumbnail" src="${escapeHtml2(item.demoMediaUrl)}" controls playsinline></video>` : `<img class="platform-evidence-log-thumbnail" src="${escapeHtml2(item.demoMediaUrl)}" alt="Demo evidence">` : ""}
           ${thumb ? `<img class="platform-evidence-log-thumbnail" src="${thumb}" loading="lazy" alt="">` : ""}
           ${evidenceProjectLinkMarkup(item) || `<small>${escapeHtml2(item.detail || "")}</small>`}
@@ -5385,7 +5392,7 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
         <button class="platform-button platform-button-secondary" type="button" data-action="evidence-open-log" aria-controls="student-evidence-log" aria-expanded="${logOpen}">${logOpen ? "Close Evidence Log" : "Open Evidence Log"}</button>
       </div>
       <div class="platform-evidence-drop" tabindex="0">
-        Drop a file from Files here, or press Ctrl+V to paste an image.
+        Drag a file here from Files, or press Ctrl+V to paste an image.
         <label>Browse files<input data-evidence-file type="file"></label>
       </div>
       ${draft ? `<section class="platform-evidence-capture" aria-labelledby="evidence-capture-title">
@@ -6387,7 +6394,11 @@ function loadVisibleMissionPreviews() {
     if (thumbnail) preview.innerHTML = thumbnail;
     const link = evidenceProjectLinkMarkup(response.entry);
     const play = response.entry.type === EVIDENCE_TYPES.VIDEO && response.entry.mediaSaved ? '<button type="button" data-action="play-mission-video">\u25B6 Play Video</button>' : "";
-    if (link || play) button.closest("li").querySelector("[data-mission-inline-link]").innerHTML = link || play;
+    const file = response.entry.type === EVIDENCE_TYPES.MORE && response.entry.mediaSaved ? `<a href="${escapeHtml2(classroomLesson.evidenceMediaUrl(button.dataset.entryId, {
+      classId: review.dataset.classId,
+      studentId: button.dataset.studentId
+    }))}" target="_blank" rel="noopener noreferrer">Open File</a>` : "";
+    if (link || play || file) button.closest("li").querySelector("[data-mission-inline-link]").innerHTML = link || play || file;
   }
   const previews = review.querySelectorAll("[data-mission-inline-preview]");
   if (typeof IntersectionObserver !== "function") {
@@ -6456,7 +6467,7 @@ function classroomStudentPreviewMarkup() {
       <header><div><h2 id="todays-student-preview-title">Today\u2019s Student View</h2><p>Practice the steps as a sample student. Demo work clears when you close this view or after 15 minutes.</p></div>
         <form method="dialog"><button class="platform-button platform-button-secondary" type="submit">Close Preview</button></form>
       </header>
-      <iframe title="Interactive student dashboard demo" sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
+      <iframe title="Interactive student dashboard demo" sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
     </dialog>`;
 }
 var clearStudentDashboardDemo;
@@ -9190,12 +9201,19 @@ async function saveEvidenceDraft() {
     return;
   }
   const label = document.querySelector("[data-evidence-label-input]")?.value.trim();
-  const liveMedia = missionWorkspaceByClass.get(state.classId)?.evidenceMediaAvailable === true && isCameraEvidence(draft.type) && draft.file;
+  const isAttachment = draft.type === EVIDENCE_TYPES.MORE;
+  const storageReady = missionWorkspaceByClass.get(state.classId)?.evidenceMediaAvailable === true;
+  if (productionIdentityConfig.enabled && state.studentId !== "student-preview-1" && isAttachment && !storageReady) {
+    error.hidden = false;
+    error.textContent = "File storage is unavailable. Keep your file and try again later.";
+    return;
+  }
+  const liveMedia = storageReady && (isCameraEvidence(draft.type) || isAttachment || draft.type === EVIDENCE_TYPES.SCREENSHOT) && draft.file;
   if (liveMedia) {
-    const supported = draft.type === EVIDENCE_TYPES.PHOTO ? /^(image\/(jpeg|png|webp|gif))$/ : /^(video\/(webm|mp4|quicktime))$/;
-    if (draft.file.size > 40 * 1024 * 1024 || !supported.test(draft.file.type.split(";")[0])) {
+    const supported = draft.type !== EVIDENCE_TYPES.VIDEO ? /^(image\/(jpeg|png|webp|gif))$/ : /^(video\/(webm|mp4|quicktime))$/;
+    if (!draft.file.size || draft.file.size > 40 * 1024 * 1024 || !isAttachment && !supported.test(draft.file.type.split(";")[0])) {
       error.hidden = false;
-      error.textContent = "Choose a supported photo or video under 40 MB.";
+      error.textContent = isAttachment ? "Choose a nonempty file up to 40 MB." : "Choose a supported photo or video up to 40 MB.";
       return;
     }
     const retry = Boolean(draft.saveId);
@@ -9209,9 +9227,10 @@ async function saveEvidenceDraft() {
       title: title2,
       type: draft.type,
       activity,
+      fileName: draft.fileName,
       thumbnail: thumbnail2?.length <= 22e3 ? thumbnail2 : ""
     });
-    const renamed = metadata.ok && (!retry || (await classroomLesson.saveWorkspace({
+    const renamed = metadata.ok && (!retry || !isCameraEvidence(draft.type) || (await classroomLesson.saveWorkspace({
       kind: "rename-evidence",
       id: draft.saveId,
       evidenceClassId: state.classId,
@@ -15594,19 +15613,26 @@ root.addEventListener("dragover", (event) => {
   const vault = evidenceDropTarget(event);
   if (vault) {
     event.preventDefault();
-    event.dataTransfer.dropEffect = evidenceSaving || vault.matches('[aria-disabled="true"]') ? "none" : "copy";
+    const allowed = !evidenceSaving && !vault.matches('[aria-disabled="true"]');
+    event.dataTransfer.dropEffect = allowed ? "copy" : "none";
+    event.target.closest(".platform-evidence-drop, .platform-evidence-capture")?.classList.toggle("is-evidence-drag-over", allowed);
     return;
   }
   if (event.target.closest("[data-group-drop-row-id]")) event.preventDefault();
+});
+root.addEventListener("dragleave", (event) => {
+  const target = event.target.closest(".is-evidence-drag-over");
+  if (target && (!event.relatedTarget || !target.contains(event.relatedTarget))) target.classList.remove("is-evidence-drag-over");
 });
 root.addEventListener("drop", (event) => {
   const vault = evidenceDropTarget(event);
   if (vault) {
     event.preventDefault();
+    vault.querySelectorAll(".is-evidence-drag-over").forEach((item) => item.classList.remove("is-evidence-drag-over"));
     if (evidenceSaving || vault.matches('[aria-disabled="true"]')) return;
     const [file] = event.dataTransfer.files;
     if (file) {
-      stageEvidenceFile(file);
+      stageEvidenceFile(file, event.target.closest(".platform-evidence-capture [data-evidence-file], .platform-evidence-file") ? evidenceDraft?.type : void 0);
       if (event.dataTransfer.files.length > 1) {
         evidenceNotice = "One file is ready. Save it, then add the next file.";
         document.querySelector(".platform-evidence-notice").textContent = evidenceNotice;
