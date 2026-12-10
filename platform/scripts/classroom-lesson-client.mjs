@@ -11,8 +11,8 @@ export function createClassroomLessonClient({ serviceOrigin = "", fetchImpl = fe
   const workspace = endpoint.replace(/lesson-steps$/, "mission-workspace");
   const media = endpoint.replace(/lesson-steps$/, "evidence-media");
   return Object.freeze({
-    evidenceMediaUrl(id) {
-      return `${media}?id=${encodeURIComponent(id)}`;
+    evidenceMediaUrl(id, scope = {}) {
+      return `${media}?${new URLSearchParams({ id, ...scope })}`;
     },
     saveEvidenceMedia(id, file) {
       return fetchImpl(`${media}?id=${encodeURIComponent(id)}`, {

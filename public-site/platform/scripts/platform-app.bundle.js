@@ -1871,8 +1871,8 @@ function createClassroomLessonClient({ serviceOrigin = "", fetchImpl = fetch } =
   const workspace = endpoint.replace(/lesson-steps$/, "mission-workspace");
   const media = endpoint.replace(/lesson-steps$/, "evidence-media");
   return Object.freeze({
-    evidenceMediaUrl(id) {
-      return `${media}?id=${encodeURIComponent(id)}`;
+    evidenceMediaUrl(id, scope = {}) {
+      return `${media}?${new URLSearchParams({ id, ...scope })}`;
     },
     saveEvidenceMedia(id, file) {
       return fetchImpl(`${media}?id=${encodeURIComponent(id)}`, {
@@ -5895,13 +5895,18 @@ function missionWorkReviewMarkup(classId) {
         ${kind === "evidence" ? '<span class="platform-mission-work-thumbnail" data-mission-inline-preview></span>' : ""}
         <span><strong>${escapeHtml2(row.student)}</strong> \xB7 ${escapeHtml2(row.title || row.activity || "Captain\u2019s Log")}
         <small>${escapeHtml2(new Date(row.savedAt).toLocaleString())}</small></span>
-      </button>${kind === "evidence" ? '<div data-mission-inline-link></div><div class="platform-mission-inline-detail" data-mission-inline-detail tabindex="-1" hidden></div>' : ""}</li>`).join("")}</ul>` : ""}
+      </button>${kind === "evidence" ? '<div data-mission-inline-link></div><div data-mission-video hidden></div><div class="platform-mission-inline-detail" data-mission-inline-detail tabindex="-1" hidden></div>' : ""}</li>`).join("")}</ul>` : ""}
     <div class="platform-actions">
       ${state?.offset ? `<button type="button" data-action="load-mission-data" data-kind="${kind}" data-offset="${state.offset - 40}">Previous entries</button>` : ""}
       ${state?.work?.length === 40 ? `<button type="button" data-action="load-mission-data" data-kind="${kind}" data-offset="${(state.offset ?? 0) + 40}">More entries</button>` : ""}
     </div>
     <div data-mission-work-detail tabindex="-1"></div>
   </section>`;
+}
+function pauseOtherMissionVideos(item) {
+  document.querySelectorAll("[data-mission-video] video").forEach((video) => {
+    if (!item.contains(video)) video.pause();
+  });
 }
 var missionPreviewObserver;
 function loadVisibleMissionPreviews() {
@@ -5919,7 +5924,8 @@ function loadVisibleMissionPreviews() {
     const thumbnail = missionWorkThumbnailMarkup(response.entry);
     if (thumbnail) preview.innerHTML = thumbnail;
     const link = evidenceProjectLinkMarkup(response.entry);
-    if (link) button.closest("li").querySelector("[data-mission-inline-link]").innerHTML = link;
+    const play = response.entry.type === EVIDENCE_TYPES.VIDEO && response.entry.mediaSaved ? '<button type="button" data-action="play-mission-video">\u25B6 Play Video</button>' : "";
+    if (link || play) button.closest("li").querySelector("[data-mission-inline-link]").innerHTML = link || play;
   }
   const previews = review.querySelectorAll("[data-mission-inline-preview]");
   if (typeof IntersectionObserver !== "function") {
@@ -13727,6 +13733,39 @@ async function handleClick(event) {
     navigate(ROUTES.TEACHER_CLASSES);
     return;
   }
+  if (action.dataset.action === "play-mission-video") {
+    const item = action.closest("li");
+    const row = item.querySelector("[data-mission-evidence-row]");
+    const host = item.querySelector("[data-mission-video]");
+    const { classId } = action.closest("[data-mission-work-review]").dataset;
+    pauseOtherMissionVideos(item);
+    let video = host.querySelector("video");
+    if (!video) {
+      video = document.createElement("video");
+      video.controls = true;
+      video.playsInline = true;
+      video.setAttribute("aria-label", "Student evidence video");
+      video.src = classroomLesson.evidenceMediaUrl(row.dataset.entryId, { classId, studentId: row.dataset.studentId });
+      const loop = document.createElement("label");
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.addEventListener("change", () => {
+        video.loop = checkbox.checked;
+      });
+      loop.append(checkbox, " Loop video");
+      const status2 = document.createElement("p");
+      status2.setAttribute("role", "status");
+      video.addEventListener("error", () => {
+        status2.textContent = "This video couldn\u2019t be played.";
+      });
+      host.append(video, loop, status2);
+    }
+    host.hidden = false;
+    void video.play().catch(() => {
+      if (video.error) host.querySelector('[role="status"]').textContent = "This video couldn\u2019t be played.";
+    });
+    return;
+  }
   if (["load-mission-data", "open-mission-work"].includes(action.dataset.action)) {
     const state = session.read(), classId = currentTeacherClass(state.teacherId)?.id;
     const review = document.querySelector("[data-mission-work-review]");
@@ -13744,6 +13783,7 @@ async function handleClick(event) {
     }
     const inline = action.matches("[data-mission-evidence-row]");
     if (inline) {
+      pauseOtherMissionVideos(action.closest("li"));
       if (action.getAttribute("aria-expanded") === "true") return;
       const previous = review.querySelector('[data-mission-evidence-row][aria-expanded="true"]');
       if (previous) {
@@ -15968,7 +16008,7 @@ document.addEventListener("focusin", (event) => {
 document.addEventListener("keydown", (event) => {
   if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && ["ArrowUp", "ArrowDown"].includes(event.key)) {
     const item = event.target.closest?.(".platform-mission-work-list > li");
-    if (item?.querySelector("[data-mission-evidence-row]")) {
+    if (!event.target.closest?.("[data-mission-video]") && item?.querySelector("[data-mission-evidence-row]")) {
       event.preventDefault();
       const next = event.key === "ArrowDown" ? item.nextElementSibling : item.previousElementSibling;
       next?.querySelector("[data-mission-evidence-row]")?.focus();

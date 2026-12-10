@@ -162,7 +162,7 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
         }
 
         if (path === EVIDENCE_MEDIA_PATH && ["GET", "PUT"].includes(request.method)) {
-          return await studentEvidenceMedia({ db: env.AUTH_DB, bucket: env.STUDENT_EVIDENCE_MEDIA, session, request });
+          return await studentEvidenceMedia({ db: env.AUTH_DB, bucket: env.STUDENT_EVIDENCE_MEDIA, repository, session, request });
         }
 
         if (path === MISSION_WORKSPACE_PATH && ["GET", "POST"].includes(request.method)) {

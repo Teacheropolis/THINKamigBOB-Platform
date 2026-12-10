@@ -122,6 +122,19 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     await request(amy, {}, link);
     assert.equal((await request(owner, { studentId: "amy", entryId: "project-1", classId: "one" })).entry.projectUrl, projectUrl);
     assert.ok((await request(amy, { kind: "evidence" })).entries.some((entry) => entry.projectUrl === projectUrl));
+    await request(amy, {}, { kind: "evidence", id: "clip-1", type: "Video", title: "Tower test" });
+    assert.equal((await mediaRequest(amy, "clip-1", {
+      method: "PUT", headers: { "content-type": "video/webm", "content-length": "3" }, body: "vid",
+    })).status, 204);
+    const teacherVideo = (session, classId, studentId, method = "GET") => studentEvidenceMedia({
+      db, bucket, repository, session,
+      request: new Request(`https://internal.test/evidence-media?id=clip-1&classId=${classId}&studentId=${studentId}`, { method }),
+    });
+    assert.equal(await (await teacherVideo(owner, "one", "amy")).text(), "vid");
+    assert.equal((await teacherVideo(owner, "two", "amy")).status, 403);
+    assert.equal((await teacherVideo(other, "one", "amy")).status, 403);
+    assert.equal((await teacherVideo(owner, "one", "cy")).status, 404);
+    assert.equal((await teacherVideo(owner, "one", "amy", "PUT")).status, 405);
   } finally {
     sql.close();
   }

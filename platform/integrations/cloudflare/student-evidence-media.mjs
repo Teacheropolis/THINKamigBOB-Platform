@@ -6,16 +6,30 @@ const mediaTypes = new Map([
 ]);
 const maxBytes = 40 * 1024 * 1024;
 
-export async function studentEvidenceMedia({ db, bucket, session, request }) {
-  await requireStudentMembership(db, session);
-  if (!bucket) return new Response(null, { status: 503 });
+export async function studentEvidenceMedia({ db, bucket, repository, session, request }) {
   const query = new URL(request.url).searchParams;
   const id = query.get("id") || "";
   if (!/^[\w-]{1,120}$/.test(id)) return new Response(null, { status: 400 });
-  const key = `students/${session.id}/${id}`;
+
+  const teacher = session?.role === "teacher";
+  const classId = teacher ? query.get("classId") : null;
+  const studentId = teacher ? query.get("studentId") : session?.id;
+  if (teacher) {
+    if (request.method !== "GET") return new Response(null, { status: 405 });
+    if (!classId || !studentId || !await repository.teacherOwnsClass({ teacherId: session.id, classId })) {
+      return new Response(null, { status: 403 });
+    }
+  } else await requireStudentMembership(db, session);
+  if (!bucket) return new Response(null, { status: 503 });
+
+  const key = `students/${studentId}/${id}`;
+  const readClassId = teacher ? classId : request.method === "PUT" ? session.classId : null;
   const row = await db.prepare(`SELECT class_id AS classId, json_extract(content_json, '$.type') AS type FROM platform_mission_work
-    WHERE student_id = ?1 AND entry_id = ?2 AND kind = 'evidence' LIMIT 1`).bind(session.id, id).first();
-  if (!row || !["Photo", "Video"].includes(row.type)) return new Response(null, { status: 404 });
+    WHERE student_id = ?1 AND entry_id = ?2 AND kind = 'evidence'
+      AND (?3 IS NULL OR class_id = ?3) LIMIT 1`).bind(studentId, id, readClassId).first();
+  if (!row || !(teacher ? row.type === "Video" : ["Photo", "Video"].includes(row.type))) {
+    return new Response(null, { status: 404 });
+  }
 
   if (request.method === "PUT") {
     if (row.classId !== session.classId) return new Response(null, { status: 404 });
