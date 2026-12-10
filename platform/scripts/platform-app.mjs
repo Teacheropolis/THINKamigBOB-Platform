@@ -1,3 +1,4 @@
+import { closeGoogleAssignmentPreview, openGoogleAssignmentPreview } from "./google-assignment-previews.mjs";
 import { matchGoogleAssignmentImport } from "./google-assignment-import.mjs";
 import { demoClassCode, demoStudentCode, demoStudentName, mountStudentSignInDemo } from "./student-signin-demo.mjs";
 import { mountStudentEvidenceDemo } from "./student-evidence-demo.mjs";
@@ -2886,7 +2887,11 @@ const googleAssignmentImports = new WeakMap();
 function teacherGoogleAssignmentsMarkup(classId) {
   return `<details class="platform-teacher-google-assignments" data-teacher-google-assignments data-class-id="${escapeHtml(classId)}">
     <summary>Assign Individual Google Files</summary>
-    <p>Copy the student’s shared file URL from your Student Copies sheet. The student must already have Google Drive access.</p>
+    <form method="post" action="/api/evidence/google/v1/connect/start">
+      <p>Connect your school Google account to preview teacher-owned Docs and Slides.</p>
+      <button type="submit">Connect Teacher Google Drive</button>
+    </form>
+    <p>To send a class set, paste the export from your Student Copies sheet. Students open their own shared file from their dashboard.</p>
     <button type="button" data-action="load-google-assignments">Load Roster and Assigned Files</button>
     <form data-form="import-google-assignments" hidden>
       <label>Class assignment links<textarea name="assignmentExport" rows="4" required></textarea></label>
@@ -2914,10 +2919,11 @@ async function loadTeacherGoogleAssignments(panel) {
   list.innerHTML = result.assignments.length ? `<ul>${result.assignments.map(({ title, url, student }) => {
     const file = googleAssignmentUrl(url);
     if (!file) return "";
-    const preview = file.replace(/\/edit(?=\?|$)/, "/preview");
+    const fileId = new URL(file).pathname.split("/")[3];
+    const canPreviewPages = /^https:\/\/docs\.google\.com\/(document|presentation)\//.test(file);
     return `<li><strong>${escapeHtml(student)}</strong> · ${escapeHtml(title)}
       <a href="${escapeHtml(file)}" target="_blank" rel="noopener noreferrer">Open in Google</a>
-      <button type="button" data-action="preview-google-assignment" data-preview-url="${escapeHtml(preview)}">Load or Refresh Preview</button>
+      ${canPreviewPages ? `<button type="button" data-action="preview-google-assignment" data-file-id="${escapeHtml(fileId)}">Load or Refresh Pages</button>` : ""}
       <div data-google-assignment-preview></div></li>`;
   }).join("")}</ul>` : "<p>No Google files assigned yet.</p>";
   return true;
@@ -8824,13 +8830,10 @@ async function handleClick(event) {
   }
   if (action.dataset.action === "preview-google-assignment") {
     const host = action.closest("li").querySelector("[data-google-assignment-preview]");
-    const frame = document.createElement("iframe");
-    frame.title = "Google assignment preview";
-    frame.className = "platform-google-assignment-preview";
-    const url = new URL(action.dataset.previewUrl);
-    url.searchParams.set("refresh", String(Date.now()));
-    frame.src = url.href;
-    host.replaceChildren(frame);
+    await openGoogleAssignmentPreview(host, {
+      classId: action.closest("[data-teacher-google-assignments]").dataset.classId,
+      fileId: action.dataset.fileId,
+    });
     return;
   }
   if (action.dataset.action === "play-mission-video") {
@@ -8909,6 +8912,7 @@ async function handleClick(event) {
     if (!result.ok) { status.textContent = "Couldn’t load class data. Try refreshing."; return; }
     missionWorkspaceByClass.set(classId, { ...result, filter: kind, offset });
     const highlight = review.classList.contains("is-highlighted");
+    closeGoogleAssignmentPreview();
     review.outerHTML = missionWorkReviewMarkup(classId);
     loadVisibleMissionPreviews();
     document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
@@ -9662,6 +9666,7 @@ function render() {
   const allowedRoute = guardRoute(requestedRoute, state);
   if (allowedRoute !== requestedRoute) return navigate(allowedRoute, { replace: true });
   clearStudentDashboardDemo?.();
+  closeGoogleAssignmentPreview();
   root.innerHTML = viewForRoute(allowedRoute, state);
   loadVisibleMissionPreviews();
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) { installClassroomDisplayChoices(); applyClassroomBobDisplay(); }

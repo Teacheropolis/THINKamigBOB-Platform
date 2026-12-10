@@ -1,3 +1,4 @@
+import { createGoogleAssignmentPreviewHandler } from "../google/google-assignment-previews.mjs";
 import { createGoogleDriveEvidenceClient, createGoogleTokenClient, MAX_PRODUCTION_EVIDENCE_BYTES } from "../google/evidence-google-api-clients.mjs";
 import { createGoogleConnectionHealthService } from "../google/evidence-google-connection-health.mjs";
 import { createGoogleOAuthHttpHandler } from "../google/evidence-google-oauth-http.mjs";
@@ -10,6 +11,7 @@ import { createPlatformAuthBindingClient } from "./evidence-platform-auth-bindin
 const API_PREFIX = "/api/evidence/google/v1/";
 const PUBLIC_HEALTH_PATH = `${API_PREFIX}health`;
 const MAX_JSON_BYTES = 16_384;
+const assignmentPreviewTokens = new Map();
 
 function json(status, body) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
@@ -50,6 +52,10 @@ function buildRuntime(env, request) {
     connectionStore: repositories.connectionStore,
   });
   return {
+    assignmentPreview: createGoogleAssignmentPreviewHandler({
+      auth, connectionStore: repositories.connectionStore, tokenVault, tokenClient, clientId: env.GOOGLE_OAUTH_CLIENT_ID, clientSecret: env.GOOGLE_OAUTH_CLIENT_SECRET,
+      accessTokens: assignmentPreviewTokens,
+    }),
     oauth: createGoogleOAuthHttpHandler({ enabled: true, platformOrigin: env.PLATFORM_ORIGIN, dashboardUrl: env.DASHBOARD_URL, authenticateTeacher: () => auth.authenticateTeacher(), oauthService, healthService: createGoogleConnectionHealthService({ tokenVault, googleClient: driveClient }) }),
     evidence: createGoogleProductionEvidenceHttpHandler({ enabled: true, platformOrigin: env.PLATFORM_ORIGIN, authenticateTeacher: () => auth.authenticateTeacher(), authenticateStudent: () => auth.authenticateStudent(), authorizeClass: (scope) => auth.authorizeClass(scope), connectionStore: repositories.connectionStore, tokenVault, driveClient, launchStore: repositories.launchStore, ticketStore: repositories.ticketStore }),
   };
@@ -66,6 +72,8 @@ export function createEvidenceWorker({ runtimeFactory = buildRuntime } = {}) {
         const body = await requestBody(request, url.pathname);
         const input = { method: request.method, url: request.url, headers: Object.fromEntries(request.headers), body };
         const runtime = runtimeFactory(env, request);
+        const preview = await runtime.assignmentPreview?.(request);
+        if (preview) return preview;
         const result = await runtime.oauth.handle(input) || await runtime.evidence.handle(input);
         return result ? toResponse(result) : json(404, { error: "not-found" });
       } catch (error) {

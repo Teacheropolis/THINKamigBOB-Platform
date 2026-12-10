@@ -5,6 +5,7 @@ import { evaluatePlatformAuditPolicy } from "./platform-audit-policy.mjs";
 import { evaluateAuditRetentionHealth } from "./audit-retention-health.mjs";
 
 const SESSION_PATH = "/internal/evidence/v1/session";
+const ASSIGNMENT_PREVIEW_PATH = "/internal/evidence/v1/authorize-assignment-preview";
 const CLASS_PATH = "/internal/evidence/v1/authorize-class";
 const TEACHER_SESSION_PATH = "/internal/identity/v1/teacher-session";
 const STUDENT_ROSTER_PATH = "/internal/identity/v1/student-roster";
@@ -47,7 +48,7 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
       const auditPolicy = evaluatePlatformAuditPolicy(env);
       const productionReady = env?.PRODUCTION_ENABLED === "true" && typeof env?.AUTH_DB?.prepare === "function" && Boolean(env?.CLASSROOM_CODE_HASH_KEY) && auditPolicy.ready;
       if (path === "/health") return json(200, { ok: true, productionReady });
-      if (![SESSION_PATH, CLASS_PATH, TEACHER_SESSION_PATH, STUDENT_ROSTER_PATH, STUDENT_SESSION_PATH, STUDENT_PICTURE_PATH, REVOKE_SESSION_PATH, CLASSROOMS_PATH, CLASS_ROSTER_PATH, STUDENT_BOB_NAME_PATH, STUDENT_RECOVERY_PATH, LESSON_STEPS_PATH, MISSION_WORKSPACE_PATH, EVIDENCE_MEDIA_PATH, AUDIT_RETENTION_STATUS_PATH].includes(path)) return json(404, { error: "not-found" });
+      if (![SESSION_PATH, ASSIGNMENT_PREVIEW_PATH, CLASS_PATH, TEACHER_SESSION_PATH, STUDENT_ROSTER_PATH, STUDENT_SESSION_PATH, STUDENT_PICTURE_PATH, REVOKE_SESSION_PATH, CLASSROOMS_PATH, CLASS_ROSTER_PATH, STUDENT_BOB_NAME_PATH, STUDENT_RECOVERY_PATH, LESSON_STEPS_PATH, MISSION_WORKSPACE_PATH, EVIDENCE_MEDIA_PATH, AUDIT_RETENTION_STATUS_PATH].includes(path)) return json(404, { error: "not-found" });
       if (!productionReady) return json(503, { status: "setup-required" });
       try {
         const repository = repositoryFactory({ database: env.AUTH_DB, classroomCodeKey: env.CLASSROOM_CODE_HASH_KEY });
@@ -63,6 +64,20 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
             teacher: session?.role === "teacher" ? { id: session.id } : null,
             student: session?.role === "student" ? { id: session.id, classId: session.classId } : null,
           });
+        }
+
+        if (path === ASSIGNMENT_PREVIEW_PATH && request.method === "POST") {
+          if (session?.role !== "teacher") return json(200, { authorized: false });
+          const { classId, fileId } = await body(request);
+          if (typeof fileId !== "string" || !/^[\w-]{1,150}$/.test(fileId) ||
+              typeof classId !== "string" || !/^[\w-]{1,150}$/.test(classId) ||
+              !await repository.teacherOwnsClass({ teacherId: session.id, classId })) return json(200, { authorized: false });
+          const row = await env.AUTH_DB.prepare(`SELECT 1 AS assigned
+            FROM platform_google_assignments
+            WHERE class_id = ?1 AND project_url IN (?2, ?3) LIMIT 1`).bind(classId,
+              `https://docs.google.com/presentation/d/${fileId}/edit`,
+              `https://docs.google.com/document/d/${fileId}/edit`).first();
+          return json(200, { authorized: Boolean(row?.assigned) });
         }
 
         if (path === CLASS_PATH && request.method === "POST") {

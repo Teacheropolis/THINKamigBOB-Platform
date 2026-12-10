@@ -1,3 +1,137 @@
+// platform/scripts/google-assignment-previews.mjs
+var currentPreview;
+function closeGoogleAssignmentPreview() {
+  currentPreview?.abort();
+  currentPreview = null;
+}
+async function openGoogleAssignmentPreview(host, { classId, fileId }) {
+  closeGoogleAssignmentPreview();
+  const controller = new AbortController();
+  currentPreview = controller;
+  const { signal } = controller;
+  const status2 = document.createElement("p");
+  status2.setAttribute("role", "status");
+  const grid = document.createElement("div");
+  grid.className = "platform-assignment-page-grid";
+  host.replaceChildren(status2, grid);
+  let version;
+  let pdfDocument;
+  let observer;
+  let refreshing = false;
+  let refreshTimer;
+  const endpoint = (fields = {}) => `/api/evidence/google/v1/assignment-preview?${new URLSearchParams({ classId, fileId, ...fields })}`;
+  function mediaCard(index, label) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "platform-assignment-page";
+    button.setAttribute("aria-expanded", "false");
+    const caption = document.createElement("span");
+    caption.textContent = `${label} ${index + 1}`;
+    button.append(caption);
+    button.addEventListener("click", () => {
+      const expanded = button.getAttribute("aria-expanded") === "true";
+      button.setAttribute("aria-expanded", String(!expanded));
+    }, { signal });
+    grid.append(button);
+    return button;
+  }
+  async function showPdf() {
+    const response = await fetch(endpoint({ view: "pdf" }), { signal });
+    if (!response.ok) throw new Error("Google couldn\u2019t export this document. Open it in Google to review it.");
+    const bytes = await response.arrayBuffer();
+    const pdfPath = new URL("../assets/vendor/pdfjs/pdf.min.mjs", new URL("./scripts/", document.baseURI));
+    const pdf = await import(pdfPath.href);
+    if (signal.aborted) return;
+    pdf.GlobalWorkerOptions.workerSrc = new URL("./pdf.worker.min.mjs", pdfPath).href;
+    const task = pdf.getDocument({ data: bytes, isEvalSupported: false, useWasm: false });
+    signal.addEventListener("abort", () => {
+      if (!task.destroyed) void task.destroy();
+    }, { once: true });
+    pdfDocument = await task.promise;
+    if (signal.aborted) return;
+    const renderPage = async (button, scale) => {
+      try {
+        const page = await pdfDocument.getPage(Number(button.dataset.page));
+        if (!button.isConnected || signal.aborted) return;
+        const canvas = document.createElement("canvas");
+        const viewport = page.getViewport({ scale });
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+        if (button.isConnected && !signal.aborted) {
+          button.querySelector("canvas")?.remove();
+          button.prepend(canvas);
+        }
+      } catch {
+        if (!signal.aborted && button.isConnected) status2.textContent = "A page preview couldn\u2019t load.";
+      }
+    };
+    observer = new IntersectionObserver((entries) => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting) continue;
+        observer.unobserve(target);
+        void renderPage(target, 0.45);
+      }
+    }, { rootMargin: "100px" });
+    for (let i = 0; i < pdfDocument.numPages; i++) {
+      const button = mediaCard(i, "Page");
+      button.dataset.page = String(i + 1);
+      observer.observe(button);
+      button.addEventListener("click", () => {
+        if (button.getAttribute("aria-expanded") === "true") {
+          observer.unobserve(button);
+          void renderPage(button, 1);
+        }
+      }, { signal });
+    }
+  }
+  async function refresh() {
+    if (!host.isConnected || signal.aborted) {
+      controller.abort();
+      return;
+    }
+    if (refreshing || document.hidden || !host.getClientRects().length) return;
+    refreshing = true;
+    if (!version) status2.textContent = "Loading the latest saved work\u2026";
+    try {
+      const res = await fetch(endpoint({ ...version ? { knownVersion: version } : {} }), { signal });
+      const manifest = await res.json();
+      if (!res.ok) throw new Error(manifest.error === "connect-teacher-drive" || manifest.error === "google-file-permission-required" ? "Connect your teacher\u2019s Google Drive and give THINKamigBOB access to this file, or use Open in Google." : "Google previews are unavailable. Open the assignment in Google to review it.");
+      if (signal.aborted || manifest.unchanged) return;
+      if (pdfDocument && !pdfDocument.destroyed) await pdfDocument.destroy();
+      pdfDocument = null;
+      observer?.disconnect();
+      grid.replaceChildren();
+      if (manifest.format === "pdf") await showPdf();
+      else manifest.pages.forEach((page, index) => {
+        const button = mediaCard(index, "Slide");
+        const image = document.createElement("img");
+        image.alt = `Preview of slide ${index + 1}`;
+        image.loading = "lazy";
+        image.src = endpoint({ view: "thumbnail", page, version: manifest.version });
+        image.addEventListener("error", () => {
+          if (!signal.aborted) status2.textContent = "Some slide previews couldn\u2019t load. Use Open in Google to view the file.";
+        }, { signal });
+        button.prepend(image);
+      });
+      if (signal.aborted) return;
+      version = manifest.version;
+      status2.textContent = "Showing saved progress. This preview checks for changes every 30 seconds.";
+    } catch (error) {
+      if (!signal.aborted) status2.textContent = error.message;
+    } finally {
+      refreshing = false;
+    }
+  }
+  signal.addEventListener("abort", () => {
+    clearInterval(refreshTimer);
+    observer?.disconnect();
+    host.replaceChildren();
+  }, { once: true });
+  refreshTimer = setInterval(refresh, 3e4);
+  await refresh();
+}
+
 // platform/scripts/evidence-foundation.mjs
 var EVIDENCE_TYPES = Object.freeze({
   PHOTO: "Photo",
@@ -6413,7 +6547,11 @@ var googleAssignmentImports = /* @__PURE__ */ new WeakMap();
 function teacherGoogleAssignmentsMarkup(classId) {
   return `<details class="platform-teacher-google-assignments" data-teacher-google-assignments data-class-id="${escapeHtml2(classId)}">
     <summary>Assign Individual Google Files</summary>
-    <p>Copy the student\u2019s shared file URL from your Student Copies sheet. The student must already have Google Drive access.</p>
+    <form method="post" action="/api/evidence/google/v1/connect/start">
+      <p>Connect your school Google account to preview teacher-owned Docs and Slides.</p>
+      <button type="submit">Connect Teacher Google Drive</button>
+    </form>
+    <p>To send a class set, paste the export from your Student Copies sheet. Students open their own shared file from their dashboard.</p>
     <button type="button" data-action="load-google-assignments">Load Roster and Assigned Files</button>
     <form data-form="import-google-assignments" hidden>
       <label>Class assignment links<textarea name="assignmentExport" rows="4" required></textarea></label>
@@ -6440,10 +6578,11 @@ async function loadTeacherGoogleAssignments(panel2) {
   list.innerHTML = result.assignments.length ? `<ul>${result.assignments.map(({ title: title2, url, student }) => {
     const file = googleAssignmentUrl(url);
     if (!file) return "";
-    const preview = file.replace(/\/edit(?=\?|$)/, "/preview");
+    const fileId = new URL(file).pathname.split("/")[3];
+    const canPreviewPages = /^https:\/\/docs\.google\.com\/(document|presentation)\//.test(file);
     return `<li><strong>${escapeHtml2(student)}</strong> \xB7 ${escapeHtml2(title2)}
       <a href="${escapeHtml2(file)}" target="_blank" rel="noopener noreferrer">Open in Google</a>
-      <button type="button" data-action="preview-google-assignment" data-preview-url="${escapeHtml2(preview)}">Load or Refresh Preview</button>
+      ${canPreviewPages ? `<button type="button" data-action="preview-google-assignment" data-file-id="${escapeHtml2(fileId)}">Load or Refresh Pages</button>` : ""}
       <div data-google-assignment-preview></div></li>`;
   }).join("")}</ul>` : "<p>No Google files assigned yet.</p>";
   return true;
@@ -14539,13 +14678,10 @@ async function handleClick(event) {
   }
   if (action.dataset.action === "preview-google-assignment") {
     const host = action.closest("li").querySelector("[data-google-assignment-preview]");
-    const frame = document.createElement("iframe");
-    frame.title = "Google assignment preview";
-    frame.className = "platform-google-assignment-preview";
-    const url = new URL(action.dataset.previewUrl);
-    url.searchParams.set("refresh", String(Date.now()));
-    frame.src = url.href;
-    host.replaceChildren(frame);
+    await openGoogleAssignmentPreview(host, {
+      classId: action.closest("[data-teacher-google-assignments]").dataset.classId,
+      fileId: action.dataset.fileId
+    });
     return;
   }
   if (action.dataset.action === "play-mission-video") {
@@ -14631,6 +14767,7 @@ async function handleClick(event) {
     }
     missionWorkspaceByClass.set(classId, { ...result, filter: kind, offset });
     const highlight = review.classList.contains("is-highlighted");
+    closeGoogleAssignmentPreview();
     review.outerHTML = missionWorkReviewMarkup(classId);
     loadVisibleMissionPreviews();
     document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
@@ -15401,6 +15538,7 @@ function render() {
   const allowedRoute = guardRoute(requestedRoute, state);
   if (allowedRoute !== requestedRoute) return navigate(allowedRoute, { replace: true });
   clearStudentDashboardDemo?.();
+  closeGoogleAssignmentPreview();
   root.innerHTML = viewForRoute(allowedRoute, state);
   loadVisibleMissionPreviews();
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {

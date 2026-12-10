@@ -3849,3 +3849,26 @@ strong[data-current-class-code],
 .platform-teacher-google-assignments form { display: grid; gap: .6rem; margin-block: .6rem; }
 .platform-teacher-google-assignments li { margin-block: .55rem; }
 .platform-google-assignment-preview { width: 100%; height: min(65vh, 32rem); border: 1px solid var(--platform-border); }
+
+.platform-assignment-page-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .65rem;
+}
+.platform-assignment-page {
+  display: grid;
+  justify-items: center;
+  gap: .4rem;
+  min-width: 0;
+  padding: .45rem;
+}
+.platform-assignment-page img,
+.platform-assignment-page canvas {
+  display: block;
+  width: 100%;
+  max-width: 30rem;
+  height: auto;
+}
+.platform-assignment-page[aria-expanded="true"] {
+  grid-column: 1 / -1;
+}

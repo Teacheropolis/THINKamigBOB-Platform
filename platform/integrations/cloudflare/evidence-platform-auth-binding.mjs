@@ -1,4 +1,5 @@
 const SESSION_PATH = "/internal/evidence/v1/session";
+const ASSIGNMENT_PREVIEW_PATH = "/internal/evidence/v1/authorize-assignment-preview";
 const CLASS_PATH = "/internal/evidence/v1/authorize-class";
 
 function requireBinding(binding) {
@@ -55,6 +56,14 @@ export function createPlatformAuthBindingClient({ binding, request } = {}) {
     },
     async authenticateStudent() {
       return identity((await session())?.student, ["id", "classId"]);
+    },
+    async authorizeAssignmentPreview({ classId, fileId }) {
+      const headers = forwardedHeaders(request);
+      headers.set("content-type", "application/json");
+      const response = await service.fetch(new Request(`https://platform-auth.internal${ASSIGNMENT_PREVIEW_PATH}`, {
+        method: "POST", headers, body: JSON.stringify({ classId, fileId }),
+      }));
+      return (await boundedJson(response))?.authorized === true;
     },
     async authorizeClass({ teacherId, classId }) {
       const teacher = identity({ id: teacherId }, ["id"]);
