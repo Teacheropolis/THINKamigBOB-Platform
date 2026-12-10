@@ -5890,7 +5890,8 @@ function missionWorkReviewMarkup(classId) {
     ${kind === "captains-log" && progress ? `<p><strong>${remaining.length} of ${progress.length} students still need to finish this week.</strong></p>
       ${remaining.length ? `<ul>${remaining.map((student) => `<li>${escapeHtml2(student.student)} \xB7 ${student.completed} of ${required} complete</li>`).join("")}</ul>` : ""}` : ""}
     <p data-mission-work-status role="status">${state?.unavailable ? "The classroom service could not be reached." : !state?.work ? "Choose a view to load class data." : state.work.length ? "" : "No student entries in this view yet."}</p>
-    ${state?.work?.length ? `<ul class="platform-mission-work-list">${state.work.map((row) => `<li><button type="button" data-action="open-mission-work" data-entry-id="${escapeHtml2(row.id)}" data-student-id="${escapeHtml2(row.studentId)}">
+    ${kind === "evidence" && state?.work?.length ? "<p>Use \u2191 and \u2193 to review entries, or Tab to move through the list and its links.</p>" : ""}
+    ${state?.work?.length ? `<ul class="platform-mission-work-list" aria-label="${kind === "evidence" ? "Student evidence entries" : "Captain\u2019s Log entries"}">${state.work.map((row) => `<li><button type="button" data-action="open-mission-work"${kind === "evidence" ? ' data-mission-evidence-row aria-expanded="false"' : ""} data-entry-id="${escapeHtml2(row.id)}" data-student-id="${escapeHtml2(row.studentId)}">
         ${kind === "evidence" ? '<span class="platform-mission-work-thumbnail" data-mission-inline-preview></span>' : ""}
         <span><strong>${escapeHtml2(row.student)}</strong> \xB7 ${escapeHtml2(row.title || row.activity || "Captain\u2019s Log")}
         <small>${escapeHtml2(new Date(row.savedAt).toLocaleString())}</small></span>
@@ -13741,17 +13742,27 @@ async function handleClick(event) {
       status2.textContent = "Class data is available when signed in as a teacher.";
       return;
     }
-    action.disabled = true;
+    const inline = action.matches("[data-mission-evidence-row]");
+    if (inline) {
+      if (action.getAttribute("aria-expanded") === "true") return;
+      const previous = review.querySelector('[data-mission-evidence-row][aria-expanded="true"]');
+      if (previous) {
+        previous.setAttribute("aria-expanded", "false");
+        previous.closest("li").querySelector("[data-mission-inline-detail]").hidden = true;
+      }
+      action.setAttribute("aria-expanded", "true");
+    } else action.disabled = true;
     status2.textContent = "Loading class data\u2026";
     if (action.dataset.action === "open-mission-work") {
       const result2 = await classroomLesson.workspace({ classId, entryId: action.dataset.entryId, studentId: action.dataset.studentId });
-      if (!review.isConnected) return;
+      if (!review.isConnected || inline && action.getAttribute("aria-expanded") !== "true") return;
       action.disabled = false;
+      if (inline && !result2.ok) action.setAttribute("aria-expanded", "false");
       status2.textContent = result2.ok ? "" : "Couldn\u2019t open this entry. Try again.";
       if (result2.ok) {
         detail.innerHTML = missionWorkDetailMarkup(result2.entry);
         detail.hidden = false;
-        detail.focus();
+        if (!inline) detail.focus();
       }
       return;
     }
@@ -15950,7 +15961,20 @@ document.addEventListener("selectionchange", () => {
   const range = selection.getRangeAt(0);
   if (editor.contains(range.commonAncestorContainer)) memoSelectionRange = range.cloneRange();
 });
+document.addEventListener("focusin", (event) => {
+  const row = event.target.closest?.("[data-mission-evidence-row]");
+  if (row?.getAttribute("aria-expanded") === "false") row.click();
+});
 document.addEventListener("keydown", (event) => {
+  if (!event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && ["ArrowUp", "ArrowDown"].includes(event.key)) {
+    const item = event.target.closest?.(".platform-mission-work-list > li");
+    if (item?.querySelector("[data-mission-evidence-row]")) {
+      event.preventDefault();
+      const next = event.key === "ArrowDown" ? item.nextElementSibling : item.previousElementSibling;
+      next?.querySelector("[data-mission-evidence-row]")?.focus();
+      return;
+    }
+  }
   const openWhiteboard = document.querySelector("#platform-classroom-whiteboard:not([hidden])");
   const typingTarget = event.target instanceof Element && event.target.closest("textarea, [contenteditable='true'], input:not([type='button']):not([type='range']):not([type='color'])");
   const shortcutKey = (event.ctrlKey || event.metaKey) && !event.altKey ? event.key.toLowerCase() : "";

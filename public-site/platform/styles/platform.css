@@ -3716,3 +3716,13 @@ strong[data-current-class-code],
   width: auto;
   max-width: min(100%, 32rem);
 }
+
+.platform-main .platform-mission-work-list [data-mission-evidence-row][aria-expanded="true"] {
+  border-color: var(--platform-blue);
+  background: #edf7fc;
+}
+
+.platform-mission-work-list [data-mission-evidence-row]:focus-visible {
+  outline: 2px solid var(--platform-blue-dark);
+  outline-offset: 2px;
+}
