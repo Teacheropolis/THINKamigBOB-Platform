@@ -1,3 +1,238 @@
+// platform/scripts/whiteboard-objects.mjs
+var WHITEBOARD_OBJECT_TYPES = Object.freeze(["path", "line", "dimension", "rectangle", "ellipse", "triangle", "diamond", "pentagon", "hexagon", "star", "arrow", "cube", "rectangular-prism", "triangular-prism", "hexagonal-prism", "cylinder", "cone", "pyramid", "sphere", "hemisphere", "shape-fragment", "text", "image", "youtube"]);
+function createWhiteboardObject(type, values = {}) {
+  if (!WHITEBOARD_OBJECT_TYPES.includes(type)) return null;
+  return { id: globalThis.crypto?.randomUUID?.() ?? `object-${Date.now()}-${Math.random().toString(16).slice(2)}`, type, ...values };
+}
+function objectBounds(object) {
+  if (!object) return null;
+  if (object.type === "path") {
+    const xs = object.points.map((point) => point.x), ys = object.points.map((point) => point.y);
+    return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(12, Math.max(...xs) - Math.min(...xs)), height: Math.max(12, Math.max(...ys) - Math.min(...ys)) };
+  }
+  if (object.type === "dimension") {
+    const angle = Math.atan2(object.height ?? 0, object.width ?? 0);
+    const offset = Number(object.annotationOffset ?? 18);
+    const offsetX = -Math.sin(angle) * offset, offsetY = Math.cos(angle) * offset;
+    const labelX = object.x + (object.width ?? 0) / 2 + offsetX, labelY = object.y + (object.height ?? 0) / 2 + offsetY;
+    const xs = [object.x, object.x + (object.width ?? 0), object.x + offsetX, object.x + (object.width ?? 0) + offsetX, labelX - 120, labelX + 120];
+    const ys = [object.y, object.y + (object.height ?? 0), object.y + offsetY, object.y + (object.height ?? 0) + offsetY, labelY - 28, labelY + 28];
+    return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(12, Math.max(...xs) - Math.min(...xs)), height: Math.max(12, Math.max(...ys) - Math.min(...ys)) };
+  }
+  return { x: Math.min(object.x, object.x + (object.width ?? 0)), y: Math.min(object.y, object.y + (object.height ?? 0)), width: Math.max(12, Math.abs(object.width ?? 0)), height: Math.max(12, Math.abs(object.height ?? 0)) };
+}
+function hitTestObjects(objects, point) {
+  return [...objects].reverse().find((object) => {
+    const bounds = objectBounds(object);
+    const padding = 10;
+    return point.x >= bounds.x - padding && point.x <= bounds.x + bounds.width + padding && point.y >= bounds.y - padding && point.y <= bounds.y + bounds.height + padding;
+  }) ?? null;
+}
+function moveWhiteboardObject(object, dx, dy) {
+  if (object.type === "path") return { ...object, points: object.points.map((point) => ({ x: point.x + dx, y: point.y + dy })) };
+  return { ...object, x: object.x + dx, y: object.y + dy };
+}
+function resizeWhiteboardObject(object, width, height) {
+  if (object.type === "path") {
+    const bounds = objectBounds(object), sx = Math.max(12, width) / bounds.width, sy = Math.max(12, height) / bounds.height;
+    return { ...object, points: object.points.map((point) => ({ x: bounds.x + (point.x - bounds.x) * sx, y: bounds.y + (point.y - bounds.y) * sy })) };
+  }
+  return { ...object, width: Math.max(12, width), height: Math.max(12, height) };
+}
+function duplicateWhiteboardObject(object, offset = 24) {
+  const copy = structuredClone(object);
+  copy.id = globalThis.crypto?.randomUUID?.() ?? `object-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return moveWhiteboardObject(copy, offset, offset);
+}
+
+// platform/scripts/whiteboard-pptx-import.mjs
+var shapes = /* @__PURE__ */ new Map([
+  ["rect", "rectangle"],
+  ["roundRect", "rectangle"],
+  ["ellipse", "ellipse"],
+  ["triangle", "triangle"],
+  ["diamond", "diamond"],
+  ["line", "line"],
+  ["straightConnector1", "line"]
+]);
+var pictureTypes = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
+var children = (node, name) => [...node?.children ?? []].filter((child2) => child2.localName === name);
+var child = (node, name) => children(node, name)[0];
+function color(node) {
+  const value = child(child(node, "solidFill"), "srgbClr")?.getAttribute("val");
+  return /^[0-9a-f]{6}$/i.test(value ?? "") ? `#${value}` : void 0;
+}
+function fileDataUrl(bytes, type) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(new Blob([bytes], { type }));
+  });
+}
+async function importWhiteboardPptx(file) {
+  if (file.size > 15 * 1024 * 1024) throw new Error("Choose a PowerPoint deck no larger than 15 MB.");
+  const zipLibrary = new URL("../assets/vendor/fflate/fflate.mjs", new URL("./scripts/", document.baseURI));
+  const { unzipSync } = await import(zipLibrary.href);
+  let unpackedSize = 0;
+  const archive = unzipSync(new Uint8Array(await file.arrayBuffer()), { filter(entry) {
+    if (!/^ppt\/(?:presentation\.xml|_rels\/presentation\.xml\.rels|slides\/(?:_rels\/)?[^/]+|media\/[^/]+)$/.test(entry.name)) return false;
+    unpackedSize += entry.originalSize;
+    if (unpackedSize > 35 * 1024 * 1024) throw new Error("The expanded PowerPoint deck is too large.");
+    return true;
+  } });
+  const decoder = new TextDecoder();
+  function xml(path) {
+    if (!archive[path]) return null;
+    const source = decoder.decode(archive[path]);
+    if (/<!DOCTYPE/i.test(source)) throw new Error("This deck contains unsupported XML.");
+    const document2 = new DOMParser().parseFromString(source, "application/xml");
+    if (document2.querySelector("parsererror")) throw new Error("This PowerPoint deck could not be read.");
+    return document2.documentElement;
+  }
+  function relationshipTargets(path) {
+    const slash = path.lastIndexOf("/");
+    const folder = path.slice(0, slash + 1);
+    const filename = path.slice(slash + 1);
+    const rels = xml(`${folder}_rels/${filename}.rels`);
+    return new Map(children(rels, "Relationship").filter((link) => link.getAttribute("TargetMode") !== "External").map((link) => [link.getAttribute("Id"), new URL(link.getAttribute("Target"), `https://pptx.invalid/${path}`).pathname.slice(1)]));
+  }
+  const presentation = xml("ppt/presentation.xml");
+  const slideList = children(child(presentation, "sldIdLst"), "sldId");
+  if (!slideList.length || slideList.length > 20) throw new Error("Choose a PowerPoint deck with 1\u201320 slides.");
+  const size = child(presentation, "sldSz");
+  const width = Number(size?.getAttribute("cx"));
+  const height = Number(size?.getAttribute("cy"));
+  if (!(width > 0 && height > 0)) throw new Error("This deck has an invalid slide size.");
+  const scale = Math.min(900 / width, 520 / height);
+  const relationshipId = (node, name) => [...node?.attributes ?? []].find((attribute) => attribute.localName === name && attribute.namespaceURI?.endsWith("/relationships"))?.value;
+  const deckTargets = relationshipTargets("ppt/presentation.xml");
+  const pictures = /* @__PURE__ */ new Map();
+  const pages = [];
+  let skipped = 0;
+  for (const slide of slideList) {
+    const path = deckTargets.get(relationshipId(slide, "id"));
+    const tree = path && child(child(xml(path), "cSld"), "spTree");
+    if (!tree) throw new Error("A slide is missing from this deck.");
+    const targets = relationshipTargets(path);
+    const objects = [];
+    for (const item of tree.children) {
+      if (["nvGrpSpPr", "grpSpPr", "extLst"].includes(item.localName)) continue;
+      if (!["sp", "pic", "cxnSp"].includes(item.localName)) {
+        skipped++;
+        continue;
+      }
+      const properties = child(item, "spPr");
+      const transform = child(properties, "xfrm");
+      const offset = child(transform, "off");
+      const extent = child(transform, "ext");
+      if (!offset || !extent) {
+        skipped++;
+        continue;
+      }
+      const bounds = {
+        x: Number(offset.getAttribute("x")) * scale,
+        y: Number(offset.getAttribute("y")) * scale,
+        width: Number(extent.getAttribute("cx")) * scale,
+        height: Number(extent.getAttribute("cy")) * scale,
+        rotation: (Number(transform.getAttribute("rot")) || 0) * Math.PI / 108e5
+      };
+      if (!Object.values(bounds).every(Number.isFinite)) {
+        skipped++;
+        continue;
+      }
+      if (item.localName === "pic") {
+        const blip = child(child(item, "blipFill"), "blip");
+        const target = targets.get(relationshipId(blip, "embed"));
+        const type2 = target && pictureTypes[target.split(".").at(-1).toLowerCase()];
+        if (!type2 || !archive[target] || archive[target].byteLength > 3 * 1024 * 1024) {
+          skipped++;
+          continue;
+        }
+        if (!pictures.has(target)) pictures.set(target, await fileDataUrl(archive[target], type2));
+        objects.push(createWhiteboardObject("image", { ...bounds, src: pictures.get(target) }));
+        continue;
+      }
+      const text = child(item, "txBody");
+      const geometry = child(properties, "prstGeom")?.getAttribute("prst");
+      const line = child(properties, "ln");
+      const fill = color(properties);
+      const type = shapes.get(geometry);
+      const isTextBox = child(child(item, "nvSpPr"), "cNvSpPr")?.getAttribute("txBox") === "1";
+      if (type && (!isTextBox || fill || color(line))) {
+        const arrow = type === "line" && child(line, "tailEnd") && child(line, "tailEnd").getAttribute("type") !== "none";
+        const flipped = (name) => ["1", "true"].includes(transform.getAttribute(name));
+        if (type === "line") {
+          if (flipped("flipH")) {
+            bounds.x += bounds.width;
+            bounds.width *= -1;
+          }
+          if (flipped("flipV")) {
+            bounds.y += bounds.height;
+            bounds.height *= -1;
+          }
+        }
+        objects.push(createWhiteboardObject(arrow ? "arrow" : type, {
+          ...bounds,
+          fillColor: fill,
+          color: color(line) ?? "#12384d",
+          size: Math.max(1, (Number(line?.getAttribute("w")) || 12700) * scale)
+        }));
+      } else if (!text) skipped++;
+      let textY = bounds.y + 3;
+      for (const paragraph of children(text, "p")) {
+        const runs = children(paragraph, "r");
+        const content = runs.map((run) => child(run, "t")?.textContent ?? "").join("");
+        if (!content) continue;
+        const style = child(runs[0], "rPr");
+        const fontSize = Math.max(9, (Number(style?.getAttribute("sz")) || 1800) * 127 * scale);
+        objects.push(createWhiteboardObject("text", {
+          ...bounds,
+          x: bounds.x + 3,
+          y: textY,
+          height: Math.ceil(fontSize * 1.2),
+          text: content,
+          fontSize,
+          bold: style?.getAttribute("b") === "1",
+          italic: style?.getAttribute("i") === "1",
+          color: color(style) ?? "#12384d"
+        }));
+        textY += Math.ceil(fontSize * 1.2);
+      }
+    }
+    pages.push({ title: `Slide ${pages.length + 1}`, objects });
+  }
+  return { title: file.name.replace(/\.pptx$/i, "").slice(0, 60) || "Imported PowerPoint", pages, skipped };
+}
+
+// platform/scripts/whiteboard-pdf-import.mjs
+async function importWhiteboardPdf(file) {
+  if (file.size > 15 * 1024 * 1024) throw new Error("Choose a PDF no larger than 15 MB.");
+  const library = new URL("../assets/vendor/pdfjs/pdf.min.mjs", new URL("./scripts/", document.baseURI));
+  const pdf = await import(library.href);
+  pdf.GlobalWorkerOptions.workerSrc = new URL("./pdf.worker.min.mjs", library).href;
+  const task = pdf.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false, useWasm: false, stopAtErrors: true });
+  try {
+    const document2 = await task.promise;
+    if (document2.numPages > 20) throw new Error("Choose a PDF with 20 pages or fewer.");
+    const pages = [];
+    for (let index = 1; index <= document2.numPages; index++) {
+      const page = await document2.getPage(index);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: Math.min(1350 / base.width, 780 / base.height) });
+      const canvas = globalThis.document.createElement("canvas");
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await page.render({ canvasContext: canvas.getContext("2d"), viewport, background: "#ffffff" }).promise;
+      pages.push({ title: `Page ${index}`, objects: [], backgroundSrc: canvas.toDataURL("image/jpeg", 0.78) });
+      page.cleanup();
+    }
+    return { title: file.name.replace(/\.pdf$/i, "").slice(0, 60) || "Imported PDF", pages };
+  } finally {
+    await task.destroy();
+  }
+}
+
 // platform/scripts/google-assignment-previews.mjs
 var currentPreview;
 function closeGoogleAssignmentPreview() {
@@ -3747,53 +3982,6 @@ function rmsToVoiceLevel(samples) {
   return Math.max(0, Math.min(100, Math.round(rms * 230)));
 }
 
-// platform/scripts/whiteboard-objects.mjs
-var WHITEBOARD_OBJECT_TYPES = Object.freeze(["path", "line", "dimension", "rectangle", "ellipse", "triangle", "diamond", "pentagon", "hexagon", "star", "arrow", "cube", "rectangular-prism", "triangular-prism", "hexagonal-prism", "cylinder", "cone", "pyramid", "sphere", "hemisphere", "shape-fragment", "text", "image", "youtube"]);
-function createWhiteboardObject(type, values = {}) {
-  if (!WHITEBOARD_OBJECT_TYPES.includes(type)) return null;
-  return { id: globalThis.crypto?.randomUUID?.() ?? `object-${Date.now()}-${Math.random().toString(16).slice(2)}`, type, ...values };
-}
-function objectBounds(object) {
-  if (!object) return null;
-  if (object.type === "path") {
-    const xs = object.points.map((point) => point.x), ys = object.points.map((point) => point.y);
-    return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(12, Math.max(...xs) - Math.min(...xs)), height: Math.max(12, Math.max(...ys) - Math.min(...ys)) };
-  }
-  if (object.type === "dimension") {
-    const angle = Math.atan2(object.height ?? 0, object.width ?? 0);
-    const offset = Number(object.annotationOffset ?? 18);
-    const offsetX = -Math.sin(angle) * offset, offsetY = Math.cos(angle) * offset;
-    const labelX = object.x + (object.width ?? 0) / 2 + offsetX, labelY = object.y + (object.height ?? 0) / 2 + offsetY;
-    const xs = [object.x, object.x + (object.width ?? 0), object.x + offsetX, object.x + (object.width ?? 0) + offsetX, labelX - 120, labelX + 120];
-    const ys = [object.y, object.y + (object.height ?? 0), object.y + offsetY, object.y + (object.height ?? 0) + offsetY, labelY - 28, labelY + 28];
-    return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(12, Math.max(...xs) - Math.min(...xs)), height: Math.max(12, Math.max(...ys) - Math.min(...ys)) };
-  }
-  return { x: Math.min(object.x, object.x + (object.width ?? 0)), y: Math.min(object.y, object.y + (object.height ?? 0)), width: Math.max(12, Math.abs(object.width ?? 0)), height: Math.max(12, Math.abs(object.height ?? 0)) };
-}
-function hitTestObjects(objects, point) {
-  return [...objects].reverse().find((object) => {
-    const bounds = objectBounds(object);
-    const padding = 10;
-    return point.x >= bounds.x - padding && point.x <= bounds.x + bounds.width + padding && point.y >= bounds.y - padding && point.y <= bounds.y + bounds.height + padding;
-  }) ?? null;
-}
-function moveWhiteboardObject(object, dx, dy) {
-  if (object.type === "path") return { ...object, points: object.points.map((point) => ({ x: point.x + dx, y: point.y + dy })) };
-  return { ...object, x: object.x + dx, y: object.y + dy };
-}
-function resizeWhiteboardObject(object, width, height) {
-  if (object.type === "path") {
-    const bounds = objectBounds(object), sx = Math.max(12, width) / bounds.width, sy = Math.max(12, height) / bounds.height;
-    return { ...object, points: object.points.map((point) => ({ x: bounds.x + (point.x - bounds.x) * sx, y: bounds.y + (point.y - bounds.y) * sy })) };
-  }
-  return { ...object, width: Math.max(12, width), height: Math.max(12, height) };
-}
-function duplicateWhiteboardObject(object, offset = 24) {
-  const copy = structuredClone(object);
-  copy.id = globalThis.crypto?.randomUUID?.() ?? `object-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  return moveWhiteboardObject(copy, offset, offset);
-}
-
 // platform/scripts/platform-app.mjs
 var ROUTES = Object.freeze({
   WELCOME: "/welcome",
@@ -4155,6 +4343,13 @@ var floatingBobUnlockMessageUntil = 0;
 var floatingBobUnlockMessage = "";
 var teacherComparisonClassId = "";
 var whiteboardDisplayTrigger = null;
+var studentWhiteboard;
+window.addEventListener("beforeunload", (event) => {
+  if (!studentWhiteboard?.pending.size) return;
+  event.preventDefault();
+  event.returnValue = "";
+});
+var whiteboardClassReviewObserver;
 var whiteboardUndoStack = [];
 var whiteboardRedoStack = [];
 var whiteboardDrawing = null;
@@ -4949,19 +5144,19 @@ var TEACHER_WEBPAGE_CATALOG = Object.freeze([
   { category: "Grade Hubs", title: "Grade 5/6 Mission Hub", detail: "Activity library page for Grade 5 and Grade 6 classes.", url: "https://sites.google.com/ravennaschools.us/steminbobwarts/grade-5" },
   { category: "Tools", title: "STEM Builder", detail: "Open the THINKamigBOB design-and-build workspace.", url: "../index.html" }
 ]);
-function classSetupSharingMarkup(teacherId, location) {
+function classSetupSharingMarkup(teacherId, location2) {
   const classes2 = teacherClassOptions(teacherId);
   const current = currentTeacherClass(teacherId);
-  return `<section class="platform-class-setup-sharing${location === "manage" ? " platform-manage-step" : ""}" data-class-sharing-location="${location}"${location === "manage" ? ' data-manage-step="3"' : ""} aria-labelledby="class-sharing-${location}">
-    ${location === "manage" ? `<div class="platform-manage-step-heading"><span aria-hidden="true">3</span><div>` : ""}<p class="platform-command-label">Reuse classroom settings</p>
-    <h3 id="class-sharing-${location}">Share Classroom Setup</h3>
-    ${location === "manage" ? `<p>Save time by copying only the settings you choose.</p></div></div>` : ""}
+  return `<section class="platform-class-setup-sharing${location2 === "manage" ? " platform-manage-step" : ""}" data-class-sharing-location="${location2}"${location2 === "manage" ? ' data-manage-step="3"' : ""} aria-labelledby="class-sharing-${location2}">
+    ${location2 === "manage" ? `<div class="platform-manage-step-heading"><span aria-hidden="true">3</span><div>` : ""}<p class="platform-command-label">Reuse classroom settings</p>
+    <h3 id="class-sharing-${location2}">Share Classroom Setup</h3>
+    ${location2 === "manage" ? `<p>Save time by copying only the settings you choose.</p></div></div>` : ""}
     <label>Current class${teacherClassSelectMarkup(teacherId)}</label>
     <fieldset><legend>Apply to</legend>${classes2.filter((item) => item.id !== current?.id).map((item) => `<label><input type="checkbox" data-class-setup-target value="${escapeHtml2(item.id)}"> ${escapeHtml2(teacherClassLabel(item))}</label>`).join("")}<label><input type="checkbox" data-class-setup-all> All other classes</label></fieldset>
     <fieldset><legend>Copy only</legend><label><input type="checkbox" data-class-setup-component="timer" checked> Timer schedule, Pomodoro phases, and sounds</label><label><input type="checkbox" data-class-setup-component="memo" checked> Teacher Memo and presentation formatting</label><label><input type="checkbox" data-class-setup-component="resources" checked> Today\u2019s resource slots and audiences</label><label><input type="checkbox" data-class-setup-component="reflection" checked> What I Learned Today Requirement</label></fieldset>
     <button type="button" data-action="apply-class-setup">Apply Selected Setup</button>
     <p data-class-setup-status role="status" aria-live="polite">Nothing is copied until you confirm.</p>
-    ${location === "manage" ? `<a class="platform-button platform-button-secondary platform-back-to-today" href="#${ROUTES.TEACHER_DASHBOARD}">\u2190 Back to Today</a>` : ""}
+    ${location2 === "manage" ? `<a class="platform-button platform-button-secondary platform-back-to-today" href="#${ROUTES.TEACHER_DASHBOARD}">\u2190 Back to Today</a>` : ""}
   </section>`;
 }
 function classResourceTeacherMarkup(classId) {
@@ -6952,8 +7147,9 @@ function teacherDashboardView(state) {
             </div>
             ${classRecord ? `<a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-data">View Student Evidence</a>` : ""}
 
+            <button type="button" data-action="open-whiteboard">Open Whiteboard</button>
           ${classRecord ? classroomStudentPreviewMarkup() : ""}
-            ${PINNABLE_CLASSROOM_TOOLS.filter(([key]) => classroomTools[key] && (key !== "savedMessages" || !classroomTools.message)).map(([, label, action]) => `<button type="button" data-action="${action}">${label}</button>`).join("")}
+            ${PINNABLE_CLASSROOM_TOOLS.filter(([key]) => key !== "whiteboard" && classroomTools[key] && (key !== "savedMessages" || !classroomTools.message)).map(([, label, action]) => `<button type="button" data-action="${action}">${label}</button>`).join("")}
             ${classroomTools.timer || classroomTools.message ? '<button class="platform-start-classroom-display" type="button" data-action="open-classroom-presentation-window">Start Classroom Display</button>' : ""}
           </div>
           ${classroomTools.message ? `<details class="platform-classroom-tools-chooser">
@@ -7248,12 +7444,24 @@ function teacherDashboardView(state) {
         <button type="button" data-action="close-voice-meter-display">Close Class Voice Meter</button>
       </div>
     </section>
-    <section id="platform-classroom-whiteboard" class="platform-classroom-whiteboard" data-page-dock="left" role="dialog" aria-modal="true" aria-labelledby="classroom-whiteboard-title" tabindex="-1" hidden>
+    ${classroomWhiteboardMarkup({ classRecord, className, pilotTeacherClasses, savedWhiteboards })}
+  `, {
+    title: "Teacher Command Center",
+    eyebrow: "TODAY view",
+    subtitle: "Class focus, organization, and readiness at a glance.",
+    signedIn: true,
+    teacherContext: { teacherName, className, periodLabel }
+  });
+}
+function classroomWhiteboardMarkup({ classRecord, className, pilotTeacherClasses: pilotTeacherClasses2 = [], savedWhiteboards = [], student = false } = {}) {
+  return `
+    <section id="platform-classroom-whiteboard" class="platform-classroom-whiteboard" data-page-dock="left"${student ? " data-student-whiteboard" : ""} role="dialog" aria-modal="true" aria-labelledby="classroom-whiteboard-title" tabindex="-1" hidden>
       <header class="platform-whiteboard-header">
         <div><p class="platform-command-label">Classroom tool</p><h2 id="classroom-whiteboard-title">Whiteboard</h2></div>
         <div class="platform-whiteboard-header-actions"><label>Menu position<select data-whiteboard-controls-dock><option value="top">Top</option><option value="left">Left side</option><option value="right">Right side</option><option value="bottom">Bottom</option></select></label><button type="button" data-action="whiteboard-toggle-controls" aria-expanded="true">Hide Board Menus</button><button type="button" data-action="whiteboard-present" title="Show full-screen on this teacher device">Present Board</button><button type="button" data-action="whiteboard-show-students" title="Send the current board to the separate classroom display">Show on Student Display</button><button type="button" data-action="close-whiteboard">Close Whiteboard</button></div>
       </header>
       <button class="platform-whiteboard-exit-presentation" type="button" data-action="whiteboard-exit-presentation" hidden>Exit Presentation</button>
+      ${student ? "" : '<section class="platform-whiteboard-review-overlay" data-whiteboard-review hidden aria-label="Whiteboard class work"></section>'}
       <label class="platform-whiteboard-page-dock-control">Pages<select data-whiteboard-page-dock aria-label="Page thumbnails position"><option value="left">Show left</option><option value="right">Show right</option><option value="hidden">Hide</option></select></label>
       <nav class="platform-whiteboard-quick-actions" aria-label="Whiteboard quick actions">
         <button type="button" data-action="whiteboard-undo" title="Undo"><span aria-hidden="true">\u21B6</span><small>Undo</small></button>
@@ -7317,16 +7525,28 @@ function teacherDashboardView(state) {
       <div class="platform-whiteboard-controls" data-whiteboard-controls>
       <div class="platform-whiteboard-library" aria-label="Saved whiteboards">
         <label class="platform-whiteboard-library-primary">Board name<input type="text" data-whiteboard-title maxlength="60" placeholder="Example: Monday warm-up"></label>
-        <label class="platform-whiteboard-library-primary">Class<select data-whiteboard-class><option value="all">All classes</option>${pilotTeacherClasses.map((item) => `<option value="${escapeHtml2(item.id)}"${item.id === classRecord?.id ? " selected" : ""}>${escapeHtml2(item.displayName)}</option>`).join("")}</select></label>
+        <label class="platform-whiteboard-library-primary">Class<select data-whiteboard-class><option value="all">All classes</option>${pilotTeacherClasses2.map((item) => `<option value="${escapeHtml2(item.id)}"${item.id === classRecord?.id ? " selected" : ""}>${escapeHtml2(item.displayName)}</option>`).join("")}</select></label>
         <label class="platform-whiteboard-library-primary">Schedule<select data-whiteboard-schedule-type><option value="none">No schedule</option><option value="weekly">Repeats weekly</option><option value="date">Specific date</option></select></label>
         <label data-whiteboard-weekday-label hidden>Day<select data-whiteboard-day>${WEEKDAYS.map((day) => `<option value="${day}">${day}</option>`).join("")}</select></label>
         <label data-whiteboard-date-label hidden>Date<input type="date" data-whiteboard-date></label>
         <label class="platform-whiteboard-display-option"><input type="checkbox" data-whiteboard-student-display> Automatically show this board on the Student Display when its schedule begins</label>
         <button type="button" data-action="whiteboard-save-named">Save Board</button>
-        <label class="platform-whiteboard-saved-list">Saved boards<select data-whiteboard-saved><option value="">Choose a saved board</option>${savedWhiteboards.map((board) => `<option value="${escapeHtml2(board.id)}">${escapeHtml2(board.title)} \xB7 ${escapeHtml2(whiteboardScheduleLabel(board))}${board.studentDisplay ? " \xB7 Student Display" : ""}</option>`).join("")}</select></label>
-        <button type="button" data-action="whiteboard-load">Load</button>
+        ${student ? "" : '<label class="platform-whiteboard-library-primary">Import PDF<input type="file" accept=".pdf,application/pdf" data-whiteboard-pdf></label><label class="platform-whiteboard-library-primary">Import PowerPoint<input type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" data-whiteboard-pptx></label>'}
+        <label class="platform-whiteboard-saved-list">Saved boards and templates<select data-whiteboard-saved><option value="">Choose a saved board</option>${savedWhiteboards.map((board) => `<option value="${escapeHtml2(board.id)}">${escapeHtml2(board.title)} \xB7 ${escapeHtml2(whiteboardScheduleLabel(board))}${board.studentDisplay ? " \xB7 Student Display" : ""}</option>`).join("")}</select></label>
+        <button type="button" data-action="whiteboard-load">Open Saved Board</button>
         <button type="button" data-action="whiteboard-delete">Delete</button>
       </div>
+      ${classRecord ? `<details class="platform-whiteboard-assignments" data-whiteboard-assignments data-class-id="${escapeHtml2(classRecord.id)}">
+        <summary>Assigned Whiteboards \xB7 ${escapeHtml2(className)}</summary>
+        <div class="platform-whiteboard-assignment-actions">
+          <button type="button" data-action="whiteboard-save-assignment">Save Current Board as Assignment</button>
+          <button type="button" data-action="whiteboard-list-assignments">Load Assigned Whiteboards</button>
+          <label>Assignment<select data-whiteboard-assignment-picker disabled><option value="">Choose an assignment</option></select></label>
+          <button type="button" data-action="whiteboard-open-assignment" disabled>Open Assigned Whiteboard</button>
+          <button type="button" data-action="whiteboard-review-assignment" disabled>Review Class Work</button>
+        </div>
+        <p data-whiteboard-assignment-status role="status"></p>
+      </details>` : ""}
       <div class="platform-whiteboard-toolbar" role="toolbar" aria-label="Whiteboard drawing tools">
         <label>Graph paper<select data-whiteboard-grid><option value="plain">Plain white</option><option value="inch">Inches</option><option value="cm">Centimeters</option><option value="mm">Millimeters</option></select></label>
         <label>Ruler<select data-whiteboard-ruler><option value="none">No ruler</option><option value="english">English ruler \u2014 inches</option><option value="metric">Metric ruler \u2014 centimeters</option></select></label>
@@ -7357,6 +7577,7 @@ function teacherDashboardView(state) {
       </div>
       </div>
       <aside class="platform-whiteboard-pages" data-whiteboard-pages aria-label="Whiteboard pages"><div class="platform-whiteboard-page-heading"><button type="button" data-action="whiteboard-page-previous" title="Previous page">\u2039</button><span data-whiteboard-page-count>1 / 1</span><button type="button" data-action="whiteboard-page-next" title="Next page">\u203A</button></div><div data-whiteboard-page-tabs></div><button type="button" data-action="whiteboard-page-add">+ Add Page</button><button type="button" data-action="whiteboard-page-duplicate">Duplicate</button><button type="button" data-action="whiteboard-page-rename">Rename</button><span class="platform-whiteboard-page-rename" data-whiteboard-page-rename hidden><label>Page name<input type="text" data-whiteboard-page-name maxlength="40"></label><button type="button" data-action="whiteboard-page-rename-save">Save</button><button type="button" data-action="whiteboard-page-rename-cancel">Cancel</button></span><span class="platform-whiteboard-page-order"><button type="button" data-action="whiteboard-page-left" title="Move page left">\u2190 Move</button><button type="button" data-action="whiteboard-page-right" title="Move page right">Move \u2192</button></span><button type="button" data-action="whiteboard-page-delete">Delete Page</button></aside><div class="platform-whiteboard-surface"><canvas data-whiteboard-canvas tabindex="0" aria-label="Teacher classroom whiteboard drawing surface"></canvas></div>
+      ${student ? `<div class="platform-whiteboard-save-state"><span data-student-whiteboard-save role="status"></span> <button type="button" data-action="student-save-whiteboard">Save Now</button></div>` : ""}
       <p class="platform-whiteboard-status" data-whiteboard-status role="status" aria-live="polite">Drawings are saved in this browser session.</p>
       <div class="platform-whiteboard-context-menu" data-whiteboard-context-menu role="menu" hidden><button type="button" role="menuitem" data-action="whiteboard-copy-image">Copy Image</button><button type="button" role="menuitem" data-action="whiteboard-cut-image">Cut Image</button><button type="button" role="menuitem" data-action="whiteboard-paste-image">Paste Image</button><button type="button" role="menuitem" data-action="whiteboard-close-context-menu">Cancel</button></div>
       <aside class="platform-whiteboard-keyboard-help" data-whiteboard-keyboard-help role="dialog" aria-modal="true" aria-labelledby="whiteboard-keyboard-help-title" hidden>
@@ -7415,13 +7636,7 @@ function teacherDashboardView(state) {
         </div>
       </div>
     </section>
-  `, {
-    title: "Teacher Command Center",
-    eyebrow: "TODAY view",
-    subtitle: "Class focus, organization, and readiness at a glance.",
-    signedIn: true,
-    teacherContext: { teacherName, className, periodLabel }
-  });
+  `;
 }
 function teacherClassesView(state) {
   const teacher = getTeacherById(state.teacherId);
@@ -7587,6 +7802,12 @@ function studentDashboardView(state, { previewClass } = {}) {
   return shell(`
     <div class="platform-student-home">
       ${state.studentId === "student-preview-1" ? `<aside class="platform-student-preview-banner"><div><strong>Student Preview \u2014 No Sign-In Code</strong><p>You are viewing fictional student Ada Rivera in Preview STEM Class. Work completed here is only preview data in this browser.</p></div><a class="platform-button platform-button-secondary" href="#${ROUTES.WELCOME}">Exit Student Preview</a></aside>` : ""}
+      ${!previewClass && state.studentId !== "student-preview-1" ? `<section data-student-whiteboard-launch>
+        <button type="button" data-action="student-load-whiteboards">Open My Whiteboard</button>
+        <div data-student-whiteboard-list></div>
+        <p data-student-whiteboard-launch-status role="status"></p>
+      </section>
+      ${classroomWhiteboardMarkup({ student: true })}` : ""}
       ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
       ${studentMissionRouteMarkup(routeStops)}
       ${studentBobNameMarkup(state)}
@@ -9726,6 +9947,36 @@ function whiteboardStudentDisplayImage(canvas = whiteboardCanvas()) {
   preview.getContext("2d").drawImage(canvas, 0, 0, preview.width, preview.height);
   return preview.toDataURL("image/jpeg", 0.78);
 }
+async function uploadWhiteboardAssignmentImage(source, classId) {
+  if (!source) return void 0;
+  if (source.startsWith("/api/classrooms/v1/evidence-media?")) {
+    const query = new URL(source, location.origin).searchParams;
+    if (query.get("kind") === "whiteboard-background" && query.get("classId") === classId) return query.get("id");
+  }
+  const response = await fetch(source, { credentials: "same-origin" });
+  if (!response.ok) throw new Error("Could not read an assignment image.");
+  let image = await response.blob();
+  if (!["image/png", "image/jpeg"].includes(image.type)) {
+    const bitmap = await createImageBitmap(image);
+    try {
+      const canvas = document.createElement("canvas");
+      const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      image = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    } finally {
+      bitmap.close();
+    }
+    if (!image) throw new Error("Could not prepare the assignment image.");
+  }
+  const hash = await crypto.subtle.digest("SHA-256", await image.arrayBuffer());
+  const id = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const url = "/api/classrooms/v1/evidence-media?" + new URLSearchParams({ kind: "whiteboard-background", classId, id });
+  const upload = await fetch(url, { method: "PUT", credentials: "same-origin", body: image });
+  if (!upload.ok) throw new Error("Could not save an assignment image. Try again.");
+  return id;
+}
 function serializableWhiteboardObjects() {
   return whiteboardObjects.map(({ element, ...object }) => object);
 }
@@ -9747,6 +9998,199 @@ function syncCurrentWhiteboardPage() {
     context.drawImage(canvas, 0, 0, preview.width, preview.height);
     page.thumbnail = preview.toDataURL("image/jpeg", 0.68);
   }
+}
+function openWhiteboardDocument(board) {
+  pushWhiteboardHistory();
+  if (Array.isArray(board.pages) && board.pages.length) {
+    whiteboardPages = structuredClone(board.pages).map((page) => ({ ...page, id: page.id || crypto.randomUUID() }));
+    whiteboardCurrentPageIndex = Math.min(Math.max(0, Number(board.currentPageIndex) || 0), whiteboardPages.length - 1);
+    whiteboardObjects = structuredClone(whiteboardPages[whiteboardCurrentPageIndex].objects ?? []);
+  } else {
+    whiteboardObjects = Array.isArray(board.objects) && board.objects.length ? structuredClone(board.objects) : [createWhiteboardObject("image", { x: 0, y: 0, width: whiteboardCanvas().width, height: whiteboardCanvas().height, src: board.image })];
+    whiteboardPages = [{ ...newWhiteboardPage("Page 1"), objects: structuredClone(whiteboardObjects) }];
+    whiteboardCurrentPageIndex = 0;
+  }
+  whiteboardGridUnit = ["plain", "inch", "cm", "mm"].includes(board.gridUnit) ? board.gridUnit : "plain";
+  whiteboardBackground = { type: "white", color1: "#ffffff", color2: "#d8edf5", imageSrc: "", element: null, ...board.background ?? {} };
+  if (whiteboardBackground.imageSrc) {
+    const backgroundImage = new Image();
+    backgroundImage.onload = () => {
+      whiteboardBackground.element = backgroundImage;
+      renderWhiteboardObjects();
+    };
+    backgroundImage.src = whiteboardBackground.imageSrc;
+  }
+  whiteboardRulerUnit = ["none", "english", "metric"].includes(board.rulerUnit) ? board.rulerUnit : "none";
+  whiteboardRuler = board.ruler && typeof board.ruler === "object" ? { ...whiteboardRuler, ...board.ruler } : whiteboardRuler;
+  whiteboardDrawingTitle = board.title || "Workshop Drawing";
+  const gridControl = document.querySelector("[data-whiteboard-grid]");
+  const rulerControl = document.querySelector("[data-whiteboard-ruler]");
+  const rulerSides = document.querySelector("[data-whiteboard-ruler-sides]");
+  if (gridControl) gridControl.value = whiteboardGridUnit;
+  if (rulerControl) rulerControl.value = whiteboardRulerUnit;
+  if (rulerSides) rulerSides.value = whiteboardRuler.sides;
+  whiteboardSelectedObjectId = "";
+  renderWhiteboardPageStrip();
+  hydrateWhiteboardImages(() => {
+    renderWhiteboardObjects();
+    saveWhiteboard();
+  });
+  renderWhiteboardObjects();
+  const title2 = document.querySelector("[data-whiteboard-title]");
+  if (title2) title2.value = board.title;
+  const scheduleType = document.querySelector("[data-whiteboard-schedule-type]");
+  const weekday = document.querySelector("[data-whiteboard-day]");
+  const date = document.querySelector("[data-whiteboard-date]");
+  const studentDisplay = document.querySelector("[data-whiteboard-student-display]");
+  if (scheduleType) scheduleType.value = board.scheduleType === "date" ? "date" : board.scheduleType === "weekly" && board.day && board.day !== "any" ? "weekly" : "none";
+  if (weekday && board.day && board.day !== "any") weekday.value = board.day;
+  if (date) date.value = board.date ?? "";
+  if (studentDisplay) studentDisplay.checked = board.studentDisplay === true;
+  if (scheduleType) scheduleType.dispatchEvent(new Event("change", { bubbles: true }));
+  saveWhiteboard();
+  updateWhiteboardHistoryControls();
+  setWhiteboardStatus(`Loaded \u201C${board.title}\u201D.`);
+}
+var whiteboardBackgroundImages = /* @__PURE__ */ new Map();
+function whiteboardPageImage(source) {
+  if (!source) return Promise.resolve(null);
+  if (!whiteboardBackgroundImages.has(source)) {
+    if (whiteboardBackgroundImages.size >= 24) whiteboardBackgroundImages.delete(whiteboardBackgroundImages.keys().next().value);
+    const image = new Image();
+    image.src = source;
+    const entry = { image: null, promise: null };
+    entry.promise = image.decode().then(() => entry.image = image).catch(() => {
+      whiteboardBackgroundImages.delete(source);
+      return null;
+    });
+    whiteboardBackgroundImages.set(source, entry);
+  }
+  return whiteboardBackgroundImages.get(source).promise;
+}
+function drawFixedWhiteboardPage(context, image) {
+  const scale = Math.min(900 / image.naturalWidth, 520 / image.naturalHeight);
+  context.drawImage(image, 0, 0, image.naturalWidth * scale, image.naturalHeight * scale);
+}
+async function drawWhiteboardReviewPage(canvas, page) {
+  const background = await whiteboardPageImage(page.backgroundSrc);
+  const objects = page.objects.filter((object) => object && typeof object === "object");
+  await Promise.all(objects.filter((object) => object.type === "image" && (/^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(object.src ?? "") || object.src?.startsWith("/api/classrooms/v1/evidence-media?kind=whiteboard-background&"))).map(async (object) => {
+    const image = new Image();
+    image.src = object.src;
+    try {
+      await image.decode();
+      object.element = image;
+    } catch {
+    }
+  }));
+  if (!canvas.isConnected) return;
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.save();
+  try {
+    const board = whiteboardCanvas();
+    context.scale(canvas.width / board.width, canvas.height / board.height);
+    if (background) drawFixedWhiteboardPage(context, background);
+    drawWhiteboardPageObjects(context, objects);
+  } finally {
+    context.restore();
+  }
+}
+function showWhiteboardClassReview(panel2, assignmentId, { title: title2, pages, students: students2 }) {
+  const review = panel2.closest("#platform-classroom-whiteboard").querySelector("[data-whiteboard-review]");
+  review.hidden = false;
+  review.innerHTML = `<header><h3>${escapeHtml2(title2)} \xB7 Class Work</h3><button type="button" data-close-whiteboard-review>Close Class Work</button></header>
+    <p>Use \u2191 and \u2193 to move between students and \u2190 and \u2192 to move between pages.</p>
+    <div class="platform-whiteboard-class-gallery">${students2.map(({ name, saves }, row) => `<div class="platform-whiteboard-class-row"><strong>${escapeHtml2(name)}</strong><div>
+        ${pages.map((label, column) => `<button type="button" data-review-row="${row}" data-review-column="${column}">
+          <canvas width="160" height="90" aria-hidden="true"${saves.some(({ pageIndex }) => pageIndex === column) ? " data-saved-preview" : " hidden"}></canvas>
+          <span>${escapeHtml2(label)}</span></button>`).join("")}
+      </div></div>`).join("") || "<p>No active students in this class.</p>"}</div>
+    <figure class="platform-whiteboard-review-page" hidden><figcaption aria-live="polite"></figcaption></figure>`;
+  const preview = review.querySelector("figure");
+  const caption = preview.querySelector("figcaption");
+  const load = (studentId, pageIndex) => classroomLesson.workspace({
+    kind: "whiteboard-page",
+    classId: panel2.dataset.classId,
+    assignmentId,
+    studentId,
+    pageIndex
+  });
+  const pageButton = (row, column) => review.querySelector(`[data-review-row="${row}"][data-review-column="${column}"]`);
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting && entry.target.isConnected) continue;
+      observer.unobserve(entry.target);
+      if (!entry.isIntersecting) continue;
+      const canvas = entry.target;
+      const { reviewRow, reviewColumn } = canvas.parentElement.dataset;
+      void load(students2[reviewRow].id, Number(reviewColumn)).then(async (result) => {
+        if (result.ok) await drawWhiteboardReviewPage(canvas, result.page);
+      }).catch(() => {
+        canvas.hidden = true;
+      });
+    }
+  });
+  review.querySelectorAll("[data-saved-preview]").forEach((canvas) => observer.observe(canvas));
+  let selected = 0;
+  review.onclick = async (event) => {
+    if (event.target.closest("[data-close-whiteboard-review]")) {
+      observer.disconnect();
+      review.hidden = true;
+      panel2.querySelector('[data-action="whiteboard-review-assignment"]')?.focus();
+      return;
+    }
+    const button = event.target.closest("[data-review-row]");
+    if (!button) return;
+    const version = ++selected;
+    const student = students2[button.dataset.reviewRow];
+    const pageIndex = Number(button.dataset.reviewColumn);
+    preview.hidden = false;
+    preview.querySelector("canvas")?.remove();
+    const label = `${student.name} \xB7 Page ${pageIndex + 1} of ${pages.length}`;
+    caption.textContent = `${label} \xB7 Loading\u2026`;
+    const result = await load(student.id, pageIndex);
+    if (version !== selected || !caption.isConnected) return;
+    if (!result.ok) {
+      caption.textContent = `${label} \xB7 Could not load this page.`;
+      return;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = 960;
+    canvas.height = 540;
+    preview.append(canvas);
+    try {
+      await drawWhiteboardReviewPage(canvas, result.page);
+      if (version !== selected) return;
+      caption.textContent = result.savedAt ? label : `${label} \xB7 Starter page`;
+    } catch {
+      if (version === selected) caption.textContent = `${label} \xB7 Could not draw this page.`;
+    }
+  };
+  review.onkeydown = (event) => {
+    const button = event.target.closest("[data-review-row]");
+    if (!button) return;
+    let row = Number(button.dataset.reviewRow);
+    let column = Number(button.dataset.reviewColumn);
+    if (event.key === "ArrowUp") {
+      row--;
+      column = 0;
+    } else if (event.key === "ArrowDown") {
+      row++;
+      column = 0;
+    } else if (event.key === "ArrowLeft") column--;
+    else if (event.key === "ArrowRight") column++;
+    else return;
+    event.preventDefault();
+    const next = pageButton(row, column);
+    if (next) {
+      next.focus();
+      next.click();
+    }
+  };
+  review.querySelector("[data-close-whiteboard-review]").focus();
+  return observer;
 }
 function renderWhiteboardPageStrip() {
   const strip = document.querySelector("[data-whiteboard-pages]");
@@ -9780,10 +10224,65 @@ function cloneEditableWhiteboardObject(object) {
   const { element, ...editable } = object;
   return structuredClone(editable);
 }
+function studentWhiteboardStatus(message) {
+  const status2 = document.querySelector("[data-student-whiteboard-save]");
+  if (status2) {
+    status2.hidden = false;
+    status2.textContent = message;
+  }
+}
+async function flushStudentWhiteboard(board) {
+  window.clearTimeout(board.timer);
+  if (board.saving) return board.saving;
+  if (!board.pending.size) return true;
+  board.saving = (async () => {
+    while (board.pending.size && studentWhiteboard === board && whiteboardCanvas()?.isConnected) {
+      const [pageIndex, next] = board.pending.entries().next().value;
+      studentWhiteboardStatus("Saving\u2026");
+      const result = await classroomLesson.saveWorkspace({
+        kind: "whiteboard-page",
+        assignmentId: board.id,
+        pageIndex,
+        page: JSON.parse(next),
+        revision: board.revisions[pageIndex]
+      });
+      if (studentWhiteboard !== board) return false;
+      if (!result.ok) {
+        studentWhiteboardStatus(result.status === 409 ? "This page changed in another tab. Your latest edit is still on this screen." : result.status === 413 ? "This page is too large to save. Try removing a large image." : "Could not save. Use Save Now to retry.");
+        return false;
+      }
+      board.revisions[pageIndex] = result.revision;
+      board.saved[pageIndex] = next;
+      if (board.pending.get(pageIndex) === next) board.pending.delete(pageIndex);
+    }
+    if (!board.pending.size) studentWhiteboardStatus("Saved");
+    return !board.pending.size;
+  })();
+  try {
+    return await board.saving;
+  } finally {
+    board.saving = null;
+  }
+}
+function queueStudentWhiteboardSave(board) {
+  const index = whiteboardCurrentPageIndex;
+  const { title: title2, objects } = whiteboardPages[index];
+  const json = JSON.stringify({ title: title2, objects });
+  if (json === (board.pending.get(index) ?? board.saved[index])) return;
+  board.pending.set(index, json);
+  studentWhiteboardStatus("Unsaved changes");
+  window.clearTimeout(board.timer);
+  board.timer = window.setTimeout(() => void flushStudentWhiteboard(board), 700);
+}
 function saveWhiteboard(canvas = whiteboardCanvas()) {
   if (!canvas) return;
   try {
     syncCurrentWhiteboardPage();
+    if (canvas.closest("[data-student-whiteboard]")) {
+      if (studentWhiteboard) queueStudentWhiteboardSave(studentWhiteboard);
+      renderWhiteboardPageStrip();
+      return;
+    }
     window.sessionStorage.setItem(WHITEBOARD_SESSION_KEY, whiteboardSnapshot(canvas));
     window.sessionStorage.setItem(WHITEBOARD_OBJECT_SESSION_KEY, JSON.stringify(serializableWhiteboardObjects()));
     window.sessionStorage.setItem(WHITEBOARD_PAGES_SESSION_KEY, JSON.stringify({ currentPageIndex: whiteboardCurrentPageIndex, pages: whiteboardPages }));
@@ -10233,7 +10732,7 @@ function whiteboardRichTextRuns(html, fallbackText, fallbackSize = 36, fallbackC
     if (node.style?.fontFamily) next.fontFamily = node.style.fontFamily.replace(/["']/g, "");
     const size = Number(node.dataset?.textSize || node.style?.fontSize?.replace("px", ""));
     if (size) next.size = size;
-    node.childNodes.forEach((child) => visit(child, next));
+    node.childNodes.forEach((child2) => visit(child2, next));
   };
   template.content.childNodes.forEach((node) => visit(node, { bold: false, italic: false, underline: false, size: fallbackSize, color: fallbackColor, fontFamily: fallbackFont }));
   return runs.length ? runs : [{ text: fallbackText ?? "", bold: true, italic: false, underline: false, size: fallbackSize, color: fallbackColor, fontFamily: fallbackFont }];
@@ -10631,18 +11130,18 @@ function drawWhiteboard3DShape(context, object) {
   context.stroke();
   const faceColors = { front: object.faceColors?.front ?? object.color ?? "#12384d", side: object.faceColors?.side ?? object.color ?? "#287da0", top: object.faceColors?.top ?? object.color ?? "#6aa9bf" };
   const strokeFace = (face, trace, fillTrace = trace) => {
-    const color = faceColors[face];
+    const color2 = faceColors[face];
     context.save();
     if (object.faceColors?.[face]) {
       context.save();
       context.globalAlpha = 0.2;
-      context.fillStyle = color;
+      context.fillStyle = color2;
       context.beginPath();
       fillTrace();
       context.fill();
       context.restore();
     }
-    context.strokeStyle = color;
+    context.strokeStyle = color2;
     context.beginPath();
     trace();
     context.stroke();
@@ -10815,11 +11314,11 @@ function drawWhiteboardDimension(context, object) {
   context.fillText(text, -textWidth / 2, -6);
   context.font = "600 15px sans-serif";
   context.fillText(comparison, -textWidth / 2, 15);
-  const drawUnitKey = (unit, y, color) => {
+  const drawUnitKey = (unit, y, color2) => {
     const keyLength = whiteboardPixelsPerUnit(unit);
     context.save();
-    context.strokeStyle = color;
-    context.fillStyle = color;
+    context.strokeStyle = color2;
+    context.fillStyle = color2;
     context.lineWidth = 2;
     context.beginPath();
     context.moveTo(-keyLength / 2, y);
@@ -10834,7 +11333,7 @@ function drawWhiteboardDimension(context, object) {
     const keyTextWidth = context.measureText(keyText).width;
     context.fillStyle = "rgba(255,255,255,0.94)";
     context.fillRect(-keyTextWidth / 2 - 4, y + 5, keyTextWidth + 8, 18);
-    context.fillStyle = color;
+    context.fillStyle = color2;
     context.fillText(keyText, -keyTextWidth / 2, y + 18);
     context.restore();
   };
@@ -10985,7 +11484,7 @@ function deleteWhiteboardLassoCutout() {
   setWhiteboardStatus("The area inside the lasso was deleted. Use Undo to restore it.");
   return true;
 }
-function fillWhiteboardLassoCutout(color) {
+function fillWhiteboardLassoCutout(color2) {
   if (!whiteboardLassoBounds || whiteboardLassoPoints.length < 3) return false;
   const intersectingIds = whiteboardLassoIntersectingObjectIds();
   const object = whiteboardObjects.find((item) => item.type === "image" && item.element && intersectingIds.includes(item.id));
@@ -11000,7 +11499,7 @@ function fillWhiteboardLassoCutout(color) {
   source.height = height;
   const context = source.getContext("2d");
   context.drawImage(object.element, 0, 0, width, height);
-  context.fillStyle = color;
+  context.fillStyle = color2;
   context.beginPath();
   whiteboardLassoPoints.forEach((point, index) => {
     const x = (point.x - object.x) / object.width * width, y = (point.y - object.y) / object.height * height;
@@ -11023,7 +11522,7 @@ function fillWhiteboardLassoCutout(color) {
     updateWhiteboardHistoryControls();
   }, { once: true });
   image.src = result;
-  setWhiteboardStatus(`The cutout was replaced with the matched color ${color}. Use Undo to restore it.`);
+  setWhiteboardStatus(`The cutout was replaced with the matched color ${color2}. Use Undo to restore it.`);
   return true;
 }
 function whiteboardSelectionCanvas({ removeBackground = false } = {}) {
@@ -11114,9 +11613,9 @@ function pixelPalette() {
   if (!pixelStudio.palette.length) pixelStudio.palette = [...PIXEL_PALETTE, ...PIXEL_8_BIT_PALETTE.slice(16)];
   return pixelStudio.palette.slice(0, count);
 }
-function nearestPixelColor(color) {
-  if (pixelStudio.bits === 24) return String(color).slice(0, 7).toLowerCase();
-  return pixelPalette().reduce((best, candidate) => pixelColorDistance(color, candidate) < pixelColorDistance(color, best) ? candidate : best, pixelPalette()[0]);
+function nearestPixelColor(color2) {
+  if (pixelStudio.bits === 24) return String(color2).slice(0, 7).toLowerCase();
+  return pixelPalette().reduce((best, candidate) => pixelColorDistance(color2, candidate) < pixelColorDistance(color2, best) ? candidate : best, pixelPalette()[0]);
 }
 function pixelColorLabel(index) {
   return pixelStudio.bits === 24 ? pixelPalette()[index].toUpperCase() : index.toString(2).padStart(pixelStudio.bits, "0");
@@ -11132,7 +11631,7 @@ function randomPixelPalette() {
     return `#${[r, g, b].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
   });
   pixelStudio.palette = [...next, ...pixelStudio.palette.slice(count)];
-  if (pixelStudio.bits !== 24) pixelStudio.frames = pixelStudio.frames.map((frame) => frame.map((color) => color.endsWith("00") ? color : nearestPixelColor(color)));
+  if (pixelStudio.bits !== 24) pixelStudio.frames = pixelStudio.frames.map((frame) => frame.map((color2) => color2.endsWith("00") ? color2 : nearestPixelColor(color2)));
   pixelStudio.pixels = [...pixelStudio.frames[pixelStudio.frameIndex]];
   renderPixelStudio();
 }
@@ -11142,9 +11641,9 @@ function pixelFrameCanvas(frame = pixelStudio.pixels, scale = 16) {
   canvas.height = pixelStudio.size * scale;
   const context = canvas.getContext("2d");
   context.imageSmoothingEnabled = false;
-  frame.forEach((color, index) => {
-    if (color.endsWith("00")) return;
-    context.fillStyle = color;
+  frame.forEach((color2, index) => {
+    if (color2.endsWith("00")) return;
+    context.fillStyle = color2;
     context.fillRect(index % pixelStudio.size * scale, Math.floor(index / pixelStudio.size) * scale, scale, scale);
   });
   return canvas;
@@ -11159,9 +11658,9 @@ function renderPixelStudio() {
   context.clearRect(0, 0, canvas.width, canvas.height);
   context.fillStyle = "#fff";
   context.fillRect(0, 0, canvas.width, canvas.height);
-  pixelStudio.pixels.forEach((color, index) => {
-    if (!color.endsWith("00")) {
-      context.fillStyle = color;
+  pixelStudio.pixels.forEach((color2, index) => {
+    if (!color2.endsWith("00")) {
+      context.fillStyle = color2;
       context.fillRect(index % pixelStudio.size * cell, Math.floor(index / pixelStudio.size) * cell, cell, cell);
     }
   });
@@ -11181,7 +11680,7 @@ function renderPixelStudio() {
   const frames = document.querySelector("[data-pixel-frames]");
   if (frames) frames.innerHTML = pixelStudio.frames.map((frame, index) => `<button type="button" data-action="pixel-select-frame" data-pixel-frame="${index}" aria-pressed="${index === pixelStudio.frameIndex}"><img src="${pixelFrameCanvas(frame, 4).toDataURL()}" alt="Frame ${index + 1}"><span>${index + 1}</span></button>`).join("");
   const palette = document.querySelector("[data-pixel-palette]"), visiblePalette = pixelPalette().slice(0, 16);
-  if (palette) palette.innerHTML = visiblePalette.map((color, index) => `<label class="platform-pixel-palette-color"><button type="button" data-action="pixel-select-color" data-pixel-palette-index="${index}" style="--pixel-palette-color:${color}" aria-label="Select ${pixelColorLabel(index)}"></button><code>${pixelColorLabel(index)}</code><input type="color" data-pixel-palette-color="${index}" value="${color}" aria-label="Change ${pixelColorLabel(index)}"></label>`).join("");
+  if (palette) palette.innerHTML = visiblePalette.map((color2, index) => `<label class="platform-pixel-palette-color"><button type="button" data-action="pixel-select-color" data-pixel-palette-index="${index}" style="--pixel-palette-color:${color2}" aria-label="Select ${pixelColorLabel(index)}"></button><code>${pixelColorLabel(index)}</code><input type="color" data-pixel-palette-color="${index}" value="${color2}" aria-label="Change ${pixelColorLabel(index)}"></label>`).join("");
   const paletteHelp = document.querySelector("[data-pixel-palette-help]");
   if (paletteHelp) paletteHelp.textContent = pixelStudio.bits <= 4 ? `All ${2 ** pixelStudio.bits} colors available in ${pixelStudio.bits}-bit color are shown. Select one to draw or change its color box.` : pixelStudio.bits === 8 ? "The 8-bit canvas uses 256 colors for image detail. Its first 16 drawing colors are shown and editable here." : "Full Color preserves the many colors in a photograph. These 16 colors are convenient drawing shortcuts; the color picker can choose any color.";
   const preview = document.querySelector("[data-pixel-preview]");
@@ -11261,8 +11760,8 @@ function openPixelStudio() {
 function setPixelAtEvent(event) {
   const canvas = event.currentTarget, rect = canvas.getBoundingClientRect(), x = Math.floor((event.clientX - rect.left) / rect.width * pixelStudio.size), y = Math.floor((event.clientY - rect.top) / rect.height * pixelStudio.size);
   if (x < 0 || y < 0 || x >= pixelStudio.size || y >= pixelStudio.size) return;
-  const color = nearestPixelColor(document.querySelector("[data-pixel-color]")?.value ?? "#12384d");
-  pixelStudio.pixels[y * pixelStudio.size + x] = color;
+  const color2 = nearestPixelColor(document.querySelector("[data-pixel-color]")?.value ?? "#12384d");
+  pixelStudio.pixels[y * pixelStudio.size + x] = color2;
   saveCurrentPixelFrame();
   renderPixelStudio();
 }
@@ -11455,7 +11954,7 @@ function downloadPixelStudio(source, name) {
   if (String(source).startsWith("blob:")) window.setTimeout(() => URL.revokeObjectURL(source), 1e3);
 }
 function newPixelProject({ confirmFirst = true } = {}) {
-  const hasWork = pixelStudio.frames.some((frame) => frame.some((color) => !color.endsWith("00")));
+  const hasWork = pixelStudio.frames.some((frame) => frame.some((color2) => !color2.endsWith("00")));
   if (confirmFirst && hasWork && !window.confirm("Start a new Pixel Studio project? Save this project first if you want to keep it.")) return false;
   pixelStudio = { size: 16, bits: 4, frames: [], sourceFrames: [], frameIndex: 0, pixels: [], drawing: false, palette: [...PIXEL_PALETTE, ...PIXEL_8_BIT_PALETTE.slice(16)] };
   pixelStudio.pixels = freshPixelFrame();
@@ -11479,7 +11978,7 @@ function savePixelProjectFile() {
 async function openPixelProjectFile(file) {
   try {
     const project = JSON.parse(await file.text());
-    const validSize = [8, 16, 24, 32, 64].includes(project.size), validBits = [1, 2, 4, 8, 24].includes(project.bits), validFrames = Array.isArray(project.frames) && project.frames.length >= 1 && project.frames.length <= 120 && project.frames.every((frame) => Array.isArray(frame) && frame.length === project.size ** 2 && frame.every((color) => /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(color)));
+    const validSize = [8, 16, 24, 32, 64].includes(project.size), validBits = [1, 2, 4, 8, 24].includes(project.bits), validFrames = Array.isArray(project.frames) && project.frames.length >= 1 && project.frames.length <= 120 && project.frames.every((frame) => Array.isArray(frame) && frame.length === project.size ** 2 && frame.every((color2) => /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(color2)));
     if (project.type !== "thinkamigbob-pixel-project" || !validSize || !validBits || !validFrames) throw new Error();
     pixelStudio.size = project.size;
     pixelStudio.bits = project.bits;
@@ -11542,13 +12041,13 @@ function gifLzw(indices, minimumCodeSize) {
   return bytes;
 }
 function animatedPixelGif() {
-  const palette = [...pixelStudio.palette, ...PIXEL_8_BIT_PALETTE].slice(0, 256), bytes = [], word = (value) => [value & 255, value >> 8 & 255], text = (value) => [...value].map((character) => character.charCodeAt(0)), paletteIndex = (color) => palette.reduce((best, candidate, index) => pixelColorDistance(color, candidate) < pixelColorDistance(color, palette[best]) ? index : best, 0);
+  const palette = [...pixelStudio.palette, ...PIXEL_8_BIT_PALETTE].slice(0, 256), bytes = [], word = (value) => [value & 255, value >> 8 & 255], text = (value) => [...value].map((character) => character.charCodeAt(0)), paletteIndex = (color2) => palette.reduce((best, candidate, index) => pixelColorDistance(color2, candidate) < pixelColorDistance(color2, palette[best]) ? index : best, 0);
   bytes.push(...text("GIF89a"), ...word(pixelStudio.size), ...word(pixelStudio.size), 247, 0, 0);
-  palette.forEach((color) => bytes.push(...(color.match(/[\da-f]{2}/gi) ?? ["00", "00", "00"]).map((part) => parseInt(part, 16))));
+  palette.forEach((color2) => bytes.push(...(color2.match(/[\da-f]{2}/gi) ?? ["00", "00", "00"]).map((part) => parseInt(part, 16))));
   bytes.push(33, 255, 11, ...text("NETSCAPE2.0"), 3, 1, 0, 0, 0);
   const delay = Math.max(2, Math.round(Number(document.querySelector("[data-pixel-speed]")?.value ?? 400) / 10));
   pixelStudio.frames.forEach((frame) => {
-    const indices = frame.map((color) => color.endsWith("00") ? 1 : paletteIndex(color));
+    const indices = frame.map((color2) => color2.endsWith("00") ? 1 : paletteIndex(color2));
     const compressed = gifLzw(indices, 8);
     bytes.push(33, 249, 4, 4, ...word(delay), 0, 0, 44, 0, 0, 0, 0, ...word(pixelStudio.size), ...word(pixelStudio.size), 0, 8);
     for (let i = 0; i < compressed.length; i += 255) {
@@ -12099,23 +12598,8 @@ function drawWhiteboardSelectionMeasurements(context, object) {
   }
   context.restore();
 }
-function renderWhiteboardObjects(canvas = whiteboardCanvas()) {
-  if (!canvas) return;
-  const context = canvas.getContext("2d");
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  if (whiteboardBackground.type === "gradient") {
-    const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
-    gradient.addColorStop(0, whiteboardBackground.color1);
-    gradient.addColorStop(1, whiteboardBackground.color2);
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, canvas.width, canvas.height);
-  } else {
-    context.fillStyle = whiteboardBackground.type === "solid" ? whiteboardBackground.color1 : "#ffffff";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-  }
-  if (whiteboardBackground.type === "image" && whiteboardBackground.element) context.drawImage(whiteboardBackground.element, 0, 0, canvas.width, canvas.height);
-  drawWhiteboardGrid(context, canvas);
-  for (const object of whiteboardObjects) {
+function drawWhiteboardPageObjects(context, objects) {
+  for (const object of objects) {
     drawWhiteboardExtrusion(context, object);
     context.save();
     context.globalAlpha = object.opacity ?? 1;
@@ -12211,6 +12695,37 @@ function renderWhiteboardObjects(canvas = whiteboardCanvas()) {
     }
     context.restore();
   }
+}
+function renderWhiteboardObjects(canvas = whiteboardCanvas()) {
+  if (!canvas) return;
+  const context = canvas.getContext("2d");
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  if (whiteboardBackground.type === "gradient") {
+    const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+    gradient.addColorStop(0, whiteboardBackground.color1);
+    gradient.addColorStop(1, whiteboardBackground.color2);
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  } else {
+    context.fillStyle = whiteboardBackground.type === "solid" ? whiteboardBackground.color1 : "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  if (whiteboardBackground.type === "image" && whiteboardBackground.element) context.drawImage(whiteboardBackground.element, 0, 0, canvas.width, canvas.height);
+  const page = whiteboardPages[whiteboardCurrentPageIndex];
+  const source = page?.backgroundSrc;
+  if (source) {
+    const entry = whiteboardBackgroundImages.get(source);
+    if (entry?.image) drawFixedWhiteboardPage(context, entry.image);
+    else if (!entry) void whiteboardPageImage(source).then((image) => {
+      if (image && canvas.isConnected && whiteboardPages[whiteboardCurrentPageIndex] === page) {
+        renderWhiteboardObjects(canvas);
+        syncCurrentWhiteboardPage();
+        renderWhiteboardPageStrip();
+      }
+    });
+  }
+  drawWhiteboardGrid(context, canvas);
+  drawWhiteboardPageObjects(context, whiteboardObjects);
   const selected = whiteboardObjects.find((object) => object.id === whiteboardSelectedObjectId);
   if (selected) {
     const bounds = objectBounds(selected);
@@ -12387,41 +12902,43 @@ function mountWhiteboard() {
   const surface = canvas.parentElement;
   canvas.width = Math.max(900, Math.round(surface.clientWidth || 900));
   canvas.height = Math.max(520, Math.round(surface.clientHeight || 520));
-  try {
-    const pageState = JSON.parse(window.sessionStorage.getItem(WHITEBOARD_PAGES_SESSION_KEY) ?? "null");
-    if (Array.isArray(pageState?.pages) && pageState.pages.length) {
-      whiteboardPages = pageState.pages.map((page, index) => ({ id: page.id || `page-${index}`, title: String(page.title || `Page ${index + 1}`).slice(0, 40), objects: Array.isArray(page.objects) ? page.objects : [] }));
-      whiteboardCurrentPageIndex = Math.min(Math.max(0, Number(pageState.currentPageIndex) || 0), whiteboardPages.length - 1);
-      whiteboardObjects = structuredClone(whiteboardPages[whiteboardCurrentPageIndex].objects);
-    } else {
-      whiteboardObjects = JSON.parse(window.sessionStorage.getItem(WHITEBOARD_OBJECT_SESSION_KEY) ?? "[]");
-      whiteboardPages = [{ ...newWhiteboardPage("Page 1"), objects: structuredClone(whiteboardObjects) }];
+  if (!canvas.closest("[data-student-whiteboard]")) {
+    try {
+      const pageState = JSON.parse(window.sessionStorage.getItem(WHITEBOARD_PAGES_SESSION_KEY) ?? "null");
+      if (Array.isArray(pageState?.pages) && pageState.pages.length) {
+        whiteboardPages = pageState.pages.map((page, index) => ({ id: page.id || `page-${index}`, title: String(page.title || `Page ${index + 1}`).slice(0, 40), backgroundSrc: page.backgroundSrc, objects: Array.isArray(page.objects) ? page.objects : [] }));
+        whiteboardCurrentPageIndex = Math.min(Math.max(0, Number(pageState.currentPageIndex) || 0), whiteboardPages.length - 1);
+        whiteboardObjects = structuredClone(whiteboardPages[whiteboardCurrentPageIndex].objects);
+      } else {
+        whiteboardObjects = JSON.parse(window.sessionStorage.getItem(WHITEBOARD_OBJECT_SESSION_KEY) ?? "[]");
+        whiteboardPages = [{ ...newWhiteboardPage("Page 1"), objects: structuredClone(whiteboardObjects) }];
+        whiteboardCurrentPageIndex = 0;
+      }
+    } catch {
+      whiteboardObjects = [];
+      whiteboardPages = [newWhiteboardPage("Page 1")];
       whiteboardCurrentPageIndex = 0;
     }
-  } catch {
-    whiteboardObjects = [];
-    whiteboardPages = [newWhiteboardPage("Page 1")];
-    whiteboardCurrentPageIndex = 0;
-  }
-  try {
-    const view = JSON.parse(window.sessionStorage.getItem(WHITEBOARD_VIEW_SESSION_KEY) ?? "{}");
-    whiteboardGridUnit = ["plain", "inch", "cm", "mm"].includes(view.gridUnit) ? view.gridUnit : "plain";
-    whiteboardRulerUnit = ["none", "english", "metric"].includes(view.rulerUnit) ? view.rulerUnit : "none";
-    whiteboardZoom = Math.min(300, Math.max(50, Number(view.zoom) || 100));
-    whiteboardRuler = view.ruler && typeof view.ruler === "object" ? { ...whiteboardRuler, ...view.ruler } : { ...whiteboardRuler, y: canvas.height - 92 };
-    whiteboardDrawingTitle = String(view.title || "Workshop Drawing").slice(0, 60);
-    whiteboardControlsDock = ["top", "left", "right", "bottom"].includes(view.controlsDock) ? view.controlsDock : "top";
-    whiteboardControlsHidden = Boolean(view.controlsHidden);
-    whiteboardPageDock = ["left", "right", "hidden"].includes(view.pageDock) ? view.pageDock : "left";
-    if (view.background) whiteboardBackground = { ...whiteboardBackground, ...view.background, element: null };
-  } catch {
-    whiteboardGridUnit = "plain";
-    whiteboardRulerUnit = "none";
-    whiteboardZoom = 100;
-    whiteboardDrawingTitle = "Workshop Drawing";
-    whiteboardControlsDock = "top";
-    whiteboardControlsHidden = false;
-    whiteboardPageDock = "left";
+    try {
+      const view = JSON.parse(window.sessionStorage.getItem(WHITEBOARD_VIEW_SESSION_KEY) ?? "{}");
+      whiteboardGridUnit = ["plain", "inch", "cm", "mm"].includes(view.gridUnit) ? view.gridUnit : "plain";
+      whiteboardRulerUnit = ["none", "english", "metric"].includes(view.rulerUnit) ? view.rulerUnit : "none";
+      whiteboardZoom = Math.min(300, Math.max(50, Number(view.zoom) || 100));
+      whiteboardRuler = view.ruler && typeof view.ruler === "object" ? { ...whiteboardRuler, ...view.ruler } : { ...whiteboardRuler, y: canvas.height - 92 };
+      whiteboardDrawingTitle = String(view.title || "Workshop Drawing").slice(0, 60);
+      whiteboardControlsDock = ["top", "left", "right", "bottom"].includes(view.controlsDock) ? view.controlsDock : "top";
+      whiteboardControlsHidden = Boolean(view.controlsHidden);
+      whiteboardPageDock = ["left", "right", "hidden"].includes(view.pageDock) ? view.pageDock : "left";
+      if (view.background) whiteboardBackground = { ...whiteboardBackground, ...view.background, element: null };
+    } catch {
+      whiteboardGridUnit = "plain";
+      whiteboardRulerUnit = "none";
+      whiteboardZoom = 100;
+      whiteboardDrawingTitle = "Workshop Drawing";
+      whiteboardControlsDock = "top";
+      whiteboardControlsHidden = false;
+      whiteboardPageDock = "left";
+    }
   }
   if (whiteboardBackground.imageSrc) {
     const backgroundImage = new Image();
@@ -12439,7 +12956,7 @@ function mountWhiteboard() {
   if (rulerSides) rulerSides.value = whiteboardRuler.sides;
   applyWhiteboardControlsLayout({ resizeCanvas: true });
   applyWhiteboardZoom(canvas);
-  if (!whiteboardObjects.length) {
+  if (!canvas.closest("[data-student-whiteboard]") && !whiteboardObjects.length) {
     let legacy = "";
     try {
       legacy = window.sessionStorage.getItem(WHITEBOARD_SESSION_KEY) ?? "";
@@ -12636,10 +13153,10 @@ function mountWhiteboard() {
       return;
     }
     pushWhiteboardHistory();
-    const color = document.querySelector("[data-whiteboard-color]")?.value ?? "#12384d", size = Number(document.querySelector("[data-whiteboard-size]")?.value ?? 6);
+    const color2 = document.querySelector("[data-whiteboard-color]")?.value ?? "#12384d", size = Number(document.querySelector("[data-whiteboard-size]")?.value ?? 6);
     const isDrawingStroke = ["pen", "calligraphy", "brush", "highlighter"].includes(tool);
     const strokeSize = tool === "highlighter" ? size * 2.5 : tool === "brush" ? size * 3 : tool === "calligraphy" ? size * 1.6 : size;
-    const object = isDrawingStroke ? createWhiteboardObject("path", { points: [point], color, size: strokeSize, opacity: tool === "highlighter" ? 0.3 : tool === "brush" ? 0.78 : 1, strokeStyle: tool }) : createWhiteboardObject(tool, { x: point.x, y: point.y, width: 1, height: 1, color, size });
+    const object = isDrawingStroke ? createWhiteboardObject("path", { points: [point], color: color2, size: strokeSize, opacity: tool === "highlighter" ? 0.3 : tool === "brush" ? 0.78 : 1, strokeStyle: tool }) : createWhiteboardObject(tool, { x: point.x, y: point.y, width: 1, height: 1, color: color2, size });
     whiteboardObjects.push(object);
     whiteboardSelectedObjectId = object.id;
     whiteboardDrawing = { tool, objectId: object.id, start: point };
@@ -13736,7 +14253,7 @@ async function handleClick(event) {
   if (action.dataset.action === "pixel-level") {
     const levels = { starter: { size: 8, bits: 1 }, creator: { size: 16, bits: 4 }, advanced: { size: 64, bits: 8 }, "full-color": { size: 64, bits: 24 } }, level = levels[action.dataset.pixelLevel];
     if (!level) return;
-    const hasWork = pixelStudio.frames.some((frame) => frame.some((color) => !color.endsWith("00")));
+    const hasWork = pixelStudio.frames.some((frame) => frame.some((color2) => !color2.endsWith("00")));
     if (hasWork && !window.confirm("Changing learning level starts a new pixel project. Continue?")) return;
     pixelStudio.size = level.size;
     pixelStudio.bits = level.bits;
@@ -13897,9 +14414,9 @@ async function handleClick(event) {
     return;
   }
   if (action.dataset.action === "pixel-select-color") {
-    const color = pixelPalette()[Number(action.dataset.pixelPaletteIndex)], input = document.querySelector("[data-pixel-color]");
-    if (input && color) {
-      input.value = color;
+    const color2 = pixelPalette()[Number(action.dataset.pixelPaletteIndex)], input = document.querySelector("[data-pixel-color]");
+    if (input && color2) {
+      input.value = color2;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     }
     return;
@@ -14031,10 +14548,10 @@ async function handleClick(event) {
       return;
     }
     new window.EyeDropper().open().then(({ sRGBHex }) => {
-      const color = document.querySelector("[data-whiteboard-color]");
-      if (color) {
-        color.value = sRGBHex;
-        color.dispatchEvent(new Event("input", { bubbles: true }));
+      const color2 = document.querySelector("[data-whiteboard-color]");
+      if (color2) {
+        color2.value = sRGBHex;
+        color2.dispatchEvent(new Event("input", { bubbles: true }));
       }
       fillWhiteboardLassoCutout(sRGBHex);
     }).catch(() => setWhiteboardStatus("Color matching canceled. The image was not changed."));
@@ -14051,11 +14568,11 @@ async function handleClick(event) {
       return;
     }
     new window.EyeDropper().open().then(({ sRGBHex }) => {
-      const color = document.querySelector("[data-whiteboard-color]");
-      if (!color) return;
-      color.value = sRGBHex;
-      color.dispatchEvent(new Event("input", { bubbles: true }));
-      color.dispatchEvent(new Event("change", { bubbles: true }));
+      const color2 = document.querySelector("[data-whiteboard-color]");
+      if (!color2) return;
+      color2.value = sRGBHex;
+      color2.dispatchEvent(new Event("input", { bubbles: true }));
+      color2.dispatchEvent(new Event("change", { bubbles: true }));
       setWhiteboardStatus(`${sRGBHex} matched from the screen.`);
     }).catch(() => setWhiteboardStatus("Eyedropper canceled. The current color was kept."));
     return;
@@ -14166,6 +14683,65 @@ async function handleClick(event) {
     setWhiteboardStatus(`CAD dimension added: ${label}. ${suggestion.tip}`);
     return;
   }
+  if (action.dataset.action === "student-load-whiteboards") {
+    const launch = action.closest("[data-student-whiteboard-launch]");
+    const status2 = launch.querySelector("[data-student-whiteboard-launch-status]");
+    action.disabled = true;
+    status2.textContent = "Loading assignments\u2026";
+    const result = await classroomLesson.workspace({ kind: "whiteboard-assignments" });
+    if (!launch.isConnected) return;
+    action.disabled = false;
+    launch.querySelector("[data-student-whiteboard-list]").innerHTML = result.ok ? result.assignments.map(({ id, title: title2 }) => `<button type="button" data-action="student-open-whiteboard" data-assignment-id="${escapeHtml2(id)}">${escapeHtml2(title2)}</button>`).join("") : "";
+    status2.textContent = !result.ok ? "Could not load whiteboard assignments." : result.assignments.length ? "" : "No whiteboards assigned yet.";
+    return;
+  }
+  if (action.dataset.action === "student-open-whiteboard") {
+    const display = document.querySelector("[data-student-whiteboard]");
+    const launch = action.closest("[data-student-whiteboard-launch]");
+    if (!display || !launch) return;
+    const status2 = launch.querySelector("[data-student-whiteboard-launch-status]");
+    const id = action.dataset.assignmentId;
+    const fetchPage = (pageIndex) => classroomLesson.workspace({ kind: "whiteboard-page", assignmentId: id, pageIndex });
+    const buttons = launch.querySelectorAll("button");
+    buttons.forEach((button) => {
+      button.disabled = true;
+    });
+    status2.textContent = "Opening your whiteboard\u2026";
+    const first = await fetchPage(0);
+    const results = first.ok ? [first, ...await Promise.all(Array.from({ length: first.pageCount - 1 }, (_, index) => fetchPage(index + 1)))] : [first];
+    if (!display.isConnected) return;
+    buttons.forEach((button) => {
+      button.disabled = false;
+    });
+    if (results.some((result) => !result.ok)) {
+      status2.textContent = "Could not open your whiteboard. Try again.";
+      return;
+    }
+    status2.textContent = "";
+    display.hidden = false;
+    whiteboardDisplayTrigger = action;
+    whiteboardObjects = [];
+    whiteboardPages = [];
+    whiteboardCurrentPageIndex = 0;
+    whiteboardBackground = { type: "white", color1: "#ffffff", color2: "#d8edf5", imageSrc: "", element: null };
+    whiteboardControlsDock = "top";
+    whiteboardControlsHidden = false;
+    whiteboardPageDock = "left";
+    whiteboardZoom = 100;
+    mountWhiteboard();
+    openWhiteboardDocument({ title: action.textContent, pages: results.map(({ page }) => page) });
+    whiteboardUndoStack = [];
+    whiteboardRedoStack = [];
+    updateWhiteboardHistoryControls();
+    studentWhiteboard = { id, revisions: results.map(({ revision }) => revision), saved: results.map(({ page: { title: title2, objects } }) => JSON.stringify({ title: title2, objects })), pending: /* @__PURE__ */ new Map() };
+    studentWhiteboardStatus("Saved");
+    display.focus();
+    return;
+  }
+  if (action.dataset.action === "student-save-whiteboard") {
+    if (studentWhiteboard) await flushStudentWhiteboard(studentWhiteboard);
+    return;
+  }
   if (action.dataset.action === "open-whiteboard") {
     const display = document.querySelector("#platform-classroom-whiteboard");
     if (display) {
@@ -14192,7 +14768,16 @@ async function handleClick(event) {
   }
   if (action.dataset.action === "close-whiteboard") {
     const display = document.querySelector("#platform-classroom-whiteboard");
-    if (display) display.hidden = true;
+    if (display?.matches("[data-student-whiteboard]") && studentWhiteboard) {
+      if (!await flushStudentWhiteboard(studentWhiteboard)) return;
+      studentWhiteboard = null;
+    }
+    if (display) {
+      display.hidden = true;
+      const review = display.querySelector("[data-whiteboard-review]");
+      if (review) review.hidden = true;
+      whiteboardClassReviewObserver?.disconnect();
+    }
     whiteboardDisplayTrigger?.focus();
     whiteboardDisplayTrigger = null;
     return;
@@ -14233,6 +14818,7 @@ async function handleClick(event) {
     openWhiteboardPage(whiteboardCurrentPageIndex + (action.dataset.action === "whiteboard-page-next" ? 1 : -1));
     return;
   }
+  if (studentWhiteboard && ["add", "duplicate", "rename", "rename-save", "left", "right", "delete"].some((operation) => action.dataset.action === `whiteboard-page-${operation}`)) return;
   if (action.dataset.action === "whiteboard-page-add") {
     syncCurrentWhiteboardPage();
     whiteboardPages.push(newWhiteboardPage());
@@ -14339,6 +14925,101 @@ async function handleClick(event) {
     refreshCurrentClassPlan();
     return;
   }
+  if (action.dataset.action === "whiteboard-save-assignment") {
+    const panel2 = action.closest("[data-whiteboard-assignments]");
+    const status2 = panel2.querySelector("[data-whiteboard-assignment-status]");
+    const title2 = document.querySelector("[data-whiteboard-title]")?.value.trim();
+    if (!title2) {
+      status2.textContent = "Enter a board name before saving an assignment.";
+      return;
+    }
+    syncCurrentWhiteboardPage();
+    const snapshot = structuredClone(whiteboardPages);
+    const pages = snapshot.map(({ title: title3, objects }) => ({ title: title3, objects }));
+    if (pages.length > 20) {
+      status2.textContent = "This assignment is too large. Use up to 20 simple pages, or save it as a local board.";
+      return;
+    }
+    action.disabled = true;
+    const classId = panel2.dataset.classId;
+    status2.textContent = "Saving assignment\u2026";
+    let result;
+    try {
+      for (const [index, page] of snapshot.entries()) {
+        const backgroundId = await uploadWhiteboardAssignmentImage(page.backgroundSrc, classId);
+        if (backgroundId) pages[index].backgroundId = backgroundId;
+        for (const object of pages[index].objects) {
+          if (object.type !== "image" || !object.src) continue;
+          object.mediaId = await uploadWhiteboardAssignmentImage(object.src, classId);
+          delete object.src;
+        }
+      }
+      if (!panel2.isConnected) return;
+      if (new TextEncoder().encode(JSON.stringify(pages)).length > 24e3) {
+        throw new Error("This assignment has too many editable objects. Try assigning fewer slides at a time.");
+      }
+      result = await classroomLesson.saveWorkspace({ kind: "whiteboard-assignments", classId, title: title2, pages });
+    } catch (error) {
+      action.disabled = false;
+      status2.textContent = error.message;
+      return;
+    }
+    if (!panel2.isConnected) return;
+    action.disabled = false;
+    if (!result.ok) {
+      status2.textContent = "Could not save this assignment. Try again.";
+      return;
+    }
+    const picker = panel2.querySelector("[data-whiteboard-assignment-picker]");
+    picker.add(new Option(result.assignment.title, result.assignment.id, true, true), 1);
+    picker.disabled = false;
+    panel2.querySelector('[data-action="whiteboard-open-assignment"]').disabled = false;
+    panel2.querySelector('[data-action="whiteboard-review-assignment"]').disabled = false;
+    status2.textContent = "Saved to Assigned Whiteboards for this class.";
+    return;
+  }
+  if (["whiteboard-list-assignments", "whiteboard-open-assignment", "whiteboard-review-assignment"].includes(action.dataset.action)) {
+    const panel2 = action.closest("[data-whiteboard-assignments]");
+    const status2 = panel2.querySelector("[data-whiteboard-assignment-status]");
+    const picker = panel2.querySelector("[data-whiteboard-assignment-picker]");
+    const open = panel2.querySelector('[data-action="whiteboard-open-assignment"]');
+    const classId = panel2.dataset.classId;
+    const listing = action.dataset.action === "whiteboard-list-assignments";
+    const reviewing = action.dataset.action === "whiteboard-review-assignment";
+    const reviewButton = panel2.querySelector('[data-action="whiteboard-review-assignment"]');
+    const assignmentId = picker.value;
+    if (!listing && !assignmentId) {
+      status2.textContent = "Choose an assignment first.";
+      return;
+    }
+    action.disabled = true;
+    status2.textContent = listing ? "Loading assigned whiteboards\u2026" : "Opening assigned whiteboard\u2026";
+    const result = await classroomLesson.workspace(listing ? { kind: "whiteboard-assignments", classId } : { kind: reviewing ? "whiteboard-gallery" : "whiteboard-template", classId, assignmentId });
+    if (!panel2.isConnected) return;
+    action.disabled = false;
+    if (!result.ok) {
+      status2.textContent = "Could not load from the classroom service. Try again.";
+      return;
+    }
+    if (listing) {
+      picker.replaceChildren(new Option("Choose an assignment", ""), ...result.assignments.map(({ title: title2, id }) => new Option(title2, id)));
+      picker.disabled = open.disabled = reviewButton.disabled = !result.assignments.length;
+      status2.textContent = result.assignments.length ? "" : "No whiteboards assigned to this class yet.";
+    } else if (reviewing) {
+      whiteboardClassReviewObserver?.disconnect();
+      whiteboardClassReviewObserver = showWhiteboardClassReview(panel2, assignmentId, result);
+      status2.textContent = "";
+    } else {
+      if (panel2.closest("#platform-classroom-whiteboard").hidden) return;
+      if (!window.confirm("Open a working copy of this assignment? Save your current board first if you want to keep it.")) {
+        status2.textContent = "Current board kept.";
+        return;
+      }
+      openWhiteboardDocument(result.board);
+      status2.textContent = "Working copy opened. Changes here stay in your whiteboard.";
+    }
+    return;
+  }
   if (action.dataset.action === "whiteboard-load") {
     const id = document.querySelector("[data-whiteboard-saved]")?.value;
     const board = readWhiteboardLibrary().find((item) => item.id === id);
@@ -14346,54 +15027,7 @@ async function handleClick(event) {
       setWhiteboardStatus("Choose a saved board to load.");
       return;
     }
-    pushWhiteboardHistory();
-    if (Array.isArray(board.pages) && board.pages.length) {
-      whiteboardPages = structuredClone(board.pages);
-      whiteboardCurrentPageIndex = Math.min(Math.max(0, Number(board.currentPageIndex) || 0), whiteboardPages.length - 1);
-      whiteboardObjects = structuredClone(whiteboardPages[whiteboardCurrentPageIndex].objects ?? []);
-    } else {
-      whiteboardObjects = Array.isArray(board.objects) && board.objects.length ? structuredClone(board.objects) : [createWhiteboardObject("image", { x: 0, y: 0, width: whiteboardCanvas().width, height: whiteboardCanvas().height, src: board.image })];
-      whiteboardPages = [{ ...newWhiteboardPage("Page 1"), objects: structuredClone(whiteboardObjects) }];
-      whiteboardCurrentPageIndex = 0;
-    }
-    whiteboardGridUnit = ["plain", "inch", "cm", "mm"].includes(board.gridUnit) ? board.gridUnit : "plain";
-    whiteboardBackground = { type: "white", color1: "#ffffff", color2: "#d8edf5", imageSrc: "", element: null, ...board.background ?? {} };
-    if (whiteboardBackground.imageSrc) {
-      const backgroundImage = new Image();
-      backgroundImage.onload = () => {
-        whiteboardBackground.element = backgroundImage;
-        renderWhiteboardObjects();
-      };
-      backgroundImage.src = whiteboardBackground.imageSrc;
-    }
-    whiteboardRulerUnit = ["none", "english", "metric"].includes(board.rulerUnit) ? board.rulerUnit : "none";
-    whiteboardRuler = board.ruler && typeof board.ruler === "object" ? { ...whiteboardRuler, ...board.ruler } : whiteboardRuler;
-    whiteboardDrawingTitle = board.title || "Workshop Drawing";
-    const gridControl = document.querySelector("[data-whiteboard-grid]");
-    const rulerControl = document.querySelector("[data-whiteboard-ruler]");
-    const rulerSides = document.querySelector("[data-whiteboard-ruler-sides]");
-    if (gridControl) gridControl.value = whiteboardGridUnit;
-    if (rulerControl) rulerControl.value = whiteboardRulerUnit;
-    if (rulerSides) rulerSides.value = whiteboardRuler.sides;
-    whiteboardSelectedObjectId = "";
-    renderWhiteboardPageStrip();
-    hydrateWhiteboardImages(() => {
-      renderWhiteboardObjects();
-      saveWhiteboard();
-    });
-    renderWhiteboardObjects();
-    const title2 = document.querySelector("[data-whiteboard-title]");
-    if (title2) title2.value = board.title;
-    const scheduleType = document.querySelector("[data-whiteboard-schedule-type]");
-    const weekday = document.querySelector("[data-whiteboard-day]");
-    const date = document.querySelector("[data-whiteboard-date]");
-    const studentDisplay = document.querySelector("[data-whiteboard-student-display]");
-    if (scheduleType) scheduleType.value = board.scheduleType === "date" ? "date" : board.scheduleType === "weekly" && board.day && board.day !== "any" ? "weekly" : "none";
-    if (weekday && board.day && board.day !== "any") weekday.value = board.day;
-    if (date) date.value = board.date ?? "";
-    if (studentDisplay) studentDisplay.checked = board.studentDisplay === true;
-    if (scheduleType) scheduleType.dispatchEvent(new Event("change", { bubbles: true }));
-    setWhiteboardStatus(`Loaded \u201C${board.title}\u201D.`);
+    openWhiteboardDocument(board);
     return;
   }
   if (action.dataset.action === "whiteboard-delete") {
@@ -15543,6 +16177,10 @@ function render() {
   if (allowedRoute !== requestedRoute) return navigate(allowedRoute, { replace: true });
   clearStudentDashboardDemo?.();
   closeGoogleAssignmentPreview();
+  if (studentWhiteboard) {
+    window.clearTimeout(studentWhiteboard.timer);
+    studentWhiteboard = null;
+  }
   root.innerHTML = viewForRoute(allowedRoute, state);
   loadVisibleMissionPreviews();
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
@@ -16015,7 +16653,7 @@ root.addEventListener("drop", (event) => {
   });
   region.outerHTML = classResourceTeacherMarkup(classId);
 });
-root.addEventListener("change", (event) => {
+root.addEventListener("change", async (event) => {
   const studentPicker = event.target.closest("[data-entry-student-picker]");
   if (studentPicker) {
     const form = studentPicker.form;
@@ -16048,13 +16686,13 @@ root.addEventListener("change", (event) => {
     const nameplate = studentNameplateControl.closest("[data-student-nameplate]");
     const font = nameplate?.querySelector('[data-student-nameplate-control="font"]')?.value || "slab";
     const background = nameplate?.querySelector('[data-student-nameplate-control="background"]')?.value || "cream";
-    const color = nameplate?.querySelector('[data-student-nameplate-control="color"]')?.value || "#173247";
-    if (!nameplate || !STUDENT_NAMEPLATE_FONTS.includes(font) || !STUDENT_NAMEPLATE_BACKGROUNDS.includes(background) || !/^#[0-9a-f]{6}$/i.test(color)) return;
+    const color2 = nameplate?.querySelector('[data-student-nameplate-control="color"]')?.value || "#173247";
+    if (!nameplate || !STUDENT_NAMEPLATE_FONTS.includes(font) || !STUDENT_NAMEPLATE_BACKGROUNDS.includes(background) || !/^#[0-9a-f]{6}$/i.test(color2)) return;
     STUDENT_NAMEPLATE_FONTS.forEach((value) => nameplate.classList.remove(`platform-student-nameplate-font-${value}`));
     STUDENT_NAMEPLATE_BACKGROUNDS.forEach((value) => nameplate.classList.remove(`platform-student-nameplate-bg-${value}`));
     nameplate.classList.add(`platform-student-nameplate-font-${font}`, `platform-student-nameplate-bg-${background}`);
-    nameplate.style.setProperty("--student-name-color", color);
-    writeStudentNameplate(nameplate.dataset.studentId, { font, background, color });
+    nameplate.style.setProperty("--student-name-color", color2);
+    writeStudentNameplate(nameplate.dataset.studentId, { font, background, color: color2 });
     return;
   }
   const activityTitle = event.target.closest?.("[data-activity-directions-title]");
@@ -16144,7 +16782,7 @@ root.addEventListener("change", (event) => {
   const pixelBits = event.target.closest("[data-pixel-bits]");
   if (pixelBits) {
     pixelStudio.bits = Number(pixelBits.value);
-    pixelStudio.frames = pixelStudio.frames.map((frame) => frame.map((color) => color.endsWith("00") ? color : nearestPixelColor(color)));
+    pixelStudio.frames = pixelStudio.frames.map((frame) => frame.map((color2) => color2.endsWith("00") ? color2 : nearestPixelColor(color2)));
     pixelStudio.pixels = [...pixelStudio.frames[pixelStudio.frameIndex]];
     renderPixelStudio();
     return;
@@ -16153,7 +16791,7 @@ root.addEventListener("change", (event) => {
   if (paletteColor) {
     const index = Number(paletteColor.dataset.pixelPaletteColor), oldColor = pixelPalette()[index], newColor = paletteColor.value;
     pixelStudio.palette[index] = newColor;
-    pixelStudio.frames = pixelStudio.frames.map((frame) => frame.map((color) => color === oldColor ? newColor : color));
+    pixelStudio.frames = pixelStudio.frames.map((frame) => frame.map((color2) => color2 === oldColor ? newColor : color2));
     pixelStudio.pixels = [...pixelStudio.frames[pixelStudio.frameIndex]];
     const drawingColor = document.querySelector("[data-pixel-color]");
     if (drawingColor?.value.toLowerCase() === oldColor.toLowerCase()) drawingColor.value = newColor;
@@ -16429,6 +17067,45 @@ root.addEventListener("change", (event) => {
     const dateLabel = document.querySelector("[data-whiteboard-date-label]");
     if (weekdayLabel) weekdayLabel.hidden = !usesWeekday;
     if (dateLabel) dateLabel.hidden = !usesDate;
+    return;
+  }
+  const powerPoint = event.target.closest("[data-whiteboard-pptx]");
+  if (powerPoint) {
+    const file = powerPoint.files?.[0];
+    powerPoint.value = "";
+    if (!file || !window.confirm("Open this PowerPoint as a new board? Save your current board first if you want to keep it.")) return;
+    powerPoint.disabled = true;
+    setWhiteboardStatus("Opening PowerPoint\u2026");
+    try {
+      const board = await importWhiteboardPptx(file);
+      if (!powerPoint.isConnected || powerPoint.closest("[hidden]")) return;
+      openWhiteboardDocument(board);
+      const skipped = board.skipped ? ` ${board.skipped} unsupported items were skipped.` : "";
+      setWhiteboardStatus(`Opened ${board.pages.length} editable slides. Review fonts and layout before assigning.${skipped}`);
+    } catch (error) {
+      setWhiteboardStatus(error.message || "Could not open this PowerPoint deck.");
+    } finally {
+      powerPoint.disabled = false;
+    }
+    return;
+  }
+  const whiteboardPdf = event.target.closest("[data-whiteboard-pdf]");
+  if (whiteboardPdf) {
+    const file = whiteboardPdf.files?.[0];
+    whiteboardPdf.value = "";
+    if (!file || !window.confirm("Open this PDF as a new board? Save your current board first if you want to keep it.")) return;
+    whiteboardPdf.disabled = true;
+    setWhiteboardStatus("Opening PDF\u2026");
+    try {
+      const board = await importWhiteboardPdf(file);
+      if (!whiteboardPdf.isConnected || whiteboardPdf.closest("[hidden]")) return;
+      openWhiteboardDocument(board);
+      setWhiteboardStatus("PDF opened. Add your work on top or save the board as a class assignment.");
+    } catch (error) {
+      setWhiteboardStatus(error.message || "Could not open this PDF.");
+    } finally {
+      whiteboardPdf.disabled = false;
+    }
     return;
   }
   const whiteboardImage = event.target.closest("[data-whiteboard-image]");

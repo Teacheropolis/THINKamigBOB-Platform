@@ -36,6 +36,56 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     const request = (session, query = {}, input = null) => classroomMissionWorkspace({
       db, repository, session, method: input ? "POST" : "GET", query: new URLSearchParams(query), input, now,
     });
+    sql.exec(readFileSync(new URL("../../platform/integrations/cloudflare/auth-migrations/0015_whiteboard_assignments.sql", import.meta.url), "utf8"));
+    const template = { title: "My Build", objects: [] };
+    const templates = [template, { title: "How It Works", objects: [] }, { title: "What I’d Improve", objects: [] }];
+    const { assignment: board } = await request(owner, {}, {
+      kind: "whiteboard-assignments", classId: "one", title: "Bridge", pages: templates,
+    });
+    const pageQuery = { kind: "whiteboard-page", assignmentId: board.id, pageIndex: 0 };
+    const galleryQuery = { kind: "whiteboard-gallery", classId: "one", assignmentId: board.id };
+    assert.deepEqual((await request(amy, pageQuery)).page, template);
+    const templateQuery = { kind: "whiteboard-template", classId: "one", assignmentId: board.id };
+    assert.deepEqual((await request(owner, templateQuery)).board, { title: "Bridge", pages: templates });
+    await assert.rejects(request(amy, templateQuery), { status: 403 });
+    await assert.rejects(request(other, templateQuery), { status: 403 });
+    await assert.rejects(request(cy, pageQuery), { status: 404 });
+    await assert.rejects(request(amy, galleryQuery), { status: 403 });
+    await assert.rejects(request(other, galleryQuery), { status: 403 });
+    const save = { ...pageQuery, revision: 0, page: { ...template, title: "My beam bridge" }, studentId: "bo" };
+    assert.equal((await request(amy, {}, save)).revision, 1);
+    await assert.rejects(request(amy, {}, save), { status: 409 });
+    assert.deepEqual((await request({ role: "student", id: "bo", classId: "one" }, pageQuery)).page, template);
+    const bo = { role: "student", id: "bo", classId: "one" };
+    for (const student of [amy, bo]) {
+      for (const [pageIndex, page] of templates.entries()) {
+        if (student === amy && pageIndex === 0) continue;
+        const work = { ...page, objects: [{ type: "text", text: `${student.id} page ${pageIndex + 1}` }] };
+        assert.equal((await request(student, {}, { ...save, pageIndex, page: work })).revision, 1);
+        assert.deepEqual((await request(student, { ...pageQuery, pageIndex })).page, work);
+      }
+    }
+    const gallery = await request(owner, galleryQuery);
+    assert.deepEqual(gallery.students.map(({ name, saves }) => [name, saves.length]), [["Amy", 3], ["Bo", 3]]);
+    assert.equal((await request(owner, { ...pageQuery, classId: "one", studentId: "amy" })).page.title, "My beam bridge");
+
+    const backgroundId = "a".repeat(64);
+    const pdfInput = { kind: "whiteboard-assignments", classId: "one", title: "PDF",
+      pages: [{ ...template, backgroundId, objects: [{ type: "image", mediaId: backgroundId }] }] };
+    await assert.rejects(request(owner, {}, pdfInput), { status: 503 });
+    const { assignment: pdfBoard } = await classroomMissionWorkspace({
+      db, repository, session: owner, method: "POST", input: pdfInput, now,
+      bucket: { head: async (key) => key === `whiteboards/one/${backgroundId}.jpg` ? {} : null },
+    });
+    const pdfPageQuery = { ...pageQuery, assignmentId: pdfBoard.id };
+    const { backgroundSrc, objects: [image] } = (await request(amy, pdfPageQuery)).page;
+    assert.equal(image.src, backgroundSrc);
+    assert.equal(image.mediaId, undefined);
+    assert.match(backgroundSrc, /kind=whiteboard-background&classId=one&/);
+    await request(amy, {}, { ...pdfPageQuery, revision: 0, page: { ...template, backgroundSrc: "https://example.com" } });
+    assert.equal((await request(amy, pdfPageQuery)).page.backgroundSrc, backgroundSrc);
+    await assert.rejects(request(cy, pdfPageQuery), { status: 404 });
+
     const days = Object.fromEntries(CAPTAINS_LOG_WEEKDAYS.map((day, index) => [day, {
       enabled: index === 0, assignment: day, promptId: CAPTAINS_LOG_PRESET_PROMPTS[index].id, prompt: CAPTAINS_LOG_PRESET_PROMPTS[index].prompt,
     }]));

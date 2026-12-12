@@ -1678,6 +1678,11 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 .platform-whiteboard-more-panel .platform-whiteboard-text-label,
 .platform-whiteboard-more-panel .platform-whiteboard-object-actions,
 .platform-whiteboard-more-panel .platform-whiteboard-lasso-actions { grid-column: 1 / -1; }
+.platform-whiteboard-assignments { margin-block: .4rem; padding: .55rem .65rem; border: 1px solid var(--platform-border); border-radius: .65rem; background: #eef6f7; }
+.platform-whiteboard-assignments summary { cursor: pointer; font-weight: 800; }
+.platform-whiteboard-assignment-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin-block-start: .65rem; }
+.platform-whiteboard-assignment-actions label { display: grid; flex: 1 1 12rem; gap: .2rem; }
+.platform-whiteboard-assignments [role="status"]:empty { display: none; }
 .platform-whiteboard-library { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: end; gap: 0.4rem 0.5rem; padding: 0.45rem 0.55rem; border: 1px solid var(--platform-border); border-radius: 0.65rem; background: #f7fbfc; }
 .platform-whiteboard-library label { display: grid; min-width: 0; gap: 0.15rem; font-size: var(--platform-small-text); font-weight: 800; }
 .platform-whiteboard-library .platform-whiteboard-library-primary { grid-column: span 4; }
@@ -3872,3 +3877,26 @@ strong[data-current-class-code],
 .platform-assignment-page[aria-expanded="true"] {
   grid-column: 1 / -1;
 }
+
+.platform-whiteboard-class-gallery { display: grid; gap: .6rem; max-height: 32vh; overflow: auto; }
+.platform-whiteboard-class-row { display: grid; grid-template-columns: minmax(6rem, 11rem) 1fr; gap: .5rem; align-items: start; }
+.platform-whiteboard-class-row > div { display: flex; flex-wrap: wrap; gap: .4rem; }
+.platform-whiteboard-class-row button { display: grid; gap: .25rem; max-width: 12rem; text-align: left; }
+.platform-whiteboard-class-row canvas, .platform-whiteboard-review-page canvas { max-width: 100%; height: auto; border: 1px solid var(--platform-border); }
+.platform-whiteboard-review-page { margin: .65rem 0; }
+.platform-whiteboard-review-page canvas { max-height: 36vh; object-fit: contain; }
+
+[data-student-whiteboard] .platform-whiteboard-library,
+[data-student-whiteboard] [data-action="whiteboard-show-students"],
+[data-student-whiteboard] [data-action="whiteboard-page-add"],
+[data-student-whiteboard] [data-action="whiteboard-page-duplicate"],
+[data-student-whiteboard] [data-action="whiteboard-page-rename"],
+[data-student-whiteboard] [data-action="whiteboard-page-delete"],
+[data-student-whiteboard] .platform-whiteboard-page-order { display: none; }
+.platform-whiteboard-save-state { grid-area: status; justify-self: end; z-index: 1; }
+[data-student-whiteboard] .platform-whiteboard-status { justify-self: start; }
+[data-student-whiteboard-list] { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .45rem; }
+
+.platform-whiteboard-review-overlay { position: absolute; inset: 1rem; z-index: 350; padding: clamp(.65rem, 2vw, 1.5rem); overflow: auto; border: 2px solid var(--platform-blue-dark); border-radius: .75rem; background: #f7fbfc; }
+.platform-whiteboard-review-overlay[hidden] { display: none; }
+.platform-whiteboard-review-overlay > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; }

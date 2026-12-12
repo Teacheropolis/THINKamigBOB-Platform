@@ -1,3 +1,4 @@
+import { classroomWhiteboardAssignments } from "./classroom-whiteboard-assignments.mjs";
 import { classroomToolsPatch } from "../../scripts/classroom-tools.mjs";
 import { selectedSidePathActivities, sidePathActivityKey } from "../../scripts/side-path-catalog.mjs";
 import {
@@ -90,7 +91,7 @@ export async function requireStudentMembership(db, session) {
   if (!member) failure("active-student-required", 403);
 }
 
-export async function classroomMissionWorkspace({ db, repository, session, method, query, input, now }) {
+export async function classroomMissionWorkspace({ db, bucket, repository, session, method, query, input, now }) {
   if (!session || !["student", "teacher"].includes(session.role)) failure("authenticated-classroom-session-required", 401);
   const classId = session.role === "student" ? session.classId : (method === "GET" ? query.get("classId") : input?.classId);
   if (!classId) failure("class-not-selected");
@@ -99,6 +100,11 @@ export async function classroomMissionWorkspace({ db, repository, session, metho
   }
 
   if (session.role === "student") await requireStudentMembership(db, session);
+
+  const workspaceKind = method === "GET" ? query.get("kind") : input?.kind;
+  if (["whiteboard-assignments", "whiteboard-gallery", "whiteboard-page", "whiteboard-template"].includes(workspaceKind)) {
+    return classroomWhiteboardAssignments({ db, bucket, session, classId, method, query, input, now });
+  }
 
   if (method === "GET" && query.get("kind") === "google-assignments") {
     const reader = typeof db.withSession === "function" ? db.withSession("first-primary") : db;

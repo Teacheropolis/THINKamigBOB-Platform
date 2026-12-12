@@ -1,3 +1,4 @@
+import { whiteboardBackgroundMedia } from "./whiteboard-background-media.mjs";
 import { studentEvidenceMedia } from "./student-evidence-media.mjs";
 import { classroomMissionWorkspace } from "./classroom-mission-workspace.mjs";
 import { createPlatformAuthD1Repository, PLATFORM_SESSION_COOKIE } from "./platform-auth-d1-repository.mjs";
@@ -177,11 +178,13 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
         }
 
         if (path === EVIDENCE_MEDIA_PATH && ["GET", "PUT"].includes(request.method)) {
-          return await studentEvidenceMedia({ db: env.AUTH_DB, bucket: env.STUDENT_EVIDENCE_MEDIA, repository, session, request });
+          const media = new URL(request.url).searchParams.get("kind") === "whiteboard-background"
+            ? whiteboardBackgroundMedia : studentEvidenceMedia;
+          return await media({ db: env.AUTH_DB, bucket: env.STUDENT_EVIDENCE_MEDIA, repository, session, request });
         }
 
         if (path === MISSION_WORKSPACE_PATH && ["GET", "POST"].includes(request.method)) {
-          const result = await classroomMissionWorkspace({ db: env.AUTH_DB, repository, session,
+          const result = await classroomMissionWorkspace({ db: env.AUTH_DB, bucket: env.STUDENT_EVIDENCE_MEDIA, repository, session,
             method: request.method, query: new URL(request.url).searchParams,
             input: request.method === "POST" ? await body(request) : null, now: now() });
           if (session?.role === "student" && result.settings) result.evidenceMediaAvailable = Boolean(env.STUDENT_EVIDENCE_MEDIA);
