@@ -3986,3 +3986,22 @@ strong[data-current-class-code],
   background: var(--platform-ink, #153955);
   color: #fff;
 }
+
+.platform-google-assignment-opened {
+  color: #17633c;
+  font-weight: 700;
+}
+.platform-teacher-google-assignments .platform-drive-paste-field {
+  display: grid;
+  gap: .35rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.platform-drive-paste-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  overflow-wrap: anywhere;
+}

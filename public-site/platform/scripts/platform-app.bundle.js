@@ -6814,14 +6814,15 @@ function teacherGoogleAssignmentsMarkup(classId, className) {
     <details class="platform-drive-copy-guide" open>
       <summary>How to copy student file links</summary>
       <ol>
-        <li><strong>Open your class in Google Classroom.</strong>
-          <div class="platform-drive-copy-example" aria-hidden="true">Google Classroom \u2192 Classwork</div>
-          <p>Open the <strong>Classwork</strong> tab to find the assignment.</p></li>
+        <li><strong>Find the assignment folder.</strong>
+          <div class="platform-drive-copy-example" aria-hidden="true">Google Classroom \u2192 Your class \u2192 Classwork \u2192 Assignment \u2192 View assignment</div>
+          <p>In Google Classroom, open your class and click <strong>Classwork</strong>. Click the assignment title, then <strong>View assignment</strong>. If you see a <strong>Drive folder</strong> link on the student work page, open it.</p>
+          <p>If you don\u2019t see that link, open <strong>Google Drive \u2192 My Drive \u2192 Classroom</strong>. Open the folder named for your class, then the folder named for the assignment.</p></li>
         <li><strong>Open the assignment and copy the student links.</strong>
           <div class="platform-drive-copy-example">Example assignment link<br><u>Bridge Design</u> \u2192 View assignment \u2192 \u{1F4C1} Drive folder
             <div class="platform-drive-file-example"><span class="platform-drive-document-icon" aria-hidden="true"></span><span><strong>28Avery Rivera</strong> - Bridge Design</span></div>
           </div>
-          <p>Click the assignment link and open its <strong>Drive folder</strong>. In Chrome, click a student file in the folder, then press <kbd>Ctrl+A</kbd> to select all files and <kbd>Ctrl+C</kbd> to copy their names and links. On a Mac, use <kbd>\u2318A</kbd> and <kbd>\u2318C</kbd>.</p></li>
+          <p>In the assignment folder, click a student file in Chrome, then press <kbd>Ctrl+A</kbd> to select all files and <kbd>Ctrl+C</kbd> to copy their names and links. On a Mac, use <kbd>\u2318A</kbd> and <kbd>\u2318C</kbd>.</p></li>
         <li><strong>Paste the links and review matches.</strong>
           <div class="platform-drive-copy-example" aria-hidden="true">Paste from Drive \u2192 Review Matches</div>
           <p>Return here and click <strong>Paste from Drive</strong>. Press <kbd>Ctrl+V</kbd> or <kbd>\u2318V</kbd>. Choose Google Docs or Google Slides, then click <strong>Review Matches</strong>.</p></li>
@@ -6835,7 +6836,9 @@ function teacherGoogleAssignmentsMarkup(classId, className) {
     </details>
     <button type="button" data-action="load-google-assignments">Load Class Roster</button>
     <form data-form="import-google-assignments" hidden>
-      <label>Paste from Drive<textarea name="assignmentExport" rows="4" required placeholder="Paste the student files you copied in Drive, or paste your Student Copies export."></textarea></label>
+      <label class="platform-drive-paste-field">Paste from Drive
+        <textarea name="assignmentExport" rows="4" required placeholder="Paste student file links here."></textarea>
+      </label>
       <label>File type in Drive (for links copied from Drive)<select name="driveType"><option value="">Choose a file type</option><option value="document">Google Docs</option><option value="presentation">Google Slides</option></select></label>
       <button type="submit">Review Matches</button>
       <div data-google-assignment-matches></div>
@@ -6882,9 +6885,10 @@ async function loadTeacherGoogleAssignments(panel2) {
     const fileId = new URL(file).pathname.split("/")[3];
     const canPreviewPages = /^https:\/\/docs\.google\.com\/(document|presentation)\//.test(file);
     const opened = new Date(lastOpenedAt);
-    const activity = Number.isFinite(lastOpenedAt) && Number.isFinite(opened.getTime()) ? `Last opened from THINKamigBOB <time datetime="${opened.toISOString()}">${escapeHtml2(opened.toLocaleString(void 0, { dateStyle: "medium", timeStyle: "short" }))}</time>` : lastOpenedAt === null ? "No opens from THINKamigBOB recorded" : "Open activity unavailable";
+    const hasRecordedOpen = Number.isFinite(lastOpenedAt) && Number.isFinite(opened.getTime());
+    const activity = hasRecordedOpen ? `Last opened from THINKamigBOB <time datetime="${opened.toISOString()}">${escapeHtml2(opened.toLocaleString(void 0, { dateStyle: "medium", timeStyle: "short" }))}</time>` : lastOpenedAt === null ? "No opens from THINKamigBOB recorded" : "Open activity unavailable";
     return `<li><strong>${escapeHtml2(student)}</strong> \xB7 ${escapeHtml2(title2)}
-      <div>${activity}</div>
+      <div${hasRecordedOpen ? ' class="platform-google-assignment-opened"' : ""}>${activity}</div>
       <a href="${escapeHtml2(file)}" target="_blank" rel="noopener noreferrer">Open in Google</a>
       ${canPreviewPages ? `<button type="button" data-action="preview-google-assignment" data-file-id="${escapeHtml2(fileId)}">Load or Refresh Pages</button>` : ""}
       <div data-google-assignment-preview></div></li>`;
