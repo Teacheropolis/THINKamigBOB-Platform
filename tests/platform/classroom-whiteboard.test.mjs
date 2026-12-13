@@ -59,8 +59,8 @@ test("whiteboard supports reusable boards, images, export, and presentation", ()
 });
 
 test("whiteboard accepts copied images from the system clipboard", () => {
-  for (const text of ["Paste copied image", "Copied image pasted onto the board", "Ctrl+V", "Command+V"]) assert.match(app, new RegExp(text.replace(/[+]/g, "\\+")));
-  assert.match(app, /navigator\.clipboard\?\.read/);
+  for (const text of ["Copied image pasted onto the board", "Ctrl+V", "Command+V"]) assert.match(app, new RegExp(text.replace(/[+]/g, "\\+")));
+  assert.doesNotMatch(app, /data-action="whiteboard-paste-system-image"/);
   assert.match(app, /document\.addEventListener\("paste"/);
   assert.match(app, /event\.clipboardData\?\.items/);
   assert.match(app, /item\.type\.startsWith\("image\/"\)/);
@@ -148,7 +148,7 @@ test("compact menus keep drawing tools available", () => {
   assert.match(css, /\.platform-whiteboard-rich-editor/);
   assert.match(app, /addMenu\(rail, "Measure and grid", \[\.\.\.children\("\[data-whiteboard-measure-panel\]"\), field\("grid"\), field\("ruler"\)/);
   assert.match(app, /addMenu\(top, "Edit", \[\.\.\.history/);
-  assert.match(app, /addMenu\(top, "Format", \[color, fill, textSize, \.\.\.textStyle/);
+  assert.match(app, /addMenu\(top, "Format", \[textSize, \.\.\.textStyle/);
   assert.match(app, /--quick-menu-left/);
   assert.match(app, /--quick-menu-top/);
   assert.match(app, /bounds\.bottom \+ 2/);
@@ -238,7 +238,7 @@ test("top toolbar groups presentation commands and puts drawing tools on the rig
   const setup = app.slice(app.indexOf("function installCompactWhiteboardToolbar"), app.indexOf("function openWhiteboardAssignmentMenu"));
   const categories = [...setup.matchAll(/addMenu\(top, "([^"]+)"/g)].map(([, label]) => label);
   assert.deepEqual(categories, ["File", "Edit", "View", "Insert", "Format", "Slide", "Arrange", "Tools", "Extensions", "Help"]);
-  assert.match(setup, /addMenu\(top, "Insert", \[button\("Text Box", "whiteboard-activate-text"\), \.\.\.imageTools/);
+  assert.match(setup, /addMenu\(top, "Insert", \[pasteTip, button\("Text Box", "whiteboard-activate-text"\), \.\.\.imageTools/);
   assert.match(setup, /addMenu\(rail, "Measure and grid"/);
   assert.match(setup, /addMenu\(rail, "Pen and highlighter"/);
   assert.match(setup, /addMenu\(rail, "Eraser"/);
@@ -471,7 +471,6 @@ test("whiteboard lasso isolates work, removes its background, and downloads PNG"
 test("remove background lives under More and the toolbar offers saved board backgrounds", () => {
   const morePanel = app.match(/data-whiteboard-more-panel[^>]*>([\s\S]*?)<\/div><\/details>/)?.[1] ?? "";
   assert.match(morePanel, /data-action="whiteboard-remove-selection-background"/);
-  assert.match(morePanel, /data-action="whiteboard-paste-system-image"/);
   for (const text of ["Background", "Plain white", "Solid color", "Gradient", "Background image", "Apply Background"]) assert.match(app, new RegExp(text));
   assert.match(app, /data-whiteboard-background-type/);
   assert.match(app, /createLinearGradient/);

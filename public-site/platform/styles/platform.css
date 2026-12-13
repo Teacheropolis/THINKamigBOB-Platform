@@ -4355,3 +4355,10 @@ summary.platform-panel-summary-subtitle {
   font-weight: 800;
   line-height: 1;
 }
+
+.platform-whiteboard-insert-tip {
+  margin: 0;
+  padding: .35rem .45rem;
+  border-bottom: 1px solid var(--platform-border);
+  font-size: calc(var(--platform-small-text) + 2pt);
+}

@@ -7805,7 +7805,7 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
           <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="laser-dimension">Laser measure \u2014 select 2 points</button>
         </div></details>
         <details class="platform-whiteboard-quick-menu"><summary><span aria-hidden="true">\u263A</span><small>Emoji</small></summary><div data-whiteboard-emoji-panel></div></details>
-        <details class="platform-whiteboard-quick-menu" data-whiteboard-more-menu><summary><span aria-hidden="true">\u2022\u2022\u2022</span><small>More</small></summary><div class="platform-whiteboard-more-panel" data-whiteboard-more-panel><button type="button" data-action="whiteboard-open-pixel-studio">\u25A6 Pixel Studio</button><button type="button" data-action="whiteboard-paste-system-image">Paste copied image</button><button type="button" data-action="whiteboard-remove-selection-background" title="Remove the background from the selected image">Remove Background</button></div></details>
+        <details class="platform-whiteboard-quick-menu" data-whiteboard-more-menu><summary><span aria-hidden="true">\u2022\u2022\u2022</span><small>More</small></summary><div class="platform-whiteboard-more-panel" data-whiteboard-more-panel><button type="button" data-action="whiteboard-open-pixel-studio">\u25A6 Pixel Studio</button><button type="button" data-action="whiteboard-remove-selection-background" title="Remove the background from the selected image">Remove Background</button></div></details>
         <button type="button" data-action="whiteboard-keyboard-help" title="Show keyboard and Chromebook shortcuts"><span aria-hidden="true">?</span><small>Help</small></button>
       </nav>
       <aside class="platform-whiteboard-tool-rail" aria-label="Whiteboard drawing tools"></aside>
@@ -12623,25 +12623,6 @@ function addClipboardImageToWhiteboard(blob, point = null) {
   reader.readAsDataURL(blob);
   return true;
 }
-async function pasteSystemClipboardImage() {
-  if (!navigator.clipboard?.read) {
-    setWhiteboardStatus("Use Ctrl+V or Command+V to paste the copied image into the whiteboard.");
-    return false;
-  }
-  try {
-    const items = await navigator.clipboard.read();
-    const item = items.find((entry) => entry.types.some((type2) => type2.startsWith("image/")));
-    const type = item?.types.find((value) => value.startsWith("image/"));
-    if (!item || !type) {
-      setWhiteboardStatus("Copy an image first, then choose Paste copied image.");
-      return false;
-    }
-    return addClipboardImageToWhiteboard(await item.getType(type));
-  } catch {
-    setWhiteboardStatus("The browser blocked the Paste button. Press Ctrl+V or Command+V while the whiteboard is open.");
-    return false;
-  }
-}
 function cutSelectedWhiteboardObject() {
   const selected = whiteboardObjects.find((object) => object.id === whiteboardSelectedObjectId);
   if (!selected) {
@@ -13337,7 +13318,7 @@ function installCompactWhiteboardToolbar(display) {
   const student = display.matches("[data-student-whiteboard]");
   const assignments = one(".platform-whiteboard-controls [data-whiteboard-assignments]");
   const library = one(".platform-whiteboard-library");
-  const imageTools = [field("image"), one(".platform-whiteboard-youtube-control"), action("whiteboard-paste-system-image")];
+  const imageTools = [field("image"), one(".platform-whiteboard-youtube-control")];
   const textStyle = children2("[data-whiteboard-text-panel]");
   const textSize = document.createElement("label");
   textSize.innerHTML = '<span>Text size</span><input type="range" min="18" max="160" value="30" data-whiteboard-text-size><output>30</output>';
@@ -13369,18 +13350,24 @@ function installCompactWhiteboardToolbar(display) {
     button("Present Board", "whiteboard-present"),
     student ? null : button("Show on Student Display", "whiteboard-show-students")
   ]);
-  addMenu(top, "Insert", [
-    button("Text Box", "whiteboard-activate-text"),
-    ...imageTools,
-    ...children2("[data-whiteboard-shapes-panel]"),
-    ...children2("[data-whiteboard-line-panel]"),
-    field("emoji")
-  ]);
+  const pasteTip = document.createElement("p");
+  pasteTip.className = "platform-whiteboard-insert-tip";
+  pasteTip.innerHTML = "Press <kbd>Ctrl+V</kbd> (<kbd>\u2318V</kbd> on Mac) to paste copied whiteboard objects or images.";
   const fill = tool("fill");
   fill.querySelector("small").textContent = "Fill a closed shape";
   const color2 = field("color");
   color2.prepend(one("[data-whiteboard-color-chip]"));
-  addMenu(top, "Format", [color2, fill, textSize, ...textStyle, field("text-background")]);
+  addMenu(top, "Insert", [
+    pasteTip,
+    button("Text Box", "whiteboard-activate-text"),
+    ...imageTools,
+    ...children2("[data-whiteboard-shapes-panel]"),
+    color2,
+    fill,
+    ...children2("[data-whiteboard-line-panel]"),
+    field("emoji")
+  ]);
+  addMenu(top, "Format", [textSize, ...textStyle, field("text-background")]);
   addMenu(top, "Slide", [
     ...pageActions,
     one("[data-whiteboard-page-rename]"),
@@ -15102,10 +15089,6 @@ async function handleClick(event) {
     const menu = document.querySelector("[data-whiteboard-context-menu]");
     if (menu) menu.hidden = true;
     pasteWhiteboardClipboard(whiteboardContextPoint);
-    return;
-  }
-  if (action.dataset.action === "whiteboard-paste-system-image") {
-    void pasteSystemClipboardImage();
     return;
   }
   if (action.dataset.action === "whiteboard-close-context-menu") {
