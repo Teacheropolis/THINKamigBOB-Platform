@@ -7874,7 +7874,17 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
           <label>Eraser thickness<input type="range" data-whiteboard-eraser-size min="12" max="140" value="40"><output data-whiteboard-eraser-size-output>40</output></label>
           <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="erase-object">Erase object</button>
         </div></details>
-        <details class="platform-whiteboard-quick-menu"><summary><span aria-hidden="true">\u25C7</span><small>3D Shapes</small></summary><div>
+        <details class="platform-whiteboard-quick-menu"><summary>3D Workshop</summary><div data-whiteboard-3d-workshop>
+          <section class="platform-whiteboard-3d-section" aria-label="Turn a flat shape into 3D">
+            <strong>Turn a flat shape into 3D</strong>
+            <p>Select a flat shape on the board, then click <b>Make 3D</b>. Adjust <b>Depth</b> to see how far it extends.</p>
+            <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="pull-3d" disabled>Make 3D</button>
+            <label>Depth<input type="range" data-whiteboard-3d-depth min="10" max="120" value="24"><output data-whiteboard-3d-depth-output>24</output></label>
+          </section>
+          <section class="platform-whiteboard-3d-section" aria-label="Add a 3D solid">
+            <strong>Add a 3D solid</strong>
+            <p>Choose a solid below, then drag on the board to draw it.</p>
+            <div class="platform-whiteboard-solid-grid">
           <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="cube">Cube</button>
           <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="rectangular-prism">Rectangular prism</button>
           <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="triangular-prism">Triangular prism</button>
@@ -7884,10 +7894,12 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
           <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="pyramid">Pyramid</button>
           <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="sphere">Sphere</button>
           <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="hemisphere">Hemisphere</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="pull-3d">Make selected object 3D</button>
-          <label>3D thickness<input type="range" data-whiteboard-3d-depth min="10" max="120" value="24"><output data-whiteboard-3d-depth-output>24</output></label>
+            </div>
+          </section>
+          <details class="platform-whiteboard-face-settings"><summary>Face Colors</summary>
           <fieldset class="platform-whiteboard-face-colors"><legend>3D face colors</legend><label>Front<input type="color" data-whiteboard-3d-front-color value="#287da0"></label><label>Side<input type="color" data-whiteboard-3d-side-color value="#f0a52b"></label><label>Top or back<input type="color" data-whiteboard-3d-top-color value="#55a875"></label></fieldset>
           <button type="button" data-action="whiteboard-apply-all-3d-face-colors">Apply all face colors</button>
+          </details>
         </div></details>
         <details class="platform-whiteboard-quick-menu" data-whiteboard-measure-menu><summary><span aria-hidden="true">\u2194</span><small>Measure</small></summary><div data-whiteboard-measure-panel>
           <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="laser-dimension">Laser measure \u2014 select 2 points</button>
@@ -7943,7 +7955,7 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
         <label>Image<input type="file" data-whiteboard-image accept="image/*"></label>
         <span class="platform-whiteboard-youtube-control"><p>Find a video on YouTube, copy its link, then paste it here.</p><label>YouTube video link<input type="url" data-whiteboard-youtube-url placeholder="Paste a youtube.com or youtu.be link"></label><button type="button" data-action="whiteboard-paste-youtube">Paste Copied Link</button><button type="button" data-action="whiteboard-add-youtube">Add Video</button></span>
         <span class="platform-whiteboard-object-actions" role="group" aria-label="Selected object actions">
-          <button type="button" data-action="whiteboard-copy">Copy</button><button type="button" data-action="whiteboard-paste">Paste</button><button type="button" data-action="whiteboard-duplicate">Duplicate</button><span class="platform-whiteboard-push-help-wrap"><button type="button" data-action="whiteboard-push-2d">Push Back to 2D</button><span class="platform-whiteboard-push-help" data-whiteboard-push-help role="status" hidden>Select the 3D shape, then use this button to return it to its original 2D shape.</span></span><button type="button" data-action="whiteboard-rotate-left">Rotate left</button><button type="button" data-action="whiteboard-rotate-right">Rotate right</button>
+          <button type="button" data-action="whiteboard-copy">Copy</button><button type="button" data-action="whiteboard-paste">Paste</button><button type="button" data-action="whiteboard-duplicate">Duplicate</button><span class="platform-whiteboard-push-help-wrap" hidden><button type="button" data-action="whiteboard-push-2d">Back to 2D</button><span class="platform-whiteboard-push-help" data-whiteboard-push-help role="status" hidden>Select the 3D shape, then use this button to return it to its original 2D shape.</span></span><button type="button" data-action="whiteboard-rotate-left">Rotate left</button><button type="button" data-action="whiteboard-rotate-right">Rotate right</button>
         </span>
         <button type="button" data-action="whiteboard-export">Export PNG</button>
         <button type="button" data-action="whiteboard-clear">Clear</button>
@@ -13598,6 +13610,10 @@ function renderWhiteboardObjects(canvas = whiteboardCanvas()) {
   drawWhiteboardGrid(context, canvas);
   drawWhiteboardPageObjects(context, whiteboardObjects);
   const selected = whiteboardObjects.find((object) => object.id === whiteboardSelectedObjectId);
+  const make3D = document.querySelector('[data-whiteboard-quick-tool="pull-3d"]');
+  if (make3D) make3D.disabled = !selected || selected.original2DType || selected.strokeStyle === "eraser" || ![...WHITEBOARD_CLOSED_2D_SHAPES, "text", "path", "line", "arrow"].includes(selected.type);
+  const backTo2D = document.querySelector(".platform-whiteboard-push-help-wrap");
+  if (backTo2D) backTo2D.hidden = !selected?.original2DType;
   if (selected) {
     const bounds = objectBounds(selected);
     context.save();
@@ -13729,7 +13745,22 @@ function installCompactWhiteboardToolbar(display) {
   });
   const pageActions = ["add", "duplicate", "rename", "delete"].map((name) => action(`whiteboard-page-${name}`));
   const erase = tool("eraser")?.closest("div");
-  const threeD = tool("cube")?.closest("div");
+  const workshop = one("[data-whiteboard-3d-workshop]");
+  workshop.querySelector("section").append(one(".platform-whiteboard-push-help-wrap"));
+  workshop.querySelectorAll(".platform-whiteboard-solid-grid button").forEach((choice) => {
+    const type = choice.dataset.whiteboardQuickTool;
+    const icon = document.createElement("canvas");
+    icon.width = 96;
+    icon.height = 64;
+    icon.setAttribute("aria-hidden", "true");
+    const wide = ["rectangular-prism", "triangular-prism", "hexagonal-prism", "hemisphere"].includes(type);
+    const width = wide ? 67 : 48, height = type === "hemisphere" ? 34 : 49;
+    const context = icon.getContext("2d");
+    context.strokeStyle = "#164860";
+    context.lineWidth = 2;
+    drawWhiteboard3DShape(context, { type, x: (96 - width) / 2, y: (64 - height) / 2, width, height, depth: 13 });
+    choice.prepend(icon);
+  });
   const rotations = [action("whiteboard-rotate-left"), action("whiteboard-rotate-right")];
   addMenu(top, "File", [student ? null : library, assignments, action("whiteboard-export")], "", !student);
   if (student && library) {
@@ -13800,7 +13831,7 @@ function installCompactWhiteboardToolbar(display) {
   addMenu(rail, "Graph paper", [field("grid")], "\u25A6");
   addMenu(rail, "Ruler", [field("ruler"), tool("ruler-adjust"), field("ruler-sides")], "\u{1F4CF}\uFE0E");
   addMenu(rail, "Laser measure", [...children2("[data-whiteboard-measure-panel]"), one("[data-whiteboard-compare-unit]")], "\u2194");
-  addMenu(rail, "3D shapes", [...threeD?.children ?? [], one(".platform-whiteboard-push-help-wrap")], "\u25C7");
+  addMenu(rail, "3D Workshop", [...workshop.children], "\u25C7", true);
   addMenu(rail, "Handwriting practice", [field("cursive-lines"), field("cursive-coach"), field("touch-practice")], "Aa");
   const editing = document.createElement("div");
   editing.className = "platform-whiteboard-editing-row";
@@ -15233,7 +15264,7 @@ async function handleClick(event) {
         renderWhiteboardObjects();
         saveWhiteboard();
         updateWhiteboardHistoryControls();
-        setWhiteboardStatus(objectsToPull.length > 1 ? `${objectsToPull.length} connected 2D shapes are now one 3D assembly with thickness ${depth}.` : `Selected object is now 3D with thickness ${depth}. Use Push Back to 2D to reverse it.`);
+        setWhiteboardStatus(objectsToPull.length > 1 ? `${objectsToPull.length} connected 2D shapes are now one 3D assembly with thickness ${depth}.` : `Selected object is now 3D with thickness ${depth}. Use Back to 2D to reverse it.`);
         return;
       }
     }
@@ -18118,7 +18149,7 @@ root.addEventListener("change", async (event) => {
     if (lassoActions) lassoActions.hidden = whiteboardTool.value !== "lasso-select";
     const help = document.querySelector("[data-whiteboard-push-help]");
     if (help) help.hidden = whiteboardTool.value !== "pull-3d";
-    if (whiteboardTool.value === "pull-3d") setWhiteboardStatus("Pull a rectangle, oval, or triangle into 3D. The highlighted Push Back to 2D button restores it later.");
+    if (whiteboardTool.value === "pull-3d") setWhiteboardStatus("Pull a rectangle, oval, or triangle into 3D. Back to 2D restores it later.");
     return;
   }
   const dimensionCompare = event.target.closest("[data-whiteboard-dimension-compare]");

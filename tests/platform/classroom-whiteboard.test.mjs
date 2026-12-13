@@ -665,8 +665,8 @@ test("whiteboard includes editable three-dimensional workshop shapes", () => {
 });
 
 test("push back to 2D is located in the 3D shapes rail menu", () => {
-  assert.match(app, /addMenu\(rail, "3D shapes", \[\.\.\.\(threeD\?\.children \?\? \[\]\), one\("\.platform-whiteboard-push-help-wrap"\)\]/);
-  assert.match(app, />Push Back to 2D<\/button>/);
+  assert.match(app, /addMenu\(rail, "3D Workshop", \[\.\.\.workshop\.children\]/);
+  assert.match(app, />Back to 2D<\/button>/);
 });
 
 test("selected shapes temporarily display angle and radius measurements", () => {
@@ -812,19 +812,19 @@ test("3D shapes use gradient line layers without solid fills", () => {
 });
 
 test("selected text drawings and lines can be made 3D and restored to 2D", () => {
-  assert.match(app, />Make selected object 3D<\/button>/);
+  assert.match(app, />Make 3D<\/button>/);
   assert.match(app, /\.\.\.WHITEBOARD_CLOSED_2D_SHAPES, "text", "path", "line", "arrow"/);
   assert.match(app, /extruded3D: true, depth: normalizedDepth/);
   assert.match(app, /function drawWhiteboardExtrusion\(context, object\)/);
   assert.match(app, /const layers = Math\.max\(5, Math\.min\(14, Math\.ceil\(depth \/ 3\)\)\)/);
   assert.match(app, /drawWhiteboardExtrusion\(context, object\)/);
-  assert.match(app, /Selected object is now 3D with thickness \$\{depth\}\. Use Push Back to 2D to reverse it\./);
+  assert.match(app, /Selected object is now 3D with thickness \$\{depth\}\. Use Back to 2D to reverse it\./);
   assert.match(app, /delete restored\.extruded3D/);
   assert.match(app, /The object was pushed back to its original 2D form\./);
 });
 
 test("3D conversion thickness can be chosen and adjusted", () => {
-  assert.match(app, /3D thickness<input type="range" data-whiteboard-3d-depth min="10" max="120" value="24"/);
+  assert.match(app, /Depth<input type="range" data-whiteboard-3d-depth min="10" max="120" value="24"/);
   assert.match(app, /data-whiteboard-3d-depth-output/);
   assert.match(app, /querySelector\("\[data-whiteboard-3d-depth\]"\)\?\.value \?\? 24/);
   assert.match(app, /selected\?\.original2DType/);
@@ -858,7 +858,7 @@ test("measurement graph paper automatically includes a CAD title bar", () => {
 });
 
 test("geometric shapes rotate and 2D shapes can be pulled into 3D", () => {
-  for (const text of ["Make selected object 3D", "Push Back to 2D", "Select a shape, highlighted text box, drawing, or line to make it 3D.", "Rectangular Prism", "Cylinder", "Pyramid", "The object was pushed back to its original 2D form.", "Rotation is available for images, text, lines, arrows, and 2D or 3D shapes."]) assert.match(app, new RegExp(text.replace(/[.]/g, "\\.")));
+  for (const text of ["Make 3D", "Back to 2D", "Select a shape, highlighted text box, drawing, or line to make it 3D.", "Rectangular Prism", "Cylinder", "Pyramid", "The object was pushed back to its original 2D form.", "Rotation is available for images, text, lines, arrows, and 2D or 3D shapes."]) assert.match(app, new RegExp(text.replace(/[.]/g, "\\.")));
   assert.match(app, /typeMap = \{ rectangle: "rectangular-prism", ellipse: "cylinder", triangle: "pyramid" \}/);
   assert.match(app, /original2DType: object\.type/);
   assert.match(app, /shapeLabel: true/);

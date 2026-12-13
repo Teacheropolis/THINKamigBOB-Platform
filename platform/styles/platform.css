@@ -4435,3 +4435,39 @@ summary.platform-panel-summary-subtitle {
   font-family: "School Cursive", cursive;
   font-weight: 600;
 }
+
+.platform-whiteboard-3d-section + .platform-whiteboard-3d-section {
+  border-top: 1px solid var(--platform-border);
+  padding-top: .55rem;
+}
+
+.platform-whiteboard-3d-section p {
+  margin: .24rem 0 .55rem;
+}
+
+.platform-whiteboard-solid-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .35rem;
+}
+
+.platform-whiteboard-solid-grid button {
+  display: grid;
+  justify-items: center;
+  overflow-wrap: anywhere;
+}
+
+.platform-whiteboard-solid-grid canvas {
+  display: block;
+  width: 4.5rem;
+  height: 3rem;
+}
+
+.platform-whiteboard-face-settings > summary {
+  cursor: pointer;
+  font-weight: 750;
+}
+
+.platform-whiteboard-push-help-wrap[hidden] {
+  display: none;
+}
