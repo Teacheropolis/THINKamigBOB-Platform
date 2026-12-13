@@ -275,44 +275,92 @@ ${xref}
 `);
   return new Blob(chunks, { type: "application/pdf" });
 }
-function whiteboardSlidesGif(frames, width, height, delays = []) {
+function compressGifPixels(pixels, transparent) {
+  const clear = 256, end = 257;
+  const output = [];
+  let byte = 0, bits = 0, codeSize = 9, next = 258;
+  const dictionary = /* @__PURE__ */ new Map();
+  const write = (code) => {
+    byte |= code << bits;
+    bits += codeSize;
+    while (bits >= 8) {
+      output.push(byte & 255);
+      byte >>= 8;
+      bits -= 8;
+    }
+  };
+  const colorIndex = (offset) => {
+    if (transparent && pixels[offset + 3] < 128) return 255;
+    const index = pixels[offset] & 224 | (pixels[offset + 1] & 224) >> 3 | pixels[offset + 2] >> 6;
+    return transparent && index === 255 ? 254 : index;
+  };
+  write(clear);
+  let prefix = colorIndex(0);
+  for (let offset = 4; offset < pixels.length; offset += 4) {
+    const color2 = colorIndex(offset);
+    const key = prefix * 256 + color2;
+    const code = dictionary.get(key);
+    if (code !== void 0) {
+      prefix = code;
+      continue;
+    }
+    write(prefix);
+    if (next < 4096) {
+      dictionary.set(key, next++);
+      if (next > 1 << codeSize && codeSize < 12) codeSize++;
+    } else {
+      write(clear);
+      dictionary.clear();
+      next = 258;
+      codeSize = 9;
+    }
+    prefix = color2;
+  }
+  write(prefix);
+  if (next === 1 << codeSize && codeSize < 12) codeSize++;
+  write(end);
+  if (bits) output.push(byte & 255);
+  return output;
+}
+function whiteboardSlidesGif(frames, width, height, delays = [], { transparent = false } = {}) {
   const word = (value) => [value & 255, value >> 8 & 255];
   const output = [...encoder.encode("GIF89a"), ...word(width), ...word(height), 247, 0, 0];
-  for (let index = 0; index < 256; index++) output.push(
-    Math.round((index >> 5) * 255 / 7),
-    Math.round((index >> 2 & 7) * 255 / 7),
-    (index & 3) * 85
-  );
+  for (let index = 0; index < 256; index++) {
+    const color2 = transparent && index === 254 ? 255 : index;
+    output.push(Math.round((color2 >> 5) * 255 / 7), Math.round((color2 >> 2 & 7) * 255 / 7), (color2 & 3) * 85);
+  }
   output.push(33, 255, 11, ...encoder.encode("NETSCAPE2.0"), 3, 1, 0, 0, 0);
+  const parts = [Uint8Array.from(output)];
   for (const [index, pixels] of frames.entries()) {
     const delay = Math.max(2, Math.min(65535, Math.round((delays[index] ?? 1e3) / 10)));
-    const blocks = [];
-    let byte = 0, bits = 0;
-    const write = (code) => {
-      byte |= code << bits;
-      bits += 9;
-      while (bits >= 8) {
-        blocks.push(byte & 255);
-        byte >>= 8;
-        bits -= 8;
-      }
-    };
-    for (let pixel = 0; pixel < width * height; pixel++) {
-      if (pixel % 200 === 0) write(256);
-      const offset = pixel * 4;
-      write(pixels[offset] & 224 | (pixels[offset + 1] & 224) >> 3 | pixels[offset + 2] >> 6);
+    const compressed = compressGifPixels(pixels, transparent);
+    const frame = [
+      33,
+      249,
+      4,
+      transparent ? 9 : 4,
+      ...word(delay),
+      transparent ? 255 : 0,
+      0,
+      44,
+      0,
+      0,
+      0,
+      0,
+      ...word(width),
+      ...word(height),
+      0,
+      8
+    ];
+    for (let offset = 0; offset < compressed.length; offset += 255) {
+      const block = compressed.slice(offset, offset + 255);
+      frame.push(block.length, ...block);
     }
-    write(257);
-    if (bits) blocks.push(byte);
-    output.push(33, 249, 4, 4, ...word(delay), 0, 0, 44, 0, 0, 0, 0, ...word(width), ...word(height), 0, 8);
-    for (let offset = 0; offset < blocks.length; offset += 255) {
-      const block = blocks.slice(offset, offset + 255);
-      output.push(block.length, ...block);
-    }
-    output.push(0);
+    frame.push(0);
+    parts.push(Uint8Array.from(frame));
   }
-  output.push(59);
-  return new Blob([Uint8Array.from(output)], { type: "image/gif" });
+  parts.push(Uint8Array.of(59));
+  return new Blob(parts, { type: "image/gif" });
 }
 
 // platform/scripts/whiteboard-pptx-import.mjs
@@ -11027,7 +11075,7 @@ function drawFixedWhiteboardPage(context, image) {
   const scale = Math.min(900 / image.naturalWidth, 520 / image.naturalHeight);
   context.drawImage(image, 0, 0, image.naturalWidth * scale, image.naturalHeight * scale);
 }
-async function drawWhiteboardReviewPage(canvas, page, { detached = false, boardBackground } = {}) {
+async function drawWhiteboardReviewPage(canvas, page, { detached = false, boardBackground, viewport } = {}) {
   const background = await whiteboardPageImage(page.backgroundSrc);
   const objects = (page.objects ?? []).filter((object) => object && typeof object === "object").map((object) => ({ ...object }));
   await Promise.all(objects.filter((object) => object.type === "image" && (/^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(object.src ?? "") || object.src?.startsWith("/api/classrooms/v1/evidence-media?kind=whiteboard-background&"))).map(async (object) => {
@@ -11041,22 +11089,23 @@ async function drawWhiteboardReviewPage(canvas, page, { detached = false, boardB
   }));
   if (!detached && !canvas.isConnected) return;
   const context = canvas.getContext("2d");
-  context.fillStyle = boardBackground?.type === "solid" ? boardBackground.color1 : "#ffffff";
-  if (boardBackground?.type === "gradient") {
-    const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
-    gradient.addColorStop(0, boardBackground.color1);
-    gradient.addColorStop(1, boardBackground.color2);
-    context.fillStyle = gradient;
-  }
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  if (boardBackground?.type === "image") {
-    const image = await whiteboardPageImage(boardBackground.imageSrc);
-    if (image) context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  }
+  const board = whiteboardCanvas();
+  const width = board?.width || 900, height = board?.height || 520;
+  const crop = viewport ?? { x: 0, y: 0, width, height };
+  const backgroundImage = boardBackground?.type === "image" ? await whiteboardPageImage(boardBackground.imageSrc) : null;
   context.save();
   try {
-    const board = whiteboardCanvas();
-    context.scale(canvas.width / (board?.width || 900), canvas.height / (board?.height || 520));
+    context.scale(canvas.width / crop.width, canvas.height / crop.height);
+    context.translate(-crop.x, -crop.y);
+    context.fillStyle = boardBackground?.type === "solid" ? boardBackground.color1 : "#ffffff";
+    if (boardBackground?.type === "gradient") {
+      const gradient = context.createLinearGradient(0, 0, width, height);
+      gradient.addColorStop(0, boardBackground.color1);
+      gradient.addColorStop(1, boardBackground.color2);
+      context.fillStyle = gradient;
+    }
+    context.fillRect(0, 0, width, height);
+    if (backgroundImage) context.drawImage(backgroundImage, 0, 0, width, height);
     if (background) drawFixedWhiteboardPage(context, background);
     drawWhiteboardPageObjects(context, objects);
   } finally {
@@ -11360,7 +11409,7 @@ async function exportWhiteboardSlides(operation, pages) {
     const gif = operation === "gif";
     const background = { ...whiteboardBackground };
     const ratio = (whiteboardCanvas()?.width || 900) / (whiteboardCanvas()?.height || 520);
-    const width = gif ? 480 : 1200, height = Math.max(1, Math.round(width / ratio));
+    const width = gif ? 1080 : 1200, height = Math.max(1, Math.round(width / ratio));
     const slides = [];
     for (const page of pages) {
       const canvas = document.createElement("canvas");
@@ -11482,6 +11531,58 @@ function syncWhiteboardGifChecks() {
     label.firstElementChild.checked = editor.frames.some((frame) => frame.id === id);
   }
 }
+var WHITEBOARD_FULL_GIF_CROP = { x: 0, y: 0, width: 1, height: 1, shape: "rectangle" };
+function whiteboardGifCropBounds(crop, width, height) {
+  const frame = { x: crop.x * width, y: crop.y * height, width: crop.width * width, height: crop.height * height };
+  if (crop.shape === "square" || crop.shape === "circle") {
+    const side = Math.min(frame.width, frame.height);
+    frame.x += (frame.width - side) / 2;
+    frame.y += (frame.height - side) / 2;
+    frame.width = side;
+    frame.height = side;
+  }
+  return frame;
+}
+function whiteboardGifPageObjects(page, frame, ignoredId) {
+  const objects = page.objects.filter((object) => object.id !== ignoredId);
+  if (!Array.isArray(frame.objectIds)) return objects;
+  const ids = new Set(frame.objectIds);
+  return objects.filter((object) => ids.has(object.id));
+}
+async function makeWhiteboardGif(frames, pages, canvas, crop, background, ignoredId) {
+  const bounds = whiteboardGifCropBounds(crop, canvas.width, canvas.height);
+  const transparent = crop.shape === "oval" || crop.shape === "circle";
+  const frameCanvas = document.createElement("canvas");
+  for (const longestEdge of [1080, 900, 720, 540]) {
+    const scale = longestEdge / Math.max(bounds.width, bounds.height);
+    const width = Math.max(1, Math.round(bounds.width * scale)), height = Math.max(1, Math.round(bounds.height * scale));
+    frameCanvas.width = width;
+    frameCanvas.height = height;
+    const context = frameCanvas.getContext("2d", { willReadFrequently: true });
+    context.imageSmoothingQuality = "high";
+    if (transparent) {
+      context.beginPath();
+      context.ellipse(width / 2, height / 2, width / 2, height / 2, 0, 0, Math.PI * 2);
+      context.clip();
+    }
+    const pixels = [];
+    for (const [index, page] of pages.entries()) {
+      const frame = frames[index];
+      const objects = whiteboardGifPageObjects(page, frame, ignoredId);
+      const checkedOnly = Array.isArray(frame.objectIds);
+      context.clearRect(0, 0, width, height);
+      await drawWhiteboardReviewPage(
+        frameCanvas,
+        { ...page, objects, backgroundSrc: checkedOnly ? "" : page.backgroundSrc },
+        { detached: true, viewport: bounds, boardBackground: checkedOnly ? null : background }
+      );
+      pixels.push(context.getImageData(0, 0, width, height).data);
+    }
+    const gif = whiteboardSlidesGif(pixels, width, height, frames.map(({ delay }) => delay), { transparent });
+    if (gif.size <= 2.5 * 1024 * 1024) return { gif, width, height, longestEdge };
+  }
+  throw new Error("This GIF is too large. Choose a smaller crop or fewer slides.");
+}
 function openWhiteboardGifEditor(existing) {
   const canvas = whiteboardCanvas();
   const board = canvas?.closest("#platform-classroom-whiteboard");
@@ -11503,17 +11604,150 @@ function openWhiteboardGifEditor(existing) {
     <h3 tabindex="-1">Make a GIF from slides</h3>
     <p>Check the slides you want in the GIF. Drag the previews to set their order. To remove a frame, select its preview and press Backspace, or use Remove.</p>
     <p>FPS means frames per second. Each slide is one frame. A smaller delay in milliseconds makes it play faster. A larger delay makes it slower. For example, 250 ms per frame is 4 FPS.</p>
+    <fieldset class="platform-whiteboard-gif-crop"><legend>GIF crop frame</legend>
+      <label>Shape<select data-gif-crop-shape><option value="rectangle">Rectangle</option><option value="square">Square</option><option value="oval">Oval</option><option value="circle">Circle</option></select></label>
+      <button type="button" data-gif-reset-crop>Reset crop</button>
+      <p>Choose a frame below. Click an object in the crop preview to include or remove it, or drag to draw the crop. The same crop applies to every frame.</p>
+      <div data-gif-crop-preview hidden><canvas aria-label="Slide crop preview"></canvas><span data-gif-crop-outline aria-hidden="true"></span></div>
+    </fieldset>
+    <fieldset data-gif-object-picker hidden></fieldset>
     <ol data-gif-frames aria-label="GIF slide order"></ol>
     <p role="status"></p>
     <p>Click outside this panel and the slide checkboxes to put the GIF on the board.</p>
     <div class="platform-actions"><button type="button" data-gif-done>Done</button><button type="button" data-gif-cancel>Cancel</button></div>`;
   const abort = new AbortController();
   const editor = { board, panel: panel2, frames: (existing?.gifFrames ?? []).filter(({ id }) => whiteboardPages.some((page) => page.id === id)).map((frame) => ({ ...frame })) };
+  editor.crop = { ...WHITEBOARD_FULL_GIF_CROP, ...existing?.gifCrop };
   whiteboardGifEditor = editor;
   const list = panel2.querySelector("[data-gif-frames]");
   const delays = [50, 100, 200, 250, 500, 750, 1e3, 1500, 2e3, 3e3];
   const status2 = panel2.querySelector("[role=status]");
   const done = panel2.querySelector("[data-gif-done]");
+  const cropShape = panel2.querySelector("[data-gif-crop-shape]");
+  const cropPreview = panel2.querySelector("[data-gif-crop-preview]");
+  const cropOutline = panel2.querySelector("[data-gif-crop-outline]");
+  const objectPicker = panel2.querySelector("[data-gif-object-picker]");
+  let activeFrame = editor.frames[0]?.id;
+  let previewRevision = 0;
+  let cropStart = null;
+  const updateCropOutline = () => {
+    const crop = editor.crop;
+    const bounds = whiteboardGifCropBounds(crop, canvas.width, canvas.height);
+    Object.assign(cropOutline.style, {
+      left: `${100 * bounds.x / canvas.width}%`,
+      top: `${100 * bounds.y / canvas.height}%`,
+      width: `${100 * bounds.width / canvas.width}%`,
+      height: `${100 * bounds.height / canvas.height}%`,
+      borderRadius: ["oval", "circle"].includes(crop.shape) ? "50%" : "0"
+    });
+  };
+  const previewFrame = async () => {
+    const revision = ++previewRevision;
+    const frame = editor.frames.find(({ id }) => id === activeFrame) ?? editor.frames[0];
+    const page = frame && whiteboardPages.find(({ id }) => id === frame.id);
+    cropPreview.hidden = !page;
+    objectPicker.hidden = !page;
+    if (!page) return;
+    activeFrame = frame.id;
+    cropPreview.style.aspectRatio = `${canvas.width} / ${canvas.height}`;
+    updateCropOutline();
+    const choices = /* @__PURE__ */ new Map();
+    const sourceObjects = whiteboardGifPageObjects(page, {}, existing?.id);
+    sourceObjects.forEach((object, index) => {
+      if (object.strokeStyle === "eraser") return;
+      const key = object.groupId || object.id;
+      if (!choices.has(key)) choices.set(key, { label: object.text || `${object.type.replaceAll("-", " ")} ${index + 1}`, ids: [] });
+      choices.get(key).ids.push(object.id);
+    });
+    const justChecked = Array.isArray(frame.objectIds);
+    objectPicker.innerHTML = `<legend>Objects in ${escapeHtml2(page.title)}</legend>
+      <label>Include<select data-gif-object-mode><option value="all">Whole slide</option><option value="selected" ${justChecked ? "selected" : ""}>Checked objects only</option></select></label>
+      ${justChecked ? [...choices.values()].map(({ label, ids }, index) => `<label><input type="checkbox" data-gif-object="${index}" ${ids.some((id) => frame.objectIds.includes(id)) ? "checked" : ""}> ${escapeHtml2(ids.length > 1 ? `Group of ${ids.length} \xB7 ${label}` : label)}</label>`).join("") || "<p>This slide has no selectable objects.</p>" : ""}`;
+    objectPicker.onchange = (event) => {
+      const target = event.target;
+      if (target.matches("[data-gif-object-mode]")) {
+        if (target.value === "selected") frame.objectIds = [];
+        else delete frame.objectIds;
+        void previewFrame();
+        objectPicker.querySelector("[data-gif-object-mode]")?.focus();
+        return;
+      }
+      if (!target.matches("[data-gif-object]")) return;
+      const selected = new Set(frame.objectIds);
+      for (const id of [...choices.values()][Number(target.dataset.gifObject)].ids) {
+        if (target.checked) selected.add(id);
+        else selected.delete(id);
+      }
+      frame.objectIds = [...selected];
+      void previewFrame();
+      objectPicker.querySelector(`[data-gif-object="${target.dataset.gifObject}"]`)?.focus();
+    };
+    const preview = document.createElement("canvas");
+    preview.width = 480;
+    preview.height = Math.max(1, Math.round(480 * canvas.height / canvas.width));
+    const objects = whiteboardGifPageObjects(page, frame, existing?.id);
+    await drawWhiteboardReviewPage(
+      preview,
+      { ...page, objects, backgroundSrc: justChecked ? "" : page.backgroundSrc },
+      { detached: true, boardBackground: justChecked ? null : { ...whiteboardBackground } }
+    );
+    if (revision === previewRevision && panel2.isConnected) cropPreview.querySelector("canvas").replaceWith(preview);
+  };
+  cropShape.value = editor.crop.shape;
+  cropShape.addEventListener("change", () => {
+    editor.crop.shape = cropShape.value;
+    updateCropOutline();
+  });
+  panel2.querySelector("[data-gif-reset-crop]").addEventListener("click", () => {
+    editor.crop = { ...WHITEBOARD_FULL_GIF_CROP, shape: cropShape.value };
+    updateCropOutline();
+  });
+  const cropPoint = (event) => {
+    const box = cropPreview.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)),
+      y: Math.max(0, Math.min(1, (event.clientY - box.top) / box.height))
+    };
+  };
+  cropPreview.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    cropStart = cropPoint(event);
+    cropPreview.setPointerCapture(event.pointerId);
+  });
+  cropPreview.addEventListener("pointermove", (event) => {
+    if (!cropStart) return;
+    const point = cropPoint(event);
+    const width = Math.abs(cropStart.x - point.x), height = Math.abs(cropStart.y - point.y);
+    if (width < 0.025 || height < 0.025) return;
+    Object.assign(editor.crop, { x: Math.min(cropStart.x, point.x), y: Math.min(cropStart.y, point.y), width, height });
+    updateCropOutline();
+  });
+  cropPreview.addEventListener("pointerup", (event) => {
+    if (!cropStart) return;
+    const point = cropPoint(event);
+    const clicked = Math.hypot(cropStart.x - point.x, cropStart.y - point.y) < 0.02;
+    cropStart = null;
+    if (!clicked) return;
+    const frame = editor.frames.find(({ id }) => id === activeFrame);
+    const page = frame && whiteboardPages.find(({ id }) => id === frame.id);
+    if (!page) return;
+    const source = whiteboardGifPageObjects(page, {}, existing?.id).filter((object) => object.strokeStyle !== "eraser");
+    const hit = hitTestObjects(source, { x: point.x * canvas.width, y: point.y * canvas.height });
+    if (!hit) return;
+    const selected = new Set(frame.objectIds ?? []);
+    const group = expandWhiteboardSelection(source, [hit.id]);
+    const remove2 = selected.has(hit.id);
+    for (const { id } of group) {
+      if (remove2) selected.delete(id);
+      else selected.add(id);
+    }
+    frame.objectIds = [...selected];
+    void previewFrame();
+  });
+  cropPreview.addEventListener("pointercancel", () => {
+    cropStart = null;
+  });
   let dragging = -1;
   const close = () => {
     whiteboardGifEditor = null;
@@ -11539,6 +11773,7 @@ function openWhiteboardGifEditor(existing) {
         if (url && image.isConnected) image.src = url;
       });
     });
+    void previewFrame();
     done.disabled = editor.frames.length < 2;
     status2.textContent = editor.frames.length < 2 ? "Choose at least two slides." : `${editor.frames.length} frames in this GIF.`;
     syncWhiteboardGifChecks();
@@ -11567,17 +11802,8 @@ function openWhiteboardGifEditor(existing) {
     close();
     setWhiteboardStatus("Making your GIF\u2026");
     try {
-      const width = 240, height = Math.max(1, Math.round(width * canvas.height / canvas.width));
-      const pixels = [];
-      const frameCanvas = document.createElement("canvas");
-      frameCanvas.width = width;
-      frameCanvas.height = height;
-      for (const page of pages) {
-        const objects = page.objects.filter((object2) => object2.id !== existing?.id);
-        await drawWhiteboardReviewPage(frameCanvas, { ...page, objects }, { detached: true, boardBackground: background });
-        pixels.push(frameCanvas.getContext("2d").getImageData(0, 0, width, height).data);
-      }
-      const gif = whiteboardSlidesGif(pixels, width, height, frames.map(({ delay }) => delay));
+      const crop = { ...editor.crop };
+      const { gif, width, height, longestEdge } = await makeWhiteboardGif(frames, pages, canvas, crop, background, existing?.id);
       const bytes = new Uint8Array(await gif.arrayBuffer());
       let binary = "";
       for (let offset = 0; offset < bytes.length; offset += 8192) binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
@@ -11593,8 +11819,9 @@ function openWhiteboardGifEditor(existing) {
       pushWhiteboardHistory();
       const displayWidth = Math.min(384, canvas.width / 2);
       const displayHeight = displayWidth * height / width;
-      const geometry = existing ?? { x: (canvas.width - displayWidth) / 2, y: (canvas.height - displayHeight) / 2, width: displayWidth, height: displayHeight };
-      const object = createWhiteboardObject("image", { ...geometry, src, element: image, gifFrames: frames });
+      const resizedHeight = existing ? existing.width * height / width : displayHeight;
+      const geometry = existing ? { ...existing, y: existing.y + (existing.height - resizedHeight) / 2, height: resizedHeight } : { x: (canvas.width - displayWidth) / 2, y: (canvas.height - displayHeight) / 2, width: displayWidth, height: displayHeight };
+      const object = createWhiteboardObject("image", { ...geometry, src, element: image, gifFrames: frames, gifCrop: crop });
       const index = whiteboardObjects.findIndex(({ id }) => id === existing?.id);
       if (index === -1) whiteboardObjects.push(object);
       else whiteboardObjects[index] = object;
@@ -11603,15 +11830,20 @@ function openWhiteboardGifEditor(existing) {
       renderWhiteboardObjects(canvas);
       saveWhiteboard(canvas);
       updateWhiteboardHistoryControls();
-      setWhiteboardStatus("GIF placed on the board. Double-click it to edit.");
+      setWhiteboardStatus(`GIF placed on the board at ${width} \xD7 ${height} pixels.${longestEdge < 1080 ? " Resolution was adjusted to keep the GIF small enough to save." : ""} Double-click it to edit.`);
     } catch {
-      setWhiteboardStatus("Couldn\u2019t make this GIF. Try again with fewer slides.");
+      setWhiteboardStatus("Couldn\u2019t make this GIF. Try a smaller crop or fewer slides.");
     } finally {
       delete board.dataset.gifBusy;
     }
   };
   list.addEventListener("click", (event) => {
     const index = Number(event.target.closest("[data-gif-index]")?.dataset.gifIndex);
+    if (event.target.closest("[data-gif-frame]")) {
+      activeFrame = editor.frames[index].id;
+      void previewFrame();
+      cropPreview.closest("fieldset").scrollIntoView({ block: "nearest" });
+    }
     if (event.target.closest("[data-gif-remove]")) remove(index);
     const direction = event.target.closest("[data-gif-shift]");
     if (direction) shift(index, index + Number(direction.dataset.gifShift));

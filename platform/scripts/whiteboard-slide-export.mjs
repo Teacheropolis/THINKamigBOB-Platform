@@ -33,40 +33,75 @@ export function whiteboardSlidesPdf(slides) {
   return new Blob(chunks, { type: "application/pdf" });
 }
 
-export function whiteboardSlidesGif(frames, width, height, delays = []) {
+function compressGifPixels(pixels, transparent) {
+  const clear = 256, end = 257;
+  const output = [];
+  let byte = 0, bits = 0, codeSize = 9, next = 258;
+  const dictionary = new Map();
+  const write = (code) => {
+    byte |= code << bits;
+    bits += codeSize;
+    while (bits >= 8) {
+      output.push(byte & 255);
+      byte >>= 8;
+      bits -= 8;
+    }
+  };
+  const colorIndex = (offset) => {
+    if (transparent && pixels[offset + 3] < 128) return 255;
+    const index = (pixels[offset] & 224) | ((pixels[offset + 1] & 224) >> 3) | (pixels[offset + 2] >> 6);
+    return transparent && index === 255 ? 254 : index;
+  };
+  write(clear);
+  let prefix = colorIndex(0);
+  for (let offset = 4; offset < pixels.length; offset += 4) {
+    const color = colorIndex(offset);
+    const key = prefix * 256 + color;
+    const code = dictionary.get(key);
+    if (code !== undefined) {
+      prefix = code;
+      continue;
+    }
+    write(prefix);
+    if (next < 4096) {
+      dictionary.set(key, next++);
+      if (next > (1 << codeSize) && codeSize < 12) codeSize++;
+    } else {
+      write(clear);
+      dictionary.clear();
+      next = 258;
+      codeSize = 9;
+    }
+    prefix = color;
+  }
+  write(prefix);
+  if (next === (1 << codeSize) && codeSize < 12) codeSize++;
+  write(end);
+  if (bits) output.push(byte & 255);
+  return output;
+}
+
+export function whiteboardSlidesGif(frames, width, height, delays = [], { transparent = false } = {}) {
   const word = (value) => [value & 255, (value >> 8) & 255];
   const output = [...encoder.encode("GIF89a"), ...word(width), ...word(height), 0xf7, 0, 0];
-  for (let index = 0; index < 256; index++) output.push(
-    Math.round((index >> 5) * 255 / 7), Math.round(((index >> 2) & 7) * 255 / 7), (index & 3) * 85);
+  for (let index = 0; index < 256; index++) {
+    const color = transparent && index === 254 ? 255 : index;
+    output.push(Math.round((color >> 5) * 255 / 7), Math.round(((color >> 2) & 7) * 255 / 7), (color & 3) * 85);
+  }
   output.push(0x21, 0xff, 11, ...encoder.encode("NETSCAPE2.0"), 3, 1, 0, 0, 0);
+  const parts = [Uint8Array.from(output)];
   for (const [index, pixels] of frames.entries()) {
     const delay = Math.max(2, Math.min(65535, Math.round((delays[index] ?? 1000) / 10)));
-    // Reset frequently so literal codes stay nine bits wide.
-    const blocks = [];
-    let byte = 0, bits = 0;
-    const write = (code) => {
-      byte |= code << bits;
-      bits += 9;
-      while (bits >= 8) {
-        blocks.push(byte & 255);
-        byte >>= 8;
-        bits -= 8;
-      }
-    };
-    for (let pixel = 0; pixel < width * height; pixel++) {
-      if (pixel % 200 === 0) write(256);
-      const offset = pixel * 4;
-      write((pixels[offset] & 224) | ((pixels[offset + 1] & 224) >> 3) | (pixels[offset + 2] >> 6));
+    const compressed = compressGifPixels(pixels, transparent);
+    const frame = [0x21, 0xf9, 4, transparent ? 9 : 4, ...word(delay), transparent ? 255 : 0, 0,
+      0x2c, 0, 0, 0, 0, ...word(width), ...word(height), 0, 8];
+    for (let offset = 0; offset < compressed.length; offset += 255) {
+      const block = compressed.slice(offset, offset + 255);
+      frame.push(block.length, ...block);
     }
-    write(257);
-    if (bits) blocks.push(byte);
-    output.push(0x21, 0xf9, 4, 4, ...word(delay), 0, 0, 0x2c, 0, 0, 0, 0, ...word(width), ...word(height), 0, 8);
-    for (let offset = 0; offset < blocks.length; offset += 255) {
-      const block = blocks.slice(offset, offset + 255);
-      output.push(block.length, ...block);
-    }
-    output.push(0);
+    frame.push(0);
+    parts.push(Uint8Array.from(frame));
   }
-  output.push(0x3b);
-  return new Blob([Uint8Array.from(output)], { type: "image/gif" });
+  parts.push(Uint8Array.of(0x3b));
+  return new Blob(parts, { type: "image/gif" });
 }

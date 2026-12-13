@@ -4713,3 +4713,17 @@ dialog[data-student-whiteboard-permission]::backdrop { background: #102d3bb3; }
   max-height: calc(100dvh - 1rem);
   overflow-y: auto;
 }
+
+.platform-whiteboard-gif-crop,
+.platform-whiteboard-gif-editor [data-gif-object-picker] { margin-block: .6rem; }
+.platform-whiteboard-gif-editor [data-gif-object-picker] label { display: block; margin-block: .35rem; overflow-wrap: anywhere; }
+.platform-whiteboard-gif-editor [data-gif-crop-preview] { position: relative; overflow: hidden; background: white; cursor: crosshair; touch-action: none; }
+.platform-whiteboard-gif-editor [data-gif-crop-preview][hidden] { display: none; }
+.platform-whiteboard-gif-editor [data-gif-crop-preview] canvas { display: block; width: 100%; height: 100%; }
+.platform-whiteboard-gif-editor [data-gif-crop-outline] {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #067bad;
+  box-shadow: 0 0 0 100vmax #0e2e50a0;
+  pointer-events: none;
+}
