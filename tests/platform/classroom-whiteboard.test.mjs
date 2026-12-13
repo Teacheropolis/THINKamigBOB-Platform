@@ -87,7 +87,7 @@ test("whiteboard supports named, saved, and presentable pages", () => {
   assert.match(app, /data-whiteboard-page-dock/);
   assert.match(app, /platform-whiteboard-page-dock-control/);
   assert.match(app, /Page thumbnails/);
-  assert.match(app, /panelWidth = Math\.min\(menu\.matches\("\[data-whiteboard-more-menu\]"\) \? 448 : 240/);
+  assert.match(app, /width = Math\.min\(menu\.hasAttribute\("data-wide-menu"\) \? 520 : 300/);
   assert.match(app, /page\.thumbnail = preview\.toDataURL/);
   assert.match(app, /data-whiteboard-page-name/);
   assert.match(app, /whiteboard-page-rename-save/);
@@ -103,32 +103,23 @@ test("whiteboard supports named, saved, and presentable pages", () => {
   assert.match(css, /button\[aria-current="page"\]/);
 });
 
-test("whiteboard menus collapse and dock around the canvas", () => {
-  for (const text of ["Menu position", "Top", "Left side", "Right side", "Bottom", "Hide Board Menus", "Show Board Menus"]) assert.match(app, new RegExp(text));
-  assert.match(app, /data-whiteboard-controls/);
+test("whiteboard menus can be hidden to leave the canvas and can be restored", () => {
+  assert.match(app, /whiteboardControlsHidden \? "Show Menus" : "Hide Menus"/);
   assert.match(app, /applyWhiteboardControlsLayout/);
-  assert.match(app, /controlsDock: whiteboardControlsDock/);
-  assert.match(css, /data-controls-dock="left"/);
-  assert.match(css, /data-controls-dock="right"/);
-  assert.match(css, /data-controls-dock="bottom"/);
-  assert.match(css, /data-controls-hidden="true"/);
-  assert.match(css, /data-controls-dock="right"\] \.platform-whiteboard-library \{ display: grid; grid-template-columns: minmax\(0, 1fr\); grid-auto-rows: max-content;/);
-  assert.match(css, /data-controls-dock="right"\] \.platform-whiteboard-controls \{[^}]*align-content: start;/);
+  assert.match(css, /platform-whiteboard-compact\[data-controls-hidden="true"\]/);
+  assert.match(css, /grid-template-areas: "header" "surface" "status"/);
+  assert.match(css, /grid-area: rail/);
 });
 
-test("hidden board menus retain a compact full drawing toolbox", () => {
+test("compact menus keep drawing tools available", () => {
   for (const tool of ["select", "lasso-select", "eraser", "fill", "pen", "calligraphy", "brush", "highlighter", "line", "arrow", "rectangle", "ellipse", "triangle", "cube", "rectangular-prism", "cylinder", "cone", "pyramid", "sphere", "pull-3d", "laser-dimension"]) {
     assert.match(app, new RegExp(`data-whiteboard-quick-tool="${tool}"`));
   }
-  for (const menu of ["Select", "Erase", "Color", "Paint Can", "Pen", "Line", "Shapes", "3D Shapes", "Text Box", "Image", "Emoji", "Measure", "Undo", "Redo", "More"]) assert.match(app, new RegExp(`<small>${menu}</small>`));
   assert.doesNotMatch(app, /<small>Clipboard<\/small>/);
   assert.doesNotMatch(app, /<select data-whiteboard-tool>/);
   assert.match(app, /<select data-whiteboard-tool hidden/);
   assert.match(app, /data-whiteboard-quick-tool="ruler-adjust">Adjust Ruler/);
   assert.doesNotMatch(app, /action\.closest\("details"\)\?\.removeAttribute\("open"\)/);
-  assert.match(app, /menu\.addEventListener\("mouseleave", scheduleClose\)/);
-  assert.match(app, /menu\.matches\(":hover, :focus-within"\)/);
-  assert.match(app, /menu\.addEventListener\("mouseenter", \(\) => \{ cancelClose\(\); menu\.open = true; \}\)/);
   assert.match(app, /action\.dataset\.action === "whiteboard-quick-tool"/);
   assert.match(app, /data-whiteboard-primary-tool="text"/);
   assert.match(app, /data-action="whiteboard-activate-text"/);
@@ -155,21 +146,13 @@ test("hidden board menus retain a compact full drawing toolbox", () => {
   assert.doesNotMatch(app, /data-text-font="Georgia"|data-text-font="Trebuchet MS"/);
   assert.match(app, /whiteboardRichTextRuns/);
   assert.match(css, /\.platform-whiteboard-rich-editor/);
-  assert.match(app, /measurePanel\?\.append\(\.\.\.measurementControls\)/);
-  assert.match(app, /selectPanel\?\.append\(\.\.\.selectControls\)/);
-  assert.match(app, /penPanel\?\.append\(\.\.\.penControls\)/);
-  assert.match(app, /textPanel\?\.append\(\.\.\.textControls\)/);
-  assert.match(app, /emojiPanel\?\.append\(\.\.\.emojiControls\)/);
-  assert.match(app, /morePanel\?\.append\(\.\.\.drawingToolbar\.children\)/);
-  assert.match(app, /drawingToolbar\.remove\(\)/);
-  assert.match(css, /\.platform-whiteboard-tool-divider/);
-  assert.match(css, /\.platform-whiteboard-more-panel/);
+  assert.match(app, /addMenu\(rail, "Measure and grid", \[\.\.\.children\("\[data-whiteboard-measure-panel\]"\), field\("grid"\), field\("ruler"\)/);
+  assert.match(app, /addMenu\(top, "Edit", \[\.\.\.history/);
+  assert.match(app, /addMenu\(top, "Format", \[color, fill, \.\.\.textStyle/);
   assert.match(app, /--quick-menu-left/);
   assert.match(app, /--quick-menu-top/);
-  assert.match(app, /bounds\.bottom - 1/);
-  assert.match(css, /\.platform-whiteboard-quick-actions \{[^}]*height: 4\.15rem;[^}]*max-height: 4\.15rem;/);
-  assert.match(css, /\.platform-whiteboard-quick-actions button \{[^}]*height: 3\.35rem;[^}]*max-height: 3\.35rem;/);
-  assert.match(css, /\.platform-whiteboard-quick-menu\[open\] \{ z-index: 45; \}/);
+  assert.match(app, /bounds\.bottom \+ 2/);
+  assert.match(css, /platform-whiteboard-compact \.platform-whiteboard-quick-actions \{[^}]*height: auto/);
 });
 
 test("saved boards support repeating weekdays or a specific calendar date", () => {
@@ -251,18 +234,15 @@ test("eraser removes only its stroke area with its own adjustable thickness", ()
   assert.doesNotMatch(app, />Delete selected(?: object)?<\/button>/);
 });
 
-test("top toolbar prioritizes slide editing tools", () => {
-  const toolbar = app.split('aria-label="Whiteboard quick actions">')[1].split("</nav>")[0];
-  const tools = ["Undo", "Redo", "Select", "Text Box", "Image", "Shapes", "Line"];
-  assert.deepEqual([...toolbar.matchAll(/<small>([^<]+)<\/small>/g)].slice(0, tools.length).map(([, label]) => label), tools);
-  assert.match(app, /querySelector\("\[data-whiteboard-image-panel\]"\)\?\.append\(\.\.\.imageControls\)/);
-  assert.match(app, /data-whiteboard-color-panel/);
-  assert.match(app, /querySelector\("\[data-whiteboard-color-panel\]"\)\?\.append\(\.\.\.colorControls\)/);
-  assert.match(app, /data-whiteboard-quick-tool="fill" title="Fill a closed shape with the selected color"/);
-  assert.match(app, /data-whiteboard-primary-tool="select"/);
-  assert.match(app, /menu\.querySelector\("summary"\)\?\.addEventListener\("click"/);
-  assert.match(app, /const primaryTool = menu\.dataset\.whiteboardPrimaryTool/);
-  assert.match(app, /primaryTool === "select" \? "Select and move is active\." : primaryTool === "text" \? "Text is active\. Click anywhere on the whiteboard to start typing\." : "Pen is active\./);
+test("top toolbar groups presentation commands and puts drawing tools on the right", () => {
+  const setup = app.slice(app.indexOf("function installCompactWhiteboardToolbar"), app.indexOf("function openWhiteboardAssignmentMenu"));
+  const categories = [...setup.matchAll(/addMenu\(top, "([^"]+)"/g)].map(([, label]) => label);
+  assert.deepEqual(categories, ["File", "Edit", "View", "Insert", "Format", "Slide", "Arrange", "Tools", "Extensions", "Help"]);
+  assert.match(setup, /addMenu\(top, "Insert", \[button\("Text Box", "whiteboard-activate-text"\), \.\.\.imageTools/);
+  assert.match(setup, /addMenu\(rail, "Measure and grid"/);
+  assert.match(setup, /addMenu\(rail, "Pen and highlighter"/);
+  assert.match(setup, /addMenu\(rail, "Eraser"/);
+  assert.match(setup, /addMenu\(rail, "Handwriting practice"/);
 });
 
 test("text tools provide fonts, formatting shortcuts, color, and corner scaling", () => {
@@ -681,10 +661,8 @@ test("whiteboard includes editable three-dimensional workshop shapes", () => {
   assert.match(app, /closed 2D or 3D shape/);
 });
 
-test("push back to 2D is located in the Shapes dropdown", () => {
-  assert.match(app, /data-whiteboard-shapes-panel/);
-  assert.match(app, /const shapeControls = \[drawingToolbar\.querySelector\("\.platform-whiteboard-push-help-wrap"\)\]/);
-  assert.match(app, /querySelector\("\[data-whiteboard-shapes-panel\]"\)\?\.append\(\.\.\.shapeControls\)/);
+test("push back to 2D is located in the 3D shapes rail menu", () => {
+  assert.match(app, /addMenu\(rail, "3D shapes", \[\.\.\.\(threeD\?\.children \?\? \[\]\), one\("\.platform-whiteboard-push-help-wrap"\)\]/);
   assert.match(app, />Push Back to 2D<\/button>/);
 });
 

@@ -4145,3 +4145,161 @@ summary.platform-panel-summary-subtitle {
   background: #102f45;
   font-weight: 750;
 }
+
+#platform-classroom-whiteboard.platform-whiteboard-compact:not([data-presentation="true"]) {
+  grid-template-columns: clamp(6rem, 13vw, 10rem) minmax(0, 1fr) 2.75rem;
+  grid-template-areas: "header header header" "quick quick quick" "pages surface rail" "status status status";
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}
+
+#platform-classroom-whiteboard.platform-whiteboard-compact[data-page-dock="right"]:not([data-presentation="true"]) {
+  grid-template-columns: minmax(0, 1fr) clamp(6rem, 13vw, 10rem) 2.75rem;
+  grid-template-areas: "header header header" "quick quick quick" "surface pages rail" "status status status";
+}
+
+#platform-classroom-whiteboard.platform-whiteboard-compact[data-page-dock="hidden"]:not([data-presentation="true"]),
+#platform-classroom-whiteboard.platform-whiteboard-compact[data-controls-hidden="true"]:not([data-presentation="true"]) {
+  grid-template-columns: minmax(0, 1fr) 2.75rem;
+  grid-template-areas: "header header" "quick quick" "surface rail" "status status";
+}
+
+#platform-classroom-whiteboard.platform-whiteboard-compact[data-controls-hidden="true"]:not([data-presentation="true"]) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "header" "surface" "status";
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-controls,
+.platform-whiteboard-compact[data-controls-hidden="true"] :is(.platform-whiteboard-quick-actions, .platform-whiteboard-tool-rail, .platform-whiteboard-pages),
+.platform-whiteboard-compact[data-presentation="true"] .platform-whiteboard-tool-rail {
+  display: none;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-header {
+  flex-direction: row;
+  align-items: center;
+  padding: .2rem .45rem;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-header h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-header-actions {
+  width: auto;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-header-actions button {
+  min-height: 1.9rem;
+  padding-block: .2rem;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-quick-actions {
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  padding: .18rem .3rem;
+  background: #eef5f3;
+  border-radius: .35rem;
+  box-shadow: none;
+}
+
+.platform-whiteboard-tool-rail {
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  gap: .15rem;
+  min-height: 0;
+  padding: .15rem;
+  border: 1px solid #c8d0d5;
+  border-radius: .35rem;
+  background: #eef5f3;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-quick-menu {
+  height: auto;
+  max-height: none;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-quick-menu > summary {
+  height: auto;
+  min-height: 1.85rem;
+  min-width: 0;
+  padding: .25rem .55rem;
+  font-weight: 700;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-quick-menu > summary::after {
+  content: none;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-tool-rail summary {
+  padding-inline: .2rem;
+  font-size: 1rem;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-quick-menu > div {
+  width: var(--whiteboard-menu-width, 18rem);
+  max-width: calc(100vw - 1rem);
+  max-height: min(66vh, calc(100dvh - var(--quick-menu-top, 6rem) - .6rem));
+  overflow: auto;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-page-dock-control {
+  position: static;
+  box-shadow: none;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-quick-menu > div :is(button, input, select) {
+  max-width: 100%;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-library {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.platform-whiteboard-compact .platform-whiteboard-library > * {
+  grid-column: auto;
+  min-width: 0;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-status {
+  min-height: 1.6rem;
+  padding-block: .15rem;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-quick-actions .platform-whiteboard-quick-menu > div button {
+  height: auto;
+  min-height: 2rem;
+  max-height: none;
+  white-space: normal;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-quick-menu > div label {
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  #platform-classroom-whiteboard.platform-whiteboard-compact[data-page-dock]:not([data-page-dock="hidden"]):not([data-controls-hidden="true"]):not([data-presentation="true"]) {
+    grid-template-columns: minmax(0, 1fr) 2.75rem;
+    grid-template-areas: "header header" "quick quick" "pages rail" "surface rail" "status status";
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  }
+
+  .platform-whiteboard-compact .platform-whiteboard-pages {
+    grid-template-columns: minmax(0, 1fr);
+    max-height: 7rem;
+  }
+}
+
+.platform-whiteboard-compact [data-whiteboard-color-chip] {
+  width: .85rem;
+  height: .85rem;
+  border: 1px solid var(--platform-navy);
+  border-radius: 50%;
+  background: var(--whiteboard-selected-color, #12384d);
+}

@@ -481,7 +481,6 @@ let whiteboardZoom = 100;
 let whiteboardRuler = { x: 40, y: 420, length: 600, angle: 0, sides: "both" };
 let whiteboardPendingDimension = null;
 let whiteboardDrawingTitle = "Workshop Drawing";
-let whiteboardControlsDock = "top";
 let whiteboardControlsHidden = false;
 let whiteboardLassoPoints = [];
 let whiteboardLassoBounds = null;
@@ -3866,13 +3865,13 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
   return `
     <section id="platform-classroom-whiteboard" class="platform-classroom-whiteboard" data-page-dock="left"${student ? " data-student-whiteboard" : ""} role="dialog" aria-modal="true" aria-labelledby="classroom-whiteboard-title" tabindex="-1" hidden>
       <header class="platform-whiteboard-header">
-        <div><p class="platform-command-label">Classroom tool</p><h2 id="classroom-whiteboard-title">Whiteboard</h2></div>
-        <div class="platform-whiteboard-header-actions"> ${student ? "" : `<button type="button" data-action="whiteboard-header-import" data-format="pdf">Import PDF</button><button type="button" data-action="whiteboard-header-import" data-format="pptx">Import PowerPoint</button>${classRecord ? '<button type="button" data-action="whiteboard-header-assignments">Assigned Whiteboards</button>' : ""}`}<label>Menu position<select data-whiteboard-controls-dock><option value="top">Top</option><option value="left">Left side</option><option value="right">Right side</option><option value="bottom">Bottom</option></select></label><button type="button" data-action="whiteboard-toggle-controls" aria-expanded="true">Hide Board Menus</button><button type="button" data-action="whiteboard-present" title="Show full-screen on this teacher device">Present Board</button><button type="button" data-action="whiteboard-show-students" title="Send the current board to the separate classroom display">Show on Student Display</button><button type="button" data-action="close-whiteboard">Close Whiteboard</button></div>
+        <h2 id="classroom-whiteboard-title">Whiteboard</h2>
+        <div class="platform-whiteboard-header-actions"><button type="button" data-action="whiteboard-toggle-controls" aria-expanded="true">Hide Menus</button><button type="button" data-action="close-whiteboard">Close Whiteboard</button></div>
       </header>
       <button class="platform-whiteboard-exit-presentation" type="button" data-action="whiteboard-exit-presentation" hidden>Exit Presentation</button>
       ${student ? "" : '<section class="platform-whiteboard-review-overlay" data-whiteboard-review hidden aria-label="Whiteboard class work"></section>'}
       <label class="platform-whiteboard-page-dock-control">Pages<select data-whiteboard-page-dock aria-label="Page thumbnails position"><option value="left">Show left</option><option value="right">Show right</option><option value="hidden">Hide</option></select></label>
-      <nav class="platform-whiteboard-quick-actions" aria-label="Whiteboard quick actions">
+      <nav class="platform-whiteboard-quick-actions" aria-label="Whiteboard menus">
         <button type="button" data-action="whiteboard-undo" title="Undo"><span aria-hidden="true">↶</span><small>Undo</small></button>
         <button type="button" data-action="whiteboard-redo" title="Redo"><span aria-hidden="true">↷</span><small>Redo</small></button>
         <details class="platform-whiteboard-quick-menu" data-whiteboard-primary-tool="select"><summary><span aria-hidden="true">➤</span><small>Select</small></summary><div data-whiteboard-select-panel>
@@ -3931,6 +3930,7 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
         <details class="platform-whiteboard-quick-menu" data-whiteboard-more-menu><summary><span aria-hidden="true">•••</span><small>More</small></summary><div class="platform-whiteboard-more-panel" data-whiteboard-more-panel><button type="button" data-action="whiteboard-open-pixel-studio">▦ Pixel Studio</button><button type="button" data-action="whiteboard-paste-system-image">Paste copied image</button><button type="button" data-action="whiteboard-remove-selection-background" title="Remove the background from the selected image">Remove Background</button></div></details>
         <button type="button" data-action="whiteboard-keyboard-help" title="Show keyboard and Chromebook shortcuts"><span aria-hidden="true">?</span><small>Help</small></button>
       </nav>
+      <aside class="platform-whiteboard-tool-rail" aria-label="Whiteboard drawing tools"></aside>
       <div class="platform-whiteboard-controls" data-whiteboard-controls>
       <div class="platform-whiteboard-library" aria-label="Saved whiteboards">
         <label class="platform-whiteboard-library-primary">Board name<input type="text" data-whiteboard-title maxlength="60" placeholder="Example: Monday warm-up"></label>
@@ -3979,8 +3979,6 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
         <span class="platform-whiteboard-object-actions" role="group" aria-label="Selected object actions">
           <button type="button" data-action="whiteboard-copy">Copy</button><button type="button" data-action="whiteboard-paste">Paste</button><button type="button" data-action="whiteboard-duplicate">Duplicate</button><span class="platform-whiteboard-push-help-wrap"><button type="button" data-action="whiteboard-push-2d">Push Back to 2D</button><span class="platform-whiteboard-push-help" data-whiteboard-push-help role="status" hidden>Select the 3D shape, then use this button to return it to its original 2D shape.</span></span><button type="button" data-action="whiteboard-rotate-left">Rotate left</button><button type="button" data-action="whiteboard-rotate-right">Rotate right</button>
         </span>
-        <button type="button" data-action="whiteboard-undo" disabled>Undo</button>
-        <button type="button" data-action="whiteboard-redo" disabled>Redo</button>
         <button type="button" data-action="whiteboard-export">Export PNG</button>
         <button type="button" data-action="whiteboard-clear">Clear</button>
       </div>
@@ -4001,7 +3999,7 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
             <div><dt>Duplicate</dt><dd><kbd>Ctrl</kbd> + <kbd>D</kbd> or <kbd>Command</kbd> + <kbd>D</kbd></dd></div>
             <div><dt>Delete</dt><dd><kbd>Backspace</kbd> or <kbd>Delete</kbd></dd></div>
           </dl>
-          <p>The Copy, Paste, Cut, Duplicate, Delete, Undo, and Redo buttons above the board do the same jobs without a keyboard.</p>
+          <p>Use Edit for common editing commands. Right-click an image for image-specific commands.</p>
           <button type="button" data-action="whiteboard-close-keyboard-help">Close Help</button>
         </div>
       </aside>
@@ -6716,7 +6714,7 @@ function saveWhiteboard(canvas = whiteboardCanvas()) {
     window.sessionStorage.setItem(WHITEBOARD_SESSION_KEY, whiteboardSnapshot(canvas));
     window.sessionStorage.setItem(WHITEBOARD_OBJECT_SESSION_KEY, JSON.stringify(serializableWhiteboardObjects()));
     window.sessionStorage.setItem(WHITEBOARD_PAGES_SESSION_KEY, JSON.stringify({ currentPageIndex: whiteboardCurrentPageIndex, pages: whiteboardPages }));
-    window.sessionStorage.setItem(WHITEBOARD_VIEW_SESSION_KEY, JSON.stringify({ gridUnit: whiteboardGridUnit, rulerUnit: whiteboardRulerUnit, zoom: whiteboardZoom, ruler: whiteboardRuler, title: whiteboardDrawingTitle, controlsDock: whiteboardControlsDock, controlsHidden: whiteboardControlsHidden, pageDock: whiteboardPageDock, background: { type: whiteboardBackground.type, color1: whiteboardBackground.color1, color2: whiteboardBackground.color2, imageSrc: whiteboardBackground.imageSrc } }));
+    window.sessionStorage.setItem(WHITEBOARD_VIEW_SESSION_KEY, JSON.stringify({ gridUnit: whiteboardGridUnit, rulerUnit: whiteboardRulerUnit, zoom: whiteboardZoom, ruler: whiteboardRuler, title: whiteboardDrawingTitle, controlsHidden: whiteboardControlsHidden, pageDock: whiteboardPageDock, background: { type: whiteboardBackground.type, color1: whiteboardBackground.color1, color2: whiteboardBackground.color2, imageSrc: whiteboardBackground.imageSrc } }));
     renderWhiteboardPageStrip();
   } catch {
     const status = document.querySelector("[data-whiteboard-status]");
@@ -7967,13 +7965,12 @@ function applyWhiteboardZoom(canvas = whiteboardCanvas()) {
 function applyWhiteboardControlsLayout({ resizeCanvas = false } = {}) {
   const display = document.querySelector("#platform-classroom-whiteboard");
   if (!display) return;
-  display.dataset.controlsDock = whiteboardControlsDock;
+  display.dataset.controlsDock = "top";
   display.dataset.controlsHidden = String(whiteboardControlsHidden);
   display.dataset.pageDock = whiteboardPageDock;
-  const dock = display.querySelector("[data-whiteboard-controls-dock]"); if (dock) dock.value = whiteboardControlsDock;
   const pageDock = display.querySelector("[data-whiteboard-page-dock]"); if (pageDock) pageDock.value = whiteboardPageDock;
   const toggle = display.querySelector('[data-action="whiteboard-toggle-controls"]');
-  if (toggle) { toggle.textContent = whiteboardControlsHidden ? "Show Board Menus" : "Hide Board Menus"; toggle.setAttribute("aria-expanded", String(!whiteboardControlsHidden)); }
+  if (toggle) { toggle.textContent = whiteboardControlsHidden ? "Show Menus" : "Hide Menus"; toggle.setAttribute("aria-expanded", String(!whiteboardControlsHidden)); }
   if (resizeCanvas) window.requestAnimationFrame(() => {
     const canvas = whiteboardCanvas(), surface = canvas?.parentElement;
     if (!canvas || !surface) return;
@@ -7982,75 +7979,132 @@ function applyWhiteboardControlsLayout({ resizeCanvas = false } = {}) {
   });
 }
 
+function installCompactWhiteboardToolbar(display) {
+  const top = display.querySelector(".platform-whiteboard-quick-actions");
+  const rail = display.querySelector(".platform-whiteboard-tool-rail");
+  const oldMenus = [...top.children];
+  const one = (selector) => display.querySelector(selector);
+  const children = (selector) => [...(one(selector)?.children ?? [])];
+  const action = (name) => one(`[data-action="${name}"]`);
+  const tool = (name) => one(`[data-whiteboard-quick-tool="${name}"]`);
+  const field = (name) => one(`[data-whiteboard-${name}]`)?.closest("label");
+  const button = (label, command) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.dataset.action = command;
+    item.textContent = label;
+    return item;
+  };
+
+  const menus = [];
+  const addMenu = (bar, name, controls, icon = "", wide = false) => {
+    const menu = document.createElement("details");
+    menu.className = "platform-whiteboard-quick-menu";
+    menu.dataset.whiteboardMenu = name.toLowerCase();
+    if (wide) menu.dataset.wideMenu = "";
+    const summary = document.createElement("summary");
+    summary.textContent = icon || name;
+    if (icon) {
+      summary.title = name;
+      summary.setAttribute("aria-label", name);
+    }
+    const panel = document.createElement("div");
+    panel.append(...controls.filter(Boolean));
+    menu.append(summary, panel);
+    bar.append(menu);
+    menus.push(menu);
+  };
+  const student = display.matches("[data-student-whiteboard]");
+  const assignments = one(".platform-whiteboard-controls [data-whiteboard-assignments]");
+  const library = one(".platform-whiteboard-library");
+  const imageTools = [field("image"), one(".platform-whiteboard-youtube-control"), action("whiteboard-paste-system-image")];
+  const textStyle = children("[data-whiteboard-text-panel]");
+  const pageActions = ["add", "duplicate", "rename", "delete"].map((name) => action(`whiteboard-page-${name}`));
+  const erase = tool("eraser")?.closest("div");
+  const threeD = tool("cube")?.closest("div");
+  const rotations = [action("whiteboard-rotate-left"), action("whiteboard-rotate-right")];
+
+  addMenu(top, "File", [student ? null : library, assignments, action("whiteboard-export")], "", !student);
+  if (student && library) {
+    // Keep the title input available to the assigned-workspace save and load handlers.
+    library.hidden = true;
+  }
+  const history = ["undo", "redo"].map((name) => action(`whiteboard-${name}`));
+  history.forEach((item) => { item.textContent = item.title; });
+  addMenu(top, "Edit", [...history, ...children("[data-whiteboard-select-panel]"),
+    ...["copy", "paste", "duplicate", "clear"].map((name) => action(`whiteboard-${name}`)),
+    one("[data-whiteboard-lasso-actions]")]);
+  addMenu(top, "View", [field("page-dock"), field("zoom"), button("Present Board", "whiteboard-present"),
+    student ? null : button("Show on Student Display", "whiteboard-show-students")]);
+  addMenu(top, "Insert", [button("Text Box", "whiteboard-activate-text"), ...imageTools,
+    ...children("[data-whiteboard-shapes-panel]"), ...children("[data-whiteboard-line-panel]"), field("emoji")]);
+  const fill = tool("fill");
+  fill.querySelector("small").textContent = "Fill a closed shape";
+  const color = field("color");
+  color.prepend(one("[data-whiteboard-color-chip]"));
+  addMenu(top, "Format", [color, fill, ...textStyle, field("text-background")]);
+  addMenu(top, "Slide", [...pageActions, one("[data-whiteboard-page-rename]"), one(".platform-whiteboard-page-order"),
+    ...children(".platform-whiteboard-background-panel")]);
+  addMenu(top, "Arrange", rotations);
+  addMenu(top, "Tools", [action("whiteboard-eyedropper"), action("whiteboard-remove-selection-background")]);
+  addMenu(top, "Extensions", [action("whiteboard-open-pixel-studio")]);
+  const help = action("whiteboard-keyboard-help");
+  help.textContent = "Keyboard shortcuts";
+  addMenu(top, "Help", [help]);
+
+  addMenu(rail, "Pen and highlighter", [...children("[data-whiteboard-pen-panel]"), field("size")], "✎");
+  addMenu(rail, "Eraser", [...(erase?.children ?? [])], "⌫");
+  addMenu(rail, "Measure and grid", [...children("[data-whiteboard-measure-panel]"), field("grid"), field("ruler"),
+    tool("ruler-adjust"), field("ruler-sides"), one("[data-whiteboard-compare-unit]")], "↔");
+  addMenu(rail, "3D shapes", [...(threeD?.children ?? []), one(".platform-whiteboard-push-help-wrap")], "◇");
+  addMenu(rail, "Handwriting practice", [field("cursive-lines"), field("cursive-coach"), field("touch-practice")], "Aa");
+
+  // The drawing tool select is internal state shared by keyboard and pointer handlers.
+  display.append(one("[data-whiteboard-tool]"));
+  oldMenus.forEach((item) => { if (item.parentElement === top) item.remove(); });
+  display.classList.add("platform-whiteboard-compact");
+  for (const menu of menus) {
+    menu.addEventListener("toggle", () => {
+      if (!menu.open) return;
+      for (const other of menus) if (other !== menu) other.open = false;
+      const bounds = menu.firstElementChild.getBoundingClientRect();
+      const width = Math.min(menu.hasAttribute("data-wide-menu") ? 520 : 300, window.innerWidth - 16);
+      const railMenu = menu.parentElement === rail;
+      const left = railMenu ? bounds.left - width - 4 : bounds.left;
+      const topEdge = railMenu ? Math.min(bounds.top, window.innerHeight - 224) : bounds.bottom + 2;
+      menu.style.setProperty("--quick-menu-left", `${Math.max(8, Math.min(window.innerWidth - width - 8, left))}px`);
+      menu.style.setProperty("--quick-menu-top", `${Math.max(8, topEdge)}px`);
+      menu.style.setProperty("--whiteboard-menu-width", `${width}px`);
+    });
+  }
+  display.addEventListener("pointerdown", (event) => {
+    if (!event.target.closest(".platform-whiteboard-quick-menu")) menus.forEach((menu) => { menu.open = false; });
+  });
+  display.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    const open = menus.find((menu) => menu.open);
+    if (!open) return;
+    event.stopPropagation();
+    open.open = false;
+    open.firstElementChild.focus();
+  });
+}
+
+function openWhiteboardAssignmentMenu(display) {
+  const panel = display?.querySelector("[data-whiteboard-assignments]");
+  if (!panel) return;
+  whiteboardControlsHidden = false;
+  applyWhiteboardControlsLayout({ resizeCanvas: true });
+  panel.closest("[data-whiteboard-menu]").open = true;
+  panel.open = true;
+  panel.querySelector("summary")?.focus({ preventScroll: true });
+}
+
 function mountWhiteboard() {
   const canvas = whiteboardCanvas();
   if (!canvas || canvas.dataset.mounted === "true") return;
   canvas.dataset.mounted = "true";
-  const quickActions = document.querySelector(".platform-whiteboard-quick-actions");
-  const drawingToolbar = document.querySelector(".platform-whiteboard-toolbar");
-  if (quickActions && drawingToolbar) {
-    const selectPanel = quickActions.querySelector("[data-whiteboard-select-panel]");
-    const penPanel = quickActions.querySelector("[data-whiteboard-pen-panel]");
-    const textPanel = quickActions.querySelector("[data-whiteboard-text-panel]");
-    const emojiPanel = quickActions.querySelector("[data-whiteboard-emoji-panel]");
-    const measurePanel = quickActions.querySelector("[data-whiteboard-measure-panel]");
-    const morePanel = quickActions.querySelector("[data-whiteboard-more-panel]");
-    const measurementControls = [
-      drawingToolbar.querySelector("[data-whiteboard-grid]")?.closest("label"),
-      drawingToolbar.querySelector("[data-whiteboard-ruler]")?.closest("label"),
-      drawingToolbar.querySelector('[data-whiteboard-quick-tool="ruler-adjust"]'),
-      drawingToolbar.querySelector("[data-whiteboard-ruler-sides]")?.closest("label"),
-      drawingToolbar.querySelector("[data-whiteboard-compare-unit]"),
-      drawingToolbar.querySelector("[data-whiteboard-zoom]")?.closest("label")
-    ].filter(Boolean);
-    const imageControls = [drawingToolbar.querySelector("[data-whiteboard-image]")?.closest("label"), drawingToolbar.querySelector(".platform-whiteboard-youtube-control")].filter(Boolean);
-    const selectControls = [drawingToolbar.querySelector(".platform-whiteboard-object-actions"), drawingToolbar.querySelector("[data-whiteboard-lasso-actions]")].filter(Boolean);
-    const shapeControls = [drawingToolbar.querySelector(".platform-whiteboard-push-help-wrap")].filter(Boolean);
-    const colorControls = [drawingToolbar.querySelector("[data-whiteboard-color]")?.closest("label")].filter(Boolean);
-    const penControls = [drawingToolbar.querySelector("[data-whiteboard-size]")?.closest("label")].filter(Boolean);
-    const textControls = [drawingToolbar.querySelector("[data-whiteboard-text-background]")?.closest("label"), drawingToolbar.querySelector("[data-whiteboard-cursive-lines]")?.closest("label"), drawingToolbar.querySelector("[data-whiteboard-cursive-coach]")?.closest("label"), drawingToolbar.querySelector("[data-whiteboard-touch-practice]")?.closest("label")].filter(Boolean);
-    const emojiControls = [drawingToolbar.querySelector("[data-whiteboard-emoji-label]")].filter(Boolean);
-    drawingToolbar.querySelectorAll('[data-action="whiteboard-undo"], [data-action="whiteboard-redo"]').forEach((button) => button.remove());
-    selectPanel?.append(...selectControls);
-    quickActions.querySelector("[data-whiteboard-image-panel]")?.append(...imageControls);
-    document.querySelector("[data-whiteboard-shapes-panel]")?.append(...shapeControls);
-    document.querySelector("[data-whiteboard-color-panel]")?.append(...colorControls);
-    penPanel?.append(...penControls);
-    textPanel?.append(...textControls);
-    emojiPanel?.append(...emojiControls);
-    measurePanel?.append(...measurementControls);
-    morePanel?.append(...drawingToolbar.children);
-    drawingToolbar.remove();
-  }
-  document.querySelectorAll(".platform-whiteboard-quick-menu").forEach((menu) => {
-    let closeTimer = null;
-    const cancelClose = () => { if (closeTimer) window.clearTimeout(closeTimer); closeTimer = null; };
-    const scheduleClose = () => { cancelClose(); closeTimer = window.setTimeout(() => { if (!menu.matches(":hover, :focus-within")) menu.removeAttribute("open"); }, 300); };
-    menu.addEventListener("mouseenter", () => { cancelClose(); menu.open = true; });
-    menu.addEventListener("mouseleave", scheduleClose);
-    menu.addEventListener("focusout", scheduleClose);
-    menu.querySelector("summary")?.addEventListener("click", () => {
-      const primaryTool = menu.dataset.whiteboardPrimaryTool;
-      if (!primaryTool) return;
-      if (primaryTool !== "text") cancelPendingWhiteboardTextEntry();
-      whiteboardDeleteNextObject = false;
-      const tool = document.querySelector("[data-whiteboard-tool]");
-      if (tool) { tool.value = primaryTool; tool.dispatchEvent(new Event("change", { bubbles: true })); }
-      document.querySelectorAll("[data-whiteboard-quick-tool]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.whiteboardQuickTool === primaryTool)));
-      whiteboardCanvas()?.focus({ preventScroll: true }); setWhiteboardStatus(primaryTool === "select" ? "Select and move is active." : primaryTool === "text" ? "Text is active. Click anywhere on the whiteboard to start typing." : "Pen is active. Drag anywhere on the whiteboard to draw.");
-    });
-    menu.addEventListener("toggle", () => {
-      if (!menu.open) return;
-      document.querySelectorAll(".platform-whiteboard-quick-menu[open]").forEach((other) => { if (other !== menu) other.removeAttribute("open"); });
-      const bounds = menu.querySelector("summary")?.getBoundingClientRect();
-      const panel = menu.querySelector(":scope > div");
-      if (bounds && panel) {
-        const panelWidth = Math.min(menu.matches("[data-whiteboard-more-menu]") ? 448 : 240, window.innerWidth - 16);
-        menu.style.setProperty("--quick-menu-left", `${Math.max(8, Math.min(window.innerWidth - panelWidth - 8, bounds.left))}px`);
-        menu.style.setProperty("--quick-menu-top", `${bounds.bottom - 1}px`);
-      }
-    });
-  });
+  installCompactWhiteboardToolbar(canvas.closest("#platform-classroom-whiteboard"));
   const surface = canvas.parentElement; canvas.width = Math.max(900, Math.round(surface.clientWidth || 900)); canvas.height = Math.max(520, Math.round(surface.clientHeight || 520));
   if (!canvas.closest("[data-student-whiteboard]")) {
     try {
@@ -8065,7 +8119,7 @@ function mountWhiteboard() {
         whiteboardCurrentPageIndex = 0;
       }
     } catch { whiteboardObjects = []; whiteboardPages = [newWhiteboardPage("Page 1")]; whiteboardCurrentPageIndex = 0; }
-    try { const view = JSON.parse(window.sessionStorage.getItem(WHITEBOARD_VIEW_SESSION_KEY) ?? "{}"); whiteboardGridUnit = ["plain", "inch", "cm", "mm"].includes(view.gridUnit) ? view.gridUnit : "plain"; whiteboardRulerUnit = ["none", "english", "metric"].includes(view.rulerUnit) ? view.rulerUnit : "none"; whiteboardZoom = Math.min(300, Math.max(50, Number(view.zoom) || 100)); whiteboardRuler = view.ruler && typeof view.ruler === "object" ? { ...whiteboardRuler, ...view.ruler } : { ...whiteboardRuler, y: canvas.height - 92 }; whiteboardDrawingTitle = String(view.title || "Workshop Drawing").slice(0, 60); whiteboardControlsDock = ["top", "left", "right", "bottom"].includes(view.controlsDock) ? view.controlsDock : "top"; whiteboardControlsHidden = Boolean(view.controlsHidden); whiteboardPageDock = ["left", "right", "hidden"].includes(view.pageDock) ? view.pageDock : "left"; if (view.background) whiteboardBackground = { ...whiteboardBackground, ...view.background, element: null }; } catch { whiteboardGridUnit = "plain"; whiteboardRulerUnit = "none"; whiteboardZoom = 100; whiteboardDrawingTitle = "Workshop Drawing"; whiteboardControlsDock = "top"; whiteboardControlsHidden = false; whiteboardPageDock = "left"; }
+    try { const view = JSON.parse(window.sessionStorage.getItem(WHITEBOARD_VIEW_SESSION_KEY) ?? "{}"); whiteboardGridUnit = ["plain", "inch", "cm", "mm"].includes(view.gridUnit) ? view.gridUnit : "plain"; whiteboardRulerUnit = ["none", "english", "metric"].includes(view.rulerUnit) ? view.rulerUnit : "none"; whiteboardZoom = Math.min(300, Math.max(50, Number(view.zoom) || 100)); whiteboardRuler = view.ruler && typeof view.ruler === "object" ? { ...whiteboardRuler, ...view.ruler } : { ...whiteboardRuler, y: canvas.height - 92 }; whiteboardDrawingTitle = String(view.title || "Workshop Drawing").slice(0, 60); whiteboardControlsHidden = Boolean(view.controlsHidden); whiteboardPageDock = ["left", "right", "hidden"].includes(view.pageDock) ? view.pageDock : "left"; if (view.background) whiteboardBackground = { ...whiteboardBackground, ...view.background, element: null }; } catch { whiteboardGridUnit = "plain"; whiteboardRulerUnit = "none"; whiteboardZoom = 100; whiteboardDrawingTitle = "Workshop Drawing"; whiteboardControlsHidden = false; whiteboardPageDock = "left"; }
   }
   if (whiteboardBackground.imageSrc) { const backgroundImage = new Image(); backgroundImage.onload = () => { whiteboardBackground.element = backgroundImage; renderWhiteboardObjects(); }; backgroundImage.src = whiteboardBackground.imageSrc; }
   const gridControl = document.querySelector("[data-whiteboard-grid]"); const rulerControl = document.querySelector("[data-whiteboard-ruler]"); const rulerSides = document.querySelector("[data-whiteboard-ruler-sides]"); if (gridControl) gridControl.value = whiteboardGridUnit; if (rulerControl) rulerControl.value = whiteboardRulerUnit; if (rulerSides) rulerSides.value = whiteboardRuler.sides; applyWhiteboardControlsLayout({ resizeCanvas: true }); applyWhiteboardZoom(canvas);
@@ -9228,7 +9282,7 @@ async function handleClick(event) {
     whiteboardPages = [];
     whiteboardCurrentPageIndex = 0;
     whiteboardBackground = { type: "white", color1: "#ffffff", color2: "#d8edf5", imageSrc: "", element: null };
-    whiteboardControlsDock = "top"; whiteboardControlsHidden = false; whiteboardPageDock = "left"; whiteboardZoom = 100;
+    whiteboardControlsHidden = false; whiteboardPageDock = "left"; whiteboardZoom = 100;
     mountWhiteboard();
     openWhiteboardDocument({ title: action.dataset.assignmentTitle || action.textContent, pages: results.map(({ page }) => page) });
     whiteboardUndoStack = []; whiteboardRedoStack = []; updateWhiteboardHistoryControls();
@@ -9248,25 +9302,8 @@ async function handleClick(event) {
       display.hidden = false;
       mountWhiteboard();
       display.focus();
-      if (action.hasAttribute("data-show-whiteboard-assignments")) display.querySelector('[data-action="whiteboard-header-assignments"]')?.click();
+      if (action.hasAttribute("data-show-whiteboard-assignments")) openWhiteboardAssignmentMenu(display);
     }
-    return;
-  }
-  if (action.dataset.action === "whiteboard-header-import") {
-    const format = action.dataset.format === "pdf" ? "pdf" : "pptx";
-    whiteboardControlsHidden = false;
-    applyWhiteboardControlsLayout({ resizeCanvas: true });
-    document.querySelector(`[data-whiteboard-${format}]`)?.click();
-    return;
-  }
-  if (action.dataset.action === "whiteboard-header-assignments") {
-    const panel = document.querySelector("#platform-classroom-whiteboard [data-whiteboard-assignments]");
-    if (!panel) return;
-    whiteboardControlsHidden = false;
-    applyWhiteboardControlsLayout({ resizeCanvas: true });
-    panel.open = true;
-    panel.scrollIntoView({ block: "nearest" });
-    panel.querySelector("summary")?.focus({ preventScroll: true });
     return;
   }
   if (action.dataset.action === "whiteboard-keyboard-help") {
@@ -11279,11 +11316,6 @@ root.addEventListener("change", async (event) => {
   if (webpageCategory) {
     webpageCategory.closest("[data-resource-picker-webpage]")?.querySelector("[data-webpage-search]")?.dispatchEvent(new Event("input", { bubbles: true }));
     return;
-  }
-  const controlsDock = event.target.closest("[data-whiteboard-controls-dock]");
-  if (controlsDock) {
-    whiteboardControlsDock = ["top", "left", "right", "bottom"].includes(controlsDock.value) ? controlsDock.value : "top";
-    applyWhiteboardControlsLayout({ resizeCanvas: true }); saveWhiteboard(); setWhiteboardStatus(`Board menus moved to the ${whiteboardControlsDock}.`); return;
   }
   const pageDock = event.target.closest("[data-whiteboard-page-dock]");
   if (pageDock) {
