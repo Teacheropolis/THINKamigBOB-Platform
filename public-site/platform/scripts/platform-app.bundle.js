@@ -6799,15 +6799,15 @@ function teacherGoogleAssignmentsMarkup(classId, className) {
     <details class="platform-drive-copy-guide" open>
       <summary>How to copy student file links</summary>
       <ol>
-        <li><strong>Find the assignment folder.</strong>
-          <div class="platform-drive-copy-example" aria-hidden="true">Classroom \u2192 Classwork \u2192 View assignment \u2192 \u{1F4C1} Drive folder</div>
-          <p>Open the assignment in Google Classroom and use its Drive folder link if shown. You can also open Drive and find the assignment folder inside your class\u2019s Classroom folder.</p></li>
-        <li><strong>Select the student files in Drive.</strong>
-          <div class="platform-drive-copy-example" aria-hidden="true">\u2713 Avery Rivera \u2013 Bridge Design<br>\u2713 Jordan Lee \u2013 Bridge Design</div>
-          <p>Click the first student file, then hold <kbd>Shift</kbd> and click the last. To select files individually, hold <kbd>Ctrl</kbd> (Chromebook or Windows) or <kbd>\u2318</kbd> (Mac) while clicking.</p></li>
-        <li><strong>Copy and paste the names and links.</strong>
-          <div class="platform-drive-copy-example" aria-hidden="true"><kbd>Ctrl+C</kbd> / <kbd>\u2318C</kbd> \u2192 Paste from Drive \u2192 Review Matches</div>
-          <p>In Chrome, press <kbd>Ctrl+C</kbd> or <kbd>\u2318C</kbd> in Drive. Return here, click <strong>Paste from Drive</strong>, and press <kbd>Ctrl+V</kbd> or <kbd>\u2318V</kbd>. Choose Google Docs or Google Slides, then click <strong>Review Matches</strong>.</p></li>
+        <li><strong>Open your class in Google Classroom.</strong>
+          <div class="platform-drive-copy-example" aria-hidden="true">Google Classroom \u2192 Classwork</div>
+          <p>Open the <strong>Classwork</strong> tab to find the assignment.</p></li>
+        <li><strong>Open the assignment and copy the student links.</strong>
+          <div class="platform-drive-copy-example">Example assignment link<br><u>Bridge Design</u> \u2192 View assignment \u2192 \u{1F4C1} Drive folder</div>
+          <p>Click the assignment link and open its <strong>Drive folder</strong>. In Chrome, click a student file in the folder, then press <kbd>Ctrl+A</kbd> to select all files and <kbd>Ctrl+C</kbd> to copy their names and links. On a Mac, use <kbd>\u2318A</kbd> and <kbd>\u2318C</kbd>.</p></li>
+        <li><strong>Paste the links and review matches.</strong>
+          <div class="platform-drive-copy-example" aria-hidden="true">Paste from Drive \u2192 Review Matches</div>
+          <p>Return here and click <strong>Paste from Drive</strong>. Press <kbd>Ctrl+V</kbd> or <kbd>\u2318V</kbd>. Choose Google Docs or Google Slides, then click <strong>Review Matches</strong>.</p></li>
       </ol>
     </details>
     <details><summary>Google Drive connection for previews</summary>
