@@ -6436,6 +6436,7 @@ function openWhiteboardDocument(board) {
 }
 
 const whiteboardBackgroundImages = new Map();
+const whiteboardPendingPageBackgrounds = new WeakSet();
 
 function whiteboardPageImage(source) {
   if (!source) return Promise.resolve(null);
@@ -6458,23 +6459,33 @@ function drawFixedWhiteboardPage(context, image) {
   context.drawImage(image, 0, 0, image.naturalWidth * scale, image.naturalHeight * scale);
 }
 
-async function drawWhiteboardReviewPage(canvas, page) {
+async function drawWhiteboardReviewPage(canvas, page, { detached = false, boardBackground } = {}) {
   const background = await whiteboardPageImage(page.backgroundSrc);
-  const objects = page.objects.filter((object) => object && typeof object === "object");
+  const objects = (page.objects ?? []).filter((object) => object && typeof object === "object").map((object) => ({ ...object }));
   await Promise.all(objects.filter((object) => object.type === "image" &&
     (/^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(object.src ?? "") || object.src?.startsWith("/api/classrooms/v1/evidence-media?kind=whiteboard-background&"))).map(async (object) => {
     const image = new Image();
     image.src = object.src;
     try { await image.decode(); object.element = image; } catch {}
   }));
-  if (!canvas.isConnected) return;
+  if (!detached && !canvas.isConnected) return;
   const context = canvas.getContext("2d");
-  context.fillStyle = "#ffffff";
+  context.fillStyle = boardBackground?.type === "solid" ? boardBackground.color1 : "#ffffff";
+  if (boardBackground?.type === "gradient") {
+    const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+    gradient.addColorStop(0, boardBackground.color1);
+    gradient.addColorStop(1, boardBackground.color2);
+    context.fillStyle = gradient;
+  }
   context.fillRect(0, 0, canvas.width, canvas.height);
+  if (boardBackground?.type === "image") {
+    const image = await whiteboardPageImage(boardBackground.imageSrc);
+    if (image) context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  }
   context.save();
   try {
     const board = whiteboardCanvas();
-    context.scale(canvas.width / board.width, canvas.height / board.height);
+    context.scale(canvas.width / (board?.width || 900), canvas.height / (board?.height || 520));
     if (background) drawFixedWhiteboardPage(context, background);
     drawWhiteboardPageObjects(context, objects);
   } finally { context.restore(); }
@@ -6622,17 +6633,41 @@ function showWhiteboardClassReview(panel, assignmentId, { title, pages, students
   return { disconnect };
 }
 
+const whiteboardPagePreviews = new WeakMap();
+
+function whiteboardPagePreview(page) {
+  const { type, color1, color2, imageSrc } = whiteboardBackground;
+  const backgroundKey = JSON.stringify([type, color1, color2, imageSrc]);
+  const cached = whiteboardPagePreviews.get(page);
+  if (cached?.objects === page.objects && cached.backgroundKey === backgroundKey && cached.source === page.backgroundSrc) return cached.preview;
+  const canvas = document.createElement("canvas");
+  canvas.width = 160;
+  canvas.height = 90;
+  const preview = drawWhiteboardReviewPage(canvas, page, { detached: true, boardBackground: { type, color1, color2, imageSrc } })
+    .then(() => canvas.toDataURL("image/jpeg", 0.68)).catch(() => "");
+  whiteboardPagePreviews.set(page, { objects: page.objects, backgroundKey, source: page.backgroundSrc, preview });
+  return preview;
+}
+
 function renderWhiteboardPageStrip() {
   const strip = document.querySelector("[data-whiteboard-pages]");
   if (!strip) return;
-  strip.querySelector("[data-whiteboard-page-tabs]").innerHTML = whiteboardPages.map((page, index) => `<button type="button" data-action="whiteboard-page-select" data-whiteboard-page-index="${index}" aria-current="${index === whiteboardCurrentPageIndex ? "page" : "false"}">${page.thumbnail ? `<img src="${escapeHtml(page.thumbnail)}" alt="">` : `<span class="platform-whiteboard-page-blank" aria-hidden="true"></span>`}<strong>${escapeHtml(page.title || `Page ${index + 1}`)}</strong></button>`).join("");
+  const tabs = strip.querySelector("[data-whiteboard-page-tabs]");
+  tabs.innerHTML = whiteboardPages.map((page, index) => `<button type="button" data-action="whiteboard-page-select" data-whiteboard-page-index="${index}" aria-current="${index === whiteboardCurrentPageIndex ? "page" : "false"}">${page.thumbnail ? `<img src="${escapeHtml(page.thumbnail)}" alt="">` : '<img class="platform-whiteboard-page-blank" alt="">'}<strong>${escapeHtml(page.title || `Page ${index + 1}`)}</strong></button>`).join("");
+  whiteboardPages.forEach((page, index) => {
+    if (page.thumbnail) return;
+    const image = tabs.children[index].querySelector("img");
+    void whiteboardPagePreview(page).then((url) => {
+      if (url && image.isConnected && whiteboardPages[index] === page) image.src = url;
+    });
+  });
   const count = strip.querySelector("[data-whiteboard-page-count]");
   if (count) count.textContent = `${whiteboardCurrentPageIndex + 1} / ${whiteboardPages.length}`;
-  strip.querySelector('[data-action="whiteboard-page-previous"]').disabled = whiteboardCurrentPageIndex === 0;
-  strip.querySelector('[data-action="whiteboard-page-next"]').disabled = whiteboardCurrentPageIndex >= whiteboardPages.length - 1;
-  strip.querySelector('[data-action="whiteboard-page-left"]').disabled = whiteboardCurrentPageIndex === 0;
-  strip.querySelector('[data-action="whiteboard-page-right"]').disabled = whiteboardCurrentPageIndex >= whiteboardPages.length - 1;
-  strip.querySelector('[data-action="whiteboard-page-delete"]').disabled = whiteboardPages.length <= 1;
+  const board = strip.closest("#platform-classroom-whiteboard");
+  const first = whiteboardCurrentPageIndex === 0, last = whiteboardCurrentPageIndex >= whiteboardPages.length - 1;
+  for (const [name, disabled] of [["previous", first], ["next", last], ["left", first], ["right", last], ["delete", whiteboardPages.length <= 1]]) {
+    board.querySelector(`[data-action="whiteboard-page-${name}"]`).disabled = disabled;
+  }
 }
 
 function openWhiteboardPage(index, { save = true } = {}) {
@@ -7926,13 +7961,17 @@ function renderWhiteboardObjects(canvas = whiteboardCanvas()) {
   if (source) {
     const entry = whiteboardBackgroundImages.get(source);
     if (entry?.image) drawFixedWhiteboardPage(context, entry.image);
-    else if (!entry) void whiteboardPageImage(source).then((image) => {
-      if (image && canvas.isConnected && whiteboardPages[whiteboardCurrentPageIndex] === page) {
-        renderWhiteboardObjects(canvas);
-        syncCurrentWhiteboardPage();
-        renderWhiteboardPageStrip();
-      }
-    });
+    else if (!whiteboardPendingPageBackgrounds.has(page)) {
+      whiteboardPendingPageBackgrounds.add(page);
+      void whiteboardPageImage(source).then((image) => {
+        whiteboardPendingPageBackgrounds.delete(page);
+        if (image && canvas.isConnected && whiteboardPages[whiteboardCurrentPageIndex] === page) {
+          renderWhiteboardObjects(canvas);
+          syncCurrentWhiteboardPage();
+          renderWhiteboardPageStrip();
+        }
+      });
+    }
   }
   drawWhiteboardGrid(context, canvas);
   drawWhiteboardPageObjects(context, whiteboardObjects);
@@ -8059,6 +8098,33 @@ function installCompactWhiteboardToolbar(display) {
   addMenu(rail, "3D shapes", [...(threeD?.children ?? []), one(".platform-whiteboard-push-help-wrap")], "◇");
   addMenu(rail, "Handwriting practice", [field("cursive-lines"), field("cursive-coach"), field("touch-practice")], "Aa");
 
+  const editing = document.createElement("div");
+  editing.className = "platform-whiteboard-editing-row";
+  editing.setAttribute("role", "group");
+  editing.setAttribute("aria-label", "Whiteboard editing shortcuts");
+  for (const [label, command] of [["Undo", "whiteboard-undo"], ["Redo", "whiteboard-redo"],
+    ["Select", "whiteboard-tool-select"], ["Text Box", "whiteboard-activate-text"],
+    ["Pen", "whiteboard-quick-tool"], ["Eraser", "whiteboard-quick-tool"]]) {
+    const shortcut = button(label, command);
+    if (command === "whiteboard-quick-tool") shortcut.dataset.whiteboardQuickTool = label.toLowerCase();
+    if (command === "whiteboard-tool-select") shortcut.dataset.whiteboardQuickTool = "select";
+    editing.append(shortcut);
+  }
+  for (const [label, selector] of [["Image", "[data-whiteboard-image]"], ["Shapes", '[data-whiteboard-quick-tool="rectangle"]'],
+    ["Line", '[data-whiteboard-quick-tool="line"]'], ["Color", "[data-whiteboard-color]"],
+    ["Background", "[data-whiteboard-background-type]"], ["Zoom", "[data-whiteboard-zoom]"]]) {
+    const shortcut = button(label, "whiteboard-open-editing-options");
+    shortcut.addEventListener("click", () => {
+      const control = one(selector);
+      const menu = control?.closest("[data-whiteboard-menu]");
+      if (!menu) return;
+      menu.open = true;
+      window.requestAnimationFrame(() => control.focus());
+    });
+    editing.append(shortcut);
+  }
+  top.after(editing);
+
   // The drawing tool select is internal state shared by keyboard and pointer handlers.
   display.append(one("[data-whiteboard-tool]"));
   oldMenus.forEach((item) => { if (item.parentElement === top) item.remove(); });
@@ -8078,7 +8144,7 @@ function installCompactWhiteboardToolbar(display) {
     });
   }
   display.addEventListener("pointerdown", (event) => {
-    if (!event.target.closest(".platform-whiteboard-quick-menu")) menus.forEach((menu) => { menu.open = false; });
+    if (!event.target.closest(".platform-whiteboard-quick-menu, .platform-whiteboard-editing-row")) menus.forEach((menu) => { menu.open = false; });
   });
   display.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
