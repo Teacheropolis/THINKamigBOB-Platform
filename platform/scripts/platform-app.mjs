@@ -1,7 +1,7 @@
 import { importWhiteboardPptx } from "./whiteboard-pptx-import.mjs";
 import { importWhiteboardPdf } from "./whiteboard-pdf-import.mjs";
 import { closeGoogleAssignmentPreview, openGoogleAssignmentPreview } from "./google-assignment-previews.mjs";
-import { matchGoogleAssignmentImport } from "./google-assignment-import.mjs";
+import { driveAssignmentPasteText, matchDriveAssignmentPaste, matchGoogleAssignmentImport } from "./google-assignment-import.mjs";
 import { demoClassCode, demoStudentCode, demoStudentName, mountStudentSignInDemo } from "./student-signin-demo.mjs";
 import { mountStudentEvidenceDemo } from "./student-evidence-demo.mjs";
 import { STUDENT_RECOVERY_QUESTIONS, validRecoveryAnswers } from "./student-recovery.mjs";
@@ -2893,18 +2893,34 @@ function teacherAuxiliaryMachinesMarkup(classId) {
 
 const googleAssignmentImports = new WeakMap();
 
-function teacherGoogleAssignmentsMarkup(classId) {
-  return `<details class="platform-teacher-google-assignments" data-teacher-google-assignments data-class-id="${escapeHtml(classId)}">
-    <summary>Assign Individual Google Files</summary>
+function teacherGoogleAssignmentsMarkup(classId, className) {
+  return `<details class="platform-teacher-google-assignments" id="teacher-google-assignments" data-teacher-google-assignments data-class-id="${escapeHtml(classId)}">
+    <summary>Google Assignments · ${escapeHtml(className)}</summary>
+    <details class="platform-drive-copy-guide" open>
+      <summary>How to copy student file links</summary>
+      <ol>
+        <li><strong>Find the assignment folder.</strong>
+          <div class="platform-drive-copy-example" aria-hidden="true">Classroom → Classwork → View assignment → 📁 Drive folder</div>
+          <p>Open the assignment in Google Classroom and use its Drive folder link if shown. You can also open Drive and find the assignment folder inside your class’s Classroom folder.</p></li>
+        <li><strong>Select the student files in Drive.</strong>
+          <div class="platform-drive-copy-example" aria-hidden="true">✓ Avery Rivera – Bridge Design<br>✓ Jordan Lee – Bridge Design</div>
+          <p>Click the first student file, then hold <kbd>Shift</kbd> and click the last. To select files individually, hold <kbd>Ctrl</kbd> (Chromebook or Windows) or <kbd>⌘</kbd> (Mac) while clicking.</p></li>
+        <li><strong>Copy and paste the names and links.</strong>
+          <div class="platform-drive-copy-example" aria-hidden="true"><kbd>Ctrl+C</kbd> / <kbd>⌘C</kbd> → Paste from Drive → Review Matches</div>
+          <p>In Chrome, press <kbd>Ctrl+C</kbd> or <kbd>⌘C</kbd> in Drive. Return here, click <strong>Paste from Drive</strong>, and press <kbd>Ctrl+V</kbd> or <kbd>⌘V</kbd>. Choose Google Docs or Google Slides, then click <strong>Review Matches</strong>.</p></li>
+      </ol>
+    </details>
+    <details><summary>Google Drive connection for previews</summary>
     <form method="post" action="/api/evidence/google/v1/connect/start">
       <p>Connect your school Google account to preview teacher-owned Docs and Slides.</p>
       <button type="submit">Connect Teacher Google Drive</button>
     </form>
-    <p>To send a class set, paste the export from your Student Copies sheet. Students open their own shared file from their dashboard.</p>
-    <button type="button" data-action="load-google-assignments">Load Roster and Assigned Files</button>
+    </details>
+    <button type="button" data-action="load-google-assignments">Load Class Roster</button>
     <form data-form="import-google-assignments" hidden>
-      <label>Class assignment links<textarea name="assignmentExport" rows="4" required></textarea></label>
-      <button type="submit">Review Class Links</button>
+      <label>Paste from Drive<textarea name="assignmentExport" rows="4" required placeholder="Paste the student files you copied in Drive, or paste your Student Copies export."></textarea></label>
+      <label>File type in Drive (for links copied from Drive)<select name="driveType"><option value="">Choose a file type</option><option value="document">Google Docs</option><option value="presentation">Google Slides</option></select></label>
+      <button type="submit">Review Matches</button>
       <div data-google-assignment-matches></div>
       <button type="button" data-action="send-google-assignment-batch" hidden>Send Class Links</button>
     </form>
@@ -2919,6 +2935,26 @@ function teacherGoogleAssignmentsMarkup(classId) {
     <p data-google-assignment-status role="status"></p>
     <div data-teacher-google-assignment-list></div>
   </details>`;
+}
+
+function syncDriveAssignmentReview(form, parsed) {
+  const matches = [];
+  for (const select of form.querySelectorAll("[data-drive-match]")) {
+    const file = select.value === "" ? null : parsed.files[Number(select.value)];
+    const link = select.closest("li").querySelector("[data-drive-match-link]");
+    link.hidden = !file;
+    if (!file) continue;
+    link.href = file.url;
+    matches.push({ studentId: parsed.rows[Number(select.dataset.driveMatch)].id, url: file.url });
+  }
+  const repeated = new Set(matches.map(({ url }) => url)).size !== matches.length;
+  const count = form.querySelector("[data-drive-match-count]");
+  count.textContent = repeated ? "Choose a different file for each student." : matches.length > 40
+    ? "Send up to 40 students at a time." : `${matches.length} ready to send · ${parsed.rows.length - matches.length} without a file`;
+  const send = form.querySelector('[data-action="send-google-assignment-batch"]');
+  send.hidden = false;
+  send.disabled = repeated || !matches.length || matches.length > 40;
+  return matches;
 }
 
 async function loadTeacherGoogleAssignments(panel) {
@@ -2965,7 +3001,6 @@ function missionWorkReviewMarkup(classId) {
       ${state?.offset ? `<button type="button" data-action="load-mission-data" data-kind="${kind}" data-offset="${state.offset - 40}">Previous entries</button>` : ""}
       ${state?.work?.length === 40 ? `<button type="button" data-action="load-mission-data" data-kind="${kind}" data-offset="${(state.offset ?? 0) + 40}">More entries</button>` : ""}
     </div>
-    ${kind === "evidence" ? teacherGoogleAssignmentsMarkup(classId) : ""}
     <div data-mission-work-detail tabindex="-1"></div>
   </section>`;
 }
@@ -3243,6 +3278,7 @@ function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBa
         <button type="submit">Save Activity</button>
         <p data-mission-settings-status role="status"></p>
       </form>
+      ${teacherGoogleAssignmentsMarkup(classId, className)}
       ${missionWorkReviewMarkup(classId)}
     </section>
     <section class="platform-teacher-mission-step" id="teacher-mission-captains-log" data-optional-dashboard-section${tools.reflection ? "" : " hidden"} data-mission-step="4" aria-labelledby="teacher-mission-captains-log-title">
@@ -3316,7 +3352,8 @@ function teacherDashboardView(state) {
             <div class="platform-lesson-readiness-items">
               <button class="platform-set-todays-plan" type="button" data-action="open-class-readiness" data-readiness-focus="mission"><i aria-hidden="true">${planReady ? "✓" : "!"}</i> ${planReady ? `Review Today’s Plan${classSetupProfiles.profile(classRecord?.id)?.planningWindow?.label ? ` · ${escapeHtml(classSetupProfiles.profile(classRecord?.id).planningWindow.label)}` : ""}` : "Set Today’s Plan"}</button>
             </div>
-            ${classRecord ? `<a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-data">View Student Evidence</a>` : ""}
+            ${classRecord ? `<a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-data">View Student Evidence</a>
+            <a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-google-assignments">Google Assignments</a>` : ""}
 
           ${classRecord ? classroomStudentPreviewMarkup() : ""}
             ${PINNABLE_CLASSROOM_TOOLS.filter(([key]) => key !== "whiteboard" && classroomTools[key] && (key !== "savedMessages" || !classroomTools.message))
@@ -4887,19 +4924,43 @@ async function handleSubmit(event) {
     const panel = form.closest("[data-teacher-google-assignments]");
     const state = googleAssignmentImports.get(panel);
     const input = String(data.get("assignmentExport") || "");
-    const parsed = matchGoogleAssignmentImport(input, state?.roster ?? []);
+    if (state?.sending) return;
+    const driveType = String(data.get("driveType") || "");
+    const sheetExport = /^\s*\{/.test(input);
+    const parsed = sheetExport ? matchGoogleAssignmentImport(input, state?.roster ?? [])
+      : !driveType && input.includes("https://drive.google.com/open?")
+        ? { error: "Choose Google Docs or Google Slides so the Drive links open in the right editor." }
+        : matchDriveAssignmentPaste(input, state?.roster ?? [], driveType);
     const review = form.querySelector("[data-google-assignment-matches]");
     const send = form.querySelector('[data-action="send-google-assignment-batch"]');
-    googleAssignmentImports.set(panel, { ...state, parsed, input });
+    googleAssignmentImports.set(panel, { ...state, parsed, input, driveType });
     if (parsed.error) {
       review.textContent = parsed.error;
       send.hidden = true;
+      return;
+    }
+    if (parsed.rows) {
+      const selected = new Set(parsed.rows.map(({ file }) => file));
+      const setAside = [...parsed.issues, ...parsed.files.filter((file) => !selected.has(file)).map((file) => ({
+        name: file.name, message: file.copy ? "Extra copy" : "No unique match",
+      }))];
+      review.innerHTML = `<label>Assignment title<input name="driveTitle" maxlength="100" value="${escapeHtml(parsed.title)}" required></label>
+        <p role="status" data-drive-match-count></p>
+        <ul class="platform-drive-match-list">${parsed.rows.map(({ name, file }, rowIndex) =>
+          `<li><label><strong>${escapeHtml(name)}</strong>
+            <select data-drive-match="${rowIndex}"><option value="">Choose a file</option>
+              ${parsed.files.map((choice, index) => `<option value="${index}"${choice === file ? " selected" : ""}>${escapeHtml(choice.name)}</option>`).join("")}
+            </select></label><a data-drive-match-link target="_blank" rel="noopener noreferrer" hidden>Check file</a></li>`).join("")}</ul>
+        ${setAside.length ? `<details><summary>Files set aside in the suggested matches (${setAside.length})</summary>
+          <ul>${setAside.map(({ name, message }) => `<li>${escapeHtml(name)} · ${escapeHtml(message)}</li>`).join("")}</ul></details>` : ""}`;
+      syncDriveAssignmentReview(form, parsed);
       return;
     }
     review.innerHTML = `<p><strong>${escapeHtml(parsed.title)}</strong> · ${parsed.matches.length} matched in this class</p>
       ${parsed.matches.length ? `<ul>${parsed.matches.map(({ name, url }) => `<li>${escapeHtml(name)} · <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Check copy</a></li>`).join("")}</ul>` : ""}
       ${parsed.issues.length ? `<details><summary>${parsed.issues.length} rows will be skipped</summary><ul>${parsed.issues.map(({ name, message }) =>
         `<li>${escapeHtml(name || "Unnamed row")} · ${escapeHtml(message)}</li>`).join("")}</ul></details>` : ""}`;
+    send.disabled = false;
     send.hidden = !parsed.matches.length;
     return;
   }
@@ -9284,23 +9345,38 @@ async function handleClick(event) {
     const form = action.closest("form");
     const status = panel.querySelector("[data-google-assignment-status]");
     const state = googleAssignmentImports.get(panel);
-    if (!state?.parsed?.matches?.length || state.input !== form.elements.assignmentExport.value) {
+    if (!state?.parsed || state.input !== form.elements.assignmentExport.value || state.driveType !== form.elements.driveType.value) {
       status.textContent = "Review the current class links before sending.";
       return;
     }
-    if (action.disabled) return;
-    action.disabled = true;
+    if (state.sending) return;
+    const matches = state.parsed.rows ? syncDriveAssignmentReview(form, state.parsed) : state.parsed.matches;
+    const title = state.parsed.rows ? form.elements.driveTitle.value.trim() : state.parsed.title;
+    if (!matches?.length || action.disabled) return;
+    if (!title) {
+      form.elements.driveTitle.focus();
+      status.textContent = "Enter an assignment title before sending.";
+      return;
+    }
+    state.sending = true;
+    const enabledControls = [...form.elements].filter((control) => !control.disabled);
+    enabledControls.forEach((control) => { control.disabled = true; });
     const result = await classroomLesson.saveWorkspace({
-      kind: "google-assignment-batch", classId: panel.dataset.classId, title: state.parsed.title,
-      rows: state.parsed.matches.map(({ studentId, url }) => ({ studentId, url })),
+      kind: "google-assignment-batch", classId: panel.dataset.classId, title,
+      rows: matches.map(({ studentId, url }) => ({ studentId, url })),
     });
     if (!panel.isConnected) return;
-    action.disabled = false;
+    state.sending = false;
+    enabledControls.forEach((control) => { control.disabled = false; });
+    if (result.status === 409) panel.querySelector('[data-action="load-google-assignments"]').hidden = false;
     status.textContent = result.ok ? `Sent to ${result.assigned} student dashboards.`
       : result.status === 409 ? "A roster entry or file assignment changed. No links were sent. Reload the roster and review again."
         : "Couldn’t send the class links.";
     if (result.ok) {
       action.hidden = true;
+      form.reset();
+      form.querySelector("[data-google-assignment-matches]").replaceChildren();
+      googleAssignmentImports.set(panel, { roster: state.roster });
       await loadTeacherGoogleAssignments(panel);
     }
     return;
@@ -9308,15 +9384,14 @@ async function handleClick(event) {
   if (action.dataset.action === "load-google-assignments") {
     const panel = action.closest("[data-teacher-google-assignments]");
     const status = panel.querySelector("[data-google-assignment-status]");
+    if (action.disabled || googleAssignmentImports.get(panel)?.sending) return;
     action.disabled = true;
-    status.textContent = "Loading roster and assignments…";
-    const [roster, assignmentsLoaded] = await Promise.all([
-      productionIdentity.classRoster(panel.dataset.classId), loadTeacherGoogleAssignments(panel),
-    ]);
+    status.textContent = "Loading class roster…";
+    const roster = await productionIdentity.classRoster(panel.dataset.classId);
     if (!panel.isConnected) return;
     action.disabled = false;
-    if (!roster.ok || !assignmentsLoaded) {
-      status.textContent = "Couldn’t load the roster and assignments.";
+    if (!roster.ok) {
+      status.textContent = "Couldn’t load the class roster. Try again.";
       return;
     }
     const students = roster.value.roster.students.filter((student) => student.active).map(({ id, name }) => ({ id, name }));
@@ -9329,6 +9404,8 @@ async function handleClick(event) {
     importForm.querySelector("[data-google-assignment-matches]").replaceChildren();
     importForm.querySelector('[data-action="send-google-assignment-batch"]').hidden = true;
     status.textContent = "";
+    action.hidden = true;
+    await loadTeacherGoogleAssignments(panel);
     return;
   }
   if (action.dataset.action === "preview-google-assignment") {
@@ -11543,7 +11620,37 @@ document.addEventListener("keydown", (event) => {
   lessonTimerDisplayTrigger = null;
   focusTarget?.focus();
 });
+document.addEventListener("toggle", (event) => {
+  const panel = event.target;
+  if (panel.matches?.("[data-teacher-google-assignments][open]") && !googleAssignmentImports.has(panel)) {
+    panel.querySelector('[data-action="load-google-assignments"]').click();
+  }
+}, true);
+document.addEventListener("change", (event) => {
+  const select = event.target;
+  if (!select.matches?.("[data-drive-match]")) return;
+  const state = googleAssignmentImports.get(select.closest("[data-teacher-google-assignments]"));
+  if (state?.parsed?.rows) syncDriveAssignmentReview(select.form, state.parsed);
+});
 document.addEventListener("paste", (event) => {
+  const target = event.target;
+  if (target.matches?.('[data-form="import-google-assignments"] textarea') && event.clipboardData) {
+    const plain = event.clipboardData.getData("text/plain");
+    const html = event.clipboardData.getData("text/html");
+    if (html && html.length <= 1000000) {
+      const clipboard = document.createElement("template");
+      clipboard.innerHTML = html;
+      const links = [...clipboard.content.querySelectorAll("a[href]")].map((anchor) => ({
+        name: anchor.textContent.trim(), url: anchor.getAttribute("href"),
+      })).filter(({ name, url }) => name && /^https:\/\/(?:docs|drive)\.google\.com\//.test(url));
+      const paste = driveAssignmentPasteText(plain, links);
+      if (paste !== plain) {
+        event.preventDefault();
+        target.setRangeText(paste, target.selectionStart, target.selectionEnd, "end");
+      }
+    }
+    return;
+  }
   const doNowEditor = document.querySelector("[data-do-now-editor]");
   if (doNowEditor && !(event.target instanceof Element && event.target.closest("textarea, input, [contenteditable='true']"))) {
     const imageItem = [...(event.clipboardData?.items || [])].find((item) => item.type.startsWith("image/"));
