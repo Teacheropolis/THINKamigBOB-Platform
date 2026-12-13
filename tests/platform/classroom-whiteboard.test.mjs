@@ -74,7 +74,7 @@ test("selected images remove their background, offer download, and copy as trans
   assert.match(app, /removeSelectedWhiteboardImageBackground\(selectedImage\)/);
   assert.match(app, /object\.backgroundRemoved = true/);
   assert.match(app, /window\.confirm\("The image background was removed/);
-  assert.match(app, /selected\.type === "image"\) void copySelectedWhiteboardObjectAsImage/);
+  assert.match(app, /selected\[0\]\.type === "image"\) void copySelectedWhiteboardObjectAsImage/);
   assert.match(app, /new ClipboardItem\(\{ "image\/png": blob \}\)/);
 });
 
@@ -175,7 +175,7 @@ test("every whiteboard element remains an editable object", () => {
   assert.match(app, /serializableWhiteboardObjects/);
   assert.match(css, /\.platform-whiteboard-object-actions/);
   assert.match(app, /cloneEditableWhiteboardObject\(selected\)/);
-  assert.match(app, /if \(tool === "select"\) \{\s+whiteboardSelectedObjectId = selected\?\.id/);
+  assert.match(app, /if \(tool === "select"\) \{\s+if \(selected && event\.shiftKey\)/);
   assert.match(app, /event\.ctrlKey \|\| event\.metaKey/);
   assert.match(app, /\["c", "x", "d"\]\.includes\(shortcutKey\)/);
   assert.match(app, /Press Ctrl\+V or Command\+V/);
@@ -202,7 +202,7 @@ test("every whiteboard element remains an editable object", () => {
 
 test("drawing and line tools can start over existing objects without moving them", () => {
   assert.doesNotMatch(app, /directTools && tool !== "select" && selected/);
-  assert.match(app, /if \(tool === "select"\) \{\s+whiteboardSelectedObjectId = selected\?\.id/);
+  assert.match(app, /if \(tool === "select"\) \{\s+if \(selected && event\.shiftKey\)/);
   assert.match(app, /const object = isDrawingStroke \? createWhiteboardObject/);
   assert.match(app, /completedTool === "line" && bisectWhiteboardShapeWithLine/);
 });
@@ -398,9 +398,9 @@ test("whiteboard YouTube insertion stays link-only without opening a search tab"
 
 test("dragging a selected object corner resizes regardless of the active tool", () => {
   assert.match(app, /activeSelected && activeSelected\.type !== "dimension"/);
-  assert.match(app, /const activeSelected = whiteboardObjects\.find\(\(object\) => object\.id === whiteboardSelectedObjectId\)/);
+  assert.match(app, /const activeSelected = whiteboardObjects\.find\(\(object\) => object\.id === whiteboardSelectedObjectId && !object\.locked\)/);
   assert.match(app, /const activeResizeCorner = activeSelected && activeSelected\.type !== "dimension" \? whiteboardResizeCorner/);
-  assert.match(app, /if \(!whiteboardDeleteNextObject && activeSelected && activeResizeCorner\)/);
+  assert.match(app, /if \(!whiteboardDeleteNextObject && activeSelected && activeResizeCorner && singleEditableSelection\)/);
   assert.match(app, /resize: true, resizeCorner: activeResizeCorner/);
   assert.match(app, /Drag the selected corner to resize the object\./);
 });
@@ -427,7 +427,7 @@ test("erase object removes a connected drawing or filled shape with one click", 
 
 test("clicking blank whiteboard space clears the current object selection", () => {
   assert.match(app, /!selected && whiteboardSelectedObjectId/);
-  assert.match(app, /whiteboardSelectedObjectId = ""; syncWhiteboardDimensionCompareControl\(\); renderWhiteboardObjects\(canvas\)/);
+  assert.match(app, /if \(!event\.shiftKey\) setWhiteboardObjectSelection\(\);/);
 });
 
 test("simple clicks do not leave accidental drawing dots", () => {
@@ -443,8 +443,8 @@ test("delete selected arms a one-click delete when nothing is selected", () => {
   assert.match(app, /!selected && action\.dataset\.action === "whiteboard-delete-object"/);
   assert.match(app, /Delete is ready\. Click the next object you want to remove\./);
   assert.match(app, /if \(whiteboardDeleteNextObject\)/);
-  assert.match(app, /Object deleted\. Select and move is active again\./);
-  assert.match(app, /whiteboardDeleteNextObject = false;\n\s+const selectTool/);
+  assert.match(app, /Selected object deleted\. Use Undo to restore it\./);
+  assert.match(app, /setWhiteboardObjectSelection\(\[selected.id\]\);\s+resetWhiteboardPointer\(\);\s+deleteSelectedWhiteboardObject\(\)/);
 });
 
 test("whiteboard provides a categorized movable emoji stamp tool", () => {
@@ -678,7 +678,7 @@ test("selected shapes temporarily display angle and radius measurements", () => 
   assert.match(app, /object\.type === "triangle"/);
   assert.match(app, /label\(`\$\{degrees\}°`/);
   assert.match(app, /label\("90°"/);
-  assert.match(app, /drawWhiteboardSelectionFrame\(context, selected\)/);
+  assert.match(app, /drawWhiteboardSelectionFrame\(context, selection\[0\]\)/);
   assert.match(app, /rgba\(255,255,255,0\.96\)/);
   assert.match(app, /const outwardX = point\.x \/ length \* 32/);
   assert.match(app, /label\("90°", -bounds\.width \/ 2 - 24/);
@@ -714,7 +714,7 @@ test("whiteboard adds more 2D and 3D shapes and pulls connected shapes into a 3D
   assert.match(app, /WHITEBOARD_CLOSED_2D_SHAPES/);
   assert.match(app, /connectedWhiteboardObjectIds\(selected\)/);
   assert.match(app, /connected 2D shapes are now one 3D assembly/);
-  assert.match(app, /idsToPull\.has\(object\.id\) \? makeWhiteboardObject3D\(object, depth\)/);
+  assert.match(app, /idsToPull\.has\(object\.id\) && !object\.locked && !object\.groupId \? makeWhiteboardObject3D\(object, depth\)/);
 });
 
 test("pulled 3D layers use a readable light-to-shadow gradient", () => {

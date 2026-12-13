@@ -4708,3 +4708,8 @@ dialog[data-student-whiteboard-permission]::backdrop { background: #102d3bb3; }
 @media (max-width: 760px) {
   .platform-whiteboard-gif-editor { inset: auto .5rem .5rem; width: auto; max-height: 48vh; }
 }
+
+.platform-whiteboard-context-menu {
+  max-height: calc(100dvh - 1rem);
+  overflow-y: auto;
+}

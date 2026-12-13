@@ -59,3 +59,37 @@ export function duplicateWhiteboardObject(object, offset = 24) {
   copy.id = globalThis.crypto?.randomUUID?.() ?? `object-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   return moveWhiteboardObject(copy, offset, offset);
 }
+
+export function expandWhiteboardSelection(objects, ids) {
+  const selected = new Set(ids);
+  const groups = new Set(objects.filter((object) => selected.has(object.id) && object.groupId).map(({ groupId }) => groupId));
+  return objects.filter((object) => selected.has(object.id) || groups.has(object.groupId));
+}
+
+export function whiteboardObjectsInArea(objects, start, end) {
+  const left = Math.min(start.x, end.x), right = Math.max(start.x, end.x);
+  const top = Math.min(start.y, end.y), bottom = Math.max(start.y, end.y);
+  return objects.filter((object) => {
+    if (object.strokeStyle === "eraser") return false;
+    const { x, y, width, height } = objectBounds(object);
+    const angle = object.type === "dimension" || object.type === "youtube" ? 0 : object.rotation ?? 0;
+    const center = { x: x + width / 2, y: y + height / 2 };
+    const halfWidth = (Math.abs(Math.cos(angle)) * width + Math.abs(Math.sin(angle)) * height) / 2;
+    const halfHeight = (Math.abs(Math.sin(angle)) * width + Math.abs(Math.cos(angle)) * height) / 2;
+    return center.x + halfWidth >= left && center.x - halfWidth <= right &&
+      center.y + halfHeight >= top && center.y - halfHeight <= bottom;
+  });
+}
+
+export function duplicateWhiteboardSelection(objects) {
+  const groupIds = new Map();
+  return objects.map((object) => {
+    const copy = duplicateWhiteboardObject(object);
+    delete copy.locked;
+    if (object.groupId) {
+      if (!groupIds.has(object.groupId)) groupIds.set(object.groupId, copy.id);
+      copy.groupId = groupIds.get(object.groupId);
+    }
+    return copy;
+  });
+}
