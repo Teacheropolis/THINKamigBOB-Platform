@@ -1,3 +1,4 @@
+import { createSkillPassport, radiusPassportQuestion } from "./skill-passport.mjs";
 import { whiteboardSlidesGif, whiteboardSlidesPdf } from "./whiteboard-slide-export.mjs";
 import { importWhiteboardPptx } from "./whiteboard-pptx-import.mjs";
 import { importWhiteboardPdf } from "./whiteboard-pdf-import.mjs";
@@ -1925,6 +1926,23 @@ function weeklyReflectionTeacherMarkup(classId) {
 }
 
 const evidenceArchive = new Map();
+
+function currentSkillPassport(state = session.read()) {
+  return state.role === PLATFORM_ROLES.STUDENT && state.studentId && state.classId
+    ? createSkillPassport(window.localStorage, [state.classId, state.studentId]) : null;
+}
+
+function skillPassportMarkup(state) {
+  const stamps = currentSkillPassport(state)?.read() ?? [];
+  return `<section class="platform-skill-passport" data-skill-passport aria-label="Skill Passport">
+    <h3>Skill Passport</h3>
+    <p>${stamps.length ? `${stamps.length} skill stamp${stamps.length === 1 ? "" : "s"} earned.` : "Earn your first skill stamp by answering an Ask BOB question in Whiteboard."}</p>
+    ${stamps.length ? `<ul>${stamps.map(({ title, program, question, answer, earnedAt, snapshot }) =>
+      `<li><strong>${escapeHtml(title)}</strong> · ${escapeHtml(program)} · ${escapeHtml(new Date(earnedAt).toLocaleDateString())}
+        <p>${escapeHtml(question)} <strong>${escapeHtml(answer)} units</strong></p>
+        ${/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(snapshot) ? `<img src="${escapeHtml(snapshot)}" alt="The annotated shape used in the question">` : ""}</li>`).join("")}</ul>` : ""}
+  </section>`;
+}
 
 function evidenceAccountKey(state) {
   return JSON.stringify([state.classId, state.studentId]);
@@ -4030,6 +4048,20 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
           <button type="button" data-action="whiteboard-close-keyboard-help">Close Help</button>
         </div>
       </aside>
+      ${student ? `<aside class="platform-bob-skill-prompt" data-bob-skill-prompt hidden>
+        <button type="button" data-action="bob-skill-open" aria-expanded="false">Ask BOB · Radius</button>
+        <div data-bob-skill-content hidden>
+          <p data-bob-skill-explanation></p>
+          <button type="button" data-action="bob-skill-try">Try a question</button>
+          <form data-form="bob-skill-question" hidden>
+            <label><span data-bob-skill-question></span><input name="answer" type="number" min="0" required></label>
+            <button type="submit">Check Answer</button>
+            <button type="button" data-action="bob-skill-hint">Hint</button>
+            <label><input type="checkbox" name="snapshot"> Save a picture of this shape to my passport</label>
+            <p data-bob-skill-feedback role="status"></p>
+          </form>
+        </div>
+      </aside>` : ""}
       <aside class="platform-whiteboard-bob-coach" data-whiteboard-bob-coach data-state="intro" aria-live="polite" hidden>
         <img src="../assets/images/characters/thinker-bob-master.png" alt="Bob">
         <div class="platform-whiteboard-bob-coach-copy" data-whiteboard-bob-intro>
@@ -4268,6 +4300,8 @@ function studentDashboardView(state, { previewClass } = {}) {
       </div>
 
       ${classroomTools.backup ? backupAssignmentStudentMarkup(state) : ""}
+
+      ${skillPassportMarkup(state)}
 
       <section${classroomTools.directions ? "" : " hidden"} class="platform-student-goal platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-left" aria-labelledby="current-goal-title">
         <p class="platform-student-section-label">Step 1</p>
@@ -5148,6 +5182,28 @@ async function handleSubmit(event) {
       ? pathsForm ? `${patch.sidePaths.length} activities released to this class.` : "Saved for this class."
       : "Couldn’t save for this class. Try again.";
     if (saved) document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
+    return;
+  }
+  if (form.dataset.form === "bob-skill-question") {
+    const passport = currentSkillPassport();
+    const challenge = currentBobRadiusChallenge();
+    const feedback = form.querySelector("[data-bob-skill-feedback]");
+    if (!passport || !challenge) return;
+    const answer = String(data.get("answer") ?? "").trim();
+    if (!answer || Number(answer) !== challenge.question.answer) {
+      feedback.textContent = "Try again. Use the hint if you need it.";
+      return;
+    }
+    let snapshot = "";
+    if (data.has("snapshot")) {
+      try { snapshot = bobRadiusSnapshot(challenge); } catch {}
+    }
+    const result = passport.earn(challenge.question, answer, snapshot);
+    feedback.textContent = result.ok ? "Correct! Radius & Diameter stamp saved to your Skill Passport."
+      : "Correct! This browser couldn’t save the stamp.";
+    if (result.ok && data.has("snapshot") && !snapshot) feedback.textContent += " The shape picture couldn’t be saved.";
+    const passportPanel = document.querySelector("[data-skill-passport]");
+    if (result.ok && passportPanel) passportPanel.outerHTML = skillPassportMarkup(session.read());
     return;
   }
   if (form.dataset.form === "attach-lesson-assignment") {
@@ -8183,6 +8239,50 @@ function resizeWhiteboardObjectFromCorner(object, corner, dx, dy) {
   return resized;
 }
 
+function currentBobRadiusChallenge() {
+  const shape = whiteboardObjects.find(({ id }) => id === whiteboardSelectedObjectId);
+  if (!shape || !["sphere", "hemisphere", "ellipse"].includes(shape.type)) return null;
+  const bounds = objectBounds(shape);
+  if (shape.type === "ellipse" && Math.abs(bounds.width - bounds.height) > 1) return null;
+  const question = radiusPassportQuestion(Math.round(Math.min(bounds.width, bounds.height) / 2));
+  return question && { shape, bounds, question };
+}
+
+function syncBobRadiusPrompt() {
+  const prompt = document.querySelector("[data-bob-skill-prompt]");
+  if (!prompt) return;
+  const challenge = currentBobRadiusChallenge();
+  prompt.hidden = !challenge;
+  const key = challenge ? `${challenge.shape.id}:${challenge.question.answer}` : "";
+  if (prompt.dataset.challenge === key) return;
+  prompt.dataset.challenge = key;
+  const opener = prompt.querySelector('[data-action="bob-skill-open"]');
+  opener.setAttribute("aria-expanded", "false");
+  prompt.querySelector("[data-bob-skill-content]").hidden = true;
+  const form = prompt.querySelector("form");
+  form.reset();
+  form.hidden = true;
+  prompt.querySelector("[data-bob-skill-feedback]").textContent = "";
+  prompt.querySelector("[data-bob-skill-explanation]").textContent = challenge?.question.explanation ?? "";
+  prompt.querySelector("[data-bob-skill-question]").textContent = challenge?.question.question ?? "";
+}
+
+function bobRadiusSnapshot({ shape, bounds }) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 320;
+  canvas.height = 240;
+  const ctx = canvas.getContext("2d");
+  const scale = Math.min(264 / bounds.width, 184 / bounds.height);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.scale(scale, scale);
+  ctx.translate(-bounds.x - bounds.width / 2, -bounds.y - bounds.height / 2);
+  drawWhiteboardPageObjects(ctx, [shape]);
+  drawWhiteboardSelectionMeasurements(ctx, shape);
+  return canvas.toDataURL("image/jpeg", .82);
+}
+
 function drawWhiteboardSelectionMeasurements(context, object) {
   const bounds = objectBounds(object);
   if (!bounds) return;
@@ -8285,6 +8385,7 @@ function renderWhiteboardObjects(canvas = whiteboardCanvas()) {
   drawWhiteboardGrid(context, canvas);
   drawWhiteboardPageObjects(context, whiteboardObjects);
   const selected = whiteboardObjects.find((object) => object.id === whiteboardSelectedObjectId);
+  syncBobRadiusPrompt();
   const make3D = document.querySelector('[data-whiteboard-quick-tool="pull-3d"]');
   if (make3D) make3D.disabled = !selected || selected.original2DType || selected.strokeStyle === "eraser" ||
     ![...WHITEBOARD_CLOSED_2D_SHAPES, "text", "path", "line", "arrow"].includes(selected.type);
@@ -9605,6 +9706,24 @@ async function handleClick(event) {
   }
   if (action.dataset.action === "whiteboard-bob-directions") { setWhiteboardBobCoachState("directions"); return; }
   if (action.dataset.action === "whiteboard-bob-collapse") { setWhiteboardBobCoachState("collapsed"); return; }
+  if (action.dataset.action === "bob-skill-open") {
+    const prompt = action.closest("[data-bob-skill-prompt]");
+    const body = prompt.querySelector("[data-bob-skill-content]");
+    body.hidden = !body.hidden;
+    action.setAttribute("aria-expanded", String(!body.hidden));
+    return;
+  }
+  if (action.dataset.action === "bob-skill-try") {
+    const form = action.closest("[data-bob-skill-prompt]").querySelector("form");
+    form.hidden = false;
+    form.elements.answer.focus();
+    return;
+  }
+  if (action.dataset.action === "bob-skill-hint") {
+    const challenge = currentBobRadiusChallenge();
+    if (challenge) action.closest("form").querySelector("[data-bob-skill-feedback]").textContent = challenge.question.hint;
+    return;
+  }
   if (action.dataset.action === "whiteboard-bob-open") { setWhiteboardBobCoachState("directions"); return; }
   if (action.dataset.action === "whiteboard-dimension-cancel") {
     whiteboardPendingDimension = null;
