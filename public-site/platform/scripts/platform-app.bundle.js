@@ -1,3 +1,145 @@
+// platform/scripts/whiteboard-objects.mjs
+var WHITEBOARD_OBJECT_TYPES = Object.freeze(["path", "line", "dimension", "rectangle", "ellipse", "triangle", "diamond", "pentagon", "hexagon", "star", "arrow", "cube", "rectangular-prism", "triangular-prism", "hexagonal-prism", "cylinder", "cone", "pyramid", "sphere", "hemisphere", "shape-fragment", "text", "image", "youtube"]);
+function createWhiteboardObject(type, values = {}) {
+  if (!WHITEBOARD_OBJECT_TYPES.includes(type)) return null;
+  return { id: globalThis.crypto?.randomUUID?.() ?? `object-${Date.now()}-${Math.random().toString(16).slice(2)}`, type, ...values };
+}
+function objectBounds(object) {
+  if (!object) return null;
+  if (object.type === "path") {
+    const xs = object.points.map((point) => point.x), ys = object.points.map((point) => point.y);
+    return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(12, Math.max(...xs) - Math.min(...xs)), height: Math.max(12, Math.max(...ys) - Math.min(...ys)) };
+  }
+  if (object.type === "dimension") {
+    const angle = Math.atan2(object.height ?? 0, object.width ?? 0);
+    const offset = Number(object.annotationOffset ?? 18);
+    const offsetX = -Math.sin(angle) * offset, offsetY = Math.cos(angle) * offset;
+    const labelX = object.x + (object.width ?? 0) / 2 + offsetX, labelY = object.y + (object.height ?? 0) / 2 + offsetY;
+    const xs = [object.x, object.x + (object.width ?? 0), object.x + offsetX, object.x + (object.width ?? 0) + offsetX, labelX - 120, labelX + 120];
+    const ys = [object.y, object.y + (object.height ?? 0), object.y + offsetY, object.y + (object.height ?? 0) + offsetY, labelY - 28, labelY + 28];
+    return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(12, Math.max(...xs) - Math.min(...xs)), height: Math.max(12, Math.max(...ys) - Math.min(...ys)) };
+  }
+  return { x: Math.min(object.x, object.x + (object.width ?? 0)), y: Math.min(object.y, object.y + (object.height ?? 0)), width: Math.max(12, Math.abs(object.width ?? 0)), height: Math.max(12, Math.abs(object.height ?? 0)) };
+}
+function hitTestObjects(objects, point) {
+  return [...objects].reverse().find((object) => {
+    const bounds = objectBounds(object);
+    const padding = 10;
+    return point.x >= bounds.x - padding && point.x <= bounds.x + bounds.width + padding && point.y >= bounds.y - padding && point.y <= bounds.y + bounds.height + padding;
+  }) ?? null;
+}
+function moveWhiteboardObject(object, dx, dy) {
+  if (object.type === "path") return { ...object, points: object.points.map((point) => ({ x: point.x + dx, y: point.y + dy })) };
+  return { ...object, x: object.x + dx, y: object.y + dy };
+}
+function resizeWhiteboardObject(object, width, height) {
+  if (object.type === "path") {
+    const bounds = objectBounds(object), sx = Math.max(12, width) / bounds.width, sy = Math.max(12, height) / bounds.height;
+    return { ...object, points: object.points.map((point) => ({ x: bounds.x + (point.x - bounds.x) * sx, y: bounds.y + (point.y - bounds.y) * sy })) };
+  }
+  return { ...object, width: Math.max(12, width), height: Math.max(12, height) };
+}
+function duplicateWhiteboardObject(object, offset = 24) {
+  const copy = structuredClone(object);
+  copy.id = globalThis.crypto?.randomUUID?.() ?? `object-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return moveWhiteboardObject(copy, offset, offset);
+}
+
+// platform/scripts/whiteboard-docx-import.mjs
+var wordNamespaces = [
+  "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+  "http://purl.oclc.org/ooxml/wordprocessingml/main"
+];
+function wordText(node, namespace) {
+  if (node.namespaceURI !== namespace) return "";
+  switch (node.localName) {
+    case "t":
+      return node.textContent;
+    case "tab":
+      return " ";
+    case "br":
+    case "cr":
+      return "\n";
+    case "drawing":
+    case "pict":
+    case "del":
+      return "";
+    default:
+      return Array.from(node.children, (child2) => wordText(child2, namespace)).join("");
+  }
+}
+function* wrapText(text, context, width) {
+  let line = "";
+  for (const character of text) {
+    if (character === "\n") {
+      yield line;
+      line = "";
+      continue;
+    }
+    const preview = line + character;
+    if (line && (preview.length > 120 || context.measureText(preview).width > width)) {
+      const space = line.lastIndexOf(" ");
+      yield space > 0 ? line.slice(0, space) : line;
+      line = (space > 0 ? line.slice(space + 1) : "") + (space > 0 ? character : character.trimStart());
+    } else line = preview;
+  }
+  yield line;
+}
+async function importWhiteboardDocx(file) {
+  if (file.size > 15 * 1024 * 1024) throw new Error("Choose a Word file no larger than 15 MB.");
+  const zipLibrary = new URL("../assets/vendor/fflate/fflate.mjs", new URL("./scripts/", document.baseURI));
+  const { unzipSync } = await import(zipLibrary.href);
+  const part = "word/document.xml";
+  const archive = unzipSync(new Uint8Array(await file.arrayBuffer()), { filter(entry) {
+    if (entry.name !== part) return false;
+    if (entry.originalSize > 5 * 1024 * 1024) throw new Error("The Word document text is too large to import.");
+    return true;
+  } });
+  if (!archive[part]) throw new Error("Choose a Word document saved as .docx.");
+  const source = new TextDecoder("utf-8", { fatal: true }).decode(archive[part]);
+  if (/<!DOCTYPE/i.test(source)) throw new Error("This Word document contains unsupported XML.");
+  const xml = new DOMParser().parseFromString(source, "application/xml");
+  const namespace = xml.documentElement.namespaceURI;
+  const body = xml.getElementsByTagNameNS(namespace, "body")[0];
+  if (!wordNamespaces.includes(namespace) || !body) throw new Error("This Word document could not be read.");
+  const context = document.createElement("canvas").getContext("2d");
+  const fontSize = 22;
+  const lineHeight = 29;
+  const width = 820;
+  context.font = `${fontSize}px Arial`;
+  const pages = [];
+  let objects = [];
+  let y = 30;
+  const finishPage = () => {
+    if (objects.length) pages.push({ title: `Page ${pages.length + 1}`, objects });
+    objects = [];
+    y = 30;
+  };
+  for (const paragraph of body.getElementsByTagNameNS(namespace, "p")) {
+    const text = wordText(paragraph, namespace).trim();
+    if (!text) continue;
+    for (const line of wrapText(text, context, width)) {
+      if (y + lineHeight > 495) finishPage();
+      if (pages.length >= 20) throw new Error("This document needs more than 20 whiteboard pages. Try importing a shorter section.");
+      if (line.trim()) objects.push(createWhiteboardObject("text", {
+        text: line.trimEnd(),
+        x: 40,
+        y,
+        width,
+        height: lineHeight,
+        fontSize,
+        fontFamily: "Arial",
+        color: "#12384d"
+      }));
+      y += lineHeight;
+    }
+    y += 8;
+  }
+  finishPage();
+  if (!pages.length) throw new Error("This Word file has no readable body text. Save it as PDF to bring in its page images.");
+  return { title: file.name.replace(/\.docx$/i, "").slice(0, 60) || "Imported Word document", pages };
+}
+
 // platform/scripts/skill-passport.mjs
 var storageKey = "thinkamigbob.skill-passport.v1";
 function radiusPassportQuestion(radius) {
@@ -133,53 +275,6 @@ function whiteboardSlidesGif(frames, width, height) {
   }
   output.push(59);
   return new Blob([Uint8Array.from(output)], { type: "image/gif" });
-}
-
-// platform/scripts/whiteboard-objects.mjs
-var WHITEBOARD_OBJECT_TYPES = Object.freeze(["path", "line", "dimension", "rectangle", "ellipse", "triangle", "diamond", "pentagon", "hexagon", "star", "arrow", "cube", "rectangular-prism", "triangular-prism", "hexagonal-prism", "cylinder", "cone", "pyramid", "sphere", "hemisphere", "shape-fragment", "text", "image", "youtube"]);
-function createWhiteboardObject(type, values = {}) {
-  if (!WHITEBOARD_OBJECT_TYPES.includes(type)) return null;
-  return { id: globalThis.crypto?.randomUUID?.() ?? `object-${Date.now()}-${Math.random().toString(16).slice(2)}`, type, ...values };
-}
-function objectBounds(object) {
-  if (!object) return null;
-  if (object.type === "path") {
-    const xs = object.points.map((point) => point.x), ys = object.points.map((point) => point.y);
-    return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(12, Math.max(...xs) - Math.min(...xs)), height: Math.max(12, Math.max(...ys) - Math.min(...ys)) };
-  }
-  if (object.type === "dimension") {
-    const angle = Math.atan2(object.height ?? 0, object.width ?? 0);
-    const offset = Number(object.annotationOffset ?? 18);
-    const offsetX = -Math.sin(angle) * offset, offsetY = Math.cos(angle) * offset;
-    const labelX = object.x + (object.width ?? 0) / 2 + offsetX, labelY = object.y + (object.height ?? 0) / 2 + offsetY;
-    const xs = [object.x, object.x + (object.width ?? 0), object.x + offsetX, object.x + (object.width ?? 0) + offsetX, labelX - 120, labelX + 120];
-    const ys = [object.y, object.y + (object.height ?? 0), object.y + offsetY, object.y + (object.height ?? 0) + offsetY, labelY - 28, labelY + 28];
-    return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(12, Math.max(...xs) - Math.min(...xs)), height: Math.max(12, Math.max(...ys) - Math.min(...ys)) };
-  }
-  return { x: Math.min(object.x, object.x + (object.width ?? 0)), y: Math.min(object.y, object.y + (object.height ?? 0)), width: Math.max(12, Math.abs(object.width ?? 0)), height: Math.max(12, Math.abs(object.height ?? 0)) };
-}
-function hitTestObjects(objects, point) {
-  return [...objects].reverse().find((object) => {
-    const bounds = objectBounds(object);
-    const padding = 10;
-    return point.x >= bounds.x - padding && point.x <= bounds.x + bounds.width + padding && point.y >= bounds.y - padding && point.y <= bounds.y + bounds.height + padding;
-  }) ?? null;
-}
-function moveWhiteboardObject(object, dx, dy) {
-  if (object.type === "path") return { ...object, points: object.points.map((point) => ({ x: point.x + dx, y: point.y + dy })) };
-  return { ...object, x: object.x + dx, y: object.y + dy };
-}
-function resizeWhiteboardObject(object, width, height) {
-  if (object.type === "path") {
-    const bounds = objectBounds(object), sx = Math.max(12, width) / bounds.width, sy = Math.max(12, height) / bounds.height;
-    return { ...object, points: object.points.map((point) => ({ x: bounds.x + (point.x - bounds.x) * sx, y: bounds.y + (point.y - bounds.y) * sy })) };
-  }
-  return { ...object, width: Math.max(12, width), height: Math.max(12, height) };
-}
-function duplicateWhiteboardObject(object, offset = 24) {
-  const copy = structuredClone(object);
-  copy.id = globalThis.crypto?.randomUUID?.() ?? `object-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  return moveWhiteboardObject(copy, offset, offset);
 }
 
 // platform/scripts/whiteboard-pptx-import.mjs
@@ -8135,7 +8230,7 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
         <label data-whiteboard-date-label hidden>Date<input type="date" data-whiteboard-date></label>
         <label class="platform-whiteboard-display-option"><input type="checkbox" data-whiteboard-student-display> Automatically show this board on the Student Display when its schedule begins</label>
         <button type="button" data-action="whiteboard-save-named">Save Board</button>
-        ${student ? "" : '<label class="platform-whiteboard-library-primary">Import PDF<input type="file" accept=".pdf,application/pdf" data-whiteboard-pdf></label><label class="platform-whiteboard-library-primary">Import PowerPoint<input type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" data-whiteboard-pptx></label>'}
+        ${student ? "" : '<label class="platform-whiteboard-library-primary">Import PDF<input type="file" accept=".pdf,application/pdf" data-whiteboard-pdf></label><label class="platform-whiteboard-library-primary">Import PowerPoint<input type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" data-whiteboard-pptx></label><label class="platform-whiteboard-library-primary">Import Word (.docx)<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" data-whiteboard-docx></label>'}
         <label class="platform-whiteboard-saved-list">Saved boards and templates<select data-whiteboard-saved><option value="">Choose a saved board</option>${savedWhiteboards.map((board) => `<option value="${escapeHtml2(board.id)}">${escapeHtml2(board.title)} \xB7 ${escapeHtml2(whiteboardScheduleLabel(board))}${board.studentDisplay ? " \xB7 Student Display" : ""}</option>`).join("")}</select></label>
         <button type="button" data-action="whiteboard-load">Open Saved Board</button>
         <button type="button" data-action="whiteboard-delete">Delete Current Whiteboard</button>
@@ -14131,9 +14226,9 @@ function installCompactWhiteboardToolbar(display) {
     section.append(heading, content);
     return section;
   };
-  const slidesImportHelp = document.createElement("p");
-  slidesImportHelp.className = "platform-whiteboard-insert-tip";
-  slidesImportHelp.textContent = "In Google Slides, choose File \u2192 Download \u2192 PDF Document (.pdf) or Microsoft PowerPoint (.pptx), then import the downloaded file here.";
+  const fileImportHelp = document.createElement("p");
+  fileImportHelp.className = "platform-whiteboard-insert-tip";
+  fileImportHelp.textContent = "In Google Slides, download a PowerPoint (.pptx) or PDF. In Google Docs, download a Microsoft Word (.docx) file or PDF. Word import brings in editable text. Use PDF to keep the original layout and images.";
   const fileControls = student ? [action("whiteboard-export")] : [
     fileSection("Start or save a whiteboard", "current", [
       button("New blank whiteboard", "whiteboard-new-blank"),
@@ -14143,9 +14238,9 @@ function installCompactWhiteboardToolbar(display) {
     ]),
     fileSection("Open a saved board or template", "library", [field("saved"), action("whiteboard-load")]),
     fileSection(
-      "Import PDF, PowerPoint (.pptx), or Google Slides downloads \xB7 Export PNG",
+      "Import PDF, PowerPoint, or Word",
       "files",
-      [slidesImportHelp, field("pdf"), field("pptx"), action("whiteboard-export")],
+      [fileImportHelp, field("pdf"), field("pptx"), field("docx"), action("whiteboard-export")],
       true
     ),
     assignments ? fileSection("Manage class assignments", "assignments", [assignments]) : null,
@@ -18719,6 +18814,25 @@ root.addEventListener("change", async (event) => {
       setWhiteboardStatus(error.message || "Could not open this PowerPoint deck.");
     } finally {
       powerPoint.disabled = false;
+    }
+    return;
+  }
+  const word = event.target.closest("[data-whiteboard-docx]");
+  if (word) {
+    const file = word.files?.[0];
+    word.value = "";
+    if (!file || !window.confirm("Open this Word document as a new board? Save your current board first if you want to keep it.")) return;
+    word.disabled = true;
+    setWhiteboardStatus("Opening Word document\u2026");
+    try {
+      const board = await importWhiteboardDocx(file);
+      if (!word.isConnected || word.closest("[hidden]")) return;
+      openWhiteboardDocument(board);
+      setWhiteboardStatus(`Opened ${board.pages.length} whiteboard pages with editable text.`);
+    } catch (error) {
+      setWhiteboardStatus(error.message || "Could not open this Word document.");
+    } finally {
+      word.disabled = false;
     }
     return;
   }

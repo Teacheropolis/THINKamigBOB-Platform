@@ -4537,6 +4537,16 @@ summary.platform-panel-summary-subtitle {
   font-weight: 750;
 }
 
+[data-whiteboard-menu="file"] .platform-whiteboard-file-section summary {
+  position: relative;
+  min-width: 0;
+  height: auto;
+  max-height: none;
+  padding-inline-end: 1.35rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .platform-whiteboard-file-section > strong {
   display: block;
 }

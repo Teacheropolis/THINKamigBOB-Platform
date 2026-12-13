@@ -1,3 +1,4 @@
+import { importWhiteboardDocx } from "./whiteboard-docx-import.mjs";
 import { createSkillPassport, radiusPassportQuestion } from "./skill-passport.mjs";
 import { whiteboardSlidesGif, whiteboardSlidesPdf } from "./whiteboard-slide-export.mjs";
 import { importWhiteboardPptx } from "./whiteboard-pptx-import.mjs";
@@ -4125,7 +4126,7 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
         <label data-whiteboard-date-label hidden>Date<input type="date" data-whiteboard-date></label>
         <label class="platform-whiteboard-display-option"><input type="checkbox" data-whiteboard-student-display> Automatically show this board on the Student Display when its schedule begins</label>
         <button type="button" data-action="whiteboard-save-named">Save Board</button>
-        ${student ? "" : '<label class="platform-whiteboard-library-primary">Import PDF<input type="file" accept=".pdf,application/pdf" data-whiteboard-pdf></label><label class="platform-whiteboard-library-primary">Import PowerPoint<input type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" data-whiteboard-pptx></label>'}
+        ${student ? "" : '<label class="platform-whiteboard-library-primary">Import PDF<input type="file" accept=".pdf,application/pdf" data-whiteboard-pdf></label><label class="platform-whiteboard-library-primary">Import PowerPoint<input type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" data-whiteboard-pptx></label><label class="platform-whiteboard-library-primary">Import Word (.docx)<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" data-whiteboard-docx></label>'}
         <label class="platform-whiteboard-saved-list">Saved boards and templates<select data-whiteboard-saved><option value="">Choose a saved board</option>${savedWhiteboards.map((board) => `<option value="${escapeHtml(board.id)}">${escapeHtml(board.title)} · ${escapeHtml(whiteboardScheduleLabel(board))}${board.studentDisplay ? " · Student Display" : ""}</option>`).join("")}</select></label>
         <button type="button" data-action="whiteboard-load">Open Saved Board</button>
         <button type="button" data-action="whiteboard-delete">Delete Current Whiteboard</button>
@@ -8723,17 +8724,17 @@ function installCompactWhiteboardToolbar(display) {
     section.append(heading, content);
     return section;
   };
-  const slidesImportHelp = document.createElement("p");
-  slidesImportHelp.className = "platform-whiteboard-insert-tip";
-  slidesImportHelp.textContent = "In Google Slides, choose File → Download → PDF Document (.pdf) or Microsoft PowerPoint (.pptx), then import the downloaded file here.";
+  const fileImportHelp = document.createElement("p");
+  fileImportHelp.className = "platform-whiteboard-insert-tip";
+  fileImportHelp.textContent = "In Google Slides, download a PowerPoint (.pptx) or PDF. In Google Docs, download a Microsoft Word (.docx) file or PDF. Word import brings in editable text. Use PDF to keep the original layout and images.";
   const fileControls = student ? [action("whiteboard-export")] : [
     fileSection("Start or save a whiteboard", "current", [
       button("New blank whiteboard", "whiteboard-new-blank"),
       field("title"), field("class"), action("whiteboard-save-named"),
     ]),
     fileSection("Open a saved board or template", "library", [field("saved"), action("whiteboard-load")]),
-    fileSection("Import PDF, PowerPoint (.pptx), or Google Slides downloads · Export PNG", "files",
-      [slidesImportHelp, field("pdf"), field("pptx"), action("whiteboard-export")], true),
+    fileSection("Import PDF, PowerPoint, or Word", "files",
+      [fileImportHelp, field("pdf"), field("pptx"), field("docx"), action("whiteboard-export")], true),
     assignments ? fileSection("Manage class assignments", "assignments", [assignments]) : null,
     fileSection("Schedule a presentation", "schedule", [field("schedule-type"), field("day"), field("date"), field("student-display")], true),
     fileSection("Delete a board", "delete", [action("whiteboard-delete")], true),
@@ -12309,6 +12310,23 @@ root.addEventListener("change", async (event) => {
     } catch (error) {
       setWhiteboardStatus(error.message || "Could not open this PowerPoint deck.");
     } finally { powerPoint.disabled = false; }
+    return;
+  }
+  const word = event.target.closest("[data-whiteboard-docx]");
+  if (word) {
+    const file = word.files?.[0];
+    word.value = "";
+    if (!file || !window.confirm("Open this Word document as a new board? Save your current board first if you want to keep it.")) return;
+    word.disabled = true;
+    setWhiteboardStatus("Opening Word document…");
+    try {
+      const board = await importWhiteboardDocx(file);
+      if (!word.isConnected || word.closest("[hidden]")) return;
+      openWhiteboardDocument(board);
+      setWhiteboardStatus(`Opened ${board.pages.length} whiteboard pages with editable text.`);
+    } catch (error) {
+      setWhiteboardStatus(error.message || "Could not open this Word document.");
+    } finally { word.disabled = false; }
     return;
   }
   const whiteboardPdf = event.target.closest("[data-whiteboard-pdf]");
