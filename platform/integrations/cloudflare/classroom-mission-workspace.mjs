@@ -102,7 +102,7 @@ export async function classroomMissionWorkspace({ db, bucket, repository, sessio
   if (session.role === "student") await requireStudentMembership(db, session);
 
   const workspaceKind = method === "GET" ? query.get("kind") : input?.kind;
-  if (["whiteboard-assignments", "whiteboard-gallery", "whiteboard-page", "whiteboard-template"].includes(workspaceKind)) {
+  if (["whiteboard-assignments", "whiteboard-gallery", "whiteboard-page", "whiteboard-template", "whiteboard-assignment-status"].includes(workspaceKind)) {
     return classroomWhiteboardAssignments({ db, bucket, session, classId, method, query, input, now });
   }
 

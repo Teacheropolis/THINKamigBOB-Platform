@@ -471,6 +471,7 @@ let whiteboardUndoStack = [];
 let whiteboardRedoStack = [];
 let whiteboardDrawing = null;
 let whiteboardObjects = [];
+let currentSavedWhiteboardId = "";
 let whiteboardPages = [];
 let whiteboardCurrentPageIndex = 0;
 let whiteboardPageDock = "left";
@@ -971,7 +972,7 @@ function currentClassPlanSummary(classId) {
   const backup = backupAssignments.get(classId);
   const assignments = classroomPlanAssignments.get(classId);
   const google = assignments?.google ?? [];
-  const whiteboards = assignments?.whiteboards ?? [];
+  const whiteboards = (assignments?.whiteboards ?? []).filter(({ status }) => !status || status === "active");
   const localBoards = readWhiteboardLibrary().filter((board) => board.classId === classId || board.classId === "all");
   const latestBoard = [...localBoards, ...whiteboards].sort((a, b) => (b.savedAt ?? b.assignedAt ?? 0) - (a.savedAt ?? a.assignedAt ?? 0))[0];
   const access = [
@@ -3445,6 +3446,26 @@ function setTeacherStudentWorkView(view) {
   } else closeGoogleAssignmentPreview();
 }
 
+function whiteboardAssignmentLifecycleButtons() {
+  return `<button type="button" data-action="whiteboard-assignment-visibility" disabled>Pause and Hide</button>
+    <button type="button" data-action="whiteboard-assignment-archive" disabled>Archive</button>`;
+}
+
+function syncWhiteboardAssignmentLifecycle(panel) {
+  const status = panel.querySelector("[data-whiteboard-assignment-picker]")?.selectedOptions[0]?.dataset.assignmentStatus;
+  const visibility = panel.querySelector('[data-action="whiteboard-assignment-visibility"]');
+  visibility.textContent = status === "paused" ? "Resume Assignment" : "Pause and Hide";
+  visibility.disabled = !status || status === "archived";
+  panel.querySelector('[data-action="whiteboard-assignment-archive"]').disabled = visibility.disabled;
+}
+
+function whiteboardAssignmentOption({ title, id, status = "active" }) {
+  const option = new Option(status === "active" ? title : `${title} · ${status === "paused" ? "Paused" : "Archived"}`, id);
+  option.dataset.assignmentStatus = status;
+  option.dataset.assignmentTitle = title;
+  return option;
+}
+
 function teacherStudentWorkMarkup(classId, className) {
   if (!classId) return "";
   const activity = currentEvidenceActivity();
@@ -3467,7 +3488,9 @@ function teacherStudentWorkMarkup(classId, className) {
           <section data-whiteboard-assignments data-class-id="${escapeHtml(classId)}" aria-label="Whiteboard assignments">
             <div class="platform-whiteboard-assignment-actions">
               <label>Assignment<select data-whiteboard-assignment-picker disabled><option value="">Choose an assignment</option></select></label>
+              <button type="button" data-action="open-whiteboard" data-show-whiteboard-assignments>Assign a Whiteboard</button>
               <button type="button" data-action="whiteboard-review-assignment" disabled>Review Class Work</button>
+              ${whiteboardAssignmentLifecycleButtons()}
               <button type="button" data-action="whiteboard-list-assignments">Refresh Whiteboard Assignments</button>
             </div>
             <p data-whiteboard-assignment-status role="status"></p>
@@ -3974,16 +3997,17 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
         ${student ? "" : '<label class="platform-whiteboard-library-primary">Import PDF<input type="file" accept=".pdf,application/pdf" data-whiteboard-pdf></label><label class="platform-whiteboard-library-primary">Import PowerPoint<input type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" data-whiteboard-pptx></label>'}
         <label class="platform-whiteboard-saved-list">Saved boards and templates<select data-whiteboard-saved><option value="">Choose a saved board</option>${savedWhiteboards.map((board) => `<option value="${escapeHtml(board.id)}">${escapeHtml(board.title)} · ${escapeHtml(whiteboardScheduleLabel(board))}${board.studentDisplay ? " · Student Display" : ""}</option>`).join("")}</select></label>
         <button type="button" data-action="whiteboard-load">Open Saved Board</button>
-        <button type="button" data-action="whiteboard-delete">Delete</button>
+        <button type="button" data-action="whiteboard-delete">Delete Current Whiteboard</button>
       </div>
       ${classRecord ? `<details class="platform-whiteboard-assignments" data-whiteboard-assignments data-class-id="${escapeHtml(classRecord.id)}">
         <summary class="platform-panel-summary"><strong>Assigned Whiteboards</strong> <span class="platform-panel-summary-context">· ${escapeHtml(className)}</span></summary>
         <div class="platform-whiteboard-assignment-actions">
-          <button type="button" data-action="whiteboard-save-assignment">Save Current Board as Assignment</button>
+          <button type="button" data-action="whiteboard-save-assignment">Assign Current Whiteboard</button>
           <button type="button" data-action="whiteboard-list-assignments">Load Assigned Whiteboards</button>
           <label>Assignment<select data-whiteboard-assignment-picker disabled><option value="">Choose an assignment</option></select></label>
           <button type="button" data-action="whiteboard-open-assignment" disabled>Open Assigned Whiteboard</button>
           <button type="button" data-action="whiteboard-review-assignment" disabled>Review Class Work</button>
+          ${whiteboardAssignmentLifecycleButtons()}
         </div>
         <p data-whiteboard-assignment-status role="status"></p>
       </details>` : ""}
@@ -4272,14 +4296,21 @@ function studentDashboardView(state, { previewClass } = {}) {
   return shell(`
     <div class="platform-student-home">
       ${state.studentId === "student-preview-1" ? `<aside class="platform-student-preview-banner"><div><strong>Student Preview — No Sign-In Code</strong><p>You are viewing fictional student Ada Rivera in Preview STEM Class. Work completed here is only preview data in this browser.</p></div><a class="platform-button platform-button-secondary" href="#${ROUTES.WELCOME}">Exit Student Preview</a></aside>` : ""}
-      ${!previewClass && state.studentId !== "student-preview-1" ? `<section data-student-whiteboard-launch>
-        <button type="button" data-action="student-load-whiteboards">Open My Whiteboard</button>
-        <div data-student-whiteboard-list></div>
-        <p data-student-whiteboard-launch-status role="status"></p>
-      </section>
-      ${classroomWhiteboardMarkup({ student: true })}` : ""}
       ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
       ${studentMissionRouteMarkup(routeStops)}
+      ${!previewClass && state.studentId !== "student-preview-1" ? `<section class="platform-student-whiteboard-callout" data-student-whiteboard-launch hidden>
+        <div><h3>Assigned Whiteboard</h3><p>The teacher has assigned you a whiteboard. Open it and follow the teacher's directions.</p></div>
+        <button type="button" data-action="student-load-whiteboards">Open My Whiteboard</button>
+        <div class="platform-actions" data-student-whiteboard-list></div>
+        <p data-student-whiteboard-launch-status role="status"></p>
+      </section>
+      <dialog data-student-whiteboard-permission aria-labelledby="whiteboard-permission-title">
+        <h3 id="whiteboard-permission-title">Did the teacher tell you to open this?</h3>
+        <form method="dialog" class="platform-actions">
+          <button value="no" autofocus>No</button><button value="yes">Yes</button>
+        </form>
+      </dialog>
+      ${classroomWhiteboardMarkup({ student: true })}` : ""}
       ${studentBobNameMarkup(state)}
       ${(previewClass || productionIdentityConfig.enabled) && state.studentId !== "student-preview-1" ? `<details class="platform-student-recovery" data-student-recovery-setup${studentRecoverySavedOnThisBrowser(state.studentId) ? "" : " open"}>
         <summary>Set Up Sign-In Recovery</summary>
@@ -6482,7 +6513,8 @@ function syncCurrentWhiteboardPage() {
   }
 }
 
-function openWhiteboardDocument(board) {
+function openWhiteboardDocument(board, { savedId = "" } = {}) {
+  currentSavedWhiteboardId = savedId;
   whiteboardSlideSelection.clear();
   whiteboardSlideAnchor = "";
   pushWhiteboardHistory();
@@ -6497,6 +6529,7 @@ function openWhiteboardDocument(board) {
   }
   whiteboardGridUnit = ["plain", "inch", "cm", "mm"].includes(board.gridUnit) ? board.gridUnit : "plain";
   whiteboardBackground = { type: "white", color1: "#ffffff", color2: "#d8edf5", imageSrc: "", element: null, ...(board.background ?? {}) };
+  syncWhiteboardBackgroundFields(whiteboardBackground.type, whiteboardBackground);
   if (whiteboardBackground.imageSrc) { const backgroundImage = new Image(); backgroundImage.onload = () => { whiteboardBackground.element = backgroundImage; renderWhiteboardObjects(); }; backgroundImage.src = whiteboardBackground.imageSrc; }
   whiteboardRulerUnit = ["none", "english", "metric"].includes(board.rulerUnit) ? board.rulerUnit : "none";
   whiteboardRuler = board.ruler && typeof board.ruler === "object" ? { ...whiteboardRuler, ...board.ruler } : whiteboardRuler;
@@ -7087,7 +7120,9 @@ async function flushStudentWhiteboard(board) {
       });
       if (studentWhiteboard !== board) return false;
       if (!result.ok) {
-        studentWhiteboardStatus(result.status === 409 ? "This page changed in another tab. Your latest edit is still on this screen."
+        board.closedForClass = ["whiteboard-assignment-paused", "whiteboard-assignment-archived"].includes(result.error);
+        studentWhiteboardStatus(board.closedForClass ? "Your teacher closed this whiteboard to editing. Recent edits could not be saved."
+          : result.status === 409 ? "This page changed in another tab. Your latest edit is still on this screen."
           : result.status === 413 ? "This page is too large to save. Try removing a large image."
           : "Could not save. Use Save Now to retry.");
         return false;
@@ -7125,7 +7160,7 @@ function saveWhiteboard(canvas = whiteboardCanvas(), { updateStrip = true } = {}
     window.sessionStorage.setItem(WHITEBOARD_SESSION_KEY, whiteboardSnapshot(canvas));
     window.sessionStorage.setItem(WHITEBOARD_OBJECT_SESSION_KEY, JSON.stringify(serializableWhiteboardObjects()));
     window.sessionStorage.setItem(WHITEBOARD_PAGES_SESSION_KEY, JSON.stringify({ currentPageIndex: whiteboardCurrentPageIndex, pages: whiteboardPages }));
-    window.sessionStorage.setItem(WHITEBOARD_VIEW_SESSION_KEY, JSON.stringify({ gridUnit: whiteboardGridUnit, rulerUnit: whiteboardRulerUnit, zoom: whiteboardZoom, ruler: whiteboardRuler, title: whiteboardDrawingTitle, controlsHidden: whiteboardControlsHidden, pageDock: whiteboardPageDock, background: { type: whiteboardBackground.type, color1: whiteboardBackground.color1, color2: whiteboardBackground.color2, imageSrc: whiteboardBackground.imageSrc } }));
+    window.sessionStorage.setItem(WHITEBOARD_VIEW_SESSION_KEY, JSON.stringify({ gridUnit: whiteboardGridUnit, rulerUnit: whiteboardRulerUnit, zoom: whiteboardZoom, ruler: whiteboardRuler, title: whiteboardDrawingTitle, savedId: currentSavedWhiteboardId, controlsHidden: whiteboardControlsHidden, pageDock: whiteboardPageDock, background: { type: whiteboardBackground.type, color1: whiteboardBackground.color1, color2: whiteboardBackground.color2, imageSrc: whiteboardBackground.imageSrc } }));
     if (updateStrip) renderWhiteboardPageStrip();
   } catch {
     const status = document.querySelector("[data-whiteboard-status]");
@@ -8433,6 +8468,23 @@ function applyWhiteboardControlsLayout({ resizeCanvas = false } = {}) {
   });
 }
 
+function syncWhiteboardBackgroundFields(type, background = null) {
+  const selector = document.querySelector("[data-whiteboard-background-type]");
+  if (!selector) return;
+  selector.value = type;
+  const panel = selector.closest("[data-whiteboard-menu]") ?? selector.closest(".platform-whiteboard-background-panel");
+  for (const [field, visible] of [
+    ["color-1", type === "solid" || type === "gradient"],
+    ["color-2", type === "gradient"],
+    ["image", type === "image"],
+  ]) {
+    const input = panel.querySelector(`[data-whiteboard-background-${field}]`);
+    const label = input?.closest("label");
+    if (label) label.hidden = !visible;
+    if (background && input && field !== "image") input.value = field === "color-1" ? background.color1 : background.color2;
+  }
+}
+
 function installCompactWhiteboardToolbar(display) {
   const top = display.querySelector(".platform-whiteboard-quick-actions");
   const rail = display.querySelector(".platform-whiteboard-tool-rail");
@@ -8499,7 +8551,25 @@ function installCompactWhiteboardToolbar(display) {
   });
   const rotations = [action("whiteboard-rotate-left"), action("whiteboard-rotate-right")];
 
-  addMenu(top, "File", [student ? null : library, assignments, action("whiteboard-export")], "", !student);
+  const fileSection = (title, tone, controls) => {
+    const section = document.createElement("section");
+    section.className = "platform-whiteboard-file-section";
+    section.dataset.fileTone = tone;
+    const heading = document.createElement("strong");
+    heading.textContent = title;
+    section.append(heading, ...controls.filter(Boolean));
+    return section;
+  };
+  const fileControls = student ? [action("whiteboard-export")] : [
+    fileSection("Current Whiteboard", "current", [button("Open a New Blank Whiteboard", "whiteboard-new-blank"),
+      field("title"), field("class"), action("whiteboard-save-named")]),
+    fileSection("Saved Boards and Templates", "library", [field("saved"), action("whiteboard-load")]),
+    fileSection("Presentation Schedule", "schedule", [field("schedule-type"), field("day"), field("date"), field("student-display")]),
+    fileSection("Import and Export", "files", [field("pdf"), field("pptx"), action("whiteboard-export")]),
+    assignments ? fileSection("Class Assignments", "assignments", [assignments]) : null,
+    fileSection("Delete a Board", "delete", [action("whiteboard-delete")]),
+  ];
+  addMenu(top, "File", fileControls, "", !student);
   if (student && library) {
     // Keep the title input available to the assigned-workspace save and load handlers.
     library.hidden = true;
@@ -8597,7 +8667,8 @@ function installCompactWhiteboardToolbar(display) {
       if (!menu.open) return;
       for (const other of menus) if (other !== menu) other.open = false;
       const bounds = menu.firstElementChild.getBoundingClientRect();
-      const width = Math.min(menu.hasAttribute("data-wide-menu") ? 520 : 300, window.innerWidth - 16);
+      const preferredWidth = menu.dataset.whiteboardMenu === "file" && !student ? 680 : menu.hasAttribute("data-wide-menu") ? 520 : 300;
+      const width = Math.min(preferredWidth, window.innerWidth - 16);
       const railMenu = menu.parentElement === rail;
       const left = railMenu ? bounds.left - width - 4 : bounds.left;
       const topEdge = railMenu ? Math.min(bounds.top, window.innerHeight - 224) : bounds.bottom + 2;
@@ -8626,6 +8697,7 @@ function openWhiteboardAssignmentMenu(display) {
   applyWhiteboardControlsLayout({ resizeCanvas: true });
   panel.closest("[data-whiteboard-menu]").open = true;
   panel.open = true;
+  if (!panel.dataset.assignmentsLoaded) panel.querySelector('[data-action="whiteboard-list-assignments"]')?.click();
   panel.querySelector("summary")?.focus({ preventScroll: true });
 }
 
@@ -8650,13 +8722,14 @@ function mountWhiteboard() {
         whiteboardCurrentPageIndex = 0;
       }
     } catch { whiteboardObjects = []; whiteboardPages = [newWhiteboardPage("Page 1")]; whiteboardCurrentPageIndex = 0; }
-    try { const view = JSON.parse(window.sessionStorage.getItem(WHITEBOARD_VIEW_SESSION_KEY) ?? "{}"); whiteboardGridUnit = ["plain", "inch", "cm", "mm"].includes(view.gridUnit) ? view.gridUnit : "plain"; whiteboardRulerUnit = ["none", "english", "metric"].includes(view.rulerUnit) ? view.rulerUnit : "none"; whiteboardZoom = Math.min(300, Math.max(50, Number(view.zoom) || 100)); whiteboardRuler = view.ruler && typeof view.ruler === "object" ? { ...whiteboardRuler, ...view.ruler } : { ...whiteboardRuler, y: canvas.height - 92 }; whiteboardDrawingTitle = String(view.title || "Workshop Drawing").slice(0, 60); whiteboardControlsHidden = Boolean(view.controlsHidden); whiteboardPageDock = ["left", "right", "hidden"].includes(view.pageDock) ? view.pageDock : "left"; if (view.background) whiteboardBackground = { ...whiteboardBackground, ...view.background, element: null }; } catch { whiteboardGridUnit = "plain"; whiteboardRulerUnit = "none"; whiteboardZoom = 100; whiteboardDrawingTitle = "Workshop Drawing"; whiteboardControlsHidden = false; whiteboardPageDock = "left"; }
+    try { const view = JSON.parse(window.sessionStorage.getItem(WHITEBOARD_VIEW_SESSION_KEY) ?? "{}"); whiteboardGridUnit = ["plain", "inch", "cm", "mm"].includes(view.gridUnit) ? view.gridUnit : "plain"; whiteboardRulerUnit = ["none", "english", "metric"].includes(view.rulerUnit) ? view.rulerUnit : "none"; whiteboardZoom = Math.min(300, Math.max(50, Number(view.zoom) || 100)); whiteboardRuler = view.ruler && typeof view.ruler === "object" ? { ...whiteboardRuler, ...view.ruler } : { ...whiteboardRuler, y: canvas.height - 92 }; currentSavedWhiteboardId = typeof view.savedId === "string" ? view.savedId : ""; whiteboardDrawingTitle = String(view.title || "Workshop Drawing").slice(0, 60); whiteboardControlsHidden = Boolean(view.controlsHidden); whiteboardPageDock = ["left", "right", "hidden"].includes(view.pageDock) ? view.pageDock : "left"; if (view.background) whiteboardBackground = { ...whiteboardBackground, ...view.background, element: null }; } catch { whiteboardGridUnit = "plain"; whiteboardRulerUnit = "none"; whiteboardZoom = 100; whiteboardDrawingTitle = "Workshop Drawing"; whiteboardControlsHidden = false; whiteboardPageDock = "left"; }
   }
   if (whiteboardBackground.imageSrc) { const backgroundImage = new Image(); backgroundImage.onload = () => { whiteboardBackground.element = backgroundImage; renderWhiteboardObjects(); }; backgroundImage.src = whiteboardBackground.imageSrc; }
   const gridControl = document.querySelector("[data-whiteboard-grid]"); const rulerControl = document.querySelector("[data-whiteboard-ruler]"); const rulerSides = document.querySelector("[data-whiteboard-ruler-sides]"); if (gridControl) gridControl.value = whiteboardGridUnit; if (rulerControl) rulerControl.value = whiteboardRulerUnit; if (rulerSides) rulerSides.value = whiteboardRuler.sides; applyWhiteboardControlsLayout({ resizeCanvas: true }); applyWhiteboardZoom(canvas);
   if (!canvas.closest("[data-student-whiteboard]") && !whiteboardObjects.length) { let legacy = ""; try { legacy = window.sessionStorage.getItem(WHITEBOARD_SESSION_KEY) ?? ""; } catch {} if (legacy) whiteboardObjects = [createWhiteboardObject("image", { x: 0, y: 0, width: canvas.width, height: canvas.height, src: legacy })]; }
   whiteboardObjects = whiteboardObjects.filter((object) => !isAccidentalWhiteboardDot(object));
   if (whiteboardPages[whiteboardCurrentPageIndex]) whiteboardPages[whiteboardCurrentPageIndex].objects = structuredClone(serializableWhiteboardObjects());
+  syncWhiteboardBackgroundFields(whiteboardBackground.type, whiteboardBackground);
   renderWhiteboardPageStrip(); hydrateWhiteboardImages(() => renderWhiteboardObjects(canvas)); renderWhiteboardObjects(canvas);
   try { if (window.sessionStorage.getItem(WHITEBOARD_BOB_MEASUREMENT_COACH_KEY) === "seen") showWhiteboardBobMeasurementCoach(); } catch {}
   const start = (event) => {
@@ -8962,6 +9035,29 @@ function closeQuickClassSchedule() {
   const schedule = document.querySelector("#teacher-class-schedule");
   if (storage && schedule) storage.append(schedule);
   if (panel) panel.hidden = true;
+}
+
+function askStudentWhiteboardPermission() {
+  const dialog = document.querySelector("[data-student-whiteboard-permission]");
+  if (!dialog || dialog.open) return Promise.resolve(false);
+  dialog.returnValue = "no";
+  return new Promise((resolve) => {
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "yes"), { once: true });
+    dialog.showModal();
+  });
+}
+
+let studentWhiteboardAssignmentTimer;
+
+async function updateStudentWhiteboardAvailability(launch) {
+  if (!launch?.isConnected) return;
+  const result = await classroomLesson.workspace({ kind: "whiteboard-assignments" });
+  if (!launch.isConnected || !result.ok) return;
+  launch.hidden = !result.assignments.length;
+  const allowed = new Set(result.assignments.map(({ id }) => id));
+  launch.querySelectorAll("[data-assignment-id]").forEach((button) => {
+    if (!allowed.has(button.dataset.assignmentId)) button.remove();
+  });
 }
 
 async function handleClick(event) {
@@ -9764,14 +9860,20 @@ async function handleClick(event) {
   if (action.dataset.action === "student-load-whiteboards") {
     const launch = action.closest("[data-student-whiteboard-launch]");
     const status = launch.querySelector("[data-student-whiteboard-launch-status]");
+    const list = launch.querySelector("[data-student-whiteboard-list]");
+    list.replaceChildren();
+    status.textContent = "";
+    if (!await askStudentWhiteboardPermission() || !launch.isConnected) return;
     action.disabled = true;
     status.textContent = "Loading assignments…";
     const result = await classroomLesson.workspace({ kind: "whiteboard-assignments" });
     if (!launch.isConnected) return;
     action.disabled = false;
-    launch.querySelector("[data-student-whiteboard-list]").innerHTML = result.ok
-      ? result.assignments.map(({ id, title }) => `<button type="button" data-action="student-open-whiteboard" data-assignment-id="${escapeHtml(id)}">${escapeHtml(title)}</button>`).join("") : "";
+    list.innerHTML = result.ok
+      ? result.assignments.map(({ id, title }) => `<button type="button" data-action="student-open-whiteboard" data-whiteboard-permission-granted data-assignment-id="${escapeHtml(id)}">${escapeHtml(title)}</button>`).join("") : "";
     status.textContent = !result.ok ? "Could not load whiteboard assignments." : result.assignments.length ? "" : "No whiteboards assigned yet.";
+    if (result.ok && result.assignments.length === 1) list.querySelector("button").click();
+    else list.querySelector("button")?.focus();
     return;
   }
   if (action.dataset.action === "student-open-lesson-google") {
@@ -9800,7 +9902,7 @@ async function handleClick(event) {
     if (!panel.isConnected) return;
     action.disabled = false;
     if (!result.ok) { status.textContent = "Couldn’t load assigned activities. Try again."; return; }
-    const items = new Map(result.assignments.map(({ id, title }) => [type === "google" ? title : id, title]));
+    const items = new Map(result.assignments.filter(({ status }) => !status || status === "active").map(({ id, title }) => [type === "google" ? title : id, title]));
     const card = activityDirections.read(classId).cards.find(({ id }) => id === panel.closest("[data-direction-card-id]").dataset.directionCardId);
     const current = card?.resources.map(({ url }) => lessonAssignmentReference(url)).find((ref) => ref?.type === type);
     picker.replaceChildren(new Option("Choose an assigned activity", ""), ...Array.from(items, ([key, title]) => new Option(title, key)));
@@ -9811,7 +9913,9 @@ async function handleClick(event) {
   if (action.dataset.action === "student-open-whiteboard") {
     const display = document.querySelector("[data-student-whiteboard]");
     const launch = action.closest("[data-student-whiteboard-launch], [data-lesson-assignment-launch]");
-    if (!display || !launch) return;
+    if (!display || !launch || action.disabled) return;
+    if (!action.hasAttribute("data-whiteboard-permission-granted") && !await askStudentWhiteboardPermission()) return;
+    if (!launch.isConnected) return;
     const status = launch.querySelector("[data-student-whiteboard-launch-status], [data-lesson-assignment-status]");
     const id = action.dataset.assignmentId;
     const fetchPage = (pageIndex) => classroomLesson.workspace({ kind: "whiteboard-page", assignmentId: id, pageIndex });
@@ -9822,7 +9926,12 @@ async function handleClick(event) {
     const results = first.ok ? [first, ...await Promise.all(Array.from({ length: first.pageCount - 1 }, (_, index) => fetchPage(index + 1)))] : [first];
     if (!display.isConnected) return;
     buttons.forEach((button) => { button.disabled = false; });
-    if (results.some((result) => !result.ok)) { status.textContent = "Could not open your whiteboard. Try again."; return; }
+    if (results.some((result) => !result.ok)) {
+      status.textContent = results.some(({ error }) => ["whiteboard-assignment-paused", "whiteboard-assignment-archived"].includes(error))
+        ? "This whiteboard is no longer open for student work." : "Could not open your whiteboard. Try again.";
+      void updateStudentWhiteboardAvailability(document.querySelector("[data-student-whiteboard-launch]"));
+      return;
+    }
     status.textContent = "";
     display.hidden = false;
     whiteboardDisplayTrigger = action;
@@ -9868,7 +9977,8 @@ async function handleClick(event) {
   if (action.dataset.action === "close-whiteboard") {
     const display = document.querySelector("#platform-classroom-whiteboard");
     if (display?.matches("[data-student-whiteboard]") && studentWhiteboard) {
-      if (!await flushStudentWhiteboard(studentWhiteboard)) return;
+      if (!await flushStudentWhiteboard(studentWhiteboard) && (!studentWhiteboard?.closedForClass ||
+          !window.confirm("This assignment is closed to editing. Close the board and discard the edits that could not be saved?"))) return;
       studentWhiteboard = null;
     }
     if (display) {
@@ -9999,7 +10109,9 @@ async function handleClick(event) {
     const board = { id: globalThis.crypto?.randomUUID?.() ?? `board-${Date.now()}`, title, classId: document.querySelector("[data-whiteboard-class]")?.value ?? "all", scheduleType, day: scheduleType === "weekly" ? (document.querySelector("[data-whiteboard-day]")?.value ?? WEEKDAYS[0]) : "", date: scheduleType === "date" ? date : "", studentDisplay, gridUnit: whiteboardGridUnit, rulerUnit: whiteboardRulerUnit, ruler: structuredClone(whiteboardRuler), background: { type: whiteboardBackground.type, color1: whiteboardBackground.color1, color2: whiteboardBackground.color2, imageSrc: whiteboardBackground.imageSrc }, image: whiteboardSnapshot(canvas), displayImage: studentDisplay ? whiteboardStudentDisplayImage(canvas) : "", objects: serializableWhiteboardObjects(), pages: structuredClone(whiteboardPages), currentPageIndex: whiteboardCurrentPageIndex, savedAt: Date.now() };
     boards.unshift(board);
     if (!writeWhiteboardLibrary(boards)) { setWhiteboardStatus("This board is too large for this browser’s saved-board library. You can still try saving it as a class assignment."); return; }
+    currentSavedWhiteboardId = board.id;
     refreshWhiteboardLibraryOptions(board.id);
+    saveWhiteboard(canvas);
     setWhiteboardStatus(`Saved “${title}” for later use.`);
     refreshCurrentClassPlan();
     return;
@@ -10044,12 +10156,37 @@ async function handleClick(event) {
     action.disabled = false;
     if (!result.ok) { status.textContent = "Could not save this assignment. Try again."; return; }
     const picker = panel.querySelector("[data-whiteboard-assignment-picker]");
-    picker.add(new Option(result.assignment.title, result.assignment.id, true, true), 1);
+    picker.add(whiteboardAssignmentOption(result.assignment), 1);
+    picker.value = result.assignment.id;
+    syncWhiteboardAssignmentLifecycle(panel);
     picker.disabled = false;
     panel.querySelector('[data-action="whiteboard-open-assignment"]').disabled = false;
     panel.querySelector('[data-action="whiteboard-review-assignment"]').disabled = false;
     status.textContent = "Saved to Assigned Whiteboards for this class.";
     void loadClassroomPlanAssignments(classId, session.read(), { refresh: true });
+    return;
+  }
+  if (["whiteboard-assignment-visibility", "whiteboard-assignment-archive"].includes(action.dataset.action)) {
+    const panel = action.closest("[data-whiteboard-assignments]");
+    const option = panel.querySelector("[data-whiteboard-assignment-picker]").selectedOptions[0];
+    if (!option?.value || action.disabled) return;
+    const status = action.dataset.action === "whiteboard-assignment-archive" ? "archived"
+      : option.dataset.assignmentStatus === "paused" ? "active" : "paused";
+    if (status === "archived" && !window.confirm(`Archive “${option.dataset.assignmentTitle}”? Students will stop seeing it. You can still review their work.`)) return;
+    action.disabled = true;
+    const result = await classroomLesson.saveWorkspace({ kind: "whiteboard-assignment-status",
+      classId: panel.dataset.classId, assignmentId: option.value, status });
+    if (!panel.isConnected) return;
+    if (result.ok) {
+      const replacement = whiteboardAssignmentOption({ id: option.value, title: option.dataset.assignmentTitle, status });
+      replacement.selected = option.selected;
+      option.replaceWith(replacement);
+      void loadClassroomPlanAssignments(panel.dataset.classId, session.read(), { refresh: true });
+    }
+    syncWhiteboardAssignmentLifecycle(panel);
+    panel.querySelector("[data-whiteboard-assignment-status]").textContent = !result.ok ? "Couldn’t update the assignment. Refresh and try again."
+      : status === "archived" ? "Archived. Review Class Work is still available."
+      : status === "paused" ? "Paused and hidden from students." : "Assignment is visible to students again.";
     return;
   }
   if (["whiteboard-list-assignments", "whiteboard-open-assignment", "whiteboard-review-assignment"].includes(action.dataset.action)) {
@@ -10073,12 +10210,13 @@ async function handleClick(event) {
     action.disabled = false;
     if (!result.ok) { status.textContent = "Could not load from the classroom service. Try again."; return; }
     if (listing) {
-      picker.replaceChildren(new Option("Choose an assignment", ""), ...result.assignments.map(({ title, id }) => new Option(title, id)));
+      picker.replaceChildren(new Option("Choose an assignment", ""), ...result.assignments.map(whiteboardAssignmentOption));
       if (result.assignments.some(({ id }) => id === assignmentId)) picker.value = assignmentId;
       picker.disabled = !result.assignments.length;
       reviewButton.disabled = picker.disabled;
       if (open) open.disabled = picker.disabled;
       panel.dataset.assignmentsLoaded = "true";
+      syncWhiteboardAssignmentLifecycle(panel);
       status.textContent = result.assignments.length ? "" : "No whiteboards assigned to this class yet.";
     } else if (reviewing) {
       if (panel.closest("[hidden]") || picker.value !== assignmentId) { status.textContent = ""; return; }
@@ -10100,17 +10238,32 @@ async function handleClick(event) {
     const id = document.querySelector("[data-whiteboard-saved]")?.value;
     const board = readWhiteboardLibrary().find((item) => item.id === id);
     if (!board) { setWhiteboardStatus("Choose a saved board to load."); return; }
-    openWhiteboardDocument(board);
+    openWhiteboardDocument(board, { savedId: id });
     return;
   }
-  if (action.dataset.action === "whiteboard-delete") {
-    const id = document.querySelector("[data-whiteboard-saved]")?.value;
+  if (["whiteboard-new-blank", "whiteboard-delete"].includes(action.dataset.action)) {
+    if (action.closest("[data-student-whiteboard]")) return;
+    const deleting = action.dataset.action === "whiteboard-delete";
     const boards = readWhiteboardLibrary();
-    const board = boards.find((item) => item.id === id);
-    if (!board) { setWhiteboardStatus("Choose a saved board to delete."); return; }
-    writeWhiteboardLibrary(boards.filter((item) => item.id !== id));
+    const saved = boards.find(({ id }) => id === currentSavedWhiteboardId);
+    const title = saved?.title || document.querySelector("[data-whiteboard-title]")?.value.trim() || whiteboardDrawingTitle || "Untitled whiteboard";
+    if (deleting) {
+      if (!window.confirm(`Are you sure you want to delete this whiteboard?\n\n${title}`)) return;
+      if (saved && !writeWhiteboardLibrary(boards.filter(({ id }) => id !== saved.id))) {
+        setWhiteboardStatus("Couldn’t delete the saved whiteboard. Try again.");
+        return;
+      }
+    } else if ((whiteboardObjects.length || whiteboardPages.length > 1 || whiteboardPages[0]?.backgroundSrc || whiteboardBackground.type !== "white") &&
+      !window.confirm(`Open a new blank whiteboard? Save changes to “${title}” first if you want to keep them.`)) return;
+    openWhiteboardDocument({ title: "Untitled whiteboard", pages: [newWhiteboardPage("Slide 1")] });
+    whiteboardUndoStack = [];
+    whiteboardRedoStack = [];
+    updateWhiteboardHistoryControls();
     refreshWhiteboardLibraryOptions();
-    setWhiteboardStatus(`Deleted the saved copy of “${board.title}”. The open board was not cleared.`);
+    refreshCurrentClassPlan();
+    action.closest("details").open = false;
+    whiteboardCanvas()?.focus();
+    setWhiteboardStatus(deleting ? `Deleted “${title}”.` : "Opened a new blank whiteboard.");
     return;
   }
   if (action.dataset.action === "whiteboard-export") {
@@ -11183,6 +11336,14 @@ function render() {
     studentWhiteboard = null;
   }
   root.innerHTML = viewForRoute(allowedRoute, state);
+  window.clearInterval(studentWhiteboardAssignmentTimer);
+  const studentLaunch = root.querySelector("[data-student-whiteboard-launch]");
+  if (studentLaunch) {
+    void updateStudentWhiteboardAvailability(studentLaunch);
+    studentWhiteboardAssignmentTimer = window.setInterval(() => {
+      if (!document.hidden) void updateStudentWhiteboardAvailability(studentLaunch);
+    }, 15000);
+  }
   loadVisibleMissionPreviews();
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
     installClassroomDisplayChoices();
@@ -11770,12 +11931,16 @@ root.addEventListener("change", async (event) => {
   if (paletteColor) { const index = Number(paletteColor.dataset.pixelPaletteColor), oldColor = pixelPalette()[index], newColor = paletteColor.value; pixelStudio.palette[index] = newColor; pixelStudio.frames = pixelStudio.frames.map((frame) => frame.map((color) => color === oldColor ? newColor : color)); pixelStudio.pixels = [...pixelStudio.frames[pixelStudio.frameIndex]]; const drawingColor = document.querySelector("[data-pixel-color]"); if (drawingColor?.value.toLowerCase() === oldColor.toLowerCase()) drawingColor.value = newColor; renderPixelStudio(); setWhiteboardStatus(pixelStudio.bits === 24 ? `${oldColor} was replaced with ${newColor} throughout the animation.` : `Color code ${index.toString(2).padStart(pixelStudio.bits, "0")} was changed throughout the animation.`); return; }
   const pixelColor = event.target.closest("[data-pixel-color]");
   if (pixelColor) { const code = document.querySelector("[data-pixel-code]"), paletteIndex = pixelPalette().indexOf(nearestPixelColor(pixelColor.value)); if (code) code.textContent = pixelStudio.bits === 24 ? `Full Color RGB: ${pixelColor.value.toUpperCase()}` : `Color code: ${Math.max(0, paletteIndex).toString(2).padStart(pixelStudio.bits, "0")}`; return; }
+  const assignmentPicker = event.target.closest("[data-whiteboard-assignment-picker]");
+  if (assignmentPicker) { syncWhiteboardAssignmentLifecycle(assignmentPicker.closest("[data-whiteboard-assignments]")); return; }
+  const backgroundType = event.target.closest("[data-whiteboard-background-type]");
+  if (backgroundType) { syncWhiteboardBackgroundFields(backgroundType.value); return; }
   const whiteboardBackgroundImage = event.target.closest("[data-whiteboard-background-image]");
   if (whiteboardBackgroundImage) {
     const file = whiteboardBackgroundImage.files?.[0];
     if (!file) return;
     if (!String(file.type).startsWith("image/") || file.size > 6 * 1024 * 1024) { setWhiteboardStatus("Choose a background image no larger than 6 MB."); whiteboardBackgroundImage.value = ""; return; }
-    const reader = new FileReader(); reader.addEventListener("load", () => { const image = new Image(); image.addEventListener("load", () => { whiteboardBackground = { ...whiteboardBackground, type: "image", imageSrc: String(reader.result), element: image }; const type = document.querySelector("[data-whiteboard-background-type]"); if (type) type.value = "image"; renderWhiteboardObjects(); saveWhiteboard(); setWhiteboardStatus("Image background applied."); }, { once: true }); image.src = String(reader.result); }, { once: true }); reader.readAsDataURL(file); whiteboardBackgroundImage.value = ""; return;
+    const reader = new FileReader(); reader.addEventListener("load", () => { const image = new Image(); image.addEventListener("load", () => { whiteboardBackground = { ...whiteboardBackground, type: "image", imageSrc: String(reader.result), element: image }; const type = document.querySelector("[data-whiteboard-background-type]"); if (type) syncWhiteboardBackgroundFields("image"); renderWhiteboardObjects(); saveWhiteboard(); setWhiteboardStatus("Image background applied."); }, { once: true }); image.src = String(reader.result); }, { once: true }); reader.readAsDataURL(file); whiteboardBackgroundImage.value = ""; return;
   }
   if (event.target.closest("[data-whiteboard-text-font]")) { if (whiteboardSelectedObjectId) formatSelectedWhiteboardText("font"); activateWhiteboardTextTool(`${event.target.value} selected. Click anywhere on the whiteboard to start typing.`); refreshPendingWhiteboardTextEntryStyle(); return; }
   if (event.target.closest("[data-whiteboard-text-color]")) { if (whiteboardSelectedObjectId) formatSelectedWhiteboardText("color"); activateWhiteboardTextTool("Font color selected. Click anywhere on the whiteboard to start typing."); refreshPendingWhiteboardTextEntryStyle(); return; }

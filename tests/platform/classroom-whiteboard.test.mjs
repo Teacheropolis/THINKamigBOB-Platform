@@ -87,7 +87,7 @@ test("whiteboard supports named, saved, and presentable pages", () => {
   assert.match(app, /data-whiteboard-page-dock/);
   assert.match(app, /platform-whiteboard-page-dock-control/);
   assert.match(app, /Page thumbnails/);
-  assert.match(app, /width = Math\.min\(menu\.hasAttribute\("data-wide-menu"\) \? 520 : 300/);
+  assert.match(app, /preferredWidth = menu\.dataset\.whiteboardMenu === "file" && !student \? 680/);
   assert.match(app, /page\.thumbnail = preview\.toDataURL/);
   assert.match(app, /data-whiteboard-page-name/);
   assert.match(app, /whiteboard-page-rename-save/);

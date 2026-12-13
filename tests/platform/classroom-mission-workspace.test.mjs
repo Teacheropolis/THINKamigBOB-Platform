@@ -39,6 +39,7 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     });
     sql.exec(readFileSync(new URL("../../platform/integrations/cloudflare/auth-migrations/0015_whiteboard_assignments.sql", import.meta.url), "utf8"));
     const template = { title: "My Build", objects: [] };
+    sql.exec(readFileSync(new URL("../../platform/integrations/cloudflare/auth-migrations/0017_whiteboard_assignment_status.sql", import.meta.url), "utf8"));
     const templates = [template, { title: "How It Works", objects: [] }, { title: "What I’d Improve", objects: [] }];
     const { assignment: board } = await request(owner, {}, {
       kind: "whiteboard-assignments", classId: "one", title: "Bridge", pages: templates,
@@ -68,6 +69,24 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     }
     const gallery = await request(owner, galleryQuery);
     assert.deepEqual(gallery.students.map(({ name, saves }) => [name, saves.length]), [["Amy", 3], ["Bo", 3]]);
+    assert.equal((await request(owner, { ...pageQuery, classId: "one", studentId: "amy" })).page.title, "My beam bridge");
+
+    const statusChange = { kind: "whiteboard-assignment-status", classId: "one", assignmentId: board.id, status: "paused" };
+    const studentAssignments = { kind: "whiteboard-assignments" };
+    assert.equal((await request(amy, studentAssignments)).assignments[0].status, "active");
+    await assert.rejects(request(amy, {}, statusChange), { status: 403 });
+    await assert.rejects(request(other, {}, statusChange), { status: 403 });
+    assert.equal((await request(owner, {}, statusChange)).status, "paused");
+    assert.deepEqual((await request(amy, studentAssignments)).assignments, []);
+    await assert.rejects(request(amy, pageQuery), { status: 403, message: "whiteboard-assignment-paused" });
+    await assert.rejects(request(amy, {}, { ...save, revision: 1 }), { status: 403 });
+    assert.equal((await request(owner, { ...studentAssignments, classId: "one" })).assignments[0].status, "paused");
+    assert.equal((await request(owner, {}, { ...statusChange, status: "active" })).status, "active");
+    assert.equal((await request(amy, pageQuery)).page.title, "My beam bridge");
+    assert.equal((await request(owner, {}, { ...statusChange, status: "archived" })).status, "archived");
+    await assert.rejects(request(owner, {}, { ...statusChange, status: "active" }), { status: 409 });
+    await assert.rejects(request(amy, pageQuery), { status: 403, message: "whiteboard-assignment-archived" });
+    assert.equal((await request(owner, galleryQuery)).students[0].saves.length, 3);
     assert.equal((await request(owner, { ...pageQuery, classId: "one", studentId: "amy" })).page.title, "My beam bridge");
 
     const backgroundId = "a".repeat(64);

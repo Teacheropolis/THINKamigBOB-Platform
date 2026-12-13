@@ -29,9 +29,9 @@ export async function classroomWhiteboardAssignments({ db, bucket, session, clas
   const kind = method === "GET" ? query.get("kind") : input?.kind;
 
   if (kind === "whiteboard-assignments" && method === "GET") {
-    const { results } = await db.prepare(`SELECT assignment_id AS id, title, assigned_at AS assignedAt
-      FROM platform_whiteboard_assignments WHERE class_id = ?1 ORDER BY assigned_at DESC, assignment_id LIMIT 40`)
-      .bind(classId).all();
+    const { results } = await db.prepare(`SELECT assignment_id AS id, title, assigned_at AS assignedAt, status
+      FROM platform_whiteboard_assignments WHERE class_id = ?1 AND (?2 = 1 OR status = 'active') ORDER BY assigned_at DESC, assignment_id LIMIT 40`)
+      .bind(classId, teacher ? 1 : 0).all();
     return { assignments: results };
   }
 
@@ -65,16 +65,26 @@ export async function classroomWhiteboardAssignments({ db, bucket, session, clas
       }
     }
     const id = crypto.randomUUID();
-    await db.prepare("INSERT INTO platform_whiteboard_assignments VALUES (?1, ?2, ?3, ?4, ?5)")
+    await db.prepare("INSERT INTO platform_whiteboard_assignments (assignment_id, class_id, title, pages_json, assigned_at) VALUES (?1, ?2, ?3, ?4, ?5)")
       .bind(id, classId, title, pages, now).run();
-    return { assignment: { id, title, assignedAt: now } };
+    return { assignment: { id, title, assignedAt: now, status: "active" } };
   }
 
   const assignmentId = method === "GET" ? query.get("assignmentId") : input.assignmentId;
   if (typeof assignmentId !== "string" || !idPattern.test(assignmentId)) fail(400, "invalid-whiteboard-assignment-id");
-  const assignment = await db.prepare(`SELECT title, pages_json FROM platform_whiteboard_assignments
+  const assignment = await db.prepare(`SELECT title, pages_json, status FROM platform_whiteboard_assignments
     WHERE assignment_id = ?1 AND class_id = ?2`).bind(assignmentId, classId).first();
   if (!assignment) fail(404, "whiteboard-assignment-not-found");
+  if (kind === "whiteboard-assignment-status" && method === "POST") {
+    if (!teacher) fail(403, "teacher-required");
+    const status = input.status;
+    if (!["active", "paused", "archived"].includes(status)) fail(400, "invalid-whiteboard-assignment-status");
+    const result = await db.prepare(`UPDATE platform_whiteboard_assignments SET status = ?3
+      WHERE assignment_id = ?1 AND class_id = ?2 AND status <> 'archived'`).bind(assignmentId, classId, status).run();
+    if (!result.meta.changes) fail(409, "whiteboard-assignment-archived");
+    return { status };
+  }
+  if (!teacher && assignment.status !== "active") fail(403, `whiteboard-assignment-${assignment.status}`);
   const mediaUrl = (id) => "/api/classrooms/v1/evidence-media?" + new URLSearchParams({ kind: "whiteboard-background", classId, id });
   const pages = JSON.parse(assignment.pages_json).map(({ backgroundId, objects, ...page }) => ({
     ...page,
@@ -132,10 +142,13 @@ export async function classroomWhiteboardAssignments({ db, bucket, session, clas
   if (!Number.isSafeInteger(revision) || revision < 0) fail(400, "invalid-whiteboard-revision");
   const page = encode(validatePage(input.page));
   const update = revision === 0
-    ? db.prepare(`INSERT INTO platform_whiteboard_student_pages VALUES (?1, ?2, ?3, ?4, 1, ?5)
+    ? db.prepare(`INSERT INTO platform_whiteboard_student_pages
+        SELECT ?1, ?2, ?3, ?4, 1, ?5 WHERE EXISTS (SELECT 1 FROM platform_whiteboard_assignments
+          WHERE assignment_id = ?1 AND status = 'active')
         ON CONFLICT(assignment_id, student_id, page_index) DO NOTHING`).bind(assignmentId, session.id, index, page, now)
     : db.prepare(`UPDATE platform_whiteboard_student_pages SET page_json = ?4, revision = revision + 1, saved_at = ?5
-        WHERE assignment_id = ?1 AND student_id = ?2 AND page_index = ?3 AND revision = ?6`)
+        WHERE assignment_id = ?1 AND student_id = ?2 AND page_index = ?3 AND revision = ?6 AND EXISTS (SELECT 1 FROM platform_whiteboard_assignments
+          WHERE assignment_id = ?1 AND status = 'active')`)
       .bind(assignmentId, session.id, index, page, now, revision);
   const result = await update.run();
   if (result.meta.changes !== 1) fail(409, "whiteboard-page-changed");
