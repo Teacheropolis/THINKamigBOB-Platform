@@ -4657,3 +4657,11 @@ dialog[data-student-whiteboard-permission]::backdrop { background: #102d3bb3; }
   place-items: center start;
   padding-inline: .6rem 1.35rem;
 }
+
+.platform-whiteboard-surface canvas[data-whiteboard-pointer="select"] { cursor: default; }
+.platform-whiteboard-text-centered { transform: translate(-50%, -50%); text-align: center; }
+.platform-whiteboard-quick-menu [data-whiteboard-requested-option] {
+  outline: 2px solid #087ba0;
+  outline-offset: -2px;
+  background: #e0f2f9;
+}

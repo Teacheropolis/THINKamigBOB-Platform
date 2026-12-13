@@ -147,7 +147,7 @@ test("compact menus keep drawing tools available", () => {
   assert.match(app, /whiteboardRichTextRuns/);
   assert.match(css, /\.platform-whiteboard-rich-editor/);
   assert.match(app, /addMenu\(rail, "Graph paper", \[field\("grid"\)\]/);
-  assert.match(app, /addMenu\(rail, "Ruler", \[field\("ruler"\)/);
+  assert.match(app, /addMenu\(rail, "Ruler", \[rulerVisibility, field\("ruler"\)/);
   assert.match(app, /addMenu\(rail, "Laser measure", \[\.\.\.children\("\[data-whiteboard-measure-panel\]"\)/);
   assert.match(app, /addMenu\(top, "Edit", \[\.\.\.history/);
   assert.match(app, /addMenu\(top, "Format", \[textSize, \.\.\.textStyle/);
@@ -175,7 +175,7 @@ test("every whiteboard element remains an editable object", () => {
   assert.match(app, /serializableWhiteboardObjects/);
   assert.match(css, /\.platform-whiteboard-object-actions/);
   assert.match(app, /cloneEditableWhiteboardObject\(selected\)/);
-  assert.match(app, /if \(tool === "select"\) \{ whiteboardSelectedObjectId = selected\?\.id/);
+  assert.match(app, /if \(tool === "select"\) \{\s+whiteboardSelectedObjectId = selected\?\.id/);
   assert.match(app, /event\.ctrlKey \|\| event\.metaKey/);
   assert.match(app, /\["c", "x", "d"\]\.includes\(shortcutKey\)/);
   assert.match(app, /Press Ctrl\+V or Command\+V/);
@@ -202,14 +202,14 @@ test("every whiteboard element remains an editable object", () => {
 
 test("drawing and line tools can start over existing objects without moving them", () => {
   assert.doesNotMatch(app, /directTools && tool !== "select" && selected/);
-  assert.match(app, /if \(tool === "select"\) \{ whiteboardSelectedObjectId = selected\?\.id/);
+  assert.match(app, /if \(tool === "select"\) \{\s+whiteboardSelectedObjectId = selected\?\.id/);
   assert.match(app, /const object = isDrawingStroke \? createWhiteboardObject/);
   assert.match(app, /completedTool === "line" && bisectWhiteboardShapeWithLine/);
 });
 
 test("whiteboard offers paint fill, calligraphy, and brush tools", () => {
   for (const text of ["Calligraphy pen", "Brush strokes", "Fill a closed shape with the selected color", "Shape filled.", "Use the Paint Can on a closed 2D or 3D shape."]) assert.match(app, new RegExp(text.replace(/[.]/g, "\\.")));
-  assert.match(app, /selected\.fillColor/);
+  assert.match(app, /object\.fillColor = document\.querySelector/);
   assert.match(app, /strokeStyle: tool/);
   assert.match(app, /drawWhiteboardPath/);
   assert.match(app, /object\.strokeStyle === "calligraphy"/);
@@ -242,7 +242,7 @@ test("top toolbar groups presentation commands and puts drawing tools on the rig
   assert.deepEqual(categories, ["File", "Edit", "View", "Insert", "Format", "Slide", "Arrange", "Tools", "Extensions", "Help"]);
   assert.match(setup, /addMenu\(top, "Insert", \[pasteTip, button\("Text Box", "whiteboard-activate-text"\), \.\.\.imageTools/);
   assert.match(setup, /addMenu\(rail, "Graph paper", \[field\("grid"\)\]/);
-  assert.match(setup, /addMenu\(rail, "Ruler", \[field\("ruler"\)/);
+  assert.match(setup, /addMenu\(rail, "Ruler", \[rulerVisibility, field\("ruler"\)/);
   assert.match(setup, /addMenu\(rail, "Laser measure", \[\.\.\.children\("\[data-whiteboard-measure-panel\]"\)/);
   assert.match(setup, /addMenu\(rail, "Pen and highlighter"/);
   assert.match(setup, /addMenu\(rail, "Eraser"/);
@@ -678,7 +678,7 @@ test("selected shapes temporarily display angle and radius measurements", () => 
   assert.match(app, /object\.type === "triangle"/);
   assert.match(app, /label\(`\$\{degrees\}°`/);
   assert.match(app, /label\("90°"/);
-  assert.match(app, /drawWhiteboardSelectionMeasurements\(context, selected\)/);
+  assert.match(app, /drawWhiteboardSelectionFrame\(context, selected\)/);
   assert.match(app, /rgba\(255,255,255,0\.96\)/);
   assert.match(app, /const outwardX = point\.x \/ length \* 32/);
   assert.match(app, /label\("90°", -bounds\.width \/ 2 - 24/);
@@ -791,9 +791,9 @@ test("selected split pieces show cut measurements and 3D pieces can return to 2D
 });
 
 test("chosen built-in 3D face colors use transparent fills with strong outlines", () => {
-  assert.match(app, /if \(object\.faceColors\?\.\[face\]\)/);
+  assert.match(app, /if \(object\.fillColor \|\| object\.faceColors\?\.\[face\]\)/);
   assert.match(app, /context\.globalAlpha = 0\.2/);
-  assert.match(app, /context\.fillStyle = color; context\.beginPath\(\); fillTrace\(\); context\.fill\(\)/);
+  assert.match(app, /context\.fillStyle = object\.fillColor \|\| color; context\.beginPath\(\); fillTrace\(\); context\.fill\(\)/);
   assert.match(app, /context\.strokeStyle = color/);
   assert.match(app, /const strokeFace = \(face, trace, fillTrace = trace\)/);
 });
@@ -866,7 +866,7 @@ test("geometric shapes rotate and 2D shapes can be pulled into 3D", () => {
   assert.match(css, /\.platform-whiteboard-push-help/);
   assert.match(css, /\.platform-whiteboard-push-help::before/);
   assert.match(app, /const depth = Math\.max\(10, Math\.min\(120/);
-  assert.match(app, /object\.rotation && !\["text", "image", "path", "dimension"\]/);
+  assert.match(app, /object\.rotation && !\["text", "image", "dimension", "youtube"\]/);
   assert.match(app, /object\.depth \?\?/);
 });
 

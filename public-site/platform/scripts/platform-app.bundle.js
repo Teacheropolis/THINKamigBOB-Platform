@@ -21,11 +21,18 @@ function objectBounds(object) {
   }
   return { x: Math.min(object.x, object.x + (object.width ?? 0)), y: Math.min(object.y, object.y + (object.height ?? 0)), width: Math.max(12, Math.abs(object.width ?? 0)), height: Math.max(12, Math.abs(object.height ?? 0)) };
 }
+function rotateWhiteboardPoint(point, center, angle) {
+  const x = point.x - center.x, y = point.y - center.y;
+  const cosine = Math.cos(angle), sine = Math.sin(angle);
+  return { x: center.x + x * cosine - y * sine, y: center.y + x * sine + y * cosine };
+}
 function hitTestObjects(objects, point) {
   return [...objects].reverse().find((object) => {
     const bounds = objectBounds(object);
+    const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+    const local = object.rotation && object.type !== "dimension" && object.type !== "youtube" ? rotateWhiteboardPoint(point, center, -object.rotation) : point;
     const padding = 10;
-    return point.x >= bounds.x - padding && point.x <= bounds.x + bounds.width + padding && point.y >= bounds.y - padding && point.y <= bounds.y + bounds.height + padding;
+    return local.x >= bounds.x - padding && local.x <= bounds.x + bounds.width + padding && local.y >= bounds.y - padding && local.y <= bounds.y + bounds.height + padding;
   }) ?? null;
 }
 function moveWhiteboardObject(object, dx, dy) {
@@ -4666,6 +4673,7 @@ var whiteboardSelectedObjectId = "";
 var whiteboardClipboard = null;
 var whiteboardGridUnit = "plain";
 var whiteboardBackground = { type: "white", color1: "#ffffff", color2: "#d8edf5", imageSrc: "", element: null };
+var whiteboardLastRulerUnit = "metric";
 var whiteboardRulerUnit = "none";
 var whiteboardZoom = 100;
 var whiteboardRuler = { x: 40, y: 420, length: 600, angle: 0, sides: "both" };
@@ -8274,7 +8282,7 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
         <button type="button" data-action="whiteboard-clear">Clear</button>
       </div>
       </div>
-      <aside class="platform-whiteboard-pages" data-whiteboard-pages aria-label="Whiteboard pages"><div class="platform-whiteboard-page-heading"><button type="button" data-action="whiteboard-page-previous" title="Previous page">\u2039</button><span data-whiteboard-page-count>1 / 1</span><button type="button" data-action="whiteboard-page-next" title="Next page">\u203A</button><button type="button" class="platform-whiteboard-add-page" data-action="whiteboard-page-add" aria-label="Add blank page" title="Add blank page">+</button></div><button type="button" data-action="whiteboard-slide-actions" title="Shift + arrow selects slides. Alt + arrow moves selected slides.">Slide actions</button><div data-whiteboard-page-tabs></div><button type="button" data-action="whiteboard-page-add">+ Add Page</button><button type="button" data-action="whiteboard-page-rename">Rename</button><span class="platform-whiteboard-page-rename" data-whiteboard-page-rename hidden><label>Page name<input type="text" data-whiteboard-page-name maxlength="40"></label><button type="button" data-action="whiteboard-page-rename-save">Save</button><button type="button" data-action="whiteboard-page-rename-cancel">Cancel</button></span><span class="platform-whiteboard-page-order"><button type="button" data-action="whiteboard-page-left" title="Move page left">\u2190 Move</button><button type="button" data-action="whiteboard-page-right" title="Move page right">Move \u2192</button></span><button type="button" data-action="whiteboard-page-delete">Delete Page</button></aside><div class="platform-whiteboard-surface"><canvas data-whiteboard-canvas tabindex="0" aria-label="Teacher classroom whiteboard drawing surface"></canvas></div>
+      <aside class="platform-whiteboard-pages" data-whiteboard-pages aria-label="Whiteboard pages"><div class="platform-whiteboard-page-heading"><button type="button" data-action="whiteboard-page-previous" title="Previous page">\u2039</button><span data-whiteboard-page-count>1 / 1</span><button type="button" data-action="whiteboard-page-next" title="Next page">\u203A</button><button type="button" class="platform-whiteboard-add-page" data-action="whiteboard-page-add" aria-label="Add blank page" title="Add blank page">+</button></div><button type="button" data-action="whiteboard-slide-actions" title="Shift + arrow selects slides. Alt + arrow moves selected slides.">Slide actions</button><div data-whiteboard-page-tabs></div><button type="button" data-action="whiteboard-page-add">+ Add Page</button><button type="button" data-action="whiteboard-page-rename">Rename</button><span class="platform-whiteboard-page-rename" data-whiteboard-page-rename hidden><label>Page name<input type="text" data-whiteboard-page-name maxlength="40"></label><button type="button" data-action="whiteboard-page-rename-save">Save</button><button type="button" data-action="whiteboard-page-rename-cancel">Cancel</button></span><span class="platform-whiteboard-page-order"><button type="button" data-action="whiteboard-page-left" title="Move page left">\u2190 Move</button><button type="button" data-action="whiteboard-page-right" title="Move page right">Move \u2192</button></span><button type="button" data-action="whiteboard-page-delete">Delete Page</button></aside><div class="platform-whiteboard-surface"><canvas data-whiteboard-canvas data-whiteboard-pointer="select" tabindex="0" aria-label="Teacher classroom whiteboard drawing surface"></canvas></div>
       ${student ? `<div class="platform-whiteboard-save-state"><span data-student-whiteboard-save role="status"></span> <button type="button" data-action="student-save-whiteboard">Save Now</button></div>` : ""}
       <div class="platform-whiteboard-slide-menu" data-whiteboard-slide-menu role="group" aria-label="Slide actions" hidden>
         <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="copy" data-teacher-slide-action>Copy slides</button>
@@ -8323,7 +8331,7 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
         </div>
       </aside>` : ""}
       <aside class="platform-whiteboard-bob-coach" data-whiteboard-bob-coach data-state="intro" aria-live="polite" hidden>
-        <img src="../assets/images/characters/thinker-bob-master.png" alt="Bob">
+        <img src="./assets/images/whiteboard-bob.webp" alt="Bob">
         <div class="platform-whiteboard-bob-coach-copy" data-whiteboard-bob-intro>
           <strong>Bob asks:</strong>
           <p>Do you want to compare this measurement to other measurements in the real world?</p>
@@ -8331,10 +8339,10 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
         </div>
         <div class="platform-whiteboard-bob-coach-copy" data-whiteboard-bob-directions hidden>
           <strong>Compare measurements with Bob</strong>
-          <ol><li>Select the red measurement line or its label.</li><li>Open the <strong class="platform-whiteboard-compare-name">\u201CThis is the same as\u2026\u201D unit</strong> menu above the board.</li><li>Choose millimeters, centimeters, meters, inches, feet, or yards.</li><li>The comparison beneath the measurement updates automatically.</li></ol>
+          <ol><li>Select the red measurement line or its label.</li><li>Open <strong>Laser measure</strong> on the right and find the <strong class="platform-whiteboard-compare-name">\u201CThis is the same as\u2026\u201D unit</strong> menu.</li><li>Choose millimeters, centimeters, meters, inches, feet, or yards.</li><li>The comparison beneath the measurement updates automatically.</li></ol>
           <button type="button" data-action="whiteboard-bob-collapse">Got it</button>
         </div>
-        <button class="platform-whiteboard-bob-mini" type="button" data-action="whiteboard-bob-open" aria-label="Open Bob's measurement comparison directions"><img src="../assets/images/characters/thinker-bob-master.png" alt=""><span>Compare measurements</span></button>
+        <button class="platform-whiteboard-bob-mini" type="button" data-action="whiteboard-bob-open" aria-label="Open Bob's measurement comparison directions"><img src="./assets/images/whiteboard-bob.webp" alt=""><span>Compare measurements</span></button>
       </aside>
       <div class="platform-whiteboard-clear-confirmation" data-whiteboard-clear-confirmation role="alertdialog" aria-modal="true" aria-labelledby="whiteboard-clear-title" hidden>
         <div><h3 id="whiteboard-clear-title">Clear the current slide?</h3><p>This removes the objects on this slide. Its background and the other slides stay in place.</p><button type="button" data-action="whiteboard-keep">Keep slide</button><button type="button" data-action="whiteboard-confirm-clear">Clear slide</button></div>
@@ -11600,7 +11608,7 @@ function saveWhiteboard(canvas = whiteboardCanvas(), { updateStrip = true } = {}
     window.sessionStorage.setItem(WHITEBOARD_SESSION_KEY, whiteboardSnapshot(canvas));
     window.sessionStorage.setItem(WHITEBOARD_OBJECT_SESSION_KEY, JSON.stringify(serializableWhiteboardObjects()));
     window.sessionStorage.setItem(WHITEBOARD_PAGES_SESSION_KEY, JSON.stringify({ currentPageIndex: whiteboardCurrentPageIndex, pages: whiteboardPages }));
-    window.sessionStorage.setItem(WHITEBOARD_VIEW_SESSION_KEY, JSON.stringify({ gridUnit: whiteboardGridUnit, rulerUnit: whiteboardRulerUnit, zoom: whiteboardZoom, ruler: whiteboardRuler, title: whiteboardDrawingTitle, savedId: currentSavedWhiteboardId, controlsHidden: whiteboardControlsHidden, pageDock: whiteboardPageDock, background: { type: whiteboardBackground.type, color1: whiteboardBackground.color1, color2: whiteboardBackground.color2, imageSrc: whiteboardBackground.imageSrc } }));
+    window.sessionStorage.setItem(WHITEBOARD_VIEW_SESSION_KEY, JSON.stringify({ gridUnit: whiteboardGridUnit, rulerUnit: whiteboardRulerUnit, lastRulerUnit: whiteboardLastRulerUnit, zoom: whiteboardZoom, ruler: whiteboardRuler, title: whiteboardDrawingTitle, savedId: currentSavedWhiteboardId, controlsHidden: whiteboardControlsHidden, pageDock: whiteboardPageDock, background: { type: whiteboardBackground.type, color1: whiteboardBackground.color1, color2: whiteboardBackground.color2, imageSrc: whiteboardBackground.imageSrc } }));
     if (updateStrip) renderWhiteboardPageStrip();
   } catch {
     const status2 = document.querySelector("[data-whiteboard-status]");
@@ -11923,7 +11931,7 @@ function openCursiveTouchPractice(text) {
   practice.querySelector("[data-touch-close]").addEventListener("click", () => practice.remove());
   practice.focus();
 }
-function openWhiteboardTextEntry(point, canvas) {
+function openWhiteboardTextEntry(point, canvas, { centered = false } = {}) {
   const surface = canvas.parentElement;
   if (!surface) return;
   surface.querySelector("[data-whiteboard-text-entry]")?.remove();
@@ -11937,6 +11945,11 @@ function openWhiteboardTextEntry(point, canvas) {
   const scaleY = canvas.clientHeight / canvas.height;
   entry.style.left = `${Math.max(4, Math.min(canvas.clientWidth - 230, point.x * scaleX))}px`;
   entry.style.top = `${Math.max(4, Math.min(canvas.clientHeight - 55, point.y * scaleY))}px`;
+  if (centered) {
+    entry.style.left = `${point.x * scaleX}px`;
+    entry.style.top = `${point.y * scaleY}px`;
+    entry.classList.add("platform-whiteboard-text-centered");
+  }
   let finished = false;
   let returnReminderTimer = null;
   const scheduleReturnReminder = () => {
@@ -11975,6 +11988,15 @@ function openWhiteboardTextEntry(point, canvas) {
     pushWhiteboardHistory();
     const size = Number(document.querySelector("[data-whiteboard-text-size]")?.value ?? 30);
     const object = createWhiteboardObject("text", { text: value, x: point.x, y: point.y, width: Math.min(canvas.width - point.x, Math.max(180, value.length * size * 0.55)), height: size * 1.3, fontSize: size, fontFamily: document.querySelector("[data-whiteboard-text-font]")?.value ?? "Arial", color: document.querySelector("[data-whiteboard-text-color]")?.value ?? document.querySelector("[data-whiteboard-color]")?.value ?? "#12384d", background: document.querySelector("[data-whiteboard-text-background]")?.value ?? "transparent", cursiveGuide: document.querySelector("[data-whiteboard-cursive-lines]")?.value ?? "none", bold: document.querySelector('[data-text-command="bold"]')?.getAttribute("aria-pressed") === "true", italic: document.querySelector('[data-text-command="italic"]')?.getAttribute("aria-pressed") === "true", underline: document.querySelector('[data-text-command="underline"]')?.getAttribute("aria-pressed") === "true", rotation: 0 });
+    if (centered) {
+      const context = canvas.getContext("2d");
+      context.save();
+      context.font = `${object.italic ? "italic " : ""}${object.bold ? 700 : 400} ${size}px "${object.fontFamily}"`;
+      object.width = Math.max(12, context.measureText(value).width);
+      context.restore();
+      object.x = point.x - object.width / 2;
+      object.y = point.y - object.height / 2;
+    }
     const shouldModelCursive = object.fontFamily === "School Cursive" && document.querySelector("[data-whiteboard-cursive-coach]")?.value !== "off";
     const touchPractice = object.fontFamily === "School Cursive" && document.querySelector("[data-whiteboard-touch-practice]")?.checked;
     whiteboardObjects.push(object);
@@ -12446,10 +12468,10 @@ function drawWhiteboard3DShape(context, object) {
   const strokeFace = (face, trace, fillTrace = trace) => {
     const color2 = faceColors[face];
     context.save();
-    if (object.faceColors?.[face]) {
+    if (object.fillColor || object.faceColors?.[face]) {
       context.save();
       context.globalAlpha = 0.2;
-      context.fillStyle = color2;
+      context.fillStyle = object.fillColor || color2;
       context.beginPath();
       fillTrace();
       context.fill();
@@ -13485,6 +13507,20 @@ function duplicateSelectedWhiteboardObject() {
   setWhiteboardStatus("Selected object duplicated.");
   return true;
 }
+function canFillWhiteboardObject(object) {
+  return object && [...WHITEBOARD_CLOSED_2D_SHAPES, ...WHITEBOARD_3D_SHAPES, "shape-fragment"].includes(object.type);
+}
+function fillSelectedWhiteboardObject(object) {
+  if (!canFillWhiteboardObject(object)) return false;
+  pushWhiteboardHistory();
+  object.fillColor = document.querySelector("[data-whiteboard-color]")?.value ?? "#12384d";
+  whiteboardSelectedObjectId = object.id;
+  renderWhiteboardObjects();
+  saveWhiteboard();
+  updateWhiteboardHistoryControls();
+  setWhiteboardStatus("Shape filled. Use Undo to restore its previous color.");
+  return true;
+}
 function deleteSelectedWhiteboardObject() {
   const selected = whiteboardObjects.find((object) => object.id === whiteboardSelectedObjectId);
   if (!selected) {
@@ -13760,12 +13796,24 @@ function whiteboardRulerLocalPoint(point) {
   const dx = point.x - whiteboardRuler.x, dy = point.y - whiteboardRuler.y, cosine = Math.cos(-whiteboardRuler.angle), sine = Math.sin(-whiteboardRuler.angle);
   return { x: dx * cosine - dy * sine, y: dx * sine + dy * cosine };
 }
+function whiteboardObjectCenter(bounds) {
+  return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+}
+function canRotateWhiteboardObject(object) {
+  return !["dimension", "youtube"].includes(object.type);
+}
+function whiteboardRotationHandle(object, bounds = objectBounds(object)) {
+  const center = whiteboardObjectCenter(bounds);
+  return rotateWhiteboardPoint({ x: center.x, y: bounds.y - 32 }, center, object.rotation ?? 0);
+}
 function whiteboardResizeCorner(bounds, point) {
   const corners = { nw: { x: bounds.x, y: bounds.y }, ne: { x: bounds.x + bounds.width, y: bounds.y }, sw: { x: bounds.x, y: bounds.y + bounds.height }, se: { x: bounds.x + bounds.width, y: bounds.y + bounds.height } };
-  return Object.entries(corners).find(([, corner]) => Math.hypot(point.x - corner.x, point.y - corner.y) <= 22)?.[0] ?? "";
+  return Object.entries(corners).find(([, corner]) => Math.hypot(point.x - corner.x, point.y - corner.y) <= 12)?.[0] ?? "";
 }
 function resizeWhiteboardObjectFromCorner(object, corner, dx, dy) {
   const bounds = objectBounds(object);
+  const angle = canRotateWhiteboardObject(object) ? object.rotation ?? 0 : 0;
+  if (angle) ({ x: dx, y: dy } = rotateWhiteboardPoint({ x: dx, y: dy }, { x: 0, y: 0 }, -angle));
   let left = bounds.x, top = bounds.y, right = bounds.x + bounds.width, bottom = bounds.y + bounds.height;
   if (corner.includes("w")) left = Math.min(right - 12, left + dx);
   if (corner.includes("e")) right = Math.max(left + 12, right + dx);
@@ -13782,6 +13830,12 @@ function resizeWhiteboardObjectFromCorner(object, corner, dx, dy) {
   if (object.type === "path") resized = moveWhiteboardObject(resized, left - bounds.x, top - bounds.y);
   else resized = { ...resized, x: left, y: top, width: right - left, height: bottom - top };
   if (object.type === "text" && !object.emojiStamp) resized.textScale = Math.max(0.25, Math.min(4, (object.textScale ?? 1) * ((bottom - top) / Math.max(12, bounds.height))));
+  if (angle) {
+    const center = whiteboardObjectCenter(bounds);
+    const nextCenter = whiteboardObjectCenter(objectBounds(resized));
+    const rotatedCenter = rotateWhiteboardPoint(nextCenter, center, angle);
+    resized = moveWhiteboardObject(resized, rotatedCenter.x - nextCenter.x, rotatedCenter.y - nextCenter.y);
+  }
   return resized;
 }
 function currentBobRadiusChallenge() {
@@ -13944,7 +13998,7 @@ function drawWhiteboardPageObjects(context, objects) {
     context.lineWidth = object.size ?? 6;
     context.lineCap = "round";
     context.lineJoin = "round";
-    if (object.rotation && !["text", "image", "path", "dimension"].includes(object.type)) {
+    if (object.rotation && !["text", "image", "dimension", "youtube"].includes(object.type)) {
       const bounds = objectBounds(object), centerX = bounds.x + bounds.width / 2, centerY = bounds.y + bounds.height / 2;
       context.translate(centerX, centerY);
       context.rotate(object.rotation);
@@ -14032,6 +14086,75 @@ function drawWhiteboardPageObjects(context, objects) {
     context.restore();
   }
 }
+function drawWhiteboardEditingGuides(context, selected, bounds) {
+  const center = whiteboardObjectCenter(bounds);
+  const others = whiteboardObjects.filter((object) => object !== selected && object.strokeStyle !== "eraser" && object.type !== "dimension").map(objectBounds);
+  const close = (first, second) => Math.abs(first - second) <= 5;
+  const line = (x1, y1, x2, y2) => {
+    context.moveTo(x1, y1);
+    context.lineTo(x2, y2);
+  };
+  context.save();
+  context.lineWidth = 2;
+  context.setLineDash([6, 5]);
+  context.strokeStyle = "#d32132";
+  context.beginPath();
+  if (others.some((other) => close(whiteboardObjectCenter(other).x, center.x))) line(center.x, 0, center.x, context.canvas.height);
+  if (others.some((other) => close(whiteboardObjectCenter(other).y, center.y))) line(0, center.y, context.canvas.width, center.y);
+  context.stroke();
+  context.setLineDash([]);
+  context.strokeStyle = "#087ba0";
+  context.beginPath();
+  const showWidth = (box) => {
+    const y = Math.max(6, box.y - 12);
+    line(box.x, y, box.x + box.width, y);
+    line(box.x, y - 4, box.x, y + 4);
+    line(box.x + box.width, y - 4, box.x + box.width, y + 4);
+  };
+  const showHeight = (box) => {
+    const x = Math.min(context.canvas.width - 6, box.x + box.width + 12);
+    line(x, box.y, x, box.y + box.height);
+    line(x - 4, box.y, x + 4, box.y);
+    line(x - 4, box.y + box.height, x + 4, box.y + box.height);
+  };
+  const widths = others.filter((other) => close(other.width, bounds.width));
+  const heights = others.filter((other) => close(other.height, bounds.height));
+  if (widths.length) [bounds, ...widths].forEach(showWidth);
+  if (heights.length) [bounds, ...heights].forEach(showHeight);
+  context.stroke();
+  context.restore();
+}
+function drawWhiteboardSelectionFrame(context, object) {
+  const bounds = objectBounds(object);
+  const center = whiteboardObjectCenter(bounds);
+  if (whiteboardDrawing?.tool === "select" && object.type !== "dimension") drawWhiteboardEditingGuides(context, object, bounds);
+  context.save();
+  context.translate(center.x, center.y);
+  if (canRotateWhiteboardObject(object)) context.rotate(object.rotation ?? 0);
+  context.strokeStyle = "#087ba0";
+  context.fillStyle = "#fff";
+  context.lineWidth = 2;
+  const left = -bounds.width / 2, top = -bounds.height / 2;
+  context.strokeRect(left, top, bounds.width, bounds.height);
+  if (canRotateWhiteboardObject(object)) {
+    context.beginPath();
+    context.moveTo(0, top);
+    context.lineTo(0, top - 32);
+    context.stroke();
+    context.beginPath();
+    context.arc(0, top - 32, 7, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+  }
+  if (object.type !== "dimension") {
+    for (const x of [left, -left]) for (const y of [top, -top]) {
+      context.fillRect(x - 5, y - 5, 10, 10);
+      context.strokeRect(x - 5, y - 5, 10, 10);
+    }
+  }
+  context.restore();
+  drawWhiteboardSelectionMeasurements(context, object);
+}
 function renderWhiteboardObjects(canvas = whiteboardCanvas()) {
   if (!canvas) return;
   const context = canvas.getContext("2d");
@@ -14067,31 +14190,16 @@ function renderWhiteboardObjects(canvas = whiteboardCanvas()) {
   drawWhiteboardGrid(context, canvas);
   drawWhiteboardPageObjects(context, whiteboardObjects);
   const selected = whiteboardObjects.find((object) => object.id === whiteboardSelectedObjectId);
+  const rulerVisibility = document.querySelector("[data-whiteboard-ruler-visible]");
+  if (rulerVisibility) rulerVisibility.value = whiteboardRulerUnit === "none" ? "off" : "on";
   syncBobRadiusPrompt();
   const make3D = document.querySelector('[data-whiteboard-quick-tool="pull-3d"]');
   if (make3D) make3D.disabled = !selected || selected.original2DType || selected.strokeStyle === "eraser" || ![...WHITEBOARD_CLOSED_2D_SHAPES, "text", "path", "line", "arrow"].includes(selected.type);
   const backTo2D = document.querySelector(".platform-whiteboard-push-help-wrap");
   if (backTo2D) backTo2D.hidden = !selected?.original2DType;
-  if (selected) {
-    const bounds = objectBounds(selected);
-    context.save();
-    context.setLineDash([8, 6]);
-    context.strokeStyle = "#087ba0";
-    context.lineWidth = 3;
-    context.strokeRect(bounds.x - 6, bounds.y - 6, bounds.width + 12, bounds.height + 12);
-    context.setLineDash([]);
-    context.fillStyle = "#ffffff";
-    context.strokeStyle = "#087ba0";
-    context.lineWidth = 3;
-    [[bounds.x, bounds.y], [bounds.x + bounds.width, bounds.y], [bounds.x, bounds.y + bounds.height], [bounds.x + bounds.width, bounds.y + bounds.height]].forEach(([x, y]) => {
-      context.fillRect(x - 7, y - 7, 14, 14);
-      context.strokeRect(x - 7, y - 7, 14, 14);
-    });
-    context.restore();
-    drawWhiteboardSelectionMeasurements(context, selected);
-  }
   drawWhiteboardTitleBar(context, canvas);
   drawWhiteboardRuler(context, canvas);
+  if (selected) drawWhiteboardSelectionFrame(context, selected);
   drawWhiteboardLaserPreview(context);
   if (whiteboardLassoPoints.length) {
     context.save();
@@ -14302,6 +14410,7 @@ function installCompactWhiteboardToolbar(display) {
     ...imageTools,
     ...children2("[data-whiteboard-shapes-panel]"),
     color2,
+    button("Fill selected shape", "whiteboard-fill-selected"),
     fill,
     ...children2("[data-whiteboard-line-panel]"),
     field("emoji")
@@ -14338,7 +14447,9 @@ function installCompactWhiteboardToolbar(display) {
   addMenu(rail, "Pen and highlighter", [...children2("[data-whiteboard-pen-panel]"), penThickness, penColor], "\u270E");
   addMenu(rail, "Eraser", [...erase?.children ?? []], "\u232B");
   addMenu(rail, "Graph paper", [field("grid")], "\u25A6");
-  addMenu(rail, "Ruler", [field("ruler"), tool("ruler-adjust"), field("ruler-sides")], "\u{1F4CF}\uFE0E");
+  const rulerVisibility = document.createElement("label");
+  rulerVisibility.innerHTML = 'Ruler visibility<select data-whiteboard-ruler-visible><option value="off">Off</option><option value="on">On</option></select>';
+  addMenu(rail, "Ruler", [rulerVisibility, field("ruler"), tool("ruler-adjust"), field("ruler-sides")], "\u{1F4CF}\uFE0E");
   addMenu(rail, "Laser measure", [...children2("[data-whiteboard-measure-panel]"), one("[data-whiteboard-compare-unit]")], "\u2194");
   addMenu(rail, "3D Workshop", [...workshop.children], "\u25C7", true);
   addMenu(rail, "Handwriting practice", [field("cursive-lines"), field("cursive-coach"), field("touch-practice")], "Aa");
@@ -14360,8 +14471,14 @@ function installCompactWhiteboardToolbar(display) {
     const control = one(selector);
     const menu = control?.closest("[data-whiteboard-menu]");
     if (!menu) return;
+    menu.querySelector("[data-whiteboard-requested-option]")?.removeAttribute("data-whiteboard-requested-option");
+    const highlight = control.closest("label") ?? control;
+    highlight.dataset.whiteboardRequestedOption = "";
     menu.open = true;
-    window.requestAnimationFrame(() => control.focus());
+    window.requestAnimationFrame(() => {
+      highlight.scrollIntoView({ block: "nearest" });
+      control.focus({ preventScroll: true });
+    });
   };
   for (const [label, command, symbol, options] of [
     ["Undo", "whiteboard-undo", "\u21B6"],
@@ -14464,6 +14581,7 @@ function mountWhiteboard() {
       const view = JSON.parse(window.sessionStorage.getItem(WHITEBOARD_VIEW_SESSION_KEY) ?? "{}");
       whiteboardGridUnit = ["plain", "inch", "cm", "mm"].includes(view.gridUnit) ? view.gridUnit : "plain";
       whiteboardRulerUnit = ["none", "english", "metric"].includes(view.rulerUnit) ? view.rulerUnit : "none";
+      whiteboardLastRulerUnit = view.lastRulerUnit === "english" || whiteboardRulerUnit === "english" ? "english" : "metric";
       whiteboardZoom = Math.min(300, Math.max(50, Number(view.zoom) || 100));
       whiteboardRuler = view.ruler && typeof view.ruler === "object" ? { ...whiteboardRuler, ...view.ruler } : { ...whiteboardRuler, y: canvas.height - 92 };
       currentSavedWhiteboardId = typeof view.savedId === "string" ? view.savedId : "";
@@ -14521,7 +14639,17 @@ function mountWhiteboard() {
     const point = whiteboardPoint(event, canvas), tool = document.querySelector("[data-whiteboard-tool]")?.value ?? "select";
     const selected = hitTestObjects(whiteboardObjects.filter((object2) => object2.strokeStyle !== "eraser"), point);
     const activeSelected = whiteboardObjects.find((object2) => object2.id === whiteboardSelectedObjectId);
-    const activeResizeCorner = activeSelected && activeSelected.type !== "dimension" ? whiteboardResizeCorner(objectBounds(activeSelected), point) : "";
+    const activeBounds = activeSelected && objectBounds(activeSelected);
+    const activeCenter = activeBounds && whiteboardObjectCenter(activeBounds);
+    const handle = activeSelected && canRotateWhiteboardObject(activeSelected) && whiteboardRotationHandle(activeSelected, activeBounds);
+    if (tool === "select" && !whiteboardDeleteNextObject && handle && Math.hypot(point.x - handle.x, point.y - handle.y) <= 12) {
+      pushWhiteboardHistory();
+      whiteboardDrawing = { tool, objectId: activeSelected.id, start: point, original: cloneEditableWhiteboardObject(activeSelected), rotate: true, center: activeCenter };
+      canvas.setPointerCapture?.(event.pointerId);
+      return;
+    }
+    const localPoint = activeCenter && canRotateWhiteboardObject(activeSelected) ? rotateWhiteboardPoint(point, activeCenter, -(activeSelected.rotation ?? 0)) : point;
+    const activeResizeCorner = activeSelected && activeSelected.type !== "dimension" ? whiteboardResizeCorner(activeBounds, localPoint) : "";
     if (!whiteboardDeleteNextObject && activeSelected && activeResizeCorner) {
       pushWhiteboardHistory();
       whiteboardDrawing = { tool: "select", objectId: activeSelected.id, start: point, original: cloneEditableWhiteboardObject(activeSelected), resize: true, resizeCorner: activeResizeCorner };
@@ -14645,25 +14773,16 @@ function mountWhiteboard() {
     if (tool === "select") {
       whiteboardSelectedObjectId = selected?.id ?? "";
       if (selected) {
-        pushWhiteboardHistory();
-        const bounds = objectBounds(selected);
-        const resizeCorner = selected.type !== "dimension" ? whiteboardResizeCorner(bounds, point) : "";
-        whiteboardDrawing = { tool, objectId: selected.id, start: point, original: cloneEditableWhiteboardObject(selected), resize: Boolean(resizeCorner), resizeCorner };
-        if (selected.type === "dimension") setWhiteboardStatus("Drag the red measurement to the object perimeter, or choose its comparison unit above.");
+        whiteboardDrawing = { tool, objectId: selected.id, start: point, original: cloneEditableWhiteboardObject(selected) };
+        canvas.setPointerCapture?.(event.pointerId);
+        if (selected.type === "dimension") setWhiteboardStatus("Drag the red measurement to the object perimeter, or choose its comparison unit in Laser measure.");
       }
       syncWhiteboardDimensionCompareControl();
       renderWhiteboardObjects(canvas);
       return;
     }
     if (tool === "fill") {
-      if (selected && [...WHITEBOARD_CLOSED_2D_SHAPES, "cube", "rectangular-prism", "triangular-prism", "hexagonal-prism", "cylinder", "cone", "pyramid", "sphere", "hemisphere"].includes(selected.type)) {
-        pushWhiteboardHistory();
-        selected.fillColor = document.querySelector("[data-whiteboard-color]")?.value ?? "#12384d";
-        whiteboardSelectedObjectId = selected.id;
-        renderWhiteboardObjects(canvas);
-        saveWhiteboard(canvas);
-        setWhiteboardStatus("Shape filled. Use Undo to restore its previous color.");
-      } else setWhiteboardStatus("Use the Paint Can on a closed 2D or 3D shape.");
+      if (!fillSelectedWhiteboardObject(selected)) setWhiteboardStatus("Use the Paint Can on a closed 2D or 3D shape.");
       return;
     }
     if (tool === "erase-object") {
@@ -14744,7 +14863,16 @@ function mountWhiteboard() {
     if (whiteboardDrawing.tool === "select") {
       const dx = point.x - whiteboardDrawing.start.x, dy = point.y - whiteboardDrawing.start.y;
       let updated;
-      if (whiteboardDrawing.original.type === "dimension" && !whiteboardDrawing.resize) {
+      if (!whiteboardDrawing.changed && Math.hypot(dx, dy) < 2) return;
+      if (!whiteboardDrawing.changed && !whiteboardDrawing.rotate && !whiteboardDrawing.resize) pushWhiteboardHistory();
+      whiteboardDrawing.changed = true;
+      if (whiteboardDrawing.rotate) {
+        const { center, start: start2, original } = whiteboardDrawing;
+        if (Math.hypot(point.x - center.x, point.y - center.y) < 5) return;
+        const angle = Math.atan2(point.y - center.y, point.x - center.x) - Math.atan2(start2.y - center.y, start2.x - center.x);
+        const rotation = (original.rotation ?? 0) + angle;
+        updated = { ...original, rotation: Math.atan2(Math.sin(rotation), Math.cos(rotation)) };
+      } else if (whiteboardDrawing.original.type === "dimension" && !whiteboardDrawing.resize) {
         const angle = Math.atan2(whiteboardDrawing.original.height, whiteboardDrawing.original.width);
         updated = { ...whiteboardDrawing.original, annotationOffset: Number(whiteboardDrawing.original.annotationOffset ?? 18) + dx * -Math.sin(angle) + dy * Math.cos(angle) };
       } else updated = whiteboardDrawing.resize ? resizeWhiteboardObjectFromCorner(whiteboardDrawing.original, whiteboardDrawing.resizeCorner, dx, dy) : moveWhiteboardObject(whiteboardDrawing.original, dx, dy);
@@ -14760,8 +14888,12 @@ function mountWhiteboard() {
   };
   const end = () => {
     if (!whiteboardDrawing) return;
-    const completedTool = whiteboardDrawing.tool, completedObjectId = whiteboardDrawing.objectId;
+    const { tool: completedTool, objectId, changed } = whiteboardDrawing;
     whiteboardDrawing = null;
+    if (completedTool === "select" && !changed) {
+      renderWhiteboardObjects(canvas);
+      return;
+    }
     if (completedTool === "lasso-select") {
       updateWhiteboardLassoBounds();
       renderWhiteboardObjects(canvas);
@@ -14773,35 +14905,42 @@ function mountWhiteboard() {
       setWhiteboardStatus(whiteboardLassoBounds ? "Cutout ready. Choose whether to use it or delete the selected image." : "Draw a larger loop around the work you want to select.");
       return;
     }
-    const completedObject = whiteboardObjects.find((object) => object.id === completedObjectId);
+    const completedObject = whiteboardObjects.find((object) => object.id === objectId);
+    if ([...WHITEBOARD_CLOSED_2D_SHAPES, ...WHITEBOARD_3D_SHAPES, "line", "arrow"].includes(completedTool)) {
+      const tool = document.querySelector("[data-whiteboard-tool]");
+      if (tool) {
+        tool.value = "select";
+        tool.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    }
+    let status2 = completedTool === "eraser" ? "Eraser stroke saved. Use Undo to restore the erased area." : "Board saved. Select any object to move, resize, copy, or delete it.";
     if (completedTool === "line" && bisectWhiteboardShapeWithLine(completedObject)) {
-      renderWhiteboardObjects(canvas);
-      saveWhiteboard(canvas);
-      updateWhiteboardHistoryControls();
-      setWhiteboardStatus("Shape divided into two independently editable objects along the line.");
-      return;
-    }
-    if (isAccidentalWhiteboardDot(completedObject)) {
-      whiteboardObjects = whiteboardObjects.filter((object) => object.id !== completedObjectId);
+      status2 = "Shape divided into two independently editable objects along the line.";
+    } else if (isAccidentalWhiteboardDot(completedObject)) {
+      whiteboardObjects = whiteboardObjects.filter((object) => object.id !== objectId);
       whiteboardSelectedObjectId = "";
-      renderWhiteboardObjects(canvas);
-      saveWhiteboard(canvas);
-      setWhiteboardStatus("No mark added. Drag on the board to draw a line or shape.");
-      return;
+      status2 = "No mark added. Drag on the board to draw a line or shape.";
     }
+    renderWhiteboardObjects(canvas);
     saveWhiteboard(canvas);
-    setWhiteboardStatus(completedTool === "eraser" ? "Eraser stroke saved. Use Undo to restore the erased area." : "Board saved. Select any object to move, resize, copy, or delete it.");
+    updateWhiteboardHistoryControls();
+    setWhiteboardStatus(status2);
   };
   canvas.addEventListener("pointerdown", start);
   canvas.addEventListener("pointermove", move);
   canvas.addEventListener("pointerup", end);
   canvas.addEventListener("pointercancel", end);
   canvas.addEventListener("dblclick", (event) => {
+    if (document.querySelector("[data-whiteboard-tool]")?.value !== "select") return;
     const selected = hitTestObjects(whiteboardObjects.filter((object) => object.strokeStyle !== "eraser"), whiteboardPoint(event, canvas));
-    if (selected?.type === "text" && !selected.emojiStamp) {
+    if (!selected) return;
+    if (selected.type === "text" && !selected.emojiStamp) {
       event.preventDefault();
       whiteboardSelectedObjectId = selected.id;
       openWhiteboardRichTextEditor(selected, canvas);
+    } else if ([...WHITEBOARD_CLOSED_2D_SHAPES, ...WHITEBOARD_3D_SHAPES, "shape-fragment"].includes(selected.type)) {
+      event.preventDefault();
+      openWhiteboardTextEntry(whiteboardObjectCenter(objectBounds(selected)), canvas, { centered: true });
     }
   });
   canvas.addEventListener("contextmenu", (event) => {
@@ -15777,6 +15916,15 @@ async function handleClick(event) {
     region.outerHTML = classResourceTeacherMarkup(classId);
     const status2 = document.querySelector("[data-class-resource-status]");
     if (status2) status2.textContent = selected.length ? `${selected.length} webpage${selected.length === 1 ? " is" : "s are"} now available to students.` : "Catalog webpages were removed from the student page.";
+    return;
+  }
+  if (action.dataset.action === "whiteboard-fill-selected") {
+    const selected = whiteboardObjects.find(({ id }) => id === whiteboardSelectedObjectId);
+    if (!fillSelectedWhiteboardObject(selected)) setWhiteboardStatus("Select a closed shape to fill it.");
+    else {
+      action.closest("[data-whiteboard-menu]").open = false;
+      whiteboardCanvas()?.focus({ preventScroll: true });
+    }
     return;
   }
   if (action.dataset.action === "whiteboard-quick-tool") {
@@ -18770,6 +18918,8 @@ root.addEventListener("change", async (event) => {
   }
   const whiteboardTool = event.target.closest("[data-whiteboard-tool]");
   if (whiteboardTool) {
+    const canvas = whiteboardCanvas();
+    if (canvas) canvas.dataset.whiteboardPointer = whiteboardTool.value === "select" ? "select" : "draw";
     document.querySelectorAll("[data-whiteboard-quick-tool]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.whiteboardQuickTool === whiteboardTool.value)));
     const emojiLabel = document.querySelector("[data-whiteboard-emoji-label]");
     if (emojiLabel) emojiLabel.hidden = false;
@@ -18806,9 +18956,18 @@ root.addEventListener("change", async (event) => {
     setWhiteboardStatus(`${whiteboardGrid.options[whiteboardGrid.selectedIndex].text} graph paper selected.`);
     return;
   }
+  const rulerVisibility = event.target.closest("[data-whiteboard-ruler-visible]");
+  if (rulerVisibility) {
+    const ruler = rulerVisibility.closest("[data-whiteboard-menu]").querySelector("[data-whiteboard-ruler]");
+    if (whiteboardRulerUnit !== "none") whiteboardLastRulerUnit = whiteboardRulerUnit;
+    ruler.value = rulerVisibility.value === "on" ? whiteboardLastRulerUnit : "none";
+    ruler.dispatchEvent(new Event("change", { bubbles: true }));
+    return;
+  }
   const whiteboardRuler2 = event.target.closest("[data-whiteboard-ruler]");
   if (whiteboardRuler2) {
     whiteboardRulerUnit = whiteboardRuler2.value;
+    if (whiteboardRulerUnit !== "none") whiteboardLastRulerUnit = whiteboardRulerUnit;
     renderWhiteboardObjects();
     saveWhiteboard();
     setWhiteboardStatus(whiteboardRulerUnit === "none" ? "Ruler hidden." : `${whiteboardRuler2.options[whiteboardRuler2.selectedIndex].text} shown on the board.`);
@@ -19470,7 +19629,7 @@ document.addEventListener("keydown", (event) => {
       return;
     }
   }
-  if (openWhiteboard && !typingTarget && (event.key === "Backspace" || event.key === "Delete")) {
+  if (openWhiteboard && !typingTarget && !event.target.closest?.("[data-whiteboard-slide-card]") && (event.key === "Backspace" || event.key === "Delete")) {
     if (!whiteboardSelectedObjectId) return;
     event.preventDefault();
     deleteSelectedWhiteboardObject();

@@ -35,3 +35,12 @@ test("CAD dimensions remain movable and resizable objects", () => {
   assert.ok(objectBounds({ ...dimension, annotationOffset: 80 }).height >= 80);
   assert.ok(objectBounds(dimension).width >= 240);
 });
+
+
+test("rotated whiteboard shapes are selectable along their visible bounds", () => {
+  const shape = createWhiteboardObject("triangle", { x: 100, y: 100, width: 100, height: 20, rotation: Math.PI / 2 });
+  assert.equal(hitTestObjects([shape], { x: 150, y: 148 }), shape);
+  assert.equal(hitTestObjects([shape], { x: 108, y: 110 }), null);
+  shape.rotation = Math.PI;
+  assert.equal(hitTestObjects([shape], { x: 108, y: 110 }), shape);
+});

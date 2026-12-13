@@ -23,11 +23,21 @@ export function objectBounds(object) {
   return { x: Math.min(object.x, object.x + (object.width ?? 0)), y: Math.min(object.y, object.y + (object.height ?? 0)), width: Math.max(12, Math.abs(object.width ?? 0)), height: Math.max(12, Math.abs(object.height ?? 0)) };
 }
 
+export function rotateWhiteboardPoint(point, center, angle) {
+  const x = point.x - center.x, y = point.y - center.y;
+  const cosine = Math.cos(angle), sine = Math.sin(angle);
+  return { x: center.x + x * cosine - y * sine, y: center.y + x * sine + y * cosine };
+}
+
 export function hitTestObjects(objects, point) {
   return [...objects].reverse().find((object) => {
     const bounds = objectBounds(object);
+    const center = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+    const local = object.rotation && object.type !== "dimension" && object.type !== "youtube"
+      ? rotateWhiteboardPoint(point, center, -object.rotation) : point;
     const padding = 10;
-    return point.x >= bounds.x - padding && point.x <= bounds.x + bounds.width + padding && point.y >= bounds.y - padding && point.y <= bounds.y + bounds.height + padding;
+    return local.x >= bounds.x - padding && local.x <= bounds.x + bounds.width + padding &&
+      local.y >= bounds.y - padding && local.y <= bounds.y + bounds.height + padding;
   }) ?? null;
 }
 
