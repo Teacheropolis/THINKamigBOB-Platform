@@ -4518,8 +4518,6 @@ summary.platform-panel-summary-subtitle {
 }
 
 .platform-whiteboard-file-section {
-  display: grid;
-  gap: .35rem;
   min-width: 0;
   padding: .55rem;
   border: 1px solid #c6d3dc;
@@ -4535,22 +4533,41 @@ summary.platform-panel-summary-subtitle {
   background: #eaf1f5;
 }
 
-.platform-whiteboard-file-section > strong {
-  padding-bottom: .3rem;
-  border-bottom: 1px solid #c6d3dc;
+.platform-whiteboard-file-section > :is(strong, summary) {
+  font-weight: 750;
 }
 
-.platform-whiteboard-compact [data-whiteboard-menu="file"] .platform-whiteboard-file-section > button {
+.platform-whiteboard-file-section > strong {
+  display: block;
+}
+
+.platform-whiteboard-file-section > div {
+  display: grid;
+  gap: .4rem;
+  margin-top: .4rem;
+  padding-top: .4rem;
+  border-top: 1px solid #c6d3dc;
+}
+
+.platform-whiteboard-file-section:not([open]) > summary + div {
+  display: none;
+}
+
+.platform-whiteboard-compact [data-whiteboard-menu="file"] .platform-whiteboard-file-section > div > button {
   justify-content: start;
   padding-inline: .45rem;
   border: 1px solid #c6d3dc;
   background: #fff;
 }
 
-.platform-whiteboard-compact [data-whiteboard-menu="file"] .platform-whiteboard-file-section > button:hover,
-.platform-whiteboard-compact [data-whiteboard-menu="file"] .platform-whiteboard-file-section > button:focus-visible {
+.platform-whiteboard-compact [data-whiteboard-menu="file"] .platform-whiteboard-file-section > div > button:hover,
+.platform-whiteboard-compact [data-whiteboard-menu="file"] .platform-whiteboard-file-section > div > button:focus-visible {
   border-color: var(--platform-blue);
   background: #f0f7fa;
+}
+
+.platform-whiteboard-file-section:is(details, [data-file-tone="assignments"]) {
+  grid-column: 1 / -1;
 }
 
 .platform-whiteboard-compact [data-whiteboard-menu="file"] [data-action="whiteboard-delete"] {

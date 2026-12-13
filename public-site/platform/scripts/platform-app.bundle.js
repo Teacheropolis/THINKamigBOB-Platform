@@ -13953,27 +13953,29 @@ function installCompactWhiteboardToolbar(display) {
     choice.prepend(icon);
   });
   const rotations = [action("whiteboard-rotate-left"), action("whiteboard-rotate-right")];
-  const fileSection = (title2, tone, controls) => {
-    const section = document.createElement("section");
+  const fileSection = (title2, tone, controls, collapsible = false) => {
+    const section = document.createElement(collapsible ? "details" : "section");
     section.className = "platform-whiteboard-file-section";
     section.dataset.fileTone = tone;
-    const heading = document.createElement("strong");
+    const heading = document.createElement(collapsible ? "summary" : "strong");
     heading.textContent = title2;
-    section.append(heading, ...controls.filter(Boolean));
+    const content = document.createElement("div");
+    content.append(...controls.filter(Boolean));
+    section.append(heading, content);
     return section;
   };
   const fileControls = student ? [action("whiteboard-export")] : [
-    fileSection("Current Whiteboard", "current", [
-      button("Open a New Blank Whiteboard", "whiteboard-new-blank"),
+    fileSection("Start or save a whiteboard", "current", [
+      button("New blank whiteboard", "whiteboard-new-blank"),
       field("title"),
       field("class"),
       action("whiteboard-save-named")
     ]),
-    fileSection("Saved Boards and Templates", "library", [field("saved"), action("whiteboard-load")]),
-    fileSection("Presentation Schedule", "schedule", [field("schedule-type"), field("day"), field("date"), field("student-display")]),
-    fileSection("Import and Export", "files", [field("pdf"), field("pptx"), action("whiteboard-export")]),
-    assignments ? fileSection("Class Assignments", "assignments", [assignments]) : null,
-    fileSection("Delete a Board", "delete", [action("whiteboard-delete")])
+    fileSection("Open a saved board or template", "library", [field("saved"), action("whiteboard-load")]),
+    fileSection("Import or export a file", "files", [field("pdf"), field("pptx"), action("whiteboard-export")], true),
+    assignments ? fileSection("Manage class assignments", "assignments", [assignments]) : null,
+    fileSection("Schedule a presentation", "schedule", [field("schedule-type"), field("day"), field("date"), field("student-display")], true),
+    fileSection("Delete a board", "delete", [action("whiteboard-delete")], true)
   ];
   addMenu(top, "File", fileControls, "", !student);
   if (student && library) {
