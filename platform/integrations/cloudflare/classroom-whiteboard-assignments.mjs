@@ -17,9 +17,9 @@ function validatePage(page) {
   return { title: cleanTitle(page.title), objects: page.objects };
 }
 
-function encode(value) {
+function encode(value, limit = PAYLOAD_LIMIT) {
   const json = JSON.stringify(value);
-  if (new TextEncoder().encode(json).length > PAYLOAD_LIMIT) fail(413, "whiteboard-content-too-large");
+  if (new TextEncoder().encode(json).length > limit) fail(413, "whiteboard-content-too-large");
   return json;
 }
 
@@ -57,7 +57,7 @@ export async function classroomWhiteboardAssignments({ db, bucket, session, clas
       }
       refs.add(page.backgroundId);
       return { ...cleaned, backgroundId: page.backgroundId };
-    }));
+    }), 192_000);
     if (refs.size) {
       if (!bucket) fail(503, "whiteboard-background-storage-unavailable");
       for (const id of refs) {

@@ -6033,9 +6033,20 @@ async function uploadWhiteboardAssignmentImage(source, classId) {
     const query = new URL(source, location.origin).searchParams;
     if (query.get("kind") === "whiteboard-background" && query.get("classId") === classId) return query.get("id");
   }
-  const response = await fetch(source, { credentials: "same-origin" });
-  if (!response.ok) throw new Error("Could not read an assignment image.");
-  let image = await response.blob();
+  const embedded = /^data:(image\/(?:jpeg|png|webp|gif));base64,([a-z0-9+/=]+)$/i.exec(source);
+  let image;
+  if (embedded) {
+    const bytes = Uint8Array.from(atob(embedded[2]), (character) => character.charCodeAt(0));
+    image = new Blob([bytes], { type: embedded[1] });
+  } else {
+    const url = new URL(source, location.origin);
+    if (url.origin !== location.origin || url.pathname !== "/api/classrooms/v1/evidence-media") {
+      throw new Error("This picture is not available to save with the assignment.");
+    }
+    const response = await fetch(url, { credentials: "same-origin" });
+    if (!response.ok) throw new Error("Could not read an assignment image.");
+    image = await response.blob();
+  }
   if (!["image/png", "image/jpeg"].includes(image.type)) {
     const bitmap = await createImageBitmap(image);
     try {
@@ -8944,7 +8955,7 @@ async function handleClick(event) {
     const boards = readWhiteboardLibrary();
     const board = { id: globalThis.crypto?.randomUUID?.() ?? `board-${Date.now()}`, title, classId: document.querySelector("[data-whiteboard-class]")?.value ?? "all", scheduleType, day: scheduleType === "weekly" ? (document.querySelector("[data-whiteboard-day]")?.value ?? WEEKDAYS[0]) : "", date: scheduleType === "date" ? date : "", studentDisplay, gridUnit: whiteboardGridUnit, rulerUnit: whiteboardRulerUnit, ruler: structuredClone(whiteboardRuler), background: { type: whiteboardBackground.type, color1: whiteboardBackground.color1, color2: whiteboardBackground.color2, imageSrc: whiteboardBackground.imageSrc }, image: whiteboardSnapshot(canvas), displayImage: studentDisplay ? whiteboardStudentDisplayImage(canvas) : "", objects: serializableWhiteboardObjects(), pages: structuredClone(whiteboardPages), currentPageIndex: whiteboardCurrentPageIndex, savedAt: Date.now() };
     boards.unshift(board);
-    if (!writeWhiteboardLibrary(boards)) { setWhiteboardStatus("This board is too large for browser storage. Export it as a PNG instead."); return; }
+    if (!writeWhiteboardLibrary(boards)) { setWhiteboardStatus("This board is too large for this browser’s saved-board library. You can still try saving it as a class assignment."); return; }
     refreshWhiteboardLibraryOptions(board.id);
     setWhiteboardStatus(`Saved “${title}” for later use.`);
     refreshCurrentClassPlan();
@@ -8977,7 +8988,7 @@ async function handleClick(event) {
         }
       }
       if (!panel.isConnected) return;
-      if (new TextEncoder().encode(JSON.stringify(pages)).length > 24_000) {
+      if (new TextEncoder().encode(JSON.stringify(pages)).length > 192_000) {
         throw new Error("This assignment has too many editable objects. Try assigning fewer slides at a time.");
       }
       result = await classroomLesson.saveWorkspace({ kind: "whiteboard-assignments", classId, title, pages });

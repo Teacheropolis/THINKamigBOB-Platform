@@ -34,11 +34,11 @@ function sessionToken(request) {
   return token.length >= 32 && token.length <= 200 ? token : null;
 }
 
-async function body(request) {
+async function body(request, limit = MAX_BODY_BYTES) {
   const declared = Number(request.headers.get("content-length") || 0);
-  if (declared > MAX_BODY_BYTES) throw Object.assign(new Error("request-too-large"), { status: 413 });
+  if (declared > limit) throw Object.assign(new Error("request-too-large"), { status: 413 });
   const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) throw Object.assign(new Error("request-too-large"), { status: 413 });
+  if (text.length > limit) throw Object.assign(new Error("request-too-large"), { status: 413 });
   try { return JSON.parse(text || "{}"); } catch { throw Object.assign(new Error("invalid-json"), { status: 400 }); }
 }
 
@@ -186,7 +186,7 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
         if (path === MISSION_WORKSPACE_PATH && ["GET", "POST"].includes(request.method)) {
           const result = await classroomMissionWorkspace({ db: env.AUTH_DB, bucket: env.STUDENT_EVIDENCE_MEDIA, repository, session,
             method: request.method, query: new URL(request.url).searchParams,
-            input: request.method === "POST" ? await body(request) : null, now: now() });
+            input: request.method === "POST" ? await body(request, new URL(request.url).searchParams.get("kind") === "whiteboard-assignments" ? 200_000 : undefined) : null, now: now() });
           if (session?.role === "student" && result.settings) result.evidenceMediaAvailable = Boolean(env.STUDENT_EVIDENCE_MEDIA);
           return json(200, result);
         }

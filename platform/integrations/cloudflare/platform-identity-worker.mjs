@@ -28,11 +28,11 @@ function redirect(location, cookie) {
   return new Response(null, { status: 303, headers: { location, "set-cookie": cookie, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
 }
 
-async function boundedText(request) {
+async function boundedText(request, limit = MAX_BODY_BYTES) {
   const declared = Number(request.headers.get("content-length") || 0);
-  if (declared > MAX_BODY_BYTES) throw Object.assign(new Error("request-too-large"), { status: 413 });
+  if (declared > limit) throw Object.assign(new Error("request-too-large"), { status: 413 });
   const text = await request.text();
-  if (text.length > MAX_BODY_BYTES) throw Object.assign(new Error("request-too-large"), { status: 413 });
+  if (text.length > limit) throw Object.assign(new Error("request-too-large"), { status: 413 });
   return text;
 }
 
@@ -64,7 +64,8 @@ async function internal(binding, path, body, request, method = "POST") {
   if (sessionCookie) headers.set("cookie", sessionCookie);
   const response = await binding.fetch(new Request(`https://platform-auth.internal${path}`, { method, headers, body: method === "GET" ? undefined : JSON.stringify(body) }));
   const text = await response.text();
-  if (text.length > MAX_BODY_BYTES) throw new Error("platform-auth-response-too-large");
+  const limit = path.startsWith(PLATFORM_IDENTITY_INTERNAL_PATHS.missionWorkspace) && new URL(request.url).searchParams.get("kind") === "whiteboard-template" ? 240_000 : MAX_BODY_BYTES;
+  if (text.length > limit) throw new Error("platform-auth-response-too-large");
   let value;
   try { value = JSON.parse(text); } catch { throw new Error("invalid-platform-auth-response"); }
   if (!response.ok) return { ok: false, status: response.status, value };
@@ -220,7 +221,8 @@ export function createPlatformIdentityWorker({ verifierFactory = (options) => cr
           if (request.method === "POST" && request.headers.get("origin") !== origin) return json(403, { error: "same-origin-request-required" });
           let input = {};
           if (request.method === "POST") {
-            try { input = JSON.parse(await boundedText(request)); } catch { return json(400, { error: "invalid-json" }); }
+            try { input = JSON.parse(await boundedText(request, url.searchParams.get("kind") === "whiteboard-assignments" ? 200_000 : undefined)); }
+            catch (error) { return json(error.status === 413 ? 413 : 400, { error: error.status === 413 ? "request-too-large" : "invalid-json" }); }
           }
           const result = await internal(env.PLATFORM_AUTH, PLATFORM_IDENTITY_INTERNAL_PATHS.missionWorkspace + url.search, input, request, request.method);
           return json(result.status, result.value);

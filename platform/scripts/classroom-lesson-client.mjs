@@ -23,7 +23,8 @@ export function createClassroomLessonClient({ serviceOrigin = "", fetchImpl = fe
       return requestJson(fetchImpl, `${workspace}?${new URLSearchParams(query)}`).catch(() => ({ ok: false }));
     },
     saveWorkspace(value) {
-      return requestJson(fetchImpl, workspace, {
+      const endpoint = value.kind === "whiteboard-assignments" ? `${workspace}?kind=whiteboard-assignments` : workspace;
+      return requestJson(fetchImpl, endpoint, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(value),
       }).catch(() => ({ ok: false }));
     },
