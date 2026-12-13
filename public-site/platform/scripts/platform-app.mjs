@@ -4170,7 +4170,7 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
         <button type="button" data-action="whiteboard-clear">Clear</button>
       </div>
       </div>
-      <aside class="platform-whiteboard-pages" data-whiteboard-pages aria-label="Whiteboard pages"><div class="platform-whiteboard-page-heading"><button type="button" data-action="whiteboard-page-previous" title="Previous page">‹</button><span data-whiteboard-page-count>1 / 1</span><button type="button" data-action="whiteboard-page-next" title="Next page">›</button></div><button type="button" data-action="whiteboard-slide-actions" title="Shift + arrow selects slides. Alt + arrow moves selected slides.">Slide actions</button><div data-whiteboard-page-tabs></div><button type="button" data-action="whiteboard-page-add">+ Add Page</button><button type="button" data-action="whiteboard-page-duplicate">Duplicate</button><button type="button" data-action="whiteboard-page-rename">Rename</button><span class="platform-whiteboard-page-rename" data-whiteboard-page-rename hidden><label>Page name<input type="text" data-whiteboard-page-name maxlength="40"></label><button type="button" data-action="whiteboard-page-rename-save">Save</button><button type="button" data-action="whiteboard-page-rename-cancel">Cancel</button></span><span class="platform-whiteboard-page-order"><button type="button" data-action="whiteboard-page-left" title="Move page left">← Move</button><button type="button" data-action="whiteboard-page-right" title="Move page right">Move →</button></span><button type="button" data-action="whiteboard-page-delete">Delete Page</button></aside><div class="platform-whiteboard-surface"><canvas data-whiteboard-canvas tabindex="0" aria-label="Teacher classroom whiteboard drawing surface"></canvas></div>
+      <aside class="platform-whiteboard-pages" data-whiteboard-pages aria-label="Whiteboard pages"><div class="platform-whiteboard-page-heading"><button type="button" data-action="whiteboard-page-previous" title="Previous page">‹</button><span data-whiteboard-page-count>1 / 1</span><button type="button" data-action="whiteboard-page-next" title="Next page">›</button><button type="button" class="platform-whiteboard-add-page" data-action="whiteboard-page-add" aria-label="Add blank page" title="Add blank page">+</button></div><button type="button" data-action="whiteboard-slide-actions" title="Shift + arrow selects slides. Alt + arrow moves selected slides.">Slide actions</button><div data-whiteboard-page-tabs></div><button type="button" data-action="whiteboard-page-add">+ Add Page</button><button type="button" data-action="whiteboard-page-rename">Rename</button><span class="platform-whiteboard-page-rename" data-whiteboard-page-rename hidden><label>Page name<input type="text" data-whiteboard-page-name maxlength="40"></label><button type="button" data-action="whiteboard-page-rename-save">Save</button><button type="button" data-action="whiteboard-page-rename-cancel">Cancel</button></span><span class="platform-whiteboard-page-order"><button type="button" data-action="whiteboard-page-left" title="Move page left">← Move</button><button type="button" data-action="whiteboard-page-right" title="Move page right">Move →</button></span><button type="button" data-action="whiteboard-page-delete">Delete Page</button></aside><div class="platform-whiteboard-surface"><canvas data-whiteboard-canvas tabindex="0" aria-label="Teacher classroom whiteboard drawing surface"></canvas></div>
       ${student ? `<div class="platform-whiteboard-save-state"><span data-student-whiteboard-save role="status"></span> <button type="button" data-action="student-save-whiteboard">Save Now</button></div>` : ""}
       <div class="platform-whiteboard-slide-menu" data-whiteboard-slide-menu role="group" aria-label="Slide actions" hidden>
         <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="copy" data-teacher-slide-action>Copy slides</button>
@@ -4233,7 +4233,7 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
         <button class="platform-whiteboard-bob-mini" type="button" data-action="whiteboard-bob-open" aria-label="Open Bob's measurement comparison directions"><img src="../assets/images/characters/thinker-bob-master.png" alt=""><span>Compare measurements</span></button>
       </aside>
       <div class="platform-whiteboard-clear-confirmation" data-whiteboard-clear-confirmation role="alertdialog" aria-modal="true" aria-labelledby="whiteboard-clear-title" hidden>
-        <div><h3 id="whiteboard-clear-title">Clear the entire whiteboard?</h3><p>This removes the current browser-session board.</p><button type="button" data-action="whiteboard-keep">Keep Board</button><button type="button" data-action="whiteboard-confirm-clear">Clear Board</button></div>
+        <div><h3 id="whiteboard-clear-title">Clear the current slide?</h3><p>This removes the objects on this slide. Its background and the other slides stay in place.</p><button type="button" data-action="whiteboard-keep">Keep slide</button><button type="button" data-action="whiteboard-confirm-clear">Clear slide</button></div>
       </div>
       <div class="platform-whiteboard-lasso-confirmation" data-whiteboard-lasso-confirmation role="dialog" aria-modal="true" aria-labelledby="whiteboard-lasso-title" hidden>
         <div><h3 id="whiteboard-lasso-title">What would you like to do with this cutout?</h3><p>Use the cutout as a separate image, delete it, or replace it with a surrounding color sampled by the eyedropper.</p><button type="button" data-action="whiteboard-lasso-cancel">Cancel</button><button type="button" data-action="whiteboard-lasso-delete">Delete Cutout</button><button type="button" data-action="whiteboard-lasso-fill">Replace Cutout with Matched Color</button><button type="button" data-action="whiteboard-lasso-use">Use Cutout Image</button></div>
@@ -6977,6 +6977,8 @@ function selectWhiteboardSlide(index, extend = false) {
 }
 
 function renderWhiteboardSlideSelection() {
+  const slideMenu = document.querySelector('[data-whiteboard-menu="slide"][open]');
+  if (slideMenu) syncWhiteboardSlideCommands(slideMenu);
   const selected = new Set(selectedWhiteboardSlides().map(({ id }) => id));
   document.querySelectorAll("[data-whiteboard-slide-card]").forEach((card) => {
     card.dataset.selected = String(selected.has(card.dataset.whiteboardSlideCard));
@@ -7119,12 +7121,17 @@ async function exportWhiteboardSlides(operation, pages) {
   }
 }
 
+function syncWhiteboardSlideCommands(menu) {
+  menu.querySelector('[data-slide-operation="gif"]').disabled = selectedWhiteboardSlides().length < 2;
+  const paste = menu.querySelector('[data-slide-operation="paste"]');
+  if (paste) paste.disabled = !whiteboardSlideClipboard.length;
+}
+
 function showWhiteboardSlideMenu(x, y) {
   const menu = document.querySelector("[data-whiteboard-slide-menu]");
   const teacher = !menu.closest("[data-student-whiteboard]");
   menu.querySelectorAll("[data-teacher-slide-action]").forEach((button) => { button.hidden = !teacher; });
-  menu.querySelector('[data-slide-operation="gif"]').disabled = selectedWhiteboardSlides().length < 2;
-  menu.querySelector('[data-slide-operation="paste"]').disabled = !whiteboardSlideClipboard.length;
+  syncWhiteboardSlideCommands(menu);
   menu.hidden = false;
   menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - menu.offsetWidth - 8))}px`;
   menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - menu.offsetHeight - 8))}px`;
@@ -8714,7 +8721,8 @@ function installCompactWhiteboardToolbar(display) {
     textSize.querySelector("output").value = event.target.value;
     refreshPendingWhiteboardTextEntryStyle();
   });
-  const pageActions = ["add", "duplicate", "rename", "delete"].map((name) => action(`whiteboard-page-${name}`));
+  const pageActions = children("[data-whiteboard-pages]").filter((control) =>
+    ["whiteboard-page-add", "whiteboard-page-rename", "whiteboard-page-delete"].includes(control.dataset.action));
   const erase = tool("eraser")?.closest("div");
   const workshop = one("[data-whiteboard-3d-workshop]");
   workshop.querySelector("section").append(one(".platform-whiteboard-push-help-wrap"));
@@ -8750,8 +8758,9 @@ function installCompactWhiteboardToolbar(display) {
   fileImportHelp.textContent = "In Google Slides, download a PowerPoint (.pptx) or PDF. In Google Docs, download a Microsoft Word (.docx) file or PDF. Word import brings in editable text. Use PDF to keep the original layout and images.";
   const fileControls = student ? [action("whiteboard-export")] : [
     fileSection("Start or save a whiteboard", "current", [
-      button("New blank whiteboard", "whiteboard-new-blank"),
+      button("New whiteboard", "whiteboard-new-blank"),
       field("title"), field("class"), action("whiteboard-save-named"),
+      button("Clear current slide", "whiteboard-clear"),
     ]),
     fileSection("Open a saved board or template", "library", [field("saved"), action("whiteboard-load")]),
     fileSection("Import pdf, powerpoint (.pptx), or Word (.docx)", "files",
@@ -8782,8 +8791,11 @@ function installCompactWhiteboardToolbar(display) {
   addMenu(top, "Insert", [pasteTip, button("Text Box", "whiteboard-activate-text"), ...imageTools,
     ...children("[data-whiteboard-shapes-panel]"), color, fill, ...children("[data-whiteboard-line-panel]"), field("emoji")]);
   addMenu(top, "Format", [textSize, ...textStyle, field("text-background")]);
+  const slideCommands = children("[data-whiteboard-slide-menu]")
+    .filter((control) => !student || !control.hasAttribute("data-teacher-slide-action"))
+    .map((control) => control.cloneNode(true));
   addMenu(top, "Slide", [...pageActions, one("[data-whiteboard-page-rename]"), one(".platform-whiteboard-page-order"),
-    ...children(".platform-whiteboard-background-panel")]);
+    ...slideCommands, ...children(".platform-whiteboard-background-panel")]);
   addMenu(top, "Arrange", rotations);
   addMenu(top, "Tools", [action("whiteboard-eyedropper"), action("whiteboard-remove-selection-background")]);
   addMenu(top, "Extensions", [action("whiteboard-open-pixel-studio")]);
@@ -8856,6 +8868,7 @@ function installCompactWhiteboardToolbar(display) {
   for (const menu of menus) {
     menu.addEventListener("toggle", () => {
       if (!menu.open) return;
+      if (menu.dataset.whiteboardMenu === "slide") syncWhiteboardSlideCommands(menu);
       for (const other of menus) if (other !== menu) other.open = false;
       const bounds = menu.firstElementChild.getBoundingClientRect();
       const preferredWidth = menu.dataset.whiteboardMenu === "file" && !student ? 680 : menu.hasAttribute("data-wide-menu") ? 520 : 300;
@@ -10213,9 +10226,14 @@ async function handleClick(event) {
     return;
   }
   if (action.dataset.action === "whiteboard-slide-operation") {
-    const menu = action.closest("[data-whiteboard-slide-menu]");
-    menu.hidden = true;
-    if (action.hasAttribute("data-teacher-slide-action") && menu.closest("[data-student-whiteboard]")) return;
+    const contextMenu = action.closest("[data-whiteboard-slide-menu]");
+    const topMenu = action.closest('[data-whiteboard-menu="slide"]');
+    if (contextMenu) contextMenu.hidden = true;
+    if (topMenu) {
+      topMenu.open = false;
+      topMenu.querySelector("summary").focus({ preventScroll: true });
+    }
+    if (action.hasAttribute("data-teacher-slide-action") && action.closest("[data-student-whiteboard]")) return;
     const { slideOperation } = action.dataset;
     syncCurrentWhiteboardPage();
     const pages = selectedWhiteboardSlides();
@@ -10237,7 +10255,7 @@ async function handleClick(event) {
     selectWhiteboardSlide(whiteboardCurrentPageIndex + (action.dataset.action === "whiteboard-page-next" ? 1 : -1));
     return;
   }
-  if (studentWhiteboard && ["add", "duplicate", "rename", "rename-save", "left", "right", "delete"].some((operation) => action.dataset.action === `whiteboard-page-${operation}`)) return;
+  if (studentWhiteboard && ["add", "rename", "rename-save", "left", "right", "delete"].some((operation) => action.dataset.action === `whiteboard-page-${operation}`)) return;
   if (action.dataset.action === "whiteboard-page-add") {
     syncCurrentWhiteboardPage();
     whiteboardPages.push(newWhiteboardPage());
@@ -10245,11 +10263,6 @@ async function handleClick(event) {
     whiteboardSlideAnchor = "";
     openWhiteboardPage(whiteboardPages.length - 1, { save: false });
     setWhiteboardStatus("A new blank page was added.");
-    return;
-  }
-  if (action.dataset.action === "whiteboard-page-duplicate") {
-    syncCurrentWhiteboardPage();
-    insertWhiteboardSlides(selectedWhiteboardSlides(), true);
     return;
   }
   if (action.dataset.action === "whiteboard-page-rename") {
@@ -10518,12 +10531,18 @@ async function handleClick(event) {
   }
   if (action.dataset.action === "whiteboard-clear") {
     const confirmation = document.querySelector("[data-whiteboard-clear-confirmation]");
-    if (confirmation) confirmation.hidden = false;
+    if (confirmation) {
+      const menu = action.closest("[data-whiteboard-menu]");
+      if (menu) menu.open = false;
+      confirmation.hidden = false;
+      confirmation.querySelector('[data-action="whiteboard-keep"]').focus();
+    }
     return;
   }
   if (action.dataset.action === "whiteboard-keep") {
     const confirmation = document.querySelector("[data-whiteboard-clear-confirmation]");
     if (confirmation) confirmation.hidden = true;
+    whiteboardCanvas()?.focus();
     return;
   }
   if (action.dataset.action === "whiteboard-confirm-clear") {
@@ -10533,6 +10552,8 @@ async function handleClick(event) {
     updateWhiteboardHistoryControls();
     const confirmation = document.querySelector("[data-whiteboard-clear-confirmation]");
     if (confirmation) confirmation.hidden = true;
+    canvas?.focus();
+    setWhiteboardStatus("Current slide cleared.");
     return;
   }
   if (action.dataset.action === "voice-meter-start") {

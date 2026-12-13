@@ -3890,7 +3890,6 @@ strong[data-current-class-code],
 [data-student-whiteboard] .platform-whiteboard-library,
 [data-student-whiteboard] [data-action="whiteboard-show-students"],
 [data-student-whiteboard] [data-action="whiteboard-page-add"],
-[data-student-whiteboard] [data-action="whiteboard-page-duplicate"],
 [data-student-whiteboard] [data-action="whiteboard-page-rename"],
 [data-student-whiteboard] [data-action="whiteboard-page-delete"],
 [data-student-whiteboard] .platform-whiteboard-page-order { display: none; }
@@ -4642,3 +4641,19 @@ dialog[data-student-whiteboard-permission]::backdrop { background: #102d3bb3; }
 .platform-class-sharing h2 { margin: 0; }
 .platform-class-sharing fieldset label { display: block; margin-block: .35rem; }
 .platform-class-sharing .platform-actions { margin-top: .75rem; }
+
+.platform-whiteboard-pages .platform-whiteboard-add-page {
+  font-size: 1.35rem;
+  line-height: 1;
+  color: var(--platform-blue-dark);
+}
+
+[data-whiteboard-menu="slide"] > div > details > summary {
+  position: relative;
+  min-width: 0;
+  min-height: 2.35rem;
+  height: auto;
+  max-height: none;
+  place-items: center start;
+  padding-inline: .6rem 1.35rem;
+}

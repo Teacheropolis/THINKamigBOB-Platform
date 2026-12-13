@@ -16,7 +16,7 @@ test("cursive coach covers every lowercase letter with ordered visible strokes",
 });
 
 test("Today workspace launches a browser-session classroom whiteboard", () => {
-  for (const text of ["Open Whiteboard", "Close Whiteboard", "Pen", "Highlighter", "Eraser", "Line", "Rectangle", "Text", "Undo", "Redo", "Clear Board"]) {
+  for (const text of ["Open Whiteboard", "Close Whiteboard", "Pen", "Highlighter", "Eraser", "Line", "Rectangle", "Text", "Undo", "Redo", "Clear slide"]) {
     assert.match(app, new RegExp(text));
   }
   assert.match(app, /data-whiteboard-canvas/);
