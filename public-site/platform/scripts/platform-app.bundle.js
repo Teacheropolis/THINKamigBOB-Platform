@@ -7148,7 +7148,6 @@ function teacherDashboardView(state) {
             </div>
             ${classRecord ? `<a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-data">View Student Evidence</a>` : ""}
 
-            <button type="button" data-action="open-whiteboard">Open Whiteboard</button>
           ${classRecord ? classroomStudentPreviewMarkup() : ""}
             ${PINNABLE_CLASSROOM_TOOLS.filter(([key]) => key !== "whiteboard" && classroomTools[key] && (key !== "savedMessages" || !classroomTools.message)).map(([, label, action]) => `<button type="button" data-action="${action}">${label}</button>`).join("")}
             ${classroomTools.timer || classroomTools.message ? '<button class="platform-start-classroom-display" type="button" data-action="open-classroom-presentation-window">Start Classroom Display</button>' : ""}
@@ -7450,6 +7449,7 @@ function teacherDashboardView(state) {
     title: "Teacher Command Center",
     eyebrow: "TODAY view",
     subtitle: "Class focus, organization, and readiness at a glance.",
+    headingAction: '<button class="platform-button" type="button" data-action="open-whiteboard">Open Whiteboard</button>',
     signedIn: true,
     teacherContext: { teacherName, className, periodLabel }
   });
@@ -7459,7 +7459,7 @@ function classroomWhiteboardMarkup({ classRecord, className, pilotTeacherClasses
     <section id="platform-classroom-whiteboard" class="platform-classroom-whiteboard" data-page-dock="left"${student ? " data-student-whiteboard" : ""} role="dialog" aria-modal="true" aria-labelledby="classroom-whiteboard-title" tabindex="-1" hidden>
       <header class="platform-whiteboard-header">
         <div><p class="platform-command-label">Classroom tool</p><h2 id="classroom-whiteboard-title">Whiteboard</h2></div>
-        <div class="platform-whiteboard-header-actions"><label>Menu position<select data-whiteboard-controls-dock><option value="top">Top</option><option value="left">Left side</option><option value="right">Right side</option><option value="bottom">Bottom</option></select></label><button type="button" data-action="whiteboard-toggle-controls" aria-expanded="true">Hide Board Menus</button><button type="button" data-action="whiteboard-present" title="Show full-screen on this teacher device">Present Board</button><button type="button" data-action="whiteboard-show-students" title="Send the current board to the separate classroom display">Show on Student Display</button><button type="button" data-action="close-whiteboard">Close Whiteboard</button></div>
+        <div class="platform-whiteboard-header-actions"> ${student ? "" : `<button type="button" data-action="whiteboard-header-import" data-format="pdf">Import PDF</button><button type="button" data-action="whiteboard-header-import" data-format="pptx">Import PowerPoint</button>${classRecord ? '<button type="button" data-action="whiteboard-header-assignments">Assigned Whiteboards</button>' : ""}`}<label>Menu position<select data-whiteboard-controls-dock><option value="top">Top</option><option value="left">Left side</option><option value="right">Right side</option><option value="bottom">Bottom</option></select></label><button type="button" data-action="whiteboard-toggle-controls" aria-expanded="true">Hide Board Menus</button><button type="button" data-action="whiteboard-present" title="Show full-screen on this teacher device">Present Board</button><button type="button" data-action="whiteboard-show-students" title="Send the current board to the separate classroom display">Show on Student Display</button><button type="button" data-action="close-whiteboard">Close Whiteboard</button></div>
       </header>
       <button class="platform-whiteboard-exit-presentation" type="button" data-action="whiteboard-exit-presentation" hidden>Exit Presentation</button>
       ${student ? "" : '<section class="platform-whiteboard-review-overlay" data-whiteboard-review hidden aria-label="Whiteboard class work"></section>'}
@@ -14762,6 +14762,23 @@ async function handleClick(event) {
       mountWhiteboard();
       display.focus();
     }
+    return;
+  }
+  if (action.dataset.action === "whiteboard-header-import") {
+    const format = action.dataset.format === "pdf" ? "pdf" : "pptx";
+    whiteboardControlsHidden = false;
+    applyWhiteboardControlsLayout({ resizeCanvas: true });
+    document.querySelector(`[data-whiteboard-${format}]`)?.click();
+    return;
+  }
+  if (action.dataset.action === "whiteboard-header-assignments") {
+    const panel2 = document.querySelector("[data-whiteboard-assignments]");
+    if (!panel2) return;
+    whiteboardControlsHidden = false;
+    applyWhiteboardControlsLayout({ resizeCanvas: true });
+    panel2.open = true;
+    panel2.scrollIntoView({ block: "nearest" });
+    panel2.querySelector("summary")?.focus({ preventScroll: true });
     return;
   }
   if (action.dataset.action === "whiteboard-keyboard-help") {
