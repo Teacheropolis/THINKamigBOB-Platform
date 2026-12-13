@@ -1584,7 +1584,7 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 .platform-direction-more > summary { cursor: pointer; padding: 0.55rem 0.8rem; border: 2px solid var(--platform-border); border-radius: 0.5rem; background: #fff; font-weight: 800; list-style: none; }
 .platform-direction-more > div { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.45rem; }
 .platform-current-plan-grid article[data-plan-card="activities"], .platform-current-plan-grid article[data-plan-card="access"], .platform-current-plan-grid article[data-plan-card="message"], .platform-current-plan-grid article[data-plan-card="whiteboard"] { min-height: 0; padding: 0.45rem 0.6rem; border-top-width: 3px; }
-.platform-current-plan-grid article[data-plan-card="activities"] > :not(.platform-current-plan-card-title):not(.platform-current-plan-status), .platform-current-plan-grid article[data-plan-card="access"] > :not(.platform-current-plan-card-title):not(.platform-current-plan-status), .platform-current-plan-grid article[data-plan-card="message"] > :not(.platform-current-plan-card-title):not(.platform-current-plan-status), .platform-current-plan-grid article[data-plan-card="whiteboard"] > :not(.platform-current-plan-card-title) { display: none; }
+.platform-current-plan-grid article[data-plan-card="activities"] > :not(.platform-current-plan-card-title):not(.platform-current-plan-status), .platform-current-plan-grid article[data-plan-card="access"] > :not(.platform-current-plan-card-title):not(.platform-current-plan-status), .platform-current-plan-grid article[data-plan-card="message"] > :not(.platform-current-plan-card-title):not(.platform-current-plan-status), .platform-current-plan-grid article[data-plan-card="whiteboard"] > :not(.platform-current-plan-card-title):not(.platform-current-plan-status) { display: none; }
 .platform-current-plan-grid .platform-current-plan-status { display: block; min-height: 1.35rem; padding: 0.15rem 0.45rem 0.3rem 2.65rem; color: #465f6d; font-size: var(--platform-small-text); font-weight: 750; }
 .platform-planning-range { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; padding: 0.75rem; border: 2px solid #c7d9df; border-radius: 0.65rem; background: #fffaf0; }
 .platform-planning-range legend { padding-inline: 0.35rem; color: var(--platform-navy); font-weight: 900; }
@@ -4123,4 +4123,25 @@ summary.platform-panel-summary-subtitle {
 .platform-live-lesson-hub #teacher-mission-data {
   border: 1px solid var(--platform-border);
   background: var(--platform-surface, #fff);
+}
+
+.platform-classroom-bob-screen-toggle {
+  position: fixed;
+  z-index: 610;
+  inset-block-start: .6rem;
+  inset-inline-end: .6rem;
+}
+
+.platform-classroom-presentation-mode .platform-classroom-bob-screen-toggle {
+  inset-inline-end: 10rem;
+}
+
+.platform-classroom-bob-screen-toggle button {
+  min-height: 2.4rem;
+  padding: .35rem .65rem;
+  border: 2px solid #fff;
+  border-radius: .45rem;
+  color: #fff;
+  background: #102f45;
+  font-weight: 750;
 }

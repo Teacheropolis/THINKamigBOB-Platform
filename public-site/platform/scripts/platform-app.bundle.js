@@ -4210,6 +4210,7 @@ async function saveMissionSettings(classId, patch) {
   };
   if (!productionIdentityConfig.enabled || state.teacherId === "teacher-preview-1") {
     window.localStorage.setItem(`thinkamigbob.mission-settings.${classId}`, JSON.stringify(settings));
+    updateCurrentClassPlanSummary(classId);
     return true;
   }
   const result = await classroomLesson.saveWorkspace({ classId, settings: {
@@ -4218,6 +4219,7 @@ async function saveMissionSettings(classId, patch) {
   } });
   if (!result.ok) return false;
   missionWorkspaceByClass.set(classId, { ...missionWorkspaceByClass.get(classId), settings });
+  updateCurrentClassPlanSummary(classId);
   return true;
 }
 function applyMissionSettings(classId, settings = {}) {
@@ -4310,6 +4312,7 @@ async function loadLessonStepsFromService(state = session.read()) {
   const backup = steps.find((step2) => step2.id === backupId);
   backupAssignments.set(classId, backup ? lessonStepFromService(backup) : null);
   activityDirections.replaceCards(classId, steps.filter((step2) => step2.id !== backupId).map(lessonStepFromService));
+  if (state.role === PLATFORM_ROLES.TEACHER) updateCurrentClassPlanSummary(classId);
   classroomLessonServiceNotice = state.role === PLATFORM_ROLES.STUDENT ? "Teacher directions loaded." : "Lesson steps loaded securely.";
   return result;
 }
@@ -4679,9 +4682,9 @@ function readClassroomBobDailyMenu() {
   try {
     const all = JSON.parse(window.localStorage.getItem(CLASSROOM_BOB_DAILY_MENU_KEY) || "{}");
     const saved = all[classId];
-    return saved?.date === today ? { enabled: Boolean(saved.enabled), menuHidden: Boolean(saved.menuHidden) } : { enabled: false, menuHidden: true };
+    return saved?.date === today ? { enabled: Boolean(saved.enabled), menuHidden: Boolean(saved.menuHidden), screens: saved.screens ?? {} } : { enabled: false, menuHidden: true, screens: {} };
   } catch {
-    return { enabled: false, menuHidden: true };
+    return { enabled: false, menuHidden: true, screens: {} };
   }
 }
 function writeClassroomBobDailyMenu(state) {
@@ -4691,7 +4694,7 @@ function writeClassroomBobDailyMenu(state) {
     all = JSON.parse(window.localStorage.getItem(CLASSROOM_BOB_DAILY_MENU_KEY) || "{}");
   } catch {
   }
-  all[classId] = { date: localBobRewardDate(), enabled: Boolean(state.enabled), menuHidden: Boolean(state.menuHidden) };
+  all[classId] = { date: localBobRewardDate(), enabled: Boolean(state.enabled), menuHidden: Boolean(state.menuHidden), screens: state.screens ?? {} };
   window.localStorage.setItem(CLASSROOM_BOB_DAILY_MENU_KEY, JSON.stringify(all));
 }
 function readClassroomBobUnlocks() {
@@ -4810,16 +4813,29 @@ function classroomBobCorners(placement = readClassroomBobDisplay().placement) {
   if (placement === "bottom") return ["bottom-left", "bottom-right"];
   return ["bottom-right", "top-left"];
 }
+function classroomBobVisibleOn(screen2, state = readClassroomBobDailyMenu()) {
+  return state.screens?.[screen2] ?? state.enabled;
+}
+function classroomBobScreenToggle(screen2) {
+  const label = classroomBobVisibleOn(screen2) ? "Hide Bob" : "Show Bob";
+  return `<button type="button" data-action="toggle-bob-on-screen" data-bob-screen="${screen2}">${label}</button>`;
+}
 function applyClassroomBobDisplay() {
   const setting = readClassroomBobDisplay();
   const corners = classroomBobCorners(setting.placement);
   floatingBobCornerIndex %= corners.length;
   const activeBobs = [];
+  const daily = readClassroomBobDailyMenu();
   for (const documentRef of [document, classroomPresentationWindow?.document].filter(Boolean)) {
+    const screen2 = documentRef === document && !standaloneClassroomDisplayRequested() ? "teacher" : "classroom";
+    const visible = classroomBobVisibleOn(screen2, daily);
     documentRef.querySelectorAll(".platform-floating-voice-bob").forEach((bob) => {
-      bob.hidden = !setting.enabled;
+      bob.hidden = !visible;
       bob.dataset.corner = corners[floatingBobCornerIndex];
-      if (setting.enabled && bob.dataset.meterState === "green") activeBobs.push(bob);
+      if (visible && bob.dataset.meterState === "green") activeBobs.push(bob);
+    });
+    documentRef.querySelectorAll("[data-bob-screen]").forEach((button) => {
+      button.textContent = classroomBobVisibleOn(button.dataset.bobScreen, daily) ? "Hide Bob" : "Show Bob";
     });
   }
   if (activeBobs.length) applyUnlockedBobPose(activeBobs);
@@ -4958,15 +4974,78 @@ function saveDoNowDraft(show = false) {
   const status2 = editor?.querySelector("[data-do-now-status]");
   if (status2) status2.textContent = show ? "Saved and showing on the classroom display now." : "Do Now Post saved for this class.";
 }
+var classroomPlanAssignments = /* @__PURE__ */ new Map();
+function currentClassPlanSummary(classId) {
+  const resources = classResourceSharing.read(classId).audienceRows.flatMap((row) => row.resources).filter(Boolean);
+  const settings = missionSettings(classId);
+  const tools = activeClassroomTools(classId);
+  const selectedTools = settings.tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
+  const steps = tools.directions ? lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId)) : [];
+  const backup = backupAssignments.get(classId);
+  const assignments = classroomPlanAssignments.get(classId);
+  const google = assignments?.google ?? [];
+  const whiteboards = assignments?.whiteboards ?? [];
+  const localBoards = readWhiteboardLibrary().filter((board) => board.classId === classId || board.classId === "all");
+  const latestBoard = [...localBoards, ...whiteboards].sort((a, b) => (b.savedAt ?? b.assignedAt ?? 0) - (a.savedAt ?? a.assignedAt ?? 0))[0];
+  const access = [
+    ...resources.map(({ type }) => type),
+    ...steps.length ? ["Lesson steps"] : [],
+    ...tools.extras ? STUDENT_WORKSHOP_TOOLS.filter(({ theme }) => selectedTools.includes(theme)).map(({ name }) => name) : [],
+    ...tools.extras && settings.sidePaths?.length ? ["Side Paths"] : [],
+    ...tools.backup && backup?.status === "released" ? ["Backup Activity"] : [],
+    ...tools.reflection ? ["Captain\u2019s Log"] : [],
+    ...google.length ? ["Google Assignments"] : [],
+    ...whiteboards.length ? ["Whiteboard Assignments"] : []
+  ];
+  const activities = [
+    ...steps.map(({ title: title2 }) => title2),
+    ...resources.map(({ title: title2 }) => title2),
+    ...google.map(({ title: title2 }) => title2),
+    ...whiteboards.map(({ title: title2 }) => title2),
+    ...tools.backup && backup?.status === "released" ? [backup.title] : []
+  ];
+  const memo = teacherMemo.read();
+  return {
+    activities: [...new Set(activities.filter(Boolean))].join(" \u2022 "),
+    access: [...new Set(access.filter(Boolean))].join(" \u2022 "),
+    message: memo.text || (memo.image ? "Classroom image" : ""),
+    whiteboard: latestBoard?.title || ""
+  };
+}
+function updateCurrentClassPlanSummary(classId = currentTeacherClass(session.read().teacherId)?.id) {
+  const dashboard = document.getElementById("teacher-live-lesson-dashboard");
+  if (!classId || dashboard?.dataset.classId !== classId) return;
+  for (const [key, value] of Object.entries(currentClassPlanSummary(classId))) {
+    const tile = dashboard.querySelector(`[data-plan-card="${key}"]`);
+    tile.querySelector(".platform-current-plan-status").textContent = value || "Not set";
+  }
+}
+async function loadClassroomPlanAssignments(classId, state, { refresh = false } = {}) {
+  if (!classId || !productionIdentityConfig.enabled || state.teacherId === "teacher-preview-1") return;
+  const previous = classroomPlanAssignments.get(classId);
+  if (!refresh && (previous?.loading || previous?.loaded)) return;
+  const entry = { ...previous, loading: true };
+  classroomPlanAssignments.set(classId, entry);
+  const [google, whiteboards] = await Promise.all([
+    classroomLesson.workspace({ classId, kind: "google-assignments" }),
+    classroomLesson.workspace({ classId, kind: "whiteboard-assignments" })
+  ]);
+  if (classroomPlanAssignments.get(classId) !== entry) return;
+  const active = session.read();
+  if (active.role !== PLATFORM_ROLES.TEACHER || active.teacherId !== state.teacherId) {
+    classroomPlanAssignments.delete(classId);
+    return;
+  }
+  entry.loading = false;
+  entry.loaded = google.ok && whiteboards.ok;
+  if (google.ok && entry.google === previous?.google) entry.google = google.assignments;
+  if (whiteboards.ok) entry.whiteboards = whiteboards.assignments;
+  updateCurrentClassPlanSummary(classId);
+}
 function currentClassPlanMarkup(classId, teacherId, { detailsOpen = true } = {}) {
-  const resourceState = classResourceSharing.read(classId);
-  const resources = resourceState.audienceRows.flatMap((row) => row.resources).filter(Boolean);
-  const uniqueResources = [...new Map(resources.map((item) => [item.id || `${item.type}-${item.title}`, item])).values()];
-  const access = [...new Set(uniqueResources.map((item) => item.type))];
+  const summary = currentClassPlanSummary(classId);
   const effectiveTimerSchedule = classTimerSchedule.readEffective();
   const timer = currentScheduledLessonTimerState();
-  const memo = teacherMemo.read();
-  const latestBoard = readWhiteboardLibrary().filter((board) => board.classId === classId || board.classId === "all").sort((a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0))[0];
   const voiceActivity = readVoiceMeterActivity();
   const voiceDisplayMode = readVoiceMeterDisplayMode();
   const voiceIsOn = Boolean(voiceMeterStream);
@@ -4976,8 +5055,10 @@ function currentClassPlanMarkup(classId, teacherId, { detailsOpen = true } = {})
   const timerPhase = timerVisual.active ? timerVisual.phase : null;
   const timerBody = `<div class="platform-current-plan-timer-widget" data-class-timer-kind="${effectiveTimerSchedule.pomodoroEnabled ? "pomodoro" : "standard"}"><div class="platform-current-plan-timer-wheel" data-timer-ring data-active-phases="${timerPhase ? "true" : "false"}" style="${timerRingStyle(timerVisual)}"><output data-timer-remaining data-timer-phase-color="${timerPhase?.color ?? "default"}">${formatLessonTime(timer.remainingSeconds)}</output></div><div class="platform-current-plan-timer-details"><strong data-timer-phase-name>${escapeHtml2(timerPhase?.name ?? "Class Timer")}</strong><span data-current-plan-timer>${escapeHtml2(timer.status)} \xB7 ${formatLessonTime(timer.remainingSeconds)}</span><small data-current-plan-timer-mode>${effectiveTimerSchedule.pomodoroEnabled ? "Class Pomodoro Timer \xB7 phases are active." : "Standard class timer."}</small></div><div class="platform-current-plan-timer-controls" aria-label="Live timer controls"><button type="button" data-action="timer-subtract-minute">\u2212 1 min</button><button type="button" data-action="timer-add-minute">+ 1 min</button><button type="button" data-action="timer-start-or-resume">Start</button><button type="button" data-action="timer-pause">Pause</button><button type="button" data-action="timer-end">End</button><button type="button" data-action="timer-reset">Reset</button></div></div>`;
   const card = (key, title2, body, className = "", actionLabel = "Edit", live = false, editAction = "open-current-plan-editor") => `<article class="${className}" data-plan-card="${key}"${live ? ` data-live="true"` : ""}><button type="button" class="platform-current-plan-card-title" data-action="${editAction}" data-current-plan-editor="${key}">${title2}<span aria-hidden="true">${actionLabel} \u203A</span></button>${body}</article>`;
-  const lessonDetails = `<details class="platform-current-plan-details"${detailsOpen ? " open" : ""}><summary>Lesson Details and Live Status</summary><div class="platform-current-plan-grid">${card("activities", "Assigned activities", `<p class="platform-current-plan-status">${uniqueResources.length ? uniqueResources.map((item) => escapeHtml2(item.title)).join(" \u2022 ") : "Not set"}</p>`, "platform-current-plan-textured", "Edit", uniqueResources.length > 0)}${card("access", "Students can work in", `<p class="platform-current-plan-status">${access.length ? access.map(escapeHtml2).join(" \u2022 ") : "Not set"}</p>`, "platform-current-plan-textured", "Edit", access.length > 0)}${card("message", "Current message", `<p class="platform-current-plan-status">${memo.text ? escapeHtml2(memo.text) : "Not set"}</p>`, "platform-current-plan-textured", "Edit", Boolean(memo.text))}${card("whiteboard", "Latest whiteboard", `${latestBoard ? `<img src="${escapeHtml2(latestBoard.displayImage || latestBoard.image)}" alt="Thumbnail of ${escapeHtml2(latestBoard.title)}"><p>${escapeHtml2(latestBoard.title)} \xB7 ${new Date(latestBoard.savedAt).toLocaleDateString()}</p>` : `<p>No saved whiteboard history yet.</p>`}`, "platform-current-plan-whiteboard platform-current-plan-textured")}</div></details>`;
-  return `<div id="teacher-live-lesson-dashboard" class="platform-current-class-plan-stack"><section class="platform-current-class-plan platform-current-class-plan-compact" aria-label="Run today\u2019s class controls">${lessonDetails}${presentationToolControls}<div class="platform-current-plan-featured platform-current-plan-grid">${card("timer", "Today\u2019s Class Timer", timerBody, "platform-current-plan-timer-card", "Edit Schedule", timer.status === LESSON_TIMER_STATES.RUNNING || timer.status === LESSON_TIMER_STATES.PAUSED, "open-class-schedule-quick")}${card("voice", "Live Voice Meter", liveVoiceBody, "platform-current-plan-live-voice-card", "History", voiceIsOn)}</div><div class="platform-current-plan-modal" data-current-plan-modal data-current-class-id="${escapeHtml2(classId)}" data-current-teacher-id="${escapeHtml2(teacherId)}" hidden><div class="platform-current-plan-modal-backdrop" data-action="close-current-plan-editor"></div><section role="dialog" aria-modal="true" aria-labelledby="current-plan-editor-title"><header><h3 id="current-plan-editor-title">Quick edit</h3><button type="button" data-action="close-current-plan-editor" aria-label="Close quick editor">\xD7</button></header><div data-current-plan-editor-content></div><button class="platform-return-current-plan" type="button" data-action="return-current-plan">Return to Today\u2019s Class Plan</button></section></div></section></div>`;
+  const lessonDetails = `<details class="platform-current-plan-details"${detailsOpen ? " open" : ""}><summary>Lesson Details and Live Status</summary><div class="platform-current-plan-grid">
+    ${[["activities", "Assigned activities"], ["access", "Students can work in"], ["message", "Current message"], ["whiteboard", "Latest whiteboard"]].map(([key, title2]) => card(key, title2, `<p class="platform-current-plan-status">${escapeHtml2(summary[key] || "Not set")}</p>`, "platform-current-plan-textured")).join("")}
+  </div></details>`;
+  return `<div id="teacher-live-lesson-dashboard" data-class-id="${escapeHtml2(classId)}" class="platform-current-class-plan-stack"><section class="platform-current-class-plan platform-current-class-plan-compact" aria-label="Run today\u2019s class controls">${lessonDetails}${presentationToolControls}<div class="platform-current-plan-featured platform-current-plan-grid">${card("timer", "Today\u2019s Class Timer", timerBody, "platform-current-plan-timer-card", "Edit Schedule", timer.status === LESSON_TIMER_STATES.RUNNING || timer.status === LESSON_TIMER_STATES.PAUSED, "open-class-schedule-quick")}${card("voice", "Live Voice Meter", liveVoiceBody, "platform-current-plan-live-voice-card", "History", voiceIsOn)}</div><div class="platform-current-plan-modal" data-current-plan-modal data-current-class-id="${escapeHtml2(classId)}" data-current-teacher-id="${escapeHtml2(teacherId)}" hidden><div class="platform-current-plan-modal-backdrop" data-action="close-current-plan-editor"></div><section role="dialog" aria-modal="true" aria-labelledby="current-plan-editor-title"><header><h3 id="current-plan-editor-title">Quick edit</h3><button type="button" data-action="close-current-plan-editor" aria-label="Close quick editor">\xD7</button></header><div data-current-plan-editor-content></div><button class="platform-return-current-plan" type="button" data-action="return-current-plan">Return to Today\u2019s Class Plan</button></section></div></section></div>`;
 }
 function currentClassPlanEditorMarkup(category, classId, teacherId) {
   const resourceState = classResourceSharing.read(classId);
@@ -4987,11 +5068,11 @@ function currentClassPlanEditorMarkup(category, classId, teacherId) {
   const boards = readWhiteboardLibrary().filter((board) => board.classId === classId || board.classId === "all").sort((a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0));
   const history = readVoiceMeterHistory();
   const classes2 = getClassesForTeacher(teacherId);
-  if (category === "activities") return `<p>Uncheck an activity to remove it from the live student tray.</p><div class="platform-current-plan-editor-list">${resourceEntries.length ? resourceEntries.map(({ resource, row, index }) => `<label><input type="checkbox" data-current-plan-resource-toggle data-resource-row-id="${escapeHtml2(row.id)}" data-resource-index="${index}" checked><span><strong>${escapeHtml2(resource.title)}</strong><small>${escapeHtml2(resource.type)} \xB7 ${escapeHtml2(row.audienceType === "whole-class" ? "Whole class" : row.audienceLabel || "Selected students")}</small></span></label>`).join("") : `<p>No activities are currently assigned.</p>`}</div><button type="button" data-action="current-plan-open-resources">Add or reorganize activities</button>`;
-  if (category === "access") return `<p>Student access is created automatically from the resources you assign.</p><div class="platform-current-plan-editor-list">${resourceEntries.length ? resourceEntries.map(({ resource, row }) => `<p><strong>${escapeHtml2(resource.type)}</strong><br>${escapeHtml2(resource.title)} \xB7 ${escapeHtml2(row.audienceType === "whole-class" ? "Whole class" : row.audienceLabel || "Selected students")}</p>`).join("") : `<p>No student resources are live.</p>`}</div><button type="button" data-action="current-plan-open-resources">Change resource access</button>`;
+  if (category === "activities") return `<p><strong>${escapeHtml2(currentClassPlanSummary(classId).activities || "No released or assigned activities yet.")}</strong></p><p>Uncheck an activity to remove it from the live student tray.</p><div class="platform-current-plan-editor-list">${resourceEntries.length ? resourceEntries.map(({ resource, row, index }) => `<label><input type="checkbox" data-current-plan-resource-toggle data-resource-row-id="${escapeHtml2(row.id)}" data-resource-index="${index}" checked><span><strong>${escapeHtml2(resource.title)}</strong><small>${escapeHtml2(resource.type)} \xB7 ${escapeHtml2(row.audienceType === "whole-class" ? "Whole class" : row.audienceLabel || "Selected students")}</small></span></label>`).join("") : `<p>No activities are currently assigned.</p>`}</div><button type="button" data-action="current-plan-open-resources">Add or reorganize activities</button><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-workshop">Edit Lesson Steps</a>`;
+  if (category === "access") return `<p><strong>${escapeHtml2(currentClassPlanSummary(classId).access || "No student work areas configured yet.")}</strong></p><div class="platform-current-plan-editor-list">${resourceEntries.length ? resourceEntries.map(({ resource, row }) => `<p><strong>${escapeHtml2(resource.type)}</strong><br>${escapeHtml2(resource.title)} \xB7 ${escapeHtml2(row.audienceType === "whole-class" ? "Whole class" : row.audienceLabel || "Selected students")}</p>`).join("") : `<p>No student resources are live.</p>`}</div><button type="button" data-action="current-plan-open-resources">Change resource access</button><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-classroom-tool-choices">Choose Classroom Tools</a>`;
   if (category === "message") return `<label class="platform-current-plan-message">Message shown to students<textarea maxlength="${TEACHER_MEMO_MAX_CHARACTERS}" data-current-plan-message>${escapeHtml2(memo.text)}</textarea></label><div class="platform-current-plan-editor-actions"><button type="button" data-action="save-current-plan-message">Save Message</button><button type="button" data-action="clear-current-plan-message">Clear Message</button><button type="button" data-action="open-message-board-quick">Formatting and saved messages</button></div><p data-current-plan-editor-status role="status"></p>`;
   if (category === "timer") return `<p class="platform-current-plan-timer-large" data-current-plan-timer>${escapeHtml2(timer.status)} \xB7 ${formatLessonTime(timer.remainingSeconds)}</p><div class="platform-current-plan-editor-actions"><button type="button" data-action="timer-start">Start</button><button type="button" data-action="timer-pause">Pause</button><button type="button" data-action="timer-resume">Resume</button><button type="button" data-action="timer-subtract-minute">\u2212 1 minute</button><button type="button" data-action="timer-add-minute">+ 1 minute</button><button type="button" data-action="timer-reset">Reset</button></div><button type="button" data-action="open-today-timer-tools">Open full timer settings</button>`;
-  if (category === "whiteboard") return `${boards[0] ? `<img class="platform-current-plan-editor-board" src="${escapeHtml2(boards[0].displayImage || boards[0].image)}" alt="Latest saved whiteboard"><p><strong>${escapeHtml2(boards[0].title)}</strong> \xB7 saved ${new Date(boards[0].savedAt).toLocaleString()}</p>` : `<p>No saved whiteboard is available yet.</p>`}<button type="button" data-action="open-whiteboard">Open Whiteboard</button>`;
+  if (category === "whiteboard") return `<p><strong>Latest whiteboard:</strong> ${escapeHtml2(currentClassPlanSummary(classId).whiteboard || "No whiteboard yet.")}</p>${boards[0] ? `<img class="platform-current-plan-editor-board" src="${escapeHtml2(boards[0].displayImage || boards[0].image)}" alt="Latest saved whiteboard"><p><strong>${escapeHtml2(boards[0].title)}</strong> \xB7 saved ${new Date(boards[0].savedAt).toLocaleString()}</p>` : `<p>No saved whiteboard is available yet.</p>`}<button type="button" data-action="open-whiteboard">Open Whiteboard</button>`;
   const classHistory = history.filter((item) => item.classId === classId).slice(0, 5);
   return `<p>The meter estimates classroom sound patterns only. It cannot identify a speaker and never records audio.</p>${voiceActivitySummary(history, classId)}<div class="platform-current-plan-editor-list">${classHistory.length ? classHistory.map((item) => `<p><strong>${new Date(item.usedAt).toLocaleDateString()}</strong><br>${escapeHtml2(VOICE_METER_ACTIVITIES.find((activity) => activity.key === item.activityMode)?.label || "Classroom sound session")} \xB7 ${Math.ceil(item.durationSeconds / 60)} min \xB7 ${(soundGoalPercentage([item]) ?? 0) >= readVoiceMeterStarGoal() ? "\u{1F642} Goal achieved" : "Louder than expected"}</p>`).join("") : `<p>No voice-meter sessions have been saved yet.</p>`}</div><label>Compare with another class<select data-class-plan-comparison><option value="">Choose a class</option>${classes2.filter((item) => item.id !== classId).map((item) => `<option value="${escapeHtml2(item.id)}">${escapeHtml2(item.periodLabel)} \u2014 ${escapeHtml2(item.displayName)}</option>`).join("")}</select></label>`;
 }
@@ -6922,6 +7003,11 @@ function syncDriveAssignmentReview(form, parsed) {
 async function loadTeacherGoogleAssignments(panel2) {
   const result = await classroomLesson.workspace({ classId: panel2.dataset.classId, kind: "google-assignments" });
   if (!panel2.isConnected || !result.ok) return false;
+  const classId = panel2.dataset.classId;
+  const snapshot = classroomPlanAssignments.get(classId);
+  if (snapshot) snapshot.google = result.assignments;
+  else classroomPlanAssignments.set(classId, { google: result.assignments });
+  updateCurrentClassPlanSummary(classId);
   const list = panel2.querySelector("[data-teacher-google-assignment-list]");
   list.innerHTML = result.assignments.length ? `<ul>${result.assignments.map(({ title: title2, url, student, lastOpenedAt }) => {
     const file = googleAssignmentUrl(url);
@@ -7346,6 +7432,7 @@ function teacherDashboardView(state) {
               <button class="platform-set-todays-plan" type="button" data-action="open-class-readiness" data-readiness-focus="mission"><i aria-hidden="true">${planReady ? "\u2713" : "!"}</i> ${planReady ? `Review Today\u2019s Plan${classSetupProfiles.profile(classRecord?.id)?.planningWindow?.label ? ` \xB7 ${escapeHtml2(classSetupProfiles.profile(classRecord?.id).planningWindow.label)}` : ""}` : "Set Today\u2019s Plan"}</button>
             </div>
             <button class="platform-button" type="button" data-action="open-whiteboard">Open Whiteboard</button>
+            ${classroomBobScreenToggle("teacher")}
 
           ${classRecord ? classroomStudentPreviewMarkup() : ""}
             ${PINNABLE_CLASSROOM_TOOLS.filter(([key]) => key !== "whiteboard" && classroomTools[key] && (key !== "savedMessages" || !classroomTools.message)).map(([, label, action]) => `<button type="button" data-action="${action}">${label}</button>`).join("")}
@@ -7620,7 +7707,7 @@ function teacherDashboardView(state) {
       <aside class="platform-smartboard-tool platform-floating-whiteboard" data-smartboard-tool="whiteboard" hidden style="left: 8%; top: 8%; width: min(46rem, 82vw); height: min(34rem, 72vh);"><header data-smartboard-drag-handle><strong>Whiteboard</strong><button type="button" data-action="close-smartboard-tool" aria-label="Close Whiteboard window">\xD7</button></header><div class="platform-floating-whiteboard-board">${floatingWhiteboard ? `<img src="${escapeHtml2(floatingWhiteboard.displayImage || floatingWhiteboard.image)}" alt="Latest whiteboard: ${escapeHtml2(floatingWhiteboard.title)}">` : `<p>Your whiteboard will appear here. Open the full board to draw.</p>`}</div><div class="platform-floating-whiteboard-functions"><button type="button" data-action="open-whiteboard">Open Full Whiteboard and Tools</button></div>${smartboardToolSwitcherMarkup()}<span class="platform-smartboard-resize-handle" data-smartboard-resize-handle aria-label="Resize Whiteboard window"></span></aside>
       <details class="platform-smartboard-tool-tray" aria-label="Smartboard presentation tools"><summary>Tools</summary><div class="platform-smartboard-tool-options"><button type="button" data-action="toggle-smartboard-tool" data-smartboard-tool-name="amig">AMIG Chart</button><button type="button" data-action="toggle-smartboard-tool" data-smartboard-tool-name="timer">Class Timer</button><button type="button" data-action="toggle-smartboard-tool" data-smartboard-tool-name="activity-timer">Activity Side Timer</button><button type="button" data-action="toggle-smartboard-tool" data-smartboard-tool-name="stopwatch">Stopwatch</button><button type="button" data-action="toggle-smartboard-tool" data-smartboard-tool-name="message">Message</button><button type="button" data-action="toggle-smartboard-tool" data-smartboard-tool-name="voice">Voice Meter</button><button type="button" data-action="toggle-smartboard-tool" data-smartboard-tool-name="names">Name Picker</button><button type="button" data-action="toggle-smartboard-tool" data-smartboard-tool-name="whiteboard">Whiteboard</button><button type="button" class="platform-smartboard-reset-tools" data-action="reset-smartboard-tools">Reset Positions</button></div></details>
     </section>
-    <aside class="platform-floating-voice-bob" data-voice-bob data-meter-state="green" data-corner="${classroomBobCorners()[floatingBobCornerIndex % classroomBobCorners().length]}" data-idle-set="${floatingBobIdleSet}" role="img" aria-label="Bob is calm and happy."${readClassroomBobDisplay().enabled ? "" : " hidden"}><span data-voice-bob-message>Bob is calm and happy.</span></aside>
+    <aside class="platform-floating-voice-bob" data-voice-bob data-meter-state="green" data-corner="${classroomBobCorners()[floatingBobCornerIndex % classroomBobCorners().length]}" data-idle-set="${floatingBobIdleSet}" role="img" aria-label="Bob is calm and happy."${classroomBobVisibleOn(standaloneClassroomDisplayRequested() ? "classroom" : "teacher") ? "" : " hidden"}><span data-voice-bob-message>Bob is calm and happy.</span></aside>
     <section id="platform-large-voice-meter-display" class="platform-large-voice-meter-display" data-voice-display-mode="${readVoiceMeterDisplayMode()}" role="dialog" aria-modal="true" aria-labelledby="large-voice-meter-title" tabindex="-1" hidden>
       <p class="platform-student-display-brand">THINKamigBOB</p>
       <h2 id="large-voice-meter-title">Classroom Voice Meter</h2>
@@ -8521,6 +8608,12 @@ function enterStandaloneClassroomDisplayMode() {
     });
     root.append(controls);
   }
+  if (!document.querySelector(".platform-classroom-bob-screen-toggle")) {
+    const toggle = document.createElement("div");
+    toggle.className = "platform-classroom-bob-screen-toggle";
+    toggle.innerHTML = classroomBobScreenToggle("classroom");
+    root.append(toggle);
+  }
   if (!document.querySelector(".platform-classroom-exit-presentation")) {
     const exit = document.createElement("button");
     exit.type = "button";
@@ -8673,7 +8766,7 @@ function syncTeacherMemoPresentation() {
     element.dataset.memoStyle = state.style;
   });
   syncStudentDisplayPresentation();
-  refreshCurrentClassPlan();
+  updateCurrentClassPlanSummary();
 }
 function memoEditorSegments(editor) {
   const defaults = teacherMemo.read();
@@ -8993,6 +9086,7 @@ async function handleSubmit(event) {
       return;
     }
     activityDirections.saveCard(classId, { ...card, resources });
+    updateCurrentClassPlanSummary(classId);
     if (!form.isConnected) return;
     const region = form.closest("[data-activity-directions-teacher]");
     region.outerHTML = activityDirectionsTeacherMarkup(classId);
@@ -9273,6 +9367,7 @@ async function handleSubmit(event) {
       }
       const saved = lessonStepFromService(result.step);
       backupAssignments.set(classId, saved);
+      updateCurrentClassPlanSummary(classId);
       status2.textContent = saved.status === "released" ? "Saved and available to this class." : "Saved and hidden from students.";
     } catch {
       status2.textContent = "The assignment could not be saved. Check your connection and try again.";
@@ -10130,13 +10225,14 @@ function relocateFloatingBob() {
   const setting = readClassroomBobDisplay();
   const corners = classroomBobCorners(setting.placement);
   const bobs = [document, classroomPresentationWindow?.document].filter(Boolean).flatMap((documentRef) => [...documentRef.querySelectorAll(".platform-floating-voice-bob")]);
-  if (!setting.enabled || !bobs.length || bobs.some((bob) => bob.dataset.meterState !== "green" || bob.classList.contains("is-walking-out") || bob.classList.contains("is-walking-in"))) return;
-  bobs.forEach((bob) => {
+  const visibleBobs = bobs.filter((bob) => !bob.hidden);
+  if (!visibleBobs.length || visibleBobs.some((bob) => bob.dataset.meterState !== "green" || bob.classList.contains("is-walking-out") || bob.classList.contains("is-walking-in"))) return;
+  visibleBobs.forEach((bob) => {
     bob.classList.remove("is-unlocked-pose");
     bob.classList.add("is-walking-out");
   });
   window.setTimeout(() => {
-    const connectedBobs = bobs.filter((bob) => bob.isConnected && bob.dataset.meterState === "green");
+    const connectedBobs = visibleBobs.filter((bob) => bob.isConnected && bob.dataset.meterState === "green");
     if (!connectedBobs.length) return;
     floatingBobCornerIndex = (floatingBobCornerIndex + 1) % corners.length;
     floatingBobIdleSet = floatingBobIdleSet % 4 + 1;
@@ -14188,11 +14284,15 @@ async function handleClick(event) {
     const result = teacherMemo.save(value);
     const status2 = modal?.querySelector("[data-current-plan-editor-status]");
     if (status2) status2.textContent = result.ok ? "Message saved and displayed." : value.trim() ? `Keep the message to ${TEACHER_MEMO_MAX_CHARACTERS} characters or fewer.` : "Type a message before saving.";
-    if (result.ok) syncTeacherMemoPresentation();
+    if (result.ok) {
+      preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
+      syncTeacherMemoPresentation();
+    }
     return;
   }
   if (action.dataset.action === "clear-current-plan-message") {
     teacherMemo.clear();
+    preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
     syncTeacherMemoPresentation();
     const modal = action.closest("[data-current-plan-modal]");
     const field = modal?.querySelector("[data-current-plan-message]");
@@ -14202,6 +14302,15 @@ async function handleClick(event) {
     return;
   }
   if (["open-message-board-quick", "open-whiteboard", "open-today-timer-tools"].includes(action.dataset.action)) closeCurrentClassPlanEditor();
+  if (action.dataset.action === "toggle-bob-on-screen") {
+    const screen2 = action.dataset.bobScreen;
+    if (screen2 !== "teacher" && screen2 !== "classroom") return;
+    const daily = readClassroomBobDailyMenu();
+    writeClassroomBobDailyMenu({ ...daily, screens: { ...daily.screens, [screen2]: !classroomBobVisibleOn(screen2, daily) } });
+    applyClassroomBobDisplay();
+    scheduleNextBobMove();
+    return;
+  }
   if (action.dataset.action === "open-teacher-preview") {
     session.signInTeacher("teacher-preview-1");
     navigate(ROUTES.TEACHER_DASHBOARD);
@@ -15389,6 +15498,7 @@ async function handleClick(event) {
     panel2.querySelector('[data-action="whiteboard-open-assignment"]').disabled = false;
     panel2.querySelector('[data-action="whiteboard-review-assignment"]').disabled = false;
     status2.textContent = "Saved to Assigned Whiteboards for this class.";
+    void loadClassroomPlanAssignments(classId, session.read(), { refresh: true });
     return;
   }
   if (["whiteboard-list-assignments", "whiteboard-open-assignment", "whiteboard-review-assignment"].includes(action.dataset.action)) {
@@ -15965,6 +16075,7 @@ async function handleClick(event) {
     }
     if (action.dataset.action === "duplicate-direction-card") activityDirections.duplicate(classId, id);
     if (action.dataset.action === "remove-direction-card") activityDirections.remove(classId, id);
+    updateCurrentClassPlanSummary(classId);
     region.outerHTML = activityDirectionsTeacherMarkup(classId);
     return;
   }
@@ -16649,6 +16760,7 @@ function render() {
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
     installClassroomDisplayChoices();
     applyClassroomBobDisplay();
+    void loadClassroomPlanAssignments(currentTeacherClass(state.teacherId)?.id, state);
   }
   if (allowedRoute === ROUTES.TEACHER_LOGIN) mountProductionGoogleSignIn();
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) pb002jClasswide.mount(root, "teacher");
@@ -17190,7 +17302,7 @@ root.addEventListener("change", async (event) => {
     if (menuInput) menuInput.checked = false;
     const placement = document.querySelector("[data-classroom-bob-placement]")?.value || "move", earnMinutes = Math.min(30, Math.max(1, Number(document.querySelector("[data-classroom-bob-earn-minutes]")?.value) || 5)), dailyUnlockLimit = Math.min(10, Math.max(1, Number(document.querySelector("[data-classroom-bob-daily-limit]")?.value) || 6));
     window.localStorage.setItem(CLASSROOM_BOB_DISPLAY_KEY, JSON.stringify({ placement, earnMinutes, dailyUnlockLimit }));
-    writeClassroomBobDailyMenu({ enabled, menuHidden });
+    writeClassroomBobDailyMenu({ enabled, menuHidden, screens: event.target.matches("[data-classroom-bob-enabled]") ? {} : readClassroomBobDailyMenu().screens });
     const menuLabel = document.querySelector("[data-classroom-bob-menu-label]");
     if (menuLabel) menuLabel.textContent = menuHidden ? "Show menu" : "Hide menu";
     floatingBobCornerIndex = 0;
@@ -18088,6 +18200,10 @@ window.addEventListener("hashchange", () => {
   render();
 });
 window.addEventListener("storage", (event) => {
+  if (event.key === CLASSROOM_BOB_DAILY_MENU_KEY || event.key === CLASSROOM_BOB_DISPLAY_KEY) {
+    applyClassroomBobDisplay();
+    return;
+  }
   if (![CLASS_RESOURCE_STORAGE_KEY, ACTIVITY_DIRECTIONS_STORAGE_KEY, WEEKLY_REFLECTION_STORAGE_KEY].includes(event.key)) return;
   const state = session.read();
   if (currentRoute() === ROUTES.STUDENT_DASHBOARD && state.role === PLATFORM_ROLES.STUDENT) render();
