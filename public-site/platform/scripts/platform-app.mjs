@@ -1,3 +1,4 @@
+import { whiteboardSlidesGif, whiteboardSlidesPdf } from "./whiteboard-slide-export.mjs";
 import { importWhiteboardPptx } from "./whiteboard-pptx-import.mjs";
 import { importWhiteboardPdf } from "./whiteboard-pdf-import.mjs";
 import { closeGoogleAssignmentPreview, openGoogleAssignmentPreview } from "./google-assignment-previews.mjs";
@@ -3983,8 +3984,22 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
         <button type="button" data-action="whiteboard-clear">Clear</button>
       </div>
       </div>
-      <aside class="platform-whiteboard-pages" data-whiteboard-pages aria-label="Whiteboard pages"><div class="platform-whiteboard-page-heading"><button type="button" data-action="whiteboard-page-previous" title="Previous page">‹</button><span data-whiteboard-page-count>1 / 1</span><button type="button" data-action="whiteboard-page-next" title="Next page">›</button></div><div data-whiteboard-page-tabs></div><button type="button" data-action="whiteboard-page-add">+ Add Page</button><button type="button" data-action="whiteboard-page-duplicate">Duplicate</button><button type="button" data-action="whiteboard-page-rename">Rename</button><span class="platform-whiteboard-page-rename" data-whiteboard-page-rename hidden><label>Page name<input type="text" data-whiteboard-page-name maxlength="40"></label><button type="button" data-action="whiteboard-page-rename-save">Save</button><button type="button" data-action="whiteboard-page-rename-cancel">Cancel</button></span><span class="platform-whiteboard-page-order"><button type="button" data-action="whiteboard-page-left" title="Move page left">← Move</button><button type="button" data-action="whiteboard-page-right" title="Move page right">Move →</button></span><button type="button" data-action="whiteboard-page-delete">Delete Page</button></aside><div class="platform-whiteboard-surface"><canvas data-whiteboard-canvas tabindex="0" aria-label="Teacher classroom whiteboard drawing surface"></canvas></div>
+      <aside class="platform-whiteboard-pages" data-whiteboard-pages aria-label="Whiteboard pages"><div class="platform-whiteboard-page-heading"><button type="button" data-action="whiteboard-page-previous" title="Previous page">‹</button><span data-whiteboard-page-count>1 / 1</span><button type="button" data-action="whiteboard-page-next" title="Next page">›</button></div><button type="button" data-action="whiteboard-slide-actions" title="Shift + arrow selects slides. Alt + arrow moves selected slides.">Slide actions</button><div data-whiteboard-page-tabs></div><button type="button" data-action="whiteboard-page-add">+ Add Page</button><button type="button" data-action="whiteboard-page-duplicate">Duplicate</button><button type="button" data-action="whiteboard-page-rename">Rename</button><span class="platform-whiteboard-page-rename" data-whiteboard-page-rename hidden><label>Page name<input type="text" data-whiteboard-page-name maxlength="40"></label><button type="button" data-action="whiteboard-page-rename-save">Save</button><button type="button" data-action="whiteboard-page-rename-cancel">Cancel</button></span><span class="platform-whiteboard-page-order"><button type="button" data-action="whiteboard-page-left" title="Move page left">← Move</button><button type="button" data-action="whiteboard-page-right" title="Move page right">Move →</button></span><button type="button" data-action="whiteboard-page-delete">Delete Page</button></aside><div class="platform-whiteboard-surface"><canvas data-whiteboard-canvas tabindex="0" aria-label="Teacher classroom whiteboard drawing surface"></canvas></div>
       ${student ? `<div class="platform-whiteboard-save-state"><span data-student-whiteboard-save role="status"></span> <button type="button" data-action="student-save-whiteboard">Save Now</button></div>` : ""}
+      <div class="platform-whiteboard-slide-menu" data-whiteboard-slide-menu role="group" aria-label="Slide actions" hidden>
+        <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="copy" data-teacher-slide-action>Copy slides</button>
+        <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="paste" data-teacher-slide-action>Paste slides here</button>
+        <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="duplicate" data-teacher-slide-action>Duplicate slides</button>
+        <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="blank" data-teacher-slide-action>Copy to a blank whiteboard</button>
+        <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="pdf">Download PDF</button>
+        <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="png">Download PNG</button>
+        <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="gif">Download GIF</button>
+        <details><summary>Print</summary>
+          <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="print-1">1 slide per page</button>
+          <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="print-2">2 slides per page</button>
+          <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="print-4">4 slides per page</button>
+        </details>
+      </div>
       <p class="platform-whiteboard-status" data-whiteboard-status role="status" aria-live="polite">Drawings are saved in this browser session.</p>
       <div class="platform-whiteboard-context-menu" data-whiteboard-context-menu role="menu" hidden><button type="button" role="menuitem" data-action="whiteboard-copy-image">Copy Image</button><button type="button" role="menuitem" data-action="whiteboard-cut-image">Cut Image</button><button type="button" role="menuitem" data-action="whiteboard-paste-image">Paste Image</button><button type="button" role="menuitem" data-action="whiteboard-close-context-menu">Cancel</button></div>
       <aside class="platform-whiteboard-keyboard-help" data-whiteboard-keyboard-help role="dialog" aria-modal="true" aria-labelledby="whiteboard-keyboard-help-title" hidden>
@@ -6393,16 +6408,18 @@ function syncCurrentWhiteboardPage() {
   page.objects = structuredClone(serializableWhiteboardObjects());
   const canvas = whiteboardCanvas();
   if (canvas) {
-    const preview = document.createElement("canvas"); preview.width = 160; preview.height = 90;
+    const preview = document.createElement("canvas"); preview.width = 320; preview.height = 180;
     const context = preview.getContext("2d"); context.fillStyle = "#fff"; context.fillRect(0, 0, preview.width, preview.height); context.drawImage(canvas, 0, 0, preview.width, preview.height);
     page.thumbnail = preview.toDataURL("image/jpeg", 0.68);
   }
 }
 
 function openWhiteboardDocument(board) {
+  whiteboardSlideSelection.clear();
+  whiteboardSlideAnchor = "";
   pushWhiteboardHistory();
   if (Array.isArray(board.pages) && board.pages.length) {
-    whiteboardPages = structuredClone(board.pages).map((page) => ({ ...page, id: page.id || crypto.randomUUID() }));
+    whiteboardPages = structuredClone(board.pages).map(({ thumbnail, ...page }) => ({ ...page, id: page.id || crypto.randomUUID() }));
     whiteboardCurrentPageIndex = Math.min(Math.max(0, Number(board.currentPageIndex) || 0), whiteboardPages.length - 1);
     whiteboardObjects = structuredClone(whiteboardPages[whiteboardCurrentPageIndex].objects ?? []);
   } else {
@@ -6641,19 +6658,309 @@ function whiteboardPagePreview(page) {
   const cached = whiteboardPagePreviews.get(page);
   if (cached?.objects === page.objects && cached.backgroundKey === backgroundKey && cached.source === page.backgroundSrc) return cached.preview;
   const canvas = document.createElement("canvas");
-  canvas.width = 160;
-  canvas.height = 90;
+  canvas.width = 320;
+  canvas.height = 180;
   const preview = drawWhiteboardReviewPage(canvas, page, { detached: true, boardBackground: { type, color1, color2, imageSrc } })
     .then(() => canvas.toDataURL("image/jpeg", 0.68)).catch(() => "");
   whiteboardPagePreviews.set(page, { objects: page.objects, backgroundKey, source: page.backgroundSrc, preview });
   return preview;
 }
 
+let whiteboardSlideSelection = new Set();
+let whiteboardSlideAnchor = "";
+let whiteboardSlideClipboard = [];
+let whiteboardSlideDrag = false;
+
+function selectedWhiteboardSlides() {
+  const selected = whiteboardPages.filter(({ id }) => whiteboardSlideSelection.has(id));
+  return selected.length ? selected : whiteboardPages.slice(whiteboardCurrentPageIndex, whiteboardCurrentPageIndex + 1);
+}
+
+function selectWhiteboardSlide(index, extend = false) {
+  const page = whiteboardPages[index];
+  if (!page) return;
+  const anchor = whiteboardPages.findIndex(({ id }) => id === whiteboardSlideAnchor);
+  if (extend) {
+    const start = anchor < 0 ? whiteboardCurrentPageIndex : anchor;
+    whiteboardSlideAnchor = whiteboardPages[start].id;
+    whiteboardSlideSelection = new Set(whiteboardPages.slice(Math.min(start, index), Math.max(start, index) + 1).map(({ id }) => id));
+  } else {
+    whiteboardSlideAnchor = page.id;
+    whiteboardSlideSelection = new Set([page.id]);
+  }
+  openWhiteboardPage(index);
+  renderWhiteboardSlideSelection();
+}
+
+function renderWhiteboardSlideSelection() {
+  const selected = new Set(selectedWhiteboardSlides().map(({ id }) => id));
+  document.querySelectorAll("[data-whiteboard-slide-card]").forEach((card) => {
+    card.dataset.selected = String(selected.has(card.dataset.whiteboardSlideCard));
+  });
+}
+
+function finishWhiteboardSlideReorder(active) {
+  whiteboardCurrentPageIndex = whiteboardPages.indexOf(active);
+  saveWhiteboard();
+  document.querySelector(`[data-whiteboard-page-index="${whiteboardCurrentPageIndex}"]`)?.focus();
+  setWhiteboardStatus("Slide order updated.");
+}
+
+function moveWhiteboardSlidesBy(offset) {
+  const selected = selectedWhiteboardSlides();
+  const active = whiteboardPages[whiteboardCurrentPageIndex];
+  const first = whiteboardPages.indexOf(selected[0]), last = whiteboardPages.indexOf(selected.at(-1));
+  if (offset < 0 ? first === 0 : last === whiteboardPages.length - 1) return;
+  moveWhiteboardSlidesTo(offset < 0 ? first - 1 : last + 2);
+}
+
+function moveWhiteboardSlidesTo(target) {
+  const active = whiteboardPages[whiteboardCurrentPageIndex];
+  const selected = new Set(selectedWhiteboardSlides());
+  syncCurrentWhiteboardPage();
+  const insertion = whiteboardPages.slice(0, target).filter((page) => !selected.has(page)).length;
+  const rest = whiteboardPages.filter((page) => !selected.has(page));
+  rest.splice(insertion, 0, ...selected);
+  whiteboardPages = rest;
+  finishWhiteboardSlideReorder(active);
+}
+
+function cloneWhiteboardSlides(pages, duplicate = false) {
+  return pages.map((page) => ({ ...structuredClone(page), id: newWhiteboardPage().id,
+    title: duplicate ? `${page.title} copy`.slice(0, 40) : page.title }));
+}
+
+function insertWhiteboardSlides(pages, duplicate = false) {
+  if (!pages.length) return;
+  syncCurrentWhiteboardPage();
+  const index = whiteboardPages.indexOf(selectedWhiteboardSlides().at(-1)) + 1;
+  const copies = cloneWhiteboardSlides(pages, duplicate);
+  whiteboardPages.splice(index, 0, ...copies);
+  whiteboardSlideAnchor = copies[0].id;
+  whiteboardSlideSelection = new Set(copies.map(({ id }) => id));
+  openWhiteboardPage(index, { save: false });
+  document.querySelector(`[data-whiteboard-page-index="${index}"]`)?.focus();
+}
+
+function copySlidesToBlankWhiteboard(pages) {
+  const library = readWhiteboardLibrary();
+  if (library.length >= 12) { setWhiteboardStatus("Save space in your board library before copying slides to a blank whiteboard."); return; }
+  const { type, color1, color2, imageSrc } = whiteboardBackground;
+  const background = { type, color1, color2, imageSrc };
+  const original = {
+    id: newWhiteboardPage().id, title: whiteboardDrawingTitle || "Whiteboard",
+    classId: document.querySelector("[data-whiteboard-class]")?.value ?? "all",
+    image: whiteboardSnapshot(), savedAt: Date.now(), background,
+    pages: structuredClone(whiteboardPages), currentPageIndex: whiteboardCurrentPageIndex,
+    gridUnit: whiteboardGridUnit, rulerUnit: whiteboardRulerUnit, ruler: structuredClone(whiteboardRuler),
+  };
+  if (!writeWhiteboardLibrary([original, ...library])) { setWhiteboardStatus("The current board is too large to save. Your board is still open."); return; }
+  const copies = cloneWhiteboardSlides(pages);
+  openWhiteboardDocument({ title: "Copied slides", pages: copies, gridUnit: whiteboardGridUnit, background });
+  refreshWhiteboardLibraryOptions(original.id);
+  setWhiteboardStatus("Slides copied to a blank board. The original is in Saved boards.");
+}
+
+async function exportWhiteboardSlides(operation, pages) {
+  const printing = operation.startsWith("print-");
+  const printWindow = printing ? window.open("", "_blank") : null;
+  if (printing && !printWindow) { setWhiteboardStatus("Allow a print window to open and try again."); return; }
+  try {
+    if (printWindow) {
+      printWindow.opener = null;
+      printWindow.document.title = "Whiteboard slides";
+      printWindow.document.body.textContent = "Preparing slides for print…";
+    }
+    const gif = operation === "gif";
+    const background = { ...whiteboardBackground };
+    const ratio = (whiteboardCanvas()?.width || 900) / (whiteboardCanvas()?.height || 520);
+    const width = gif ? 480 : 1200, height = Math.max(1, Math.round(width / ratio));
+    const slides = [];
+    for (const page of pages) {
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      await drawWhiteboardReviewPage(canvas, page, { detached: true, boardBackground: background });
+      slides.push(gif ? canvas.getContext("2d").getImageData(0, 0, width, height).data : canvas);
+    }
+    if (printWindow) {
+      const perPage = Number(operation.split("-")[1]);
+      const doc = printWindow.document;
+      const style = doc.createElement("style");
+      style.textContent = `@page{size:landscape;margin:10mm} body{margin:0}.sheet{height:175mm;display:grid;gap:3mm;grid-template-columns:repeat(${perPage === 4 ? 2 : 1},minmax(0,1fr));grid-template-rows:repeat(${perPage === 1 ? 1 : 2},minmax(0,1fr));break-after:page}.sheet:last-child{break-after:auto}img{width:100%;height:100%;object-fit:contain}`;
+      doc.head.append(style);
+      doc.body.replaceChildren();
+      const images = [];
+      for (let index = 0; index < slides.length; index += perPage) {
+        const sheet = doc.createElement("section");
+        sheet.className = "sheet";
+        doc.body.append(sheet);
+        for (const canvas of slides.slice(index, index + perPage)) {
+          const image = doc.createElement("img");
+          image.src = canvas.toDataURL("image/jpeg", .94);
+          sheet.append(image);
+          images.push(image.decode());
+        }
+      }
+      await Promise.all(images);
+      printWindow.focus();
+      printWindow.print();
+      return;
+    }
+    const filename = (whiteboardDrawingTitle || "whiteboard").replace(/[^\w -]/g, "").trim() || "whiteboard";
+    if (operation === "pdf") {
+      const blob = whiteboardSlidesPdf(slides.map((canvas) => ({ width, height, data: canvas.toDataURL("image/jpeg", .94) })));
+      downloadPixelStudio(URL.createObjectURL(blob), `${filename}.pdf`);
+    } else if (gif) {
+      downloadPixelStudio(URL.createObjectURL(whiteboardSlidesGif(slides, width, height)), `${filename}.gif`);
+    } else {
+      // Multiple selected slides appear in a single PNG contact sheet.
+      const columns = slides.length > 1 ? 2 : 1;
+      const rows = Math.ceil(slides.length / columns);
+      const scale = Math.min(1, 8192 / (rows * height));
+      const tileWidth = Math.max(1, Math.floor(width * scale)), tileHeight = Math.max(1, Math.floor(height * scale));
+      const output = document.createElement("canvas");
+      output.width = columns * tileWidth;
+      output.height = rows * tileHeight;
+      const context = output.getContext("2d");
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, output.width, output.height);
+      slides.forEach((slide, index) => context.drawImage(slide, (index % columns) * tileWidth, Math.floor(index / columns) * tileHeight, tileWidth, tileHeight));
+      downloadWhiteboardImage(output.toDataURL("image/png"), `${filename}.png`);
+    }
+    setWhiteboardStatus(`${pages.length} slide${pages.length === 1 ? "" : "s"} exported.`);
+  } catch {
+    printWindow?.close();
+    setWhiteboardStatus("Couldn’t prepare these slides. Try selecting fewer slides.");
+  }
+}
+
+function showWhiteboardSlideMenu(x, y) {
+  const menu = document.querySelector("[data-whiteboard-slide-menu]");
+  const teacher = !menu.closest("[data-student-whiteboard]");
+  menu.querySelectorAll("[data-teacher-slide-action]").forEach((button) => { button.hidden = !teacher; });
+  menu.querySelector('[data-slide-operation="gif"]').disabled = selectedWhiteboardSlides().length < 2;
+  menu.querySelector('[data-slide-operation="paste"]').disabled = !whiteboardSlideClipboard.length;
+  menu.hidden = false;
+  menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - menu.offsetWidth - 8))}px`;
+  menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - menu.offsetHeight - 8))}px`;
+  menu.querySelector("button:not([hidden]):not(:disabled)")?.focus();
+}
+
+function bindWhiteboardSlideStrip(display) {
+  const strip = display.querySelector("[data-whiteboard-pages]");
+  const menu = display.querySelector("[data-whiteboard-slide-menu]");
+  const student = display.matches("[data-student-whiteboard]");
+  const focusSlide = () => strip.querySelector(`[data-whiteboard-page-index="${whiteboardCurrentPageIndex}"]`)?.focus();
+  display.addEventListener("pointerdown", (event) => {
+    if (!menu.contains(event.target)) menu.hidden = true;
+  });
+  strip.addEventListener("contextmenu", (event) => {
+    if (event.target.matches("input")) return;
+    const card = event.target.closest("[data-whiteboard-slide-card]");
+    if (!card) return;
+    event.preventDefault();
+    const index = whiteboardPages.findIndex(({ id }) => id === card.dataset.whiteboardSlideCard);
+    if (!selectedWhiteboardSlides().includes(whiteboardPages[index])) selectWhiteboardSlide(index);
+    showWhiteboardSlideMenu(event.clientX, event.clientY);
+  });
+  strip.addEventListener("change", (event) => {
+    const input = event.target.closest("[data-whiteboard-slide-name]");
+    if (!input || student) return;
+    const page = whiteboardPages.find(({ id }) => id === input.dataset.whiteboardSlideName);
+    if (!page) return;
+    page.title = input.value.trim().slice(0, 40) || page.title;
+    input.value = page.title;
+    input.closest("[data-whiteboard-slide-card]").querySelector("button").setAttribute("aria-label", page.title);
+    saveWhiteboard(whiteboardCanvas(), { updateStrip: false });
+  });
+  strip.addEventListener("keydown", (event) => {
+    if (event.target.matches("[data-whiteboard-slide-name]") && event.key === "Enter") {
+      event.preventDefault();
+      event.target.blur();
+      return;
+    }
+    if (!event.target.matches("[data-whiteboard-page-index]")) return;
+    const index = Number(event.target.dataset.whiteboardPageIndex);
+    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+      event.preventDefault();
+      if (!selectedWhiteboardSlides().includes(whiteboardPages[index])) selectWhiteboardSlide(index);
+      const bounds = event.target.getBoundingClientRect();
+      showWhiteboardSlideMenu(bounds.right, bounds.top);
+      return;
+    }
+    const offset = ["ArrowDown", "ArrowRight"].includes(event.key) ? 1 : ["ArrowUp", "ArrowLeft"].includes(event.key) ? -1 : 0;
+    if (!offset) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.altKey && !student) moveWhiteboardSlidesBy(offset);
+    else {
+      selectWhiteboardSlide(Math.min(whiteboardPages.length - 1, Math.max(0, index + offset)), event.shiftKey);
+      focusSlide();
+    }
+  });
+  menu.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    menu.hidden = true;
+    focusSlide();
+    event.stopPropagation();
+  });
+  if (student) return;
+  strip.addEventListener("dragstart", (event) => {
+    const card = event.target.closest("[data-whiteboard-slide-card]");
+    if (!event.target.matches("[data-whiteboard-page-index]") || !card || !event.dataTransfer) return;
+    const id = card.dataset.whiteboardSlideCard;
+    if (!selectedWhiteboardSlides().some((page) => page.id === id)) {
+      whiteboardSlideAnchor = id;
+      whiteboardSlideSelection = new Set([id]);
+      renderWhiteboardSlideSelection();
+    }
+    whiteboardSlideDrag = true;
+    event.dataTransfer.setData("text/plain", id);
+    event.dataTransfer.effectAllowed = "move";
+  });
+  const clearDropMarker = () => strip.querySelector("[data-slide-drop]")?.removeAttribute("data-slide-drop");
+  const dropAfter = (event, card) => {
+    const bounds = card.getBoundingClientRect();
+    return window.innerWidth <= 760 ? event.clientX > bounds.left + bounds.width / 2 : event.clientY > bounds.top + bounds.height / 2;
+  };
+  strip.addEventListener("dragover", (event) => {
+    const card = event.target.closest("[data-whiteboard-slide-card]");
+    if (!whiteboardSlideDrag || !card) return;
+    event.preventDefault();
+    clearDropMarker();
+    card.dataset.slideDrop = dropAfter(event, card) ? "after" : "before";
+  });
+  strip.addEventListener("drop", (event) => {
+    const card = event.target.closest("[data-whiteboard-slide-card]");
+    if (!whiteboardSlideDrag || !card) return;
+    event.preventDefault();
+    const index = whiteboardPages.findIndex(({ id }) => id === card.dataset.whiteboardSlideCard);
+    if (index >= 0) moveWhiteboardSlidesTo(index + Number(dropAfter(event, card)));
+    whiteboardSlideDrag = false;
+    clearDropMarker();
+  });
+  strip.addEventListener("dragend", () => {
+    whiteboardSlideDrag = false;
+    clearDropMarker();
+  });
+}
+
 function renderWhiteboardPageStrip() {
   const strip = document.querySelector("[data-whiteboard-pages]");
   if (!strip) return;
   const tabs = strip.querySelector("[data-whiteboard-page-tabs]");
-  tabs.innerHTML = whiteboardPages.map((page, index) => `<button type="button" data-action="whiteboard-page-select" data-whiteboard-page-index="${index}" aria-current="${index === whiteboardCurrentPageIndex ? "page" : "false"}">${page.thumbnail ? `<img src="${escapeHtml(page.thumbnail)}" alt="">` : '<img class="platform-whiteboard-page-blank" alt="">'}<strong>${escapeHtml(page.title || `Page ${index + 1}`)}</strong></button>`).join("");
+  const teacher = !strip.closest("[data-student-whiteboard]");
+  tabs.innerHTML = whiteboardPages.map((page, index) => {
+    const title = escapeHtml(page.title || `Slide ${index + 1}`);
+    return `<div class="platform-whiteboard-slide-card" data-whiteboard-slide-card="${escapeHtml(page.id)}">
+      <button type="button" data-action="whiteboard-page-select" data-whiteboard-page-index="${index}" aria-label="${title}" aria-current="${index === whiteboardCurrentPageIndex ? "page" : "false"}"${teacher ? ' draggable="true"' : ""}>
+        <img${page.thumbnail ? ` src="${escapeHtml(page.thumbnail)}"` : ' class="platform-whiteboard-page-blank"'} alt="" draggable="false">
+      </button>
+      ${teacher ? `<input type="text" data-whiteboard-slide-name="${escapeHtml(page.id)}" maxlength="40" value="${title}" aria-label="Name slide ${index + 1}">` : `<span>${title}</span>`}
+    </div>`;
+  }).join("");
+  renderWhiteboardSlideSelection();
   whiteboardPages.forEach((page, index) => {
     if (page.thumbnail) return;
     const image = tabs.children[index].querySelector("img");
@@ -6665,7 +6972,8 @@ function renderWhiteboardPageStrip() {
   if (count) count.textContent = `${whiteboardCurrentPageIndex + 1} / ${whiteboardPages.length}`;
   const board = strip.closest("#platform-classroom-whiteboard");
   const first = whiteboardCurrentPageIndex === 0, last = whiteboardCurrentPageIndex >= whiteboardPages.length - 1;
-  for (const [name, disabled] of [["previous", first], ["next", last], ["left", first], ["right", last], ["delete", whiteboardPages.length <= 1]]) {
+  const selected = selectedWhiteboardSlides();
+  for (const [name, disabled] of [["previous", first], ["next", last], ["left", selected[0] === whiteboardPages[0]], ["right", selected.at(-1) === whiteboardPages.at(-1)], ["delete", whiteboardPages.length <= 1]]) {
     board.querySelector(`[data-action="whiteboard-page-${name}"]`).disabled = disabled;
   }
 }
@@ -6737,20 +7045,20 @@ function queueStudentWhiteboardSave(board) {
   board.timer = window.setTimeout(() => void flushStudentWhiteboard(board), 700);
 }
 
-function saveWhiteboard(canvas = whiteboardCanvas()) {
+function saveWhiteboard(canvas = whiteboardCanvas(), { updateStrip = true } = {}) {
   if (!canvas) return;
   try {
     syncCurrentWhiteboardPage();
     if (canvas.closest("[data-student-whiteboard]")) {
       if (studentWhiteboard) queueStudentWhiteboardSave(studentWhiteboard);
-      renderWhiteboardPageStrip();
+      if (updateStrip) renderWhiteboardPageStrip();
       return;
     }
     window.sessionStorage.setItem(WHITEBOARD_SESSION_KEY, whiteboardSnapshot(canvas));
     window.sessionStorage.setItem(WHITEBOARD_OBJECT_SESSION_KEY, JSON.stringify(serializableWhiteboardObjects()));
     window.sessionStorage.setItem(WHITEBOARD_PAGES_SESSION_KEY, JSON.stringify({ currentPageIndex: whiteboardCurrentPageIndex, pages: whiteboardPages }));
     window.sessionStorage.setItem(WHITEBOARD_VIEW_SESSION_KEY, JSON.stringify({ gridUnit: whiteboardGridUnit, rulerUnit: whiteboardRulerUnit, zoom: whiteboardZoom, ruler: whiteboardRuler, title: whiteboardDrawingTitle, controlsHidden: whiteboardControlsHidden, pageDock: whiteboardPageDock, background: { type: whiteboardBackground.type, color1: whiteboardBackground.color1, color2: whiteboardBackground.color2, imageSrc: whiteboardBackground.imageSrc } }));
-    renderWhiteboardPageStrip();
+    if (updateStrip) renderWhiteboardPageStrip();
   } catch {
     const status = document.querySelector("[data-whiteboard-status]");
     if (status) status.textContent = "The board is working, but this browser could not save a recovery copy.";
@@ -8191,7 +8499,9 @@ function mountWhiteboard() {
   const canvas = whiteboardCanvas();
   if (!canvas || canvas.dataset.mounted === "true") return;
   canvas.dataset.mounted = "true";
-  installCompactWhiteboardToolbar(canvas.closest("#platform-classroom-whiteboard"));
+  const display = canvas.closest("#platform-classroom-whiteboard");
+  installCompactWhiteboardToolbar(display);
+  bindWhiteboardSlideStrip(display);
   const surface = canvas.parentElement; canvas.width = Math.max(900, Math.round(surface.clientWidth || 900)); canvas.height = Math.max(520, Math.round(surface.clientHeight || 520));
   if (!canvas.closest("[data-student-whiteboard]")) {
     try {
@@ -9444,29 +9754,49 @@ async function handleClick(event) {
     }
     return;
   }
+  if (action.dataset.action === "whiteboard-slide-actions") {
+    const bounds = action.getBoundingClientRect();
+    showWhiteboardSlideMenu(bounds.right, bounds.top);
+    return;
+  }
+  if (action.dataset.action === "whiteboard-slide-operation") {
+    const menu = action.closest("[data-whiteboard-slide-menu]");
+    menu.hidden = true;
+    if (action.hasAttribute("data-teacher-slide-action") && menu.closest("[data-student-whiteboard]")) return;
+    const { slideOperation } = action.dataset;
+    syncCurrentWhiteboardPage();
+    const pages = selectedWhiteboardSlides();
+    if (!pages.length) return;
+    if (slideOperation === "copy") {
+      whiteboardSlideClipboard = structuredClone(pages);
+      setWhiteboardStatus(`Copied ${pages.length} slide(s). Use Paste slides here to add them to a board.`);
+    } else if (slideOperation === "paste") insertWhiteboardSlides(whiteboardSlideClipboard);
+    else if (slideOperation === "duplicate") insertWhiteboardSlides(pages, true);
+    else if (slideOperation === "blank") copySlidesToBlankWhiteboard(pages);
+    else if (slideOperation !== "gif" || pages.length > 1) await exportWhiteboardSlides(slideOperation, structuredClone(pages));
+    return;
+  }
   if (action.dataset.action === "whiteboard-page-select") {
-    openWhiteboardPage(Number(action.dataset.whiteboardPageIndex));
+    selectWhiteboardSlide(Number(action.dataset.whiteboardPageIndex), event.shiftKey);
     return;
   }
   if (action.dataset.action === "whiteboard-page-previous" || action.dataset.action === "whiteboard-page-next") {
-    openWhiteboardPage(whiteboardCurrentPageIndex + (action.dataset.action === "whiteboard-page-next" ? 1 : -1));
+    selectWhiteboardSlide(whiteboardCurrentPageIndex + (action.dataset.action === "whiteboard-page-next" ? 1 : -1));
     return;
   }
   if (studentWhiteboard && ["add", "duplicate", "rename", "rename-save", "left", "right", "delete"].some((operation) => action.dataset.action === `whiteboard-page-${operation}`)) return;
   if (action.dataset.action === "whiteboard-page-add") {
     syncCurrentWhiteboardPage();
     whiteboardPages.push(newWhiteboardPage());
+    whiteboardSlideSelection.clear();
+    whiteboardSlideAnchor = "";
     openWhiteboardPage(whiteboardPages.length - 1, { save: false });
     setWhiteboardStatus("A new blank page was added.");
     return;
   }
   if (action.dataset.action === "whiteboard-page-duplicate") {
     syncCurrentWhiteboardPage();
-    const source = whiteboardPages[whiteboardCurrentPageIndex];
-    const copy = { id: globalThis.crypto?.randomUUID?.() ?? `page-${Date.now()}`, title: `${source.title} copy`.slice(0, 40), objects: structuredClone(source.objects) };
-    whiteboardPages.splice(whiteboardCurrentPageIndex + 1, 0, copy);
-    openWhiteboardPage(whiteboardCurrentPageIndex + 1, { save: false });
-    setWhiteboardStatus("The current page was duplicated.");
+    insertWhiteboardSlides(selectedWhiteboardSlides(), true);
     return;
   }
   if (action.dataset.action === "whiteboard-page-rename") {
@@ -9488,12 +9818,7 @@ async function handleClick(event) {
     return;
   }
   if (action.dataset.action === "whiteboard-page-left" || action.dataset.action === "whiteboard-page-right") {
-    syncCurrentWhiteboardPage();
-    const destination = whiteboardCurrentPageIndex + (action.dataset.action === "whiteboard-page-right" ? 1 : -1);
-    if (destination < 0 || destination >= whiteboardPages.length) return;
-    [whiteboardPages[whiteboardCurrentPageIndex], whiteboardPages[destination]] = [whiteboardPages[destination], whiteboardPages[whiteboardCurrentPageIndex]];
-    whiteboardCurrentPageIndex = destination;
-    renderWhiteboardPageStrip(); saveWhiteboard(); setWhiteboardStatus("Page order updated.");
+    moveWhiteboardSlidesBy(action.dataset.action === "whiteboard-page-left" ? -1 : 1);
     return;
   }
   if (action.dataset.action === "whiteboard-page-delete") {
