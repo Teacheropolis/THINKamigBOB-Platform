@@ -13797,14 +13797,9 @@ function installCompactWhiteboardToolbar(display) {
   penThickness.firstChild.textContent = "Pen thickness";
   addMenu(rail, "Pen and highlighter", [...children2("[data-whiteboard-pen-panel]"), penThickness, penColor], "\u270E");
   addMenu(rail, "Eraser", [...erase?.children ?? []], "\u232B");
-  addMenu(rail, "Measure and grid", [
-    ...children2("[data-whiteboard-measure-panel]"),
-    field("grid"),
-    field("ruler"),
-    tool("ruler-adjust"),
-    field("ruler-sides"),
-    one("[data-whiteboard-compare-unit]")
-  ], "\u2194");
+  addMenu(rail, "Graph paper", [field("grid")], "\u25A6");
+  addMenu(rail, "Ruler", [field("ruler"), tool("ruler-adjust"), field("ruler-sides")], "\u{1F4CF}\uFE0E");
+  addMenu(rail, "Laser measure", [...children2("[data-whiteboard-measure-panel]"), one("[data-whiteboard-compare-unit]")], "\u2194");
   addMenu(rail, "3D shapes", [...threeD?.children ?? [], one(".platform-whiteboard-push-help-wrap")], "\u25C7");
   addMenu(rail, "Handwriting practice", [field("cursive-lines"), field("cursive-coach"), field("touch-practice")], "Aa");
   const editing = document.createElement("div");

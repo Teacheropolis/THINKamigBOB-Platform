@@ -146,7 +146,9 @@ test("compact menus keep drawing tools available", () => {
   assert.doesNotMatch(app, /data-text-font="Georgia"|data-text-font="Trebuchet MS"/);
   assert.match(app, /whiteboardRichTextRuns/);
   assert.match(css, /\.platform-whiteboard-rich-editor/);
-  assert.match(app, /addMenu\(rail, "Measure and grid", \[\.\.\.children\("\[data-whiteboard-measure-panel\]"\), field\("grid"\), field\("ruler"\)/);
+  assert.match(app, /addMenu\(rail, "Graph paper", \[field\("grid"\)\]/);
+  assert.match(app, /addMenu\(rail, "Ruler", \[field\("ruler"\)/);
+  assert.match(app, /addMenu\(rail, "Laser measure", \[\.\.\.children\("\[data-whiteboard-measure-panel\]"\)/);
   assert.match(app, /addMenu\(top, "Edit", \[\.\.\.history/);
   assert.match(app, /addMenu\(top, "Format", \[textSize, \.\.\.textStyle/);
   assert.match(app, /--quick-menu-left/);
@@ -239,7 +241,9 @@ test("top toolbar groups presentation commands and puts drawing tools on the rig
   const categories = [...setup.matchAll(/addMenu\(top, "([^"]+)"/g)].map(([, label]) => label);
   assert.deepEqual(categories, ["File", "Edit", "View", "Insert", "Format", "Slide", "Arrange", "Tools", "Extensions", "Help"]);
   assert.match(setup, /addMenu\(top, "Insert", \[pasteTip, button\("Text Box", "whiteboard-activate-text"\), \.\.\.imageTools/);
-  assert.match(setup, /addMenu\(rail, "Measure and grid"/);
+  assert.match(setup, /addMenu\(rail, "Graph paper", \[field\("grid"\)\]/);
+  assert.match(setup, /addMenu\(rail, "Ruler", \[field\("ruler"\)/);
+  assert.match(setup, /addMenu\(rail, "Laser measure", \[\.\.\.children\("\[data-whiteboard-measure-panel\]"\)/);
   assert.match(setup, /addMenu\(rail, "Pen and highlighter"/);
   assert.match(setup, /addMenu\(rail, "Eraser"/);
   assert.match(setup, /addMenu\(rail, "Handwriting practice"/);

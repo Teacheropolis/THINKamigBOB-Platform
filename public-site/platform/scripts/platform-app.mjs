@@ -8411,8 +8411,9 @@ function installCompactWhiteboardToolbar(display) {
   penThickness.firstChild.textContent = "Pen thickness";
   addMenu(rail, "Pen and highlighter", [...children("[data-whiteboard-pen-panel]"), penThickness, penColor], "✎");
   addMenu(rail, "Eraser", [...(erase?.children ?? [])], "⌫");
-  addMenu(rail, "Measure and grid", [...children("[data-whiteboard-measure-panel]"), field("grid"), field("ruler"),
-    tool("ruler-adjust"), field("ruler-sides"), one("[data-whiteboard-compare-unit]")], "↔");
+  addMenu(rail, "Graph paper", [field("grid")], "▦");
+  addMenu(rail, "Ruler", [field("ruler"), tool("ruler-adjust"), field("ruler-sides")], "📏︎");
+  addMenu(rail, "Laser measure", [...children("[data-whiteboard-measure-panel]"), one("[data-whiteboard-compare-unit]")], "↔");
   addMenu(rail, "3D shapes", [...(threeD?.children ?? []), one(".platform-whiteboard-push-help-wrap")], "◇");
   addMenu(rail, "Handwriting practice", [field("cursive-lines"), field("cursive-coach"), field("touch-practice")], "Aa");
 
