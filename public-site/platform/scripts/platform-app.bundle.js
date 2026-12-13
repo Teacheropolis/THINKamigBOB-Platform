@@ -629,12 +629,26 @@ function copiedGoogleFileUrl(value, type) {
     return "";
   }
 }
+function driveRosterMatch(name, roster) {
+  const exact = roster.filter((student) => student.name === name);
+  if (exact.length) return exact.length === 1 ? exact[0].id : "";
+  const fullName = /^(\S+) (?:.* )?(\p{L})[\p{L}\p{M}'’–-]+$/u.exec(name);
+  if (!fullName) return "";
+  const [, firstName, initial] = fullName;
+  const candidates = roster.filter((student) => {
+    const words2 = student.name.split(" ");
+    return words2.length > 1 && words2[0] === firstName && words2.at(-1).startsWith(initial);
+  });
+  const [candidate] = candidates;
+  return candidates.length === 1 && /^\p{L}\.?$/u.test(candidate.name.split(" ").at(-1)) ? candidate.id : "";
+}
 function matchDriveAssignmentPaste(input, roster, type) {
   if (input.length > 2e5) return { error: "Paste up to 250 file links at a time." };
   const links = [...input.matchAll(/\[([^\]\r\n]+)\]\((https:\/\/[^\s)]+)\)/g)];
   if (links.length > 250) return { error: "Paste up to 250 file links at a time." };
   if (!links.length) return { error: "Copy the selected files in Drive using Ctrl+C or \u2318C so the filenames come with the links." };
   const normalize2 = (name) => name.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+  const normalizedRoster = roster.map(({ id, name }) => ({ id, name: normalize2(name) }));
   const seen = /* @__PURE__ */ new Set();
   const files = [];
   const issues = [];
@@ -650,8 +664,8 @@ function matchDriveAssignmentPaste(input, roster, type) {
     const key = url.split("?")[0];
     if (seen.has(key)) continue;
     seen.add(key);
-    const candidates = roster.filter((student) => normalize2(student.name) === normalize2(studentName));
-    files.push({ name, url, copy, studentId: candidates.length === 1 ? candidates[0].id : "", title: titleParts.join(" - ") });
+    const studentId = driveRosterMatch(normalize2(studentName), normalizedRoster);
+    files.push({ name, url, copy, studentId, title: titleParts.join(" - ") });
   }
   if (!files.length) return { error: "No Google assignment files found. Check the file type and your Drive selection." };
   const rows = roster.map((student) => {

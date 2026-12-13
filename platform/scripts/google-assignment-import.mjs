@@ -54,6 +54,20 @@ function copiedGoogleFileUrl(value, type) {
   } catch { return ""; }
 }
 
+function driveRosterMatch(name, roster) {
+  const exact = roster.filter((student) => student.name === name);
+  if (exact.length) return exact.length === 1 ? exact[0].id : "";
+  const fullName = /^(\S+) (?:.* )?(\p{L})[\p{L}\p{M}'’–-]+$/u.exec(name);
+  if (!fullName) return "";
+  const [, firstName, initial] = fullName;
+  const candidates = roster.filter((student) => {
+    const words = student.name.split(" ");
+    return words.length > 1 && words[0] === firstName && words.at(-1).startsWith(initial);
+  });
+  const [candidate] = candidates;
+  return candidates.length === 1 && /^\p{L}\.?$/u.test(candidate.name.split(" ").at(-1)) ? candidate.id : "";
+}
+
 export function matchDriveAssignmentPaste(input, roster, type) {
   if (input.length > 200000) return { error: "Paste up to 250 file links at a time." };
   const links = [...input.matchAll(/\[([^\]\r\n]+)\]\((https:\/\/[^\s)]+)\)/g)];
@@ -61,6 +75,7 @@ export function matchDriveAssignmentPaste(input, roster, type) {
   if (!links.length) return { error: "Copy the selected files in Drive using Ctrl+C or ⌘C so the filenames come with the links." };
 
   const normalize = (name) => name.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+  const normalizedRoster = roster.map(({ id, name }) => ({ id, name: normalize(name) }));
   const seen = new Set();
   const files = [];
   const issues = [];
@@ -76,8 +91,8 @@ export function matchDriveAssignmentPaste(input, roster, type) {
     const key = url.split("?")[0];
     if (seen.has(key)) continue;
     seen.add(key);
-    const candidates = roster.filter((student) => normalize(student.name) === normalize(studentName));
-    files.push({ name, url, copy, studentId: candidates.length === 1 ? candidates[0].id : "", title: titleParts.join(" - ") });
+    const studentId = driveRosterMatch(normalize(studentName), normalizedRoster);
+    files.push({ name, url, copy, studentId, title: titleParts.join(" - ") });
   }
   if (!files.length) return { error: "No Google assignment files found. Check the file type and your Drive selection." };
 
