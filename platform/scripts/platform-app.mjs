@@ -937,7 +937,7 @@ function saveDoNowDraft(show = false) {
   const status = editor?.querySelector("[data-do-now-status]"); if (status) status.textContent = show ? "Saved and showing on the classroom display now." : "Do Now Post saved for this class.";
 }
 
-function currentClassPlanMarkup(classId, teacherId) {
+function currentClassPlanMarkup(classId, teacherId, { detailsOpen = true } = {}) {
   const resourceState = classResourceSharing.read(classId);
   const resources = resourceState.audienceRows.flatMap((row) => row.resources).filter(Boolean);
   const uniqueResources = [...new Map(resources.map((item) => [item.id || `${item.type}-${item.title}`, item])).values()];
@@ -955,8 +955,8 @@ function currentClassPlanMarkup(classId, teacherId) {
   const timerPhase = timerVisual.active ? timerVisual.phase : null;
   const timerBody = `<div class="platform-current-plan-timer-widget" data-class-timer-kind="${effectiveTimerSchedule.pomodoroEnabled ? "pomodoro" : "standard"}"><div class="platform-current-plan-timer-wheel" data-timer-ring data-active-phases="${timerPhase ? "true" : "false"}" style="${timerRingStyle(timerVisual)}"><output data-timer-remaining data-timer-phase-color="${timerPhase?.color ?? "default"}">${formatLessonTime(timer.remainingSeconds)}</output></div><div class="platform-current-plan-timer-details"><strong data-timer-phase-name>${escapeHtml(timerPhase?.name ?? "Class Timer")}</strong><span data-current-plan-timer>${escapeHtml(timer.status)} · ${formatLessonTime(timer.remainingSeconds)}</span><small data-current-plan-timer-mode>${effectiveTimerSchedule.pomodoroEnabled ? "Class Pomodoro Timer · phases are active." : "Standard class timer."}</small></div><div class="platform-current-plan-timer-controls" aria-label="Live timer controls"><button type="button" data-action="timer-subtract-minute">− 1 min</button><button type="button" data-action="timer-add-minute">+ 1 min</button><button type="button" data-action="timer-start-or-resume">Start</button><button type="button" data-action="timer-pause">Pause</button><button type="button" data-action="timer-end">End</button><button type="button" data-action="timer-reset">Reset</button></div></div>`;
   const card = (key, title, body, className = "", actionLabel = "Edit", live = false, editAction = "open-current-plan-editor") => `<article class="${className}" data-plan-card="${key}"${live ? ` data-live="true"` : ""}><button type="button" class="platform-current-plan-card-title" data-action="${editAction}" data-current-plan-editor="${key}">${title}<span aria-hidden="true">${actionLabel} ›</span></button>${body}</article>`;
-  const lessonDetails = `<details class="platform-current-plan-details"><summary>View Lesson Details and Live Status</summary><div class="platform-current-plan-grid">${card("activities", "Assigned activities", `<p class="platform-current-plan-status">${uniqueResources.length ? uniqueResources.map((item) => escapeHtml(item.title)).join(" • ") : "Not set"}</p>`, "platform-current-plan-textured", "Edit", uniqueResources.length > 0)}${card("access", "Students can work in", `<p class="platform-current-plan-status">${access.length ? access.map(escapeHtml).join(" • ") : "Not set"}</p>`, "platform-current-plan-textured", "Edit", access.length > 0)}${card("message", "Current message", `<p class="platform-current-plan-status">${memo.text ? escapeHtml(memo.text) : "Not set"}</p>`, "platform-current-plan-textured", "Edit", Boolean(memo.text))}${card("whiteboard", "Latest whiteboard", `${latestBoard ? `<img src="${escapeHtml(latestBoard.displayImage || latestBoard.image)}" alt="Thumbnail of ${escapeHtml(latestBoard.title)}"><p>${escapeHtml(latestBoard.title)} · ${new Date(latestBoard.savedAt).toLocaleDateString()}</p>` : `<p>No saved whiteboard history yet.</p>`}`, "platform-current-plan-whiteboard platform-current-plan-textured")}${card("voice", "Live Voice Meter", liveVoiceBody, "platform-current-plan-live-voice-card", "History", voiceIsOn)}</div></details>`;
-  return `<div id="teacher-live-lesson-dashboard" class="platform-current-class-plan-stack"><section class="platform-current-class-plan platform-current-class-plan-compact" aria-label="Run today’s class controls">${lessonDetails}${presentationToolControls}<div class="platform-current-plan-featured">${card("timer", "Today’s Class Timer", timerBody, "platform-current-plan-timer-card", "Edit Schedule", timer.status === LESSON_TIMER_STATES.RUNNING || timer.status === LESSON_TIMER_STATES.PAUSED, "open-class-schedule-quick")}</div><div class="platform-current-plan-modal" data-current-plan-modal data-current-class-id="${escapeHtml(classId)}" data-current-teacher-id="${escapeHtml(teacherId)}" hidden><div class="platform-current-plan-modal-backdrop" data-action="close-current-plan-editor"></div><section role="dialog" aria-modal="true" aria-labelledby="current-plan-editor-title"><header><h3 id="current-plan-editor-title">Quick edit</h3><button type="button" data-action="close-current-plan-editor" aria-label="Close quick editor">×</button></header><div data-current-plan-editor-content></div><button class="platform-return-current-plan" type="button" data-action="return-current-plan">Return to Today’s Class Plan</button></section></div></section></div>`;
+  const lessonDetails = `<details class="platform-current-plan-details"${detailsOpen ? " open" : ""}><summary>Lesson Details and Live Status</summary><div class="platform-current-plan-grid">${card("activities", "Assigned activities", `<p class="platform-current-plan-status">${uniqueResources.length ? uniqueResources.map((item) => escapeHtml(item.title)).join(" • ") : "Not set"}</p>`, "platform-current-plan-textured", "Edit", uniqueResources.length > 0)}${card("access", "Students can work in", `<p class="platform-current-plan-status">${access.length ? access.map(escapeHtml).join(" • ") : "Not set"}</p>`, "platform-current-plan-textured", "Edit", access.length > 0)}${card("message", "Current message", `<p class="platform-current-plan-status">${memo.text ? escapeHtml(memo.text) : "Not set"}</p>`, "platform-current-plan-textured", "Edit", Boolean(memo.text))}${card("whiteboard", "Latest whiteboard", `${latestBoard ? `<img src="${escapeHtml(latestBoard.displayImage || latestBoard.image)}" alt="Thumbnail of ${escapeHtml(latestBoard.title)}"><p>${escapeHtml(latestBoard.title)} · ${new Date(latestBoard.savedAt).toLocaleDateString()}</p>` : `<p>No saved whiteboard history yet.</p>`}`, "platform-current-plan-whiteboard platform-current-plan-textured")}</div></details>`;
+  return `<div id="teacher-live-lesson-dashboard" class="platform-current-class-plan-stack"><section class="platform-current-class-plan platform-current-class-plan-compact" aria-label="Run today’s class controls">${lessonDetails}${presentationToolControls}<div class="platform-current-plan-featured platform-current-plan-grid">${card("timer", "Today’s Class Timer", timerBody, "platform-current-plan-timer-card", "Edit Schedule", timer.status === LESSON_TIMER_STATES.RUNNING || timer.status === LESSON_TIMER_STATES.PAUSED, "open-class-schedule-quick")}${card("voice", "Live Voice Meter", liveVoiceBody, "platform-current-plan-live-voice-card", "History", voiceIsOn)}</div><div class="platform-current-plan-modal" data-current-plan-modal data-current-class-id="${escapeHtml(classId)}" data-current-teacher-id="${escapeHtml(teacherId)}" hidden><div class="platform-current-plan-modal-backdrop" data-action="close-current-plan-editor"></div><section role="dialog" aria-modal="true" aria-labelledby="current-plan-editor-title"><header><h3 id="current-plan-editor-title">Quick edit</h3><button type="button" data-action="close-current-plan-editor" aria-label="Close quick editor">×</button></header><div data-current-plan-editor-content></div><button class="platform-return-current-plan" type="button" data-action="return-current-plan">Return to Today’s Class Plan</button></section></div></section></div>`;
 }
 
 function currentClassPlanEditorMarkup(category, classId, teacherId) {
@@ -980,7 +980,9 @@ function refreshCurrentClassPlan() {
   const current = document.querySelector(".platform-current-class-plan-stack");
   const state = session.read();
   const classId = currentTeacherClass(state.teacherId)?.id;
-  if (current && classId) current.outerHTML = currentClassPlanMarkup(classId, state.teacherId);
+  if (current && classId) current.outerHTML = currentClassPlanMarkup(classId, state.teacherId, {
+    detailsOpen: current.querySelector(".platform-current-plan-details").open,
+  });
 }
 
 function closeCurrentClassPlanEditor() {
@@ -1468,7 +1470,7 @@ function activityDirectionsTeacherMarkup(classId) {
     <span class="platform-lesson-drag" draggable="true" data-lesson-drag role="img" aria-label="Drag to reorder. For keyboard reordering, use Move Up or Move Down in More." title="Drag to reorder"></span>
     <div><span class="platform-direction-number">${index + 1}</span><span class="platform-direction-status">${card.status === "released" ? "Visible to students" : "Draft — teacher only"}</span></div>
     <h4>${escapeHtml(card.title)} ${starred.has(card.id) ? '<span class="platform-lesson-priority">★ Must Do</span>' : ""}</h4><p>${escapeHtml(card.directions)}</p>${directionMediaMarkup(card)}
-    <div class="platform-direction-actions"><button type="button" data-action="star-direction-card" data-direction-id="${escapeHtml(card.id)}" aria-pressed="${starred.has(card.id)}">★ Must Do</button><button type="button" data-action="edit-direction-card" data-direction-id="${escapeHtml(card.id)}"><strong>Edit</strong></button>${card.status === "released" ? `<button type="button" data-action="withdraw-direction-card" title="Hide from students and keep as a draft" data-direction-id="${escapeHtml(card.id)}">Withdraw</button>` : `<button type="button" data-action="release-direction-card" data-direction-id="${escapeHtml(card.id)}">Release</button>`}<details class="platform-direction-more"><summary>More</summary><div><button type="button" data-action="duplicate-direction-card" data-direction-id="${escapeHtml(card.id)}">Duplicate</button><button type="button" data-action="move-direction-card" data-direction-id="${escapeHtml(card.id)}" data-direction-offset="-1"${index === 0 ? " disabled" : ""}>Move Up</button><button type="button" data-action="move-direction-card" data-direction-id="${escapeHtml(card.id)}" data-direction-offset="1"${index === state.cards.length - 1 ? " disabled" : ""}>Move Down</button><button type="button" data-action="remove-direction-card" title="Remove this lesson card from the list" data-direction-id="${escapeHtml(card.id)}">Delete</button></div></details></div>
+    <div class="platform-direction-actions"><button type="button" data-action="star-direction-card" data-direction-id="${escapeHtml(card.id)}" aria-pressed="${starred.has(card.id)}">★ Must Do</button><button type="button" data-action="edit-direction-card" data-direction-id="${escapeHtml(card.id)}"><strong>Edit</strong></button>${card.status === "released" ? `<button type="button" data-action="withdraw-direction-card" title="Hide from students and keep as a draft" data-direction-id="${escapeHtml(card.id)}">Withdraw from student view</button>` : `<button type="button" data-action="release-direction-card" data-direction-id="${escapeHtml(card.id)}">Release</button>`}<details class="platform-direction-more"><summary>More</summary><div><button type="button" data-action="duplicate-direction-card" data-direction-id="${escapeHtml(card.id)}">Duplicate</button><button type="button" data-action="move-direction-card" data-direction-id="${escapeHtml(card.id)}" data-direction-offset="-1"${index === 0 ? " disabled" : ""}>Move Up</button><button type="button" data-action="move-direction-card" data-direction-id="${escapeHtml(card.id)}" data-direction-offset="1"${index === state.cards.length - 1 ? " disabled" : ""}>Move Down</button><button type="button" data-action="remove-direction-card" title="Remove this lesson card from the list" data-direction-id="${escapeHtml(card.id)}">Delete</button></div></details></div>
     <div class="platform-direction-actions">${lessonAssignmentControls(card, "google")}${lessonAssignmentControls(card, "whiteboard")}</div>
   </article>`).join("");
   return `<section class="platform-command-card platform-activity-directions platform-visual-zone platform-zone-create" data-activity-directions-teacher aria-labelledby="activity-directions-title">
@@ -3311,9 +3313,62 @@ function showTodaysStudentPreview() {
   dialog.showModal();
 }
 
+function setTeacherStudentWorkView(view) {
+  const section = document.getElementById("teacher-mission-data");
+  if (!section) return;
+  section.querySelectorAll("[data-work-view]").forEach((button) =>
+    button.setAttribute("aria-expanded", String(button.dataset.workView === view)));
+  section.querySelectorAll("[data-work-panel]").forEach((panel) => {
+    panel.hidden = panel.dataset.workPanel !== view;
+  });
+  const whiteboards = section.querySelector("[data-whiteboard-assignments]");
+  if (view === "whiteboards") {
+    if (!whiteboards.dataset.assignmentsLoaded) whiteboards.querySelector('[data-action="whiteboard-list-assignments"]').click();
+  } else {
+    whiteboards.querySelector("[data-whiteboard-review]:not([hidden]) [data-close-whiteboard-review]")?.click();
+  }
+  if (view === "google") {
+    const panel = section.querySelector("[data-teacher-google-assignments]");
+    if (panel.open) panel.querySelector('[data-action="refresh-google-assignment-activity"]').click();
+    else panel.open = true;
+  } else closeGoogleAssignmentPreview();
+}
+
+function teacherStudentWorkMarkup(classId, className) {
+  if (!classId) return "";
+  const activity = currentEvidenceActivity();
+  return `<section id="teacher-mission-data" aria-labelledby="teacher-student-work-title">
+        <h3 id="teacher-student-work-title" tabindex="-1">Review Student Work</h3>
+        <div class="platform-actions platform-student-work-views" role="group" aria-label="Student work views">
+          ${[["evidence", "Student Evidence"], ["whiteboards", "Whiteboard Assignments"], ["google", "Google Assignments"]].map(([view, title]) =>
+            `<button type="button" data-action="select-student-work-view" data-work-view="${view}" aria-controls="teacher-work-view-${view}" aria-expanded="false">${title}</button>`).join("")}
+        </div>
+        <div id="teacher-work-view-evidence" data-work-panel="evidence" hidden>
+          <form data-form="teacher-evidence-activity">
+        <label>Activity label for new evidence<input name="activity" maxlength="100" value="${escapeHtml(activity)}" placeholder="Example: Ecosystem Evolution" aria-describedby="teacher-evidence-activity-help"></label>
+        <p id="teacher-evidence-activity-help">New evidence from this class will use this label.</p>
+        <button type="submit">Save Label</button>
+        <p data-mission-settings-status role="status"></p>
+          </form>
+          ${missionWorkReviewMarkup(classId)}
+        </div>
+        <div id="teacher-work-view-whiteboards" data-work-panel="whiteboards" hidden>
+          <section data-whiteboard-assignments data-class-id="${escapeHtml(classId)}" aria-label="Whiteboard assignments">
+            <div class="platform-whiteboard-assignment-actions">
+              <label>Assignment<select data-whiteboard-assignment-picker disabled><option value="">Choose an assignment</option></select></label>
+              <button type="button" data-action="whiteboard-review-assignment" disabled>Review Class Work</button>
+              <button type="button" data-action="whiteboard-list-assignments">Refresh Whiteboard Assignments</button>
+            </div>
+            <p data-whiteboard-assignment-status role="status"></p>
+            <section data-whiteboard-review hidden aria-label="Whiteboard class work"></section>
+          </section>
+        </div>
+        <div id="teacher-work-view-google" data-work-panel="google" hidden>${teacherGoogleAssignmentsMarkup(classId, className)}</div>
+      </section>`;
+}
+
 function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBank, className, tools) {
   if (!classId) return "<p>Select a class to plan its mission.</p>";
-  const activity = currentEvidenceActivity();
   const steps = activityDirections.releasedForStudents(classId);
   const progress = missionWorkspaceByClass.get(classId)?.progress;
   const required = weeklyReflections.requirement(classId);
@@ -3330,32 +3385,7 @@ function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBa
     </section>
     <section class="platform-teacher-mission-step" id="teacher-mission-evidence" data-mission-step="3" aria-labelledby="teacher-mission-evidence-title">
       ${teacherMissionStepHeading(2)}
-      <form data-form="teacher-evidence-activity">
-        <label>Activity label for new evidence<input name="activity" maxlength="100" value="${escapeHtml(activity)}" placeholder="Example: Ecosystem Evolution" aria-describedby="teacher-evidence-activity-help"></label>
-        <p id="teacher-evidence-activity-help">New evidence from this class will use this label.</p>
-        <button type="submit">Save Label</button>
-        <p data-mission-settings-status role="status"></p>
-      </form>
-      <section id="teacher-mission-data" aria-labelledby="teacher-student-work-title">
-        <h3 id="teacher-student-work-title" tabindex="-1">Student Evidence</h3>
-        ${classId ? `<div class="platform-actions platform-student-work-views" role="group" aria-label="Student work views">
-          ${[["evidence", "Student Evidence"], ["whiteboards", "Whiteboard Assignments"], ["google", "Google Assignments"]].map(([view, title]) =>
-            `<button type="button" data-action="select-student-work-view" data-work-view="${view}" aria-controls="teacher-work-view-${view}" aria-pressed="${view === "evidence"}">${title}</button>`).join("")}
-        </div>` : ""}
-        <div id="teacher-work-view-evidence" data-work-panel="evidence">${missionWorkReviewMarkup(classId)}</div>
-        ${classId ? `<div id="teacher-work-view-whiteboards" data-work-panel="whiteboards" hidden>
-          <section data-whiteboard-assignments data-class-id="${escapeHtml(classId)}" aria-label="Whiteboard assignments">
-            <div class="platform-whiteboard-assignment-actions">
-              <label>Assignment<select data-whiteboard-assignment-picker disabled><option value="">Choose an assignment</option></select></label>
-              <button type="button" data-action="whiteboard-review-assignment" disabled>Review Class Work</button>
-              <button type="button" data-action="whiteboard-list-assignments">Refresh Whiteboard Assignments</button>
-            </div>
-            <p data-whiteboard-assignment-status role="status"></p>
-            <section data-whiteboard-review hidden aria-label="Whiteboard class work"></section>
-          </section>
-        </div>
-        <div id="teacher-work-view-google" data-work-panel="google" hidden>${teacherGoogleAssignmentsMarkup(classId, className)}</div>` : ""}
-      </section>
+      <button type="button" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-data">View Student Evidence</button>
     </section>
     <section class="platform-teacher-mission-step" id="teacher-mission-captains-log" data-optional-dashboard-section${tools.reflection ? "" : " hidden"} data-mission-step="4" aria-labelledby="teacher-mission-captains-log-title">
       ${teacherMissionStepHeading(3)}
@@ -3429,14 +3459,16 @@ function teacherDashboardView(state) {
               <button class="platform-set-todays-plan" type="button" data-action="open-class-readiness" data-readiness-focus="mission"><i aria-hidden="true">${planReady ? "✓" : "!"}</i> ${planReady ? `Review Today’s Plan${classSetupProfiles.profile(classRecord?.id)?.planningWindow?.label ? ` · ${escapeHtml(classSetupProfiles.profile(classRecord?.id).planningWindow.label)}` : ""}` : "Set Today’s Plan"}</button>
             </div>
             <button class="platform-button" type="button" data-action="open-whiteboard">Open Whiteboard</button>
-            ${classRecord ? `<a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-data">View Student Evidence</a>
-            <a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-google-assignments">Google Assignments</a>` : ""}
 
           ${classRecord ? classroomStudentPreviewMarkup() : ""}
             ${PINNABLE_CLASSROOM_TOOLS.filter(([key]) => key !== "whiteboard" && classroomTools[key] && (key !== "savedMessages" || !classroomTools.message))
               .map(([, label, action]) => `<button type="button" data-action="${action}">${label}</button>`).join("")}
             ${classroomTools.timer || classroomTools.message ? '<button class="platform-start-classroom-display" type="button" data-action="open-classroom-presentation-window">Start Classroom Display</button>' : ""}
           </div>
+          <section class="platform-live-lesson-hub" aria-label="Live Lesson Dashboard">
+            ${currentClassPlanMarkup(classRecord?.id, state.teacherId)}
+            ${teacherStudentWorkMarkup(classRecord?.id, className)}
+          </section>
           ${classroomTools.message ? `<details class="platform-classroom-tools-chooser">
             <summary>Classroom Display Messages</summary>
             <p>These messages appear on your smartboard or projector.</p>
@@ -3465,11 +3497,7 @@ function teacherDashboardView(state) {
             <a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-sharing">Choose What to Share With Other Classes</a>
             <button class="platform-return-current-plan" type="button" data-action="return-to-current-class-plan">Return to Today’s Class Plan</button>
           </section>
-          <details class="platform-classroom-tools-chooser" id="teacher-extra-controls"${classroomTools.timer ? " open" : ""}>
-            <summary>${classroomTools.timer ? "Class Timer &amp; More Tools" : "More Classroom Tools"}</summary>
-            ${currentClassPlanMarkup(classRecord?.id, state.teacherId)}
-            <a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview Student View — No Code</a>
-          </details>
+          <a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview Student View — No Code</a>
         </section>
         <div data-class-schedule-storage hidden>${classTimerScheduleMarkup(classRecord?.id, { showBackToToday: false })}</div>
         <div class="platform-today-primary-grid" id="teacher-today-tools">
@@ -9620,25 +9648,13 @@ async function handleClick(event) {
     return;
   }
   if (action.dataset.action === "select-student-work-view") {
-    const section = action.closest("#teacher-mission-data");
-    const view = action.dataset.workView;
-    section.querySelectorAll("[data-work-view]").forEach((button) =>
-      button.setAttribute("aria-pressed", String(button === action)));
-    section.querySelectorAll("[data-work-panel]").forEach((panel) => {
-      panel.hidden = panel.dataset.workPanel !== view;
-    });
-    const whiteboards = section.querySelector("[data-whiteboard-assignments]");
-    if (view === "whiteboards") {
-      if (!whiteboards.dataset.assignmentsLoaded) whiteboards.querySelector('[data-action="whiteboard-list-assignments"]').click();
-    } else {
-      const gallery = whiteboards.querySelector("[data-whiteboard-review]:not([hidden])");
-      gallery?.querySelector("[data-close-whiteboard-review]")?.click();
+    const opening = action.getAttribute("aria-expanded") !== "true";
+    setTeacherStudentWorkView(opening ? action.dataset.workView : "");
+    if (opening && action.dataset.workView === "evidence") {
+      const review = document.querySelector("[data-mission-work-review]");
+      const loaded = missionWorkspaceByClass.get(review.dataset.classId);
+      if (!loaded?.work || loaded.filter !== "evidence") review.querySelector('[data-kind="evidence"]').click();
     }
-    if (view === "google") {
-      const panel = section.querySelector("[data-teacher-google-assignments]");
-      if (panel.open) panel.querySelector('[data-action="refresh-google-assignment-activity"]').click();
-      else panel.open = true;
-    } else closeGoogleAssignmentPreview();
     return;
   }
   if (["load-mission-data", "open-mission-work"].includes(action.dataset.action)) {
@@ -9648,7 +9664,7 @@ async function handleClick(event) {
     const status = review.querySelector("[data-mission-work-status]");
     const detail = action.closest("li")?.querySelector("[data-mission-inline-detail]") ?? review.querySelector("[data-mission-work-detail]");
     if (action.hasAttribute("data-jump-to-data")) {
-      document.querySelector('[data-work-view="evidence"]')?.click();
+      setTeacherStudentWorkView("evidence");
       review.scrollIntoView({ behavior: "smooth", block: "start" });
       review.querySelector("h3")?.focus({ preventScroll: true });
       review.classList.add("is-highlighted");
@@ -10465,8 +10481,10 @@ function render() {
   window.requestAnimationFrame(() => {
     const scrollTarget = pendingScrollTarget ? document.querySelector(`#${pendingScrollTarget}`) : null;
     if (scrollTarget) {
-      if (scrollTarget.id === "teacher-google-assignments") {
-        document.querySelector('[data-work-view="google"]')?.click();
+      if (scrollTarget.id === "teacher-google-assignments") setTeacherStudentWorkView("google");
+      if (scrollTarget.id === "teacher-mission-data") {
+        const button = scrollTarget.querySelector('[data-work-view="evidence"]');
+        if (button?.getAttribute("aria-expanded") !== "true") button?.click();
       }
       if (scrollTarget.matches("[data-optional-dashboard-section]")) scrollTarget.hidden = false;
       if (scrollTarget instanceof HTMLDetailsElement) scrollTarget.open = true;
