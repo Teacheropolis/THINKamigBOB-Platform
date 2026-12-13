@@ -2808,8 +2808,9 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
   scroll-margin-top: 1rem;
 }
 
-#teacher-mission-data.is-highlighted {
-  border-color: #7832ce;
+#teacher-mission-data [data-mission-work-review].is-highlighted {
+  outline: 2px solid #7832ce;
+  outline-offset: .25rem;
 }
 
 .platform-mission-work-list {
@@ -3975,4 +3976,13 @@ strong[data-current-class-code],
   height: .3rem;
   margin: .45rem auto 0;
   border-block: 2px solid white;
+}
+
+.platform-student-work-views {
+  margin-block: .5rem 1rem;
+}
+
+.platform-student-work-views button[aria-pressed="true"] {
+  background: var(--platform-ink, #153955);
+  color: #fff;
 }

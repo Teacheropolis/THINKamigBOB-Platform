@@ -111,11 +111,22 @@ export async function classroomMissionWorkspace({ db, bucket, repository, sessio
     const statement = session.role === "student"
       ? reader.prepare(`SELECT title, project_url || resource_query AS url FROM platform_google_assignments
           WHERE class_id = ?1 AND student_id = ?2 ORDER BY assigned_at DESC, project_url LIMIT 20`).bind(classId, session.id)
-      : reader.prepare(`SELECT a.title, a.project_url || a.resource_query AS url, s.display_label AS student
+      : reader.prepare(`SELECT a.title, a.project_url || a.resource_query AS url, s.display_label AS student, a.last_opened_at AS lastOpenedAt
           FROM platform_google_assignments a JOIN platform_student_entries s ON s.student_id = a.student_id AND s.class_id = a.class_id
           WHERE a.class_id = ?1 AND s.status = 'active' ORDER BY a.assigned_at DESC, a.project_url LIMIT 40`).bind(classId);
     const { results } = await statement.all();
     return { assignments: results };
+  }
+
+  if (method === "POST" && session.role === "student" && input?.kind === "open-google-assignment") {
+    const project = googleAssignmentUrl(input.url).split("?")[0];
+    if (!project) failure("invalid-google-assignment");
+    const result = await db.prepare(`UPDATE platform_google_assignments
+      SET last_opened_at = MAX(COALESCE(last_opened_at, 0), ?4)
+      WHERE class_id = ?1 AND student_id = ?2 AND project_url = ?3`)
+      .bind(classId, session.id, project, now).run();
+    if (!result.meta?.changes) failure("google-assignment-not-found", 404);
+    return { saved: true };
   }
 
   if (method === "POST" && session.role === "teacher" && input?.kind === "google-assignment-batch") {

@@ -16,6 +16,7 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
       INSERT INTO platform_student_entries VALUES ('amy', 'one', 'Amy', 'active'), ('bo', 'one', 'Bo', 'active'), ('cy', 'two', 'Cy', 'active');`);
     sql.exec(readFileSync(new URL("../../platform/integrations/cloudflare/auth-migrations/0009_classroom_mission_workspace.sql", import.meta.url), "utf8"));
     sql.exec(readFileSync(new URL("../../platform/integrations/cloudflare/auth-migrations/0014_classroom_google_assignments.sql", import.meta.url), "utf8"));
+    sql.exec(readFileSync(new URL("../../platform/integrations/cloudflare/auth-migrations/0016_google_assignment_last_opened.sql", import.meta.url), "utf8"));
     const db = {
       prepare(statement) {
         const prepared = sql.prepare(statement);
@@ -33,8 +34,8 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     const amy = { role: "student", id: "amy", classId: "one" }, cy = { role: "student", id: "cy", classId: "two" };
     const now = Date.UTC(2026, 11, 7, 13);
     const repository = { teacherOwnsClass: async ({ teacherId, classId }) => teacherId === "owner" && classId === "one" };
-    const request = (session, query = {}, input = null) => classroomMissionWorkspace({
-      db, repository, session, method: input ? "POST" : "GET", query: new URLSearchParams(query), input, now,
+    const request = (session, query = {}, input = null, requestTime = now) => classroomMissionWorkspace({
+      db, repository, session, method: input ? "POST" : "GET", query: new URLSearchParams(query), input, now: requestTime,
     });
     sql.exec(readFileSync(new URL("../../platform/integrations/cloudflare/auth-migrations/0015_whiteboard_assignments.sql", import.meta.url), "utf8"));
     const template = { title: "My Build", objects: [] };
@@ -214,6 +215,19 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     assert.equal(ownAssignments.assignments.length, 1);
     assert.equal(ownAssignments.assignments[0].url, "https://docs.google.com/presentation/d/amy-copy/edit?resourcekey=keyA");
     assert.equal((await request(owner, { kind: "google-assignments", classId: "one" })).assignments[0].student, "Amy");
+    const teacherView = async () => (await request(owner, { kind: "google-assignments", classId: "one" })).assignments;
+    assert.equal((await teacherView())[0].lastOpenedAt, null);
+    const openAssignment = { kind: "open-google-assignment", url: assigned.url, classId: "two", studentId: "bo" };
+    await assert.rejects(() => request(cy, {}, openAssignment), { status: 404 });
+    await assert.rejects(() => request(bo, {}, openAssignment), { status: 404 });
+    await assert.rejects(() => request(amy, {}, { ...openAssignment, url: "https://example.com/file" }), { status: 400 });
+    assert.equal((await teacherView())[0].lastOpenedAt, null);
+    await request(amy, {}, openAssignment, now + 2000);
+    await request(amy, {}, openAssignment, now + 1000);
+    assert.equal((await teacherView())[0].lastOpenedAt, now + 2000);
+    await request(amy, {}, openAssignment, now + 3000);
+    assert.equal((await teacherView())[0].lastOpenedAt, now + 3000);
+    assert.ok(!("lastOpenedAt" in (await request(amy, { kind: "google-assignments" })).assignments[0]));
     const batch = { kind: "google-assignment-batch", classId: "one", title: "Engineering notes", rows: [
       { studentId: "amy", url: "https://docs.google.com/document/d/amy-notes/edit" },
       { studentId: "bo", url: "https://docs.google.com/document/d/bo-notes/edit" },

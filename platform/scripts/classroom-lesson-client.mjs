@@ -26,6 +26,7 @@ export function createClassroomLessonClient({ serviceOrigin = "", fetchImpl = fe
       const endpoint = value.kind === "whiteboard-assignments" ? `${workspace}?kind=whiteboard-assignments` : workspace;
       return requestJson(fetchImpl, endpoint, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(value),
+        keepalive: value.kind === "open-google-assignment",
       }).catch(() => ({ ok: false }));
     },
     saveStep({ classId, step }) {

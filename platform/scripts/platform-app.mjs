@@ -282,7 +282,7 @@ function studentGoogleAssignmentsMarkup(state) {
   return `<section class="platform-student-assigned-projects" data-student-google-assignments${assignments.length ? "" : " hidden"}>
     <h3>My Assigned Google Files</h3>
     <ul>${assignments.map(({ title, url }) =>
-      `<li><strong>${escapeHtml(title)}</strong> <a href="${escapeHtml(googleAssignmentUrl(url))}" target="_blank" rel="noopener noreferrer">Open My Assignment</a></li>`).join("")}</ul>
+      `<li><strong>${escapeHtml(title)}</strong> <a href="${escapeHtml(googleAssignmentUrl(url))}" target="_blank" rel="noopener noreferrer" data-open-google-assignment>Open My Assignment</a></li>`).join("")}</ul>
   </section>`;
 }
 
@@ -461,7 +461,7 @@ window.addEventListener("beforeunload", (event) => {
   event.preventDefault();
   event.returnValue = "";
 });
-let whiteboardClassReviewObserver;
+const whiteboardClassReviewObservers = new WeakMap();
 let whiteboardUndoStack = [];
 let whiteboardRedoStack = [];
 let whiteboardDrawing = null;
@@ -2935,6 +2935,7 @@ function teacherGoogleAssignmentsMarkup(classId, className) {
     </form>
     </details>
     <p data-google-assignment-status role="status"></p>
+    <button type="button" data-action="refresh-google-assignment-activity" hidden>Refresh Assignment Activity</button>
     <div data-teacher-google-assignment-list></div>
   </details>`;
 }
@@ -2963,12 +2964,17 @@ async function loadTeacherGoogleAssignments(panel) {
   const result = await classroomLesson.workspace({ classId: panel.dataset.classId, kind: "google-assignments" });
   if (!panel.isConnected || !result.ok) return false;
   const list = panel.querySelector("[data-teacher-google-assignment-list]");
-  list.innerHTML = result.assignments.length ? `<ul>${result.assignments.map(({ title, url, student }) => {
+  list.innerHTML = result.assignments.length ? `<ul>${result.assignments.map(({ title, url, student, lastOpenedAt }) => {
     const file = googleAssignmentUrl(url);
     if (!file) return "";
     const fileId = new URL(file).pathname.split("/")[3];
     const canPreviewPages = /^https:\/\/docs\.google\.com\/(document|presentation)\//.test(file);
+    const opened = new Date(lastOpenedAt);
+    const activity = Number.isFinite(lastOpenedAt) && Number.isFinite(opened.getTime())
+      ? `Last opened from THINKamigBOB <time datetime="${opened.toISOString()}">${escapeHtml(opened.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }))}</time>`
+      : lastOpenedAt === null ? "No opens from THINKamigBOB recorded" : "Open activity unavailable";
     return `<li><strong>${escapeHtml(student)}</strong> · ${escapeHtml(title)}
+      <div>${activity}</div>
       <a href="${escapeHtml(file)}" target="_blank" rel="noopener noreferrer">Open in Google</a>
       ${canPreviewPages ? `<button type="button" data-action="preview-google-assignment" data-file-id="${escapeHtml(fileId)}">Load or Refresh Pages</button>` : ""}
       <div data-google-assignment-preview></div></li>`;
@@ -2982,7 +2988,7 @@ function missionWorkReviewMarkup(classId) {
   const required = weeklyReflections.requirement(classId);
   const remaining = progress?.filter((student) => student.completed < required) ?? [];
   const kind = state?.filter === "captains-log" ? "captains-log" : "evidence";
-  return `<section id="teacher-mission-data" data-mission-work-review data-class-id="${escapeHtml(classId)}" aria-labelledby="teacher-mission-data-title">
+  return `<section data-mission-work-review data-class-id="${escapeHtml(classId)}" aria-labelledby="teacher-mission-data-title">
     <h3 id="teacher-mission-data-title" tabindex="-1">Student Evidence &amp; Captain’s Log Data</h3>
     <div class="platform-actions">
       <button type="button" data-action="load-mission-data" data-kind="evidence" aria-pressed="${kind === "evidence"}">Evidence</button>
@@ -3280,8 +3286,26 @@ function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBa
         <button type="submit">Save Activity</button>
         <p data-mission-settings-status role="status"></p>
       </form>
-      ${teacherGoogleAssignmentsMarkup(classId, className)}
-      ${missionWorkReviewMarkup(classId)}
+      <section id="teacher-mission-data" aria-labelledby="teacher-student-work-title">
+        <h3 id="teacher-student-work-title" tabindex="-1">Student Evidence</h3>
+        ${classId ? `<div class="platform-actions platform-student-work-views" role="group" aria-label="Student work views">
+          ${[["evidence", "Student Evidence"], ["whiteboards", "Whiteboard Assignments"], ["google", "Google Assignments"]].map(([view, title]) =>
+            `<button type="button" data-action="select-student-work-view" data-work-view="${view}" aria-controls="teacher-work-view-${view}" aria-pressed="${view === "evidence"}">${title}</button>`).join("")}
+        </div>` : ""}
+        <div id="teacher-work-view-evidence" data-work-panel="evidence">${missionWorkReviewMarkup(classId)}</div>
+        ${classId ? `<div id="teacher-work-view-whiteboards" data-work-panel="whiteboards" hidden>
+          <section data-whiteboard-assignments data-class-id="${escapeHtml(classId)}" aria-label="Whiteboard assignments">
+            <div class="platform-whiteboard-assignment-actions">
+              <label>Assignment<select data-whiteboard-assignment-picker disabled><option value="">Choose an assignment</option></select></label>
+              <button type="button" data-action="whiteboard-review-assignment" disabled>Review Class Work</button>
+              <button type="button" data-action="whiteboard-list-assignments">Refresh Whiteboard Assignments</button>
+            </div>
+            <p data-whiteboard-assignment-status role="status"></p>
+            <section data-whiteboard-review hidden aria-label="Whiteboard class work"></section>
+          </section>
+        </div>
+        <div id="teacher-work-view-google" data-work-panel="google" hidden>${teacherGoogleAssignmentsMarkup(classId, className)}</div>` : ""}
+      </section>
     </section>
     <section class="platform-teacher-mission-step" id="teacher-mission-captains-log" data-optional-dashboard-section${tools.reflection ? "" : " hidden"} data-mission-step="4" aria-labelledby="teacher-mission-captains-log-title">
       ${teacherMissionStepHeading(3)}
@@ -3354,6 +3378,7 @@ function teacherDashboardView(state) {
             <div class="platform-lesson-readiness-items">
               <button class="platform-set-todays-plan" type="button" data-action="open-class-readiness" data-readiness-focus="mission"><i aria-hidden="true">${planReady ? "✓" : "!"}</i> ${planReady ? `Review Today’s Plan${classSetupProfiles.profile(classRecord?.id)?.planningWindow?.label ? ` · ${escapeHtml(classSetupProfiles.profile(classRecord?.id).planningWindow.label)}` : ""}` : "Set Today’s Plan"}</button>
             </div>
+            <button class="platform-button" type="button" data-action="open-whiteboard">Open Whiteboard</button>
             ${classRecord ? `<a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-data">View Student Evidence</a>
             <a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-google-assignments">Google Assignments</a>` : ""}
 
@@ -6232,8 +6257,7 @@ async function drawWhiteboardReviewPage(canvas, page) {
 }
 
 function showWhiteboardClassReview(panel, assignmentId, { title, pages, students }) {
-  const review = panel.closest("#platform-classroom-whiteboard").querySelector("[data-whiteboard-review]");
-  const display = review.closest("#platform-classroom-whiteboard");
+  const review = (panel.closest("#platform-classroom-whiteboard") ?? panel).querySelector("[data-whiteboard-review]");
   const classId = panel.dataset.classId;
   review.hidden = false;
   review.innerHTML = `<header><h3>${escapeHtml(title)} · Class Work</h3><button type="button" data-close-whiteboard-review>Close Class Work</button></header>
@@ -6263,7 +6287,7 @@ function showWhiteboardClassReview(panel, assignmentId, { title, pages, students
   let refreshing = false;
   const refreshMessage = review.querySelector("[data-whiteboard-review-refresh-status]");
   const refreshButton = review.querySelector("[data-refresh-whiteboard-review]");
-  const active = () => !disposed && review.isConnected && !review.hidden && !display.hidden;
+  const active = () => !disposed && review.isConnected && !review.closest("[hidden]");
   const observer = new IntersectionObserver((entries) => {
     for (const { target, isIntersecting } of entries) {
       if (isIntersecting) {
@@ -6331,7 +6355,7 @@ function showWhiteboardClassReview(panel, assignmentId, { title, pages, students
     if (event.target.closest("[data-close-whiteboard-review]")) {
       disconnect();
       review.hidden = true;
-      panel.querySelector('[data-action="whiteboard-review-assignment"]')?.focus();
+      if (!panel.closest("[hidden]")) panel.querySelector('[data-action="whiteboard-review-assignment"]')?.focus();
       return;
     }
     if (event.target.closest("[data-refresh-whiteboard-review]")) { await refreshThumbnails(true); return; }
@@ -8962,7 +8986,7 @@ async function handleClick(event) {
     return;
   }
   if (action.dataset.action === "whiteboard-header-assignments") {
-    const panel = document.querySelector("[data-whiteboard-assignments]");
+    const panel = document.querySelector("#platform-classroom-whiteboard [data-whiteboard-assignments]");
     if (!panel) return;
     whiteboardControlsHidden = false;
     applyWhiteboardControlsLayout({ resizeCanvas: true });
@@ -8992,7 +9016,7 @@ async function handleClick(event) {
       display.hidden = true;
       const review = display.querySelector("[data-whiteboard-review]");
       if (review) review.hidden = true;
-      whiteboardClassReviewObserver?.disconnect();
+      whiteboardClassReviewObservers.get(display.querySelector("[data-whiteboard-assignments]"))?.disconnect();
     }
     whiteboardDisplayTrigger?.focus();
     whiteboardDisplayTrigger = null;
@@ -9163,6 +9187,7 @@ async function handleClick(event) {
     const reviewing = action.dataset.action === "whiteboard-review-assignment";
     const reviewButton = panel.querySelector('[data-action="whiteboard-review-assignment"]');
     const assignmentId = picker.value;
+    if (action.disabled) return;
     if (!listing && !assignmentId) { status.textContent = "Choose an assignment first."; return; }
     action.disabled = true;
     status.textContent = listing ? "Loading assigned whiteboards…" : "Opening assigned whiteboard…";
@@ -9174,11 +9199,16 @@ async function handleClick(event) {
     if (!result.ok) { status.textContent = "Could not load from the classroom service. Try again."; return; }
     if (listing) {
       picker.replaceChildren(new Option("Choose an assignment", ""), ...result.assignments.map(({ title, id }) => new Option(title, id)));
-      picker.disabled = open.disabled = reviewButton.disabled = !result.assignments.length;
+      if (result.assignments.some(({ id }) => id === assignmentId)) picker.value = assignmentId;
+      picker.disabled = !result.assignments.length;
+      reviewButton.disabled = picker.disabled;
+      if (open) open.disabled = picker.disabled;
+      panel.dataset.assignmentsLoaded = "true";
       status.textContent = result.assignments.length ? "" : "No whiteboards assigned to this class yet.";
     } else if (reviewing) {
-      whiteboardClassReviewObserver?.disconnect();
-      whiteboardClassReviewObserver = showWhiteboardClassReview(panel, assignmentId, result);
+      if (panel.closest("[hidden]") || picker.value !== assignmentId) { status.textContent = ""; return; }
+      whiteboardClassReviewObservers.get(panel)?.disconnect();
+      whiteboardClassReviewObservers.set(panel, showWhiteboardClassReview(panel, assignmentId, result));
       status.textContent = "";
     } else {
       if (panel.closest("#platform-classroom-whiteboard").hidden) return;
@@ -9407,7 +9437,19 @@ async function handleClick(event) {
     importForm.querySelector('[data-action="send-google-assignment-batch"]').hidden = true;
     status.textContent = "";
     action.hidden = true;
+    panel.querySelector('[data-action="refresh-google-assignment-activity"]').hidden = false;
     await loadTeacherGoogleAssignments(panel);
+    return;
+  }
+  if (action.dataset.action === "refresh-google-assignment-activity") {
+    const panel = action.closest("[data-teacher-google-assignments]");
+    if (action.disabled) return;
+    action.disabled = true;
+    const refreshed = await loadTeacherGoogleAssignments(panel);
+    if (!panel.isConnected) return;
+    action.disabled = false;
+    panel.querySelector("[data-google-assignment-status]").textContent = refreshed
+      ? "Assignment activity refreshed." : "Couldn’t refresh assignment activity. Try again.";
     return;
   }
   if (action.dataset.action === "preview-google-assignment") {
@@ -9447,6 +9489,28 @@ async function handleClick(event) {
     });
     return;
   }
+  if (action.dataset.action === "select-student-work-view") {
+    const section = action.closest("#teacher-mission-data");
+    const view = action.dataset.workView;
+    section.querySelectorAll("[data-work-view]").forEach((button) =>
+      button.setAttribute("aria-pressed", String(button === action)));
+    section.querySelectorAll("[data-work-panel]").forEach((panel) => {
+      panel.hidden = panel.dataset.workPanel !== view;
+    });
+    const whiteboards = section.querySelector("[data-whiteboard-assignments]");
+    if (view === "whiteboards") {
+      if (!whiteboards.dataset.assignmentsLoaded) whiteboards.querySelector('[data-action="whiteboard-list-assignments"]').click();
+    } else {
+      const gallery = whiteboards.querySelector("[data-whiteboard-review]:not([hidden])");
+      gallery?.querySelector("[data-close-whiteboard-review]")?.click();
+    }
+    if (view === "google") {
+      const panel = section.querySelector("[data-teacher-google-assignments]");
+      if (panel.open) panel.querySelector('[data-action="refresh-google-assignment-activity"]').click();
+      else panel.open = true;
+    } else closeGoogleAssignmentPreview();
+    return;
+  }
   if (["load-mission-data", "open-mission-work"].includes(action.dataset.action)) {
     const state = session.read(), classId = currentTeacherClass(state.teacherId)?.id;
     const review = document.querySelector("[data-mission-work-review]");
@@ -9454,6 +9518,7 @@ async function handleClick(event) {
     const status = review.querySelector("[data-mission-work-status]");
     const detail = action.closest("li")?.querySelector("[data-mission-inline-detail]") ?? review.querySelector("[data-mission-work-detail]");
     if (action.hasAttribute("data-jump-to-data")) {
+      document.querySelector('[data-work-view="evidence"]')?.click();
       review.scrollIntoView({ behavior: "smooth", block: "start" });
       review.querySelector("h3")?.focus({ preventScroll: true });
       review.classList.add("is-highlighted");
@@ -10270,6 +10335,9 @@ function render() {
   window.requestAnimationFrame(() => {
     const scrollTarget = pendingScrollTarget ? document.querySelector(`#${pendingScrollTarget}`) : null;
     if (scrollTarget) {
+      if (scrollTarget.id === "teacher-google-assignments") {
+        document.querySelector('[data-work-view="google"]')?.click();
+      }
       if (scrollTarget.matches("[data-optional-dashboard-section]")) scrollTarget.hidden = false;
       if (scrollTarget instanceof HTMLDetailsElement) scrollTarget.open = true;
       if (scrollTarget.matches("[data-mission-step]")) scrollTarget.hidden = false;
@@ -11622,11 +11690,22 @@ document.addEventListener("keydown", (event) => {
   lessonTimerDisplayTrigger = null;
   focusTarget?.focus();
 });
+// Record a dashboard launch while letting the browser open the original link.
+for (const eventName of ["click", "auxclick"]) {
+  document.addEventListener(eventName, (event) => {
+    const assignment = event.target.closest?.("[data-open-google-assignment]");
+    if (!assignment || event.defaultPrevented || event.button !== (eventName === "click" ? 0 : 1)) return;
+    const url = googleAssignmentUrl(assignment.href);
+    if (url) void classroomLesson.saveWorkspace({ kind: "open-google-assignment", url });
+  });
+}
 document.addEventListener("toggle", (event) => {
   const panel = event.target;
-  if (panel.matches?.("[data-teacher-google-assignments][open]") && !googleAssignmentImports.has(panel)) {
-    panel.querySelector('[data-action="load-google-assignments"]').click();
-  }
+  if (!panel.matches?.("[data-teacher-google-assignments][open]")) return;
+  const rosterLoaded = googleAssignmentImports.has(panel);
+  panel.querySelector(rosterLoaded
+    ? '[data-action="refresh-google-assignment-activity"]'
+    : '[data-action="load-google-assignments"]').click();
 }, true);
 document.addEventListener("change", (event) => {
   const select = event.target;
