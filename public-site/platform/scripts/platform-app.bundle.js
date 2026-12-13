@@ -245,7 +245,7 @@ ${xref}
 `);
   return new Blob(chunks, { type: "application/pdf" });
 }
-function whiteboardSlidesGif(frames, width, height) {
+function whiteboardSlidesGif(frames, width, height, delays = []) {
   const word = (value) => [value & 255, value >> 8 & 255];
   const output = [...encoder.encode("GIF89a"), ...word(width), ...word(height), 247, 0, 0];
   for (let index = 0; index < 256; index++) output.push(
@@ -254,7 +254,8 @@ function whiteboardSlidesGif(frames, width, height) {
     (index & 3) * 85
   );
   output.push(33, 255, 11, ...encoder.encode("NETSCAPE2.0"), 3, 1, 0, 0, 0);
-  for (const pixels of frames) {
+  for (const [index, pixels] of frames.entries()) {
+    const delay = Math.max(2, Math.min(65535, Math.round((delays[index] ?? 1e3) / 10)));
     const blocks = [];
     let byte = 0, bits = 0;
     const write = (code) => {
@@ -273,7 +274,7 @@ function whiteboardSlidesGif(frames, width, height) {
     }
     write(257);
     if (bits) blocks.push(byte);
-    output.push(33, 249, 4, 4, ...word(100), 0, 0, 44, 0, 0, 0, 0, ...word(width), ...word(height), 0, 8);
+    output.push(33, 249, 4, 4, ...word(delay), 0, 0, 44, 0, 0, 0, 0, ...word(width), ...word(height), 0, 8);
     for (let offset = 0; offset < blocks.length; offset += 255) {
       const block = blocks.slice(offset, offset + 255);
       output.push(block.length, ...block);
@@ -4677,6 +4678,7 @@ var whiteboardLastRulerUnit = "metric";
 var whiteboardRulerUnit = "none";
 var whiteboardZoom = 100;
 var whiteboardRuler = { x: 40, y: 420, length: 600, angle: 0, sides: "both" };
+var whiteboardGifEditor = null;
 var whiteboardPendingDimension = null;
 var whiteboardDrawingTitle = "Workshop Drawing";
 var whiteboardControlsHidden = false;
@@ -11379,6 +11381,261 @@ async function exportWhiteboardSlides(operation, pages) {
     setWhiteboardStatus("Couldn\u2019t prepare these slides. Try selecting fewer slides.");
   }
 }
+function resetWhiteboardPointer() {
+  whiteboardDeleteNextObject = false;
+  const tool = document.querySelector("[data-whiteboard-tool]");
+  if (!tool || tool.value === "select") return;
+  tool.value = "select";
+  tool.dispatchEvent(new Event("change", { bubbles: true }));
+}
+function syncWhiteboardGifOverlays(canvas) {
+  const surface = canvas.parentElement;
+  const overlays = new Map([...surface.querySelectorAll("[data-whiteboard-gif-overlay]")].map((image) => [image.dataset.whiteboardGifOverlay, image]));
+  const scaleX = canvas.clientWidth / canvas.width, scaleY = canvas.clientHeight / canvas.height;
+  for (const object of whiteboardObjects) {
+    if (!object.gifFrames?.length || !object.src) continue;
+    let image = overlays.get(object.id);
+    if (!image) {
+      image = document.createElement("img");
+      image.alt = "";
+      image.draggable = false;
+      image.dataset.whiteboardGifOverlay = object.id;
+      surface.append(image);
+    }
+    overlays.delete(object.id);
+    if (image.getAttribute("src") !== object.src) image.src = object.src;
+    Object.assign(image.style, {
+      left: `${object.x * scaleX}px`,
+      top: `${object.y * scaleY}px`,
+      width: `${object.width * scaleX}px`,
+      height: `${object.height * scaleY}px`,
+      transform: `rotate(${object.rotation ?? 0}rad)`
+    });
+  }
+  overlays.forEach((image) => image.remove());
+}
+function syncWhiteboardGifChecks() {
+  const editor = whiteboardGifEditor;
+  if (!editor || !editor.panel.isConnected) return;
+  for (const card of editor.board.querySelectorAll("[data-whiteboard-slide-card]")) {
+    const id = card.dataset.whiteboardSlideCard;
+    let label = card.querySelector("[data-whiteboard-gif-check]");
+    if (!label) {
+      label = document.createElement("label");
+      label.dataset.whiteboardGifCheck = "";
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.setAttribute("aria-label", `Include ${whiteboardPages.find((page) => page.id === id)?.title || "slide"} in GIF`);
+      check.addEventListener("change", () => {
+        if (check.checked) {
+          if (editor.frames.length >= 20) {
+            check.checked = false;
+            setWhiteboardStatus("Choose up to 20 slides for a GIF.");
+            editor.panel.querySelector("[role=status]").textContent = "Choose up to 20 slides.";
+            return;
+          }
+          editor.frames.push({ id, delay: 500 });
+        } else editor.frames = editor.frames.filter((frame) => frame.id !== id);
+        editor.render();
+      });
+      label.append(check);
+      card.prepend(label);
+    }
+    label.firstElementChild.checked = editor.frames.some((frame) => frame.id === id);
+  }
+}
+function openWhiteboardGifEditor(existing) {
+  const canvas = whiteboardCanvas();
+  const board = canvas?.closest("#platform-classroom-whiteboard");
+  if (whiteboardGifEditor && !whiteboardGifEditor.panel.isConnected) whiteboardGifEditor.close();
+  if (!board || board.matches("[data-student-whiteboard]") || whiteboardGifEditor || board.dataset.gifBusy) return;
+  resetWhiteboardPointer();
+  if (whiteboardPageDock === "hidden" || whiteboardControlsHidden) {
+    whiteboardControlsHidden = false;
+    if (whiteboardPageDock === "hidden") whiteboardPageDock = "left";
+    applyWhiteboardControlsLayout({ resizeCanvas: true });
+  }
+  syncCurrentWhiteboardPage();
+  const ownerPage = whiteboardPages[whiteboardCurrentPageIndex];
+  const panel2 = document.createElement("section");
+  panel2.className = "platform-whiteboard-gif-editor";
+  panel2.setAttribute("role", "dialog");
+  panel2.setAttribute("aria-label", "Make a GIF from slides");
+  panel2.innerHTML = `
+    <h3 tabindex="-1">Make a GIF from slides</h3>
+    <p>Check the slides you want in the GIF. Drag the previews to set their order. To remove a frame, select its preview and press Backspace, or use Remove.</p>
+    <p>FPS means frames per second. Each slide is one frame. A smaller delay in milliseconds makes it play faster. A larger delay makes it slower. For example, 250 ms per frame is 4 FPS.</p>
+    <ol data-gif-frames aria-label="GIF slide order"></ol>
+    <p role="status"></p>
+    <p>Click outside this panel and the slide checkboxes to put the GIF on the board.</p>
+    <div class="platform-actions"><button type="button" data-gif-done>Done</button><button type="button" data-gif-cancel>Cancel</button></div>`;
+  const abort = new AbortController();
+  const editor = { board, panel: panel2, frames: (existing?.gifFrames ?? []).filter(({ id }) => whiteboardPages.some((page) => page.id === id)).map((frame) => ({ ...frame })) };
+  whiteboardGifEditor = editor;
+  const list = panel2.querySelector("[data-gif-frames]");
+  const delays = [50, 100, 200, 250, 500, 750, 1e3, 1500, 2e3, 3e3];
+  const status2 = panel2.querySelector("[role=status]");
+  const done = panel2.querySelector("[data-gif-done]");
+  let dragging = -1;
+  const close = () => {
+    whiteboardGifEditor = null;
+    abort.abort();
+    panel2.remove();
+    board.querySelectorAll("[data-whiteboard-gif-check]").forEach((label) => label.remove());
+  };
+  editor.close = close;
+  editor.render = (focusIndex) => {
+    list.replaceChildren();
+    editor.frames.forEach((frame, index) => {
+      const page = whiteboardPages.find(({ id }) => id === frame.id);
+      const row = document.createElement("li");
+      row.dataset.gifIndex = String(index);
+      row.innerHTML = `<button type="button" data-gif-frame draggable="true" aria-label="Select frame ${index + 1}, ${escapeHtml2(page.title)}"><img alt="" draggable="false"><span>${escapeHtml2(page.title)}</span></button>
+        <label>Frame delay<select data-gif-delay aria-label="Delay for frame ${index + 1}">${delays.map((delay) => `<option value="${delay}" ${frame.delay === delay ? "selected" : ""}>${delay} ms</option>`).join("")}</select></label>
+        <div><button type="button" data-gif-shift="-1" ${index === 0 ? "disabled" : ""} aria-label="Move frame ${index + 1} earlier">\u2191</button>
+        <button type="button" data-gif-shift="1" ${index === editor.frames.length - 1 ? "disabled" : ""} aria-label="Move frame ${index + 1} later">\u2193</button>
+        <button type="button" data-gif-remove aria-label="Remove frame ${index + 1}">Remove</button></div>`;
+      list.append(row);
+      const image = row.querySelector("img");
+      void whiteboardPagePreview(page).then((url) => {
+        if (url && image.isConnected) image.src = url;
+      });
+    });
+    done.disabled = editor.frames.length < 2;
+    status2.textContent = editor.frames.length < 2 ? "Choose at least two slides." : `${editor.frames.length} frames in this GIF.`;
+    syncWhiteboardGifChecks();
+    if (focusIndex !== void 0) (list.children[focusIndex]?.querySelector("[data-gif-frame]") || panel2.querySelector("h3")).focus();
+  };
+  const shift = (from, to) => {
+    if (from < 0 || to < 0 || to >= editor.frames.length || from === to) return;
+    const [frame] = editor.frames.splice(from, 1);
+    editor.frames.splice(to, 0, frame);
+    editor.render(to);
+  };
+  const remove = (index) => {
+    editor.frames.splice(index, 1);
+    editor.render(Math.min(index, editor.frames.length - 1));
+  };
+  const finish = async () => {
+    if (editor.frames.length < 2) {
+      close();
+      setWhiteboardStatus("Choose at least two slides to make a GIF.");
+      return;
+    }
+    const frames = editor.frames.map((frame) => ({ ...frame }));
+    const pages = frames.map(({ id }) => whiteboardPages.find((page) => page.id === id));
+    const background = { ...whiteboardBackground };
+    board.dataset.gifBusy = "true";
+    close();
+    setWhiteboardStatus("Making your GIF\u2026");
+    try {
+      const width = 240, height = Math.max(1, Math.round(width * canvas.height / canvas.width));
+      const pixels = [];
+      const frameCanvas = document.createElement("canvas");
+      frameCanvas.width = width;
+      frameCanvas.height = height;
+      for (const page of pages) {
+        const objects = page.objects.filter((object2) => object2.id !== existing?.id);
+        await drawWhiteboardReviewPage(frameCanvas, { ...page, objects }, { detached: true, boardBackground: background });
+        pixels.push(frameCanvas.getContext("2d").getImageData(0, 0, width, height).data);
+      }
+      const gif = whiteboardSlidesGif(pixels, width, height, frames.map(({ delay }) => delay));
+      const bytes = new Uint8Array(await gif.arrayBuffer());
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 8192) binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+      const src = `data:image/gif;base64,${btoa(binary)}`;
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      if (!canvas.isConnected || board.hidden || whiteboardPages[whiteboardCurrentPageIndex] !== ownerPage) {
+        setWhiteboardStatus("Return to the slide where you started to place your GIF.");
+        return;
+      }
+      if (existing && !whiteboardObjects.some(({ id }) => id === existing.id)) return;
+      pushWhiteboardHistory();
+      const displayWidth = Math.min(384, canvas.width / 2);
+      const displayHeight = displayWidth * height / width;
+      const geometry = existing ?? { x: (canvas.width - displayWidth) / 2, y: (canvas.height - displayHeight) / 2, width: displayWidth, height: displayHeight };
+      const object = createWhiteboardObject("image", { ...geometry, src, element: image, gifFrames: frames });
+      const index = whiteboardObjects.findIndex(({ id }) => id === existing?.id);
+      if (index === -1) whiteboardObjects.push(object);
+      else whiteboardObjects[index] = object;
+      whiteboardSelectedObjectId = object.id;
+      resetWhiteboardPointer();
+      renderWhiteboardObjects(canvas);
+      saveWhiteboard(canvas);
+      updateWhiteboardHistoryControls();
+      setWhiteboardStatus("GIF placed on the board. Double-click it to edit.");
+    } catch {
+      setWhiteboardStatus("Couldn\u2019t make this GIF. Try again with fewer slides.");
+    } finally {
+      delete board.dataset.gifBusy;
+    }
+  };
+  list.addEventListener("click", (event) => {
+    const index = Number(event.target.closest("[data-gif-index]")?.dataset.gifIndex);
+    if (event.target.closest("[data-gif-remove]")) remove(index);
+    const direction = event.target.closest("[data-gif-shift]");
+    if (direction) shift(index, index + Number(direction.dataset.gifShift));
+  });
+  list.addEventListener("change", (event) => {
+    if (event.target.matches("[data-gif-delay]")) editor.frames[Number(event.target.closest("[data-gif-index]").dataset.gifIndex)].delay = Number(event.target.value);
+  });
+  list.addEventListener("keydown", (event) => {
+    if (!event.target.matches("[data-gif-frame]") || !["Backspace", "Delete"].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    remove(Number(event.target.closest("[data-gif-index]").dataset.gifIndex));
+  });
+  list.addEventListener("dragstart", (event) => {
+    if (!event.target.matches("[data-gif-frame]")) return;
+    dragging = Number(event.target.closest("[data-gif-index]").dataset.gifIndex);
+    event.dataTransfer.setData("text/plain", String(dragging));
+    event.dataTransfer.effectAllowed = "move";
+  });
+  list.addEventListener("dragover", (event) => {
+    if (dragging >= 0 && event.target.closest("[data-gif-index]")) event.preventDefault();
+  });
+  list.addEventListener("drop", (event) => {
+    const row = event.target.closest("[data-gif-index]");
+    if (!row || dragging < 0) return;
+    event.preventDefault();
+    shift(dragging, Number(row.dataset.gifIndex));
+    dragging = -1;
+  });
+  list.addEventListener("dragend", () => {
+    dragging = -1;
+  });
+  done.addEventListener("click", () => {
+    void finish();
+  });
+  panel2.querySelector("[data-gif-cancel]").addEventListener("click", () => {
+    close();
+    canvas.focus();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !panel2.isConnected || board.hidden) return;
+    event.preventDefault();
+    event.stopPropagation();
+    close();
+    canvas.focus();
+  }, { capture: true, signal: abort.signal });
+  document.addEventListener("pointerdown", (event) => {
+    if (!panel2.isConnected || board.hidden) {
+      close();
+      return;
+    }
+    if (panel2.contains(event.target) || event.target.closest("[data-whiteboard-gif-check]")) return;
+    if (event.target === canvas) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    void finish();
+  }, { capture: true, signal: abort.signal });
+  board.append(panel2);
+  editor.render();
+  panel2.querySelector("h3").focus({ preventScroll: true });
+}
 function syncWhiteboardSlideCommands(menu) {
   menu.querySelector('[data-slide-operation="gif"]').disabled = selectedWhiteboardSlides().length < 2;
   const paste = menu.querySelector('[data-slide-operation="paste"]');
@@ -11509,6 +11766,7 @@ function renderWhiteboardPageStrip() {
     </div>`;
   }).join("");
   renderWhiteboardSlideSelection();
+  syncWhiteboardGifChecks();
   whiteboardPages.forEach((page, index) => {
     if (page.thumbnail) return;
     const image = tabs.children[index].querySelector("img");
@@ -11967,7 +12225,7 @@ function openWhiteboardTextEntry(point, canvas, { centered = false } = {}) {
       surface.append(reminder);
     }, 1e4);
   };
-  const close = () => {
+  const close = (focusCanvas = true) => {
     if (finished) return;
     finished = true;
     window.clearTimeout(returnReminderTimer);
@@ -11975,13 +12233,14 @@ function openWhiteboardTextEntry(point, canvas, { centered = false } = {}) {
     surface.querySelector("[data-whiteboard-cursive-coach-preview]")?.remove();
     surface.querySelector("[data-whiteboard-live-cursive]")?.remove();
     entry.remove();
-    canvas.focus({ preventScroll: true });
+    if (focusCanvas) canvas.focus({ preventScroll: true });
   };
   const commit = () => {
     if (finished) return;
     const value = entry.value.trim().slice(0, 120);
     if (!value) {
       close();
+      resetWhiteboardPointer();
       setWhiteboardStatus("Text placement canceled.");
       return;
     }
@@ -12002,6 +12261,7 @@ function openWhiteboardTextEntry(point, canvas, { centered = false } = {}) {
     whiteboardObjects.push(object);
     whiteboardSelectedObjectId = object.id;
     close();
+    resetWhiteboardPointer();
     renderWhiteboardObjects(canvas);
     saveWhiteboard(canvas);
     updateWhiteboardHistoryControls();
@@ -12014,10 +12274,9 @@ function openWhiteboardTextEntry(point, canvas, { centered = false } = {}) {
       commit();
       return;
     }
-    if (event.relatedTarget?.closest?.(".platform-whiteboard-quick-actions")) return;
-    window.requestAnimationFrame(() => {
-      if (entry.isConnected) entry.focus({ preventScroll: true });
-    });
+    if (event.relatedTarget?.closest?.(".platform-whiteboard-quick-actions, .platform-whiteboard-editing-row, .platform-whiteboard-tool-rail")) return;
+    close(false);
+    resetWhiteboardPointer();
   });
   entry.addEventListener("input", () => {
     refreshPendingWhiteboardTextEntryStyle();
@@ -12028,6 +12287,7 @@ function openWhiteboardTextEntry(point, canvas, { centered = false } = {}) {
     if (event.key === "Escape") {
       event.preventDefault();
       close();
+      resetWhiteboardPointer();
       setWhiteboardStatus("Text placement canceled.");
     } else if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
@@ -14215,6 +14475,7 @@ function renderWhiteboardObjects(canvas = whiteboardCanvas()) {
     context.restore();
   }
   syncWhiteboardYouTubeOverlays(canvas);
+  syncWhiteboardGifOverlays(canvas);
 }
 function hydrateWhiteboardImages(after = null) {
   const images = whiteboardObjects.filter((object) => object.type === "image" && object.src && !object.element);
@@ -14453,6 +14714,11 @@ function installCompactWhiteboardToolbar(display) {
   addMenu(rail, "Laser measure", [...children2("[data-whiteboard-measure-panel]"), one("[data-whiteboard-compare-unit]")], "\u2194");
   addMenu(rail, "3D Workshop", [...workshop.children], "\u25C7", true);
   addMenu(rail, "Handwriting practice", [field("cursive-lines"), field("cursive-coach"), field("touch-practice")], "Aa");
+  if (!student) {
+    const gif = button("GIF", "whiteboard-edit-gif");
+    gif.title = "Make a GIF from slides";
+    rail.append(gif);
+  }
   const editing = document.createElement("div");
   editing.className = "platform-whiteboard-editing-row";
   editing.setAttribute("role", "group");
@@ -14530,6 +14796,13 @@ function installCompactWhiteboardToolbar(display) {
     if (!event.target.closest(".platform-whiteboard-quick-menu, .platform-whiteboard-editing-row")) menus.forEach((menu) => {
       menu.open = false;
     });
+    if (!event.target.closest(".platform-whiteboard-surface, .platform-whiteboard-quick-menu, .platform-whiteboard-editing-row, .platform-whiteboard-dimension-question")) {
+      if (whiteboardPendingDimension && !whiteboardPendingDimension.end) {
+        whiteboardPendingDimension = null;
+        renderWhiteboardObjects();
+      }
+      resetWhiteboardPointer();
+    }
   });
   display.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
@@ -14635,6 +14908,11 @@ function mountWhiteboard() {
   const start = (event) => {
     if (event.button !== void 0 && event.button !== 0) return;
     event.preventDefault();
+    const entry = canvas.parentElement.querySelector("[data-whiteboard-text-entry]");
+    if (entry) {
+      entry.blur();
+      resetWhiteboardPointer();
+    }
     canvas.focus({ preventScroll: true });
     const point = whiteboardPoint(event, canvas), tool = document.querySelector("[data-whiteboard-tool]")?.value ?? "select";
     const selected = hitTestObjects(whiteboardObjects.filter((object2) => object2.strokeStyle !== "eraser"), point);
@@ -14720,6 +14998,7 @@ function mountWhiteboard() {
       renderWhiteboardObjects(canvas);
       saveWhiteboard(canvas);
       updateWhiteboardHistoryControls();
+      resetWhiteboardPointer();
       setWhiteboardStatus(`${emoji} emoji stamped. Drag it to move, resize, rotate, copy, or delete it.`);
       return;
     }
@@ -14783,6 +15062,7 @@ function mountWhiteboard() {
     }
     if (tool === "fill") {
       if (!fillSelectedWhiteboardObject(selected)) setWhiteboardStatus("Use the Paint Can on a closed 2D or 3D shape.");
+      resetWhiteboardPointer();
       return;
     }
     if (tool === "erase-object") {
@@ -14794,6 +15074,7 @@ function mountWhiteboard() {
       pushWhiteboardHistory();
       whiteboardObjects = whiteboardObjects.filter((object2) => !connectedIds.has(object2.id));
       whiteboardSelectedObjectId = "";
+      resetWhiteboardPointer();
       renderWhiteboardObjects(canvas);
       saveWhiteboard(canvas);
       updateWhiteboardHistoryControls();
@@ -14898,6 +15179,7 @@ function mountWhiteboard() {
       updateWhiteboardLassoBounds();
       renderWhiteboardObjects(canvas);
       const dialog = document.querySelector("[data-whiteboard-lasso-confirmation]");
+      resetWhiteboardPointer();
       if (whiteboardLassoBounds && dialog) {
         dialog.hidden = false;
         dialog.querySelector('[data-action="whiteboard-lasso-use"]')?.focus();
@@ -14906,13 +15188,7 @@ function mountWhiteboard() {
       return;
     }
     const completedObject = whiteboardObjects.find((object) => object.id === objectId);
-    if ([...WHITEBOARD_CLOSED_2D_SHAPES, ...WHITEBOARD_3D_SHAPES, "line", "arrow"].includes(completedTool)) {
-      const tool = document.querySelector("[data-whiteboard-tool]");
-      if (tool) {
-        tool.value = "select";
-        tool.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    }
+    resetWhiteboardPointer();
     let status2 = completedTool === "eraser" ? "Eraser stroke saved. Use Undo to restore the erased area." : "Board saved. Select any object to move, resize, copy, or delete it.";
     if (completedTool === "line" && bisectWhiteboardShapeWithLine(completedObject)) {
       status2 = "Shape divided into two independently editable objects along the line.";
@@ -14934,7 +15210,10 @@ function mountWhiteboard() {
     if (document.querySelector("[data-whiteboard-tool]")?.value !== "select") return;
     const selected = hitTestObjects(whiteboardObjects.filter((object) => object.strokeStyle !== "eraser"), whiteboardPoint(event, canvas));
     if (!selected) return;
-    if (selected.type === "text" && !selected.emojiStamp) {
+    if (selected.gifFrames?.length && !display.matches("[data-student-whiteboard]")) {
+      event.preventDefault();
+      openWhiteboardGifEditor(selected);
+    } else if (selected.type === "text" && !selected.emojiStamp) {
       event.preventDefault();
       whiteboardSelectedObjectId = selected.id;
       openWhiteboardRichTextEditor(selected, canvas);
@@ -16145,13 +16424,7 @@ async function handleClick(event) {
   }
   if (action.dataset.action === "whiteboard-tool-select") {
     cancelPendingWhiteboardTextEntry();
-    whiteboardDeleteNextObject = false;
-    const tool = document.querySelector("[data-whiteboard-tool]");
-    if (tool) {
-      tool.value = "select";
-      tool.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-    document.querySelectorAll("[data-whiteboard-quick-tool]").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.whiteboardQuickTool === "select")));
+    resetWhiteboardPointer();
     whiteboardCanvas()?.focus({ preventScroll: true });
     setWhiteboardStatus("Select and move is active.");
     return;
@@ -16364,6 +16637,7 @@ async function handleClick(event) {
     const question = document.querySelector("[data-whiteboard-dimension-question]");
     if (question) question.hidden = true;
     renderWhiteboardObjects();
+    resetWhiteboardPointer();
     setWhiteboardStatus("CAD measurement canceled.");
     return;
   }
@@ -16412,6 +16686,7 @@ async function handleClick(event) {
     whiteboardPendingDimension = null;
     const question = document.querySelector("[data-whiteboard-dimension-question]");
     if (question) question.hidden = true;
+    resetWhiteboardPointer();
     syncWhiteboardDimensionCompareControl();
     renderWhiteboardObjects();
     saveWhiteboard();
@@ -16589,6 +16864,10 @@ async function handleClick(event) {
       if (exit) exit.hidden = !presenting;
       if (!presenting) display.focus();
     }
+    return;
+  }
+  if (action.dataset.action === "whiteboard-edit-gif") {
+    openWhiteboardGifEditor();
     return;
   }
   if (action.dataset.action === "whiteboard-slide-actions") {
@@ -18927,6 +19206,10 @@ root.addEventListener("change", async (event) => {
     if (lassoActions) lassoActions.hidden = whiteboardTool.value !== "lasso-select";
     const help = document.querySelector("[data-whiteboard-push-help]");
     if (help) help.hidden = whiteboardTool.value !== "pull-3d";
+    if (whiteboardTool.value !== "laser-dimension" && whiteboardPendingDimension && !whiteboardPendingDimension.end) {
+      whiteboardPendingDimension = null;
+      renderWhiteboardObjects();
+    }
     if (whiteboardTool.value === "pull-3d") setWhiteboardStatus("Pull a rectangle, oval, or triangle into 3D. Back to 2D restores it later.");
     return;
   }
@@ -19657,10 +19940,15 @@ document.addEventListener("keydown", (event) => {
     } else if (dimensionQuestion) {
       dimensionQuestion.hidden = true;
       whiteboardPendingDimension = null;
+      resetWhiteboardPointer();
       renderWhiteboardObjects();
       setWhiteboardStatus("CAD measurement canceled.");
     } else if (confirmation) confirmation.hidden = true;
-    else if (whiteboard.dataset.presentation === "true") {
+    else if (whiteboard.querySelector("[data-whiteboard-tool]")?.value !== "select" || whiteboardDeleteNextObject) {
+      whiteboardPendingDimension = null;
+      resetWhiteboardPointer();
+      renderWhiteboardObjects();
+    } else if (whiteboard.dataset.presentation === "true") {
       whiteboard.dataset.presentation = "false";
       const exit = whiteboard.querySelector('[data-action="whiteboard-exit-presentation"]');
       if (exit) exit.hidden = true;

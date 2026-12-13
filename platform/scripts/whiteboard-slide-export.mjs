@@ -33,13 +33,14 @@ export function whiteboardSlidesPdf(slides) {
   return new Blob(chunks, { type: "application/pdf" });
 }
 
-export function whiteboardSlidesGif(frames, width, height) {
+export function whiteboardSlidesGif(frames, width, height, delays = []) {
   const word = (value) => [value & 255, (value >> 8) & 255];
   const output = [...encoder.encode("GIF89a"), ...word(width), ...word(height), 0xf7, 0, 0];
   for (let index = 0; index < 256; index++) output.push(
     Math.round((index >> 5) * 255 / 7), Math.round(((index >> 2) & 7) * 255 / 7), (index & 3) * 85);
   output.push(0x21, 0xff, 11, ...encoder.encode("NETSCAPE2.0"), 3, 1, 0, 0, 0);
-  for (const pixels of frames) {
+  for (const [index, pixels] of frames.entries()) {
+    const delay = Math.max(2, Math.min(65535, Math.round((delays[index] ?? 1000) / 10)));
     // Reset frequently so literal codes stay nine bits wide.
     const blocks = [];
     let byte = 0, bits = 0;
@@ -59,7 +60,7 @@ export function whiteboardSlidesGif(frames, width, height) {
     }
     write(257);
     if (bits) blocks.push(byte);
-    output.push(0x21, 0xf9, 4, 4, ...word(100), 0, 0, 0x2c, 0, 0, 0, 0, ...word(width), ...word(height), 0, 8);
+    output.push(0x21, 0xf9, 4, 4, ...word(delay), 0, 0, 0x2c, 0, 0, 0, 0, ...word(width), ...word(height), 0, 8);
     for (let offset = 0; offset < blocks.length; offset += 255) {
       const block = blocks.slice(offset, offset + 255);
       output.push(block.length, ...block);

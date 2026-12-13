@@ -254,7 +254,7 @@ test("text tools provide fonts, formatting shortcuts, color, and corner scaling"
   assert.doesNotMatch(app, /<input type="hidden" data-whiteboard-tool/);
   assert.match(app, /requestAnimationFrame\(\(\) => \{ if \(entry\.isConnected\) entry\.focus\(\{ preventScroll: true \}\); \}\)/);
   assert.match(app, /if \(entry\.value\.trim\(\)\) \{ commit\(\); return; \}/);
-  assert.match(app, /event\.relatedTarget\?\.closest\?\.\("\.platform-whiteboard-quick-actions"\)/);
+  assert.match(app, /event\.relatedTarget\?\.closest\?\.\("\.platform-whiteboard-quick-actions,/);
   assert.match(app, /data-whiteboard-text-font/);
   assert.match(app, /data-whiteboard-text-color/);
   assert.match(app, /platform-whiteboard-font-examples/);

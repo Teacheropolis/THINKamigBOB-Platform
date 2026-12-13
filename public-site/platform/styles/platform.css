@@ -4665,3 +4665,46 @@ dialog[data-student-whiteboard-permission]::backdrop { background: #102d3bb3; }
   outline-offset: -2px;
   background: #e0f2f9;
 }
+
+.platform-whiteboard-pages .platform-whiteboard-add-page {
+  min-width: 2.45rem;
+  min-height: 2.45rem;
+  padding: .1rem .25rem;
+  font-size: 2rem;
+  background: #dceff7;
+}
+
+.platform-whiteboard-tool-rail [data-action="whiteboard-edit-gif"] {
+  min-height: 2.5rem;
+  padding-inline: .2rem;
+  font-weight: 800;
+}
+
+.platform-whiteboard-gif-editor {
+  position: fixed;
+  z-index: 362;
+  inset: 12vh 1rem auto auto;
+  width: min(30rem, calc(100vw - 10rem));
+  max-height: 76vh;
+  overflow: auto;
+  padding: .85rem;
+  border: 2px solid var(--platform-blue-dark);
+  border-radius: .55rem;
+  background: #f4fbff;
+  box-shadow: var(--platform-shadow);
+}
+
+.platform-whiteboard-gif-editor h3 { margin: 0; }
+.platform-whiteboard-gif-editor ol { display: grid; gap: .5rem; padding-inline-start: 1.6rem; }
+.platform-whiteboard-gif-editor li { padding: .35rem; border: 1px solid #b8c6cd; border-radius: .35rem; }
+.platform-whiteboard-gif-editor li > button { display: grid; width: 100%; padding: .25rem; cursor: grab; }
+.platform-whiteboard-gif-editor li img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #fff; }
+.platform-whiteboard-gif-editor li label { display: flex; align-items: center; gap: .5rem; margin-block: .35rem; }
+.platform-whiteboard-gif-editor li div { display: flex; gap: .35rem; }
+.platform-whiteboard-slide-card [data-whiteboard-gif-check] { display: flex; justify-content: flex-start; padding: .2rem; }
+.platform-whiteboard-slide-card [data-whiteboard-gif-check] input { width: 1.35rem; height: 1.35rem; accent-color: #087ba0; }
+[data-whiteboard-gif-overlay] { position: absolute; pointer-events: none; }
+
+@media (max-width: 760px) {
+  .platform-whiteboard-gif-editor { inset: auto .5rem .5rem; width: auto; max-height: 48vh; }
+}
