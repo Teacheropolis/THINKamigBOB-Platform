@@ -2903,7 +2903,9 @@ function teacherGoogleAssignmentsMarkup(classId, className) {
           <div class="platform-drive-copy-example" aria-hidden="true">Google Classroom → Classwork</div>
           <p>Open the <strong>Classwork</strong> tab to find the assignment.</p></li>
         <li><strong>Open the assignment and copy the student links.</strong>
-          <div class="platform-drive-copy-example">Example assignment link<br><u>Bridge Design</u> → View assignment → 📁 Drive folder</div>
+          <div class="platform-drive-copy-example">Example assignment link<br><u>Bridge Design</u> → View assignment → 📁 Drive folder
+            <div class="platform-drive-file-example"><span class="platform-drive-document-icon" aria-hidden="true"></span><span><strong>28Avery Rivera</strong> - Bridge Design</span></div>
+          </div>
           <p>Click the assignment link and open its <strong>Drive folder</strong>. In Chrome, click a student file in the folder, then press <kbd>Ctrl+A</kbd> to select all files and <kbd>Ctrl+C</kbd> to copy their names and links. On a Mac, use <kbd>⌘A</kbd> and <kbd>⌘C</kbd>.</p></li>
         <li><strong>Paste the links and review matches.</strong>
           <div class="platform-drive-copy-example" aria-hidden="true">Paste from Drive → Review Matches</div>
