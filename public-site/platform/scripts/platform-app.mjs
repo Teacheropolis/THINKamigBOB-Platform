@@ -6251,7 +6251,7 @@ async function openEvidenceCamera() {
   releaseEvidenceCamera();
   const panel = document.querySelector("[data-evidence-camera]");
   const draft = evidenceDraft;
-  if (!panel || !draft) return;
+  if (!panel || !draft || panel.closest('[aria-disabled="true"]')) return;
   const video = panel.querySelector("video");
   const status = panel.querySelector("[data-evidence-camera-status]");
   const capture = panel.querySelector('[data-action="evidence-camera-capture"]');
@@ -6259,12 +6259,26 @@ async function openEvidenceCamera() {
   const camera = { video, capture, status, draft, retry };
   evidenceCamera = camera;
   capture.hidden = true;
-  retry.hidden = true;
+  retry.disabled = true;
   status.textContent = "Opening camera…";
   try {
     const recording = draft.type === EVIDENCE_TYPES.VIDEO;
-    if (!navigator.mediaDevices?.getUserMedia || (recording && !window.MediaRecorder)) throw new Error("Camera unavailable");
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: recording });
+    if (!navigator.mediaDevices?.getUserMedia || (recording && !window.MediaRecorder)) {
+      status.textContent = recording ? "Live recording is unavailable here. Choose a video file." : "Live camera is unavailable here. Choose a photo file.";
+      releaseEvidenceCamera();
+      retry.disabled = false;
+      return;
+    }
+    const videoSettings = { facingMode: { ideal: "environment" } };
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: videoSettings, audio: recording });
+    } catch (error) {
+      // A missing or blocked microphone should not prevent a video-only recording.
+      if (!recording || evidenceCamera !== camera || !panel.isConnected ||
+          !["NotAllowedError", "NotFoundError", "NotReadableError"].includes(error.name)) throw error;
+      stream = await navigator.mediaDevices.getUserMedia({ video: videoSettings, audio: false });
+    }
     if (evidenceCamera !== camera || !panel.isConnected || panel.closest('[aria-disabled="true"]')) {
       stream.getTracks().forEach((track) => track.stop());
       return;
@@ -6274,14 +6288,21 @@ async function openEvidenceCamera() {
     video.hidden = false;
     await video.play();
     if (evidenceCamera !== camera) return;
-    status.textContent = recording ? "Record up to 30 seconds." : "";
+    status.textContent = recording
+      ? stream.getAudioTracks().length ? "Record up to 30 seconds." : "Microphone unavailable. You can record up to 30 seconds without sound."
+      : "Camera ready. Select Take Photo.";
     capture.hidden = false;
-  } catch {
+    retry.hidden = true;
+    retry.disabled = false;
+  } catch (error) {
     if (evidenceCamera !== camera) return;
     releaseEvidenceCamera();
     video.hidden = true;
     retry.hidden = false;
-    status.textContent = "Camera unavailable. Check camera permissions or choose a file.";
+    retry.disabled = false;
+    status.textContent = error.name === "NotAllowedError"
+      ? "Camera access is blocked. Allow the camera in your browser’s site settings, then try again or choose a file."
+      : "The camera couldn’t start. Open it again or choose a file.";
   }
 }
 
@@ -11063,7 +11084,9 @@ async function handleClick(event) {
     evidenceDraft.googleProject = action.dataset.googleProject;
     evidenceNotice = "";
     renderEvidenceFoundation();
-    document.querySelector("#evidence-capture-title")?.focus();
+    const heading = document.querySelector("#evidence-capture-title");
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: "nearest" });
     if (isCameraEvidence(evidenceDraft.type)) void openEvidenceCamera();
     return;
   }
