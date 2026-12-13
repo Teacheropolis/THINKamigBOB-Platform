@@ -8733,7 +8733,7 @@ function installCompactWhiteboardToolbar(display) {
       field("title"), field("class"), action("whiteboard-save-named"),
     ]),
     fileSection("Open a saved board or template", "library", [field("saved"), action("whiteboard-load")]),
-    fileSection("Import PDF, PowerPoint, or Word", "files",
+    fileSection("Import pdf, powerpoint (.pptx), or Word (.docx)", "files",
       [fileImportHelp, field("pdf"), field("pptx"), field("docx"), action("whiteboard-export")], true),
     assignments ? fileSection("Manage class assignments", "assignments", [assignments]) : null,
     fileSection("Schedule a presentation", "schedule", [field("schedule-type"), field("day"), field("date"), field("student-display")], true),

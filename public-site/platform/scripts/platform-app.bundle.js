@@ -14238,7 +14238,7 @@ function installCompactWhiteboardToolbar(display) {
     ]),
     fileSection("Open a saved board or template", "library", [field("saved"), action("whiteboard-load")]),
     fileSection(
-      "Import PDF, PowerPoint, or Word",
+      "Import pdf, powerpoint (.pptx), or Word (.docx)",
       "files",
       [fileImportHelp, field("pdf"), field("pptx"), field("docx"), action("whiteboard-export")],
       true
