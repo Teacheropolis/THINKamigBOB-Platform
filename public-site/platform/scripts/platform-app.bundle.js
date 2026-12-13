@@ -5349,6 +5349,140 @@ function teacherClassOptions(teacherId) {
 function teacherClassLabel(classroom) {
   return classroom.periodLabel ? `${classroom.periodLabel} \u2014 ${classroom.displayName}` : classroom.displayName;
 }
+function classSharingPreference(teacherId) {
+  return `thinkamigbob.share-with-all-classes.${teacherId}`;
+}
+function offerActivitySharing(classId, activity, saveForClass, { linkedAssignments = false } = {}) {
+  const state = session.read();
+  if (state.role !== PLATFORM_ROLES.TEACHER || !state.teacherId || !classId) return;
+  const classes2 = teacherClassOptions(state.teacherId).filter((item) => item.id !== classId);
+  if (!classes2.length) return;
+  const preference = classSharingPreference(state.teacherId);
+  const dialog = document.createElement("dialog");
+  dialog.className = "platform-class-sharing";
+  dialog.setAttribute("aria-labelledby", "class-sharing-title");
+  dialog.innerHTML = `<form>
+    <h2 id="class-sharing-title">Use this in other classes?</h2>
+    <p>${escapeHtml2(activity)}</p>
+    ${linkedAssignments ? "<p>Linked assignments use an active assignment with the same title in each selected class.</p>" : ""}
+    <fieldset>
+      <legend>Choose other classes</legend>
+      <label><input type="checkbox" data-share-all> All other classes</label>
+      ${classes2.map((item) => `<label><input type="checkbox" name="classId" value="${escapeHtml2(item.id)}"> ${escapeHtml2(teacherClassLabel(item))}</label>`).join("")}
+    </fieldset>
+    <p role="status"></p>
+    <div class="platform-actions">
+      <button type="submit" disabled>Share with selected classes</button>
+      <button type="button" data-share-close>Done</button>
+    </div>
+  </form>`;
+  const form = dialog.querySelector("form");
+  const all = form.querySelector("[data-share-all]");
+  const choices = [...form.querySelectorAll('[name="classId"]')];
+  const submit = form.querySelector('[type="submit"]');
+  const close = form.querySelector("[data-share-close]");
+  const status2 = form.querySelector('[role="status"]');
+  const completed = /* @__PURE__ */ new Set();
+  let saving = false;
+  const sync = () => {
+    const available = choices.filter((choice) => !choice.disabled);
+    const selected = available.filter((choice) => choice.checked);
+    all.checked = available.length > 0 && selected.length === available.length;
+    all.indeterminate = selected.length > 0 && !all.checked;
+    all.disabled = saving || !available.length;
+    submit.disabled = saving || !selected.length;
+  };
+  choices.forEach((choice) => {
+    choice.checked = window.localStorage.getItem(preference) === "true";
+  });
+  form.addEventListener("change", (event) => {
+    if (event.target === all) choices.filter((choice) => !choice.disabled).forEach((choice) => {
+      choice.checked = all.checked;
+    });
+    sync();
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (saving || submit.disabled || session.read().teacherId !== state.teacherId) return;
+    const selected = choices.filter((choice) => choice.checked && !choice.disabled);
+    saving = true;
+    sync();
+    close.disabled = true;
+    choices.forEach((choice) => {
+      choice.disabled = true;
+    });
+    status2.textContent = "Sharing\u2026";
+    const failures = [];
+    for (const choice of selected) {
+      try {
+        if (!await saveForClass(choice.value)) throw new Error("Couldn\u2019t save.");
+        completed.add(choice.value);
+      } catch (error) {
+        const name = teacherClassLabel(classes2.find((item) => item.id === choice.value));
+        failures.push(`${name} (${error.message || "Couldn\u2019t save."})`);
+      }
+    }
+    choices.forEach((choice) => {
+      choice.disabled = completed.has(choice.value);
+    });
+    status2.textContent = [
+      completed.size ? `Shared with ${completed.size} other ${completed.size === 1 ? "class" : "classes"}.` : "",
+      failures.length ? `Couldn\u2019t share with ${failures.join("; ")} You can retry those classes.` : ""
+    ].filter(Boolean).join(" ");
+    saving = false;
+    close.disabled = false;
+    sync();
+    (submit.disabled ? close : status2).focus();
+  });
+  close.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("cancel", (event) => {
+    if (saving) event.preventDefault();
+  });
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  status2.tabIndex = -1;
+  document.body.append(dialog);
+  sync();
+  dialog.showModal();
+}
+function offerLessonStepSharing(classId, card) {
+  offerActivitySharing(classId, card.title, (target) => shareLessonStep(target, card), {
+    linkedAssignments: card.resources?.some(({ url }) => lessonAssignmentReference(url))
+  });
+}
+async function shareLessonStep(classId, card) {
+  const resources = [];
+  for (const resource of card.resources || []) {
+    const reference = lessonAssignmentReference(resource.url);
+    if (!reference) {
+      resources.push(resource);
+      continue;
+    }
+    const result = await classroomLesson.workspace({ classId, kind: `${reference.type}-assignments` });
+    if (!result.ok) throw new Error("Couldn\u2019t load this class\u2019s assigned activities.");
+    const matches = result.assignments.filter(({ title: title2, status: status2 }) => title2 === resource.title && (!status2 || status2 === "active"));
+    if (reference.type === "whiteboard" ? matches.length !== 1 : !matches.length) {
+      throw new Error(`Assign \u201C${resource.title}\u201D in this class first, or attach the activity there manually.`);
+    }
+    const key = reference.type === "whiteboard" ? matches[0].id : matches[0].title;
+    resources.push({ ...resource, url: `./?lesson-${reference.type}=${encodeURIComponent(key)}` });
+  }
+  const stableKey = new TextEncoder().encode(JSON.stringify([classId, card.id]));
+  const digest = await crypto.subtle.digest("SHA-256", stableKey);
+  const id = "shared-" + Array.from(new Uint8Array(digest).slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const sharedCard = { ...card, id, resources };
+  if (productionIdentityConfig.enabled && session.read().teacherId !== "teacher-preview-1") {
+    const target = await classroomLesson.teacherSteps(classId);
+    if (!target.ok) return false;
+    const existing = target.steps.find((step2) => step2.id === id);
+    const order = existing?.order ?? target.steps.reduce((next, step2) => step2.id === backupAssignmentId(classId) ? next : Math.max(next, Number(step2.order || 0) + 1), 0);
+    const result = await classroomLesson.saveStep({ classId, step: lessonStepForService(sharedCard, order) });
+    if (!result.ok) return false;
+  }
+  const local = activityDirections.saveCard(classId, sharedCard);
+  if (local.ok && card.status === "released") activityDirections.release(classId, local.card.id);
+  else if (local.ok) activityDirections.withdraw(classId, local.card.id);
+  return true;
+}
 function teacherClassSelectMarkup(teacherId) {
   const selected = currentTeacherClass(teacherId);
   const classes2 = teacherClassOptions(teacherId);
@@ -5442,6 +5576,7 @@ function classSetupSharingMarkup(teacherId, location2) {
     ${location2 === "manage" ? `<div class="platform-manage-step-heading"><span aria-hidden="true">3</span><div>` : ""}<p class="platform-command-label">Reuse classroom settings</p>
     <h3 id="class-sharing-${location2}">Share Classroom Setup</h3>
     ${location2 === "manage" ? `<p>Save time by copying only the settings you choose.</p></div></div>` : ""}
+    ${location2 === "manage" ? `<label><input type="checkbox" data-class-sharing-default${window.localStorage.getItem(classSharingPreference(teacherId)) === "true" ? " checked" : ""}> Preselect all other classes when sharing activities on this browser</label>` : ""}
     <label>Current class${teacherClassSelectMarkup(teacherId)}</label>
     <fieldset><legend>Apply to</legend>${classes2.filter((item) => item.id !== current?.id).map((item) => `<label><input type="checkbox" data-class-setup-target value="${escapeHtml2(item.id)}"> ${escapeHtml2(teacherClassLabel(item))}</label>`).join("")}<label><input type="checkbox" data-class-setup-all> All other classes</label></fieldset>
     <fieldset><legend>Copy only</legend><label><input type="checkbox" data-class-setup-component="timer" checked> Timer schedule, Pomodoro phases, and sounds</label><label><input type="checkbox" data-class-setup-component="memo" checked> Teacher Memo and presentation formatting</label><label><input type="checkbox" data-class-setup-component="resources" checked> Today\u2019s resource slots and audiences</label><label><input type="checkbox" data-class-setup-component="reflection" checked> What I Learned Today Requirement</label></fieldset>
@@ -8006,9 +8141,9 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
         <button type="button" data-action="whiteboard-delete">Delete Current Whiteboard</button>
       </div>
       ${classRecord ? `<details class="platform-whiteboard-assignments" data-whiteboard-assignments data-class-id="${escapeHtml2(classRecord.id)}">
-        <summary class="platform-panel-summary"><strong>Assign this whiteboard or open an existing assignment</strong> <span class="platform-panel-summary-context">\xB7 ${escapeHtml2(className)}</span></summary>
+        <summary class="platform-panel-summary"><strong>Assign or open a whiteboard</strong> <span class="platform-panel-summary-context">\xB7 ${escapeHtml2(className)}</span></summary>
         <div class="platform-whiteboard-assignment-actions">
-          <button type="button" data-action="whiteboard-save-assignment">Assign this whiteboard</button>
+          <button type="button" data-action="whiteboard-save-assignment">Assign</button>
           <button type="button" data-action="whiteboard-list-assignments">Load existing assignments</button>
           <label>Existing assignment<select data-whiteboard-assignment-picker disabled><option value="">Choose an assignment</option></select></label>
           <button type="button" data-action="whiteboard-open-assignment" disabled>Open Assigned Whiteboard</button>
@@ -9223,6 +9358,9 @@ async function handleSubmit(event) {
       chooser.open = true;
       chooser.querySelector("[data-classroom-tools-status]").textContent = results.every(Boolean) ? targets.length === 1 ? "Saved for this class." : `Saved for ${targets.length} classes.` : `Saved for ${results.filter(Boolean).length} of ${targets.length} classes. Try again to update the others.`;
       chooser.querySelector("summary")?.focus();
+      if (targets.length === 1) {
+        offerActivitySharing(current.id, "Classroom tool selections", (target) => saveMissionSettings(target, { classroomTools }));
+      }
     } else {
       delete form.dataset.saving;
       buttons.forEach((button) => {
@@ -9253,6 +9391,13 @@ async function handleSubmit(event) {
     const status2 = form.querySelector("[data-mission-settings-status]");
     status2.textContent = saved ? pathsForm ? `${patch.sidePaths.length} activities released to this class.` : "Saved for this class." : "Couldn\u2019t save for this class. Try again.";
     if (saved) document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
+    if (saved && form.dataset.form !== "teacher-evidence-activity") {
+      offerActivitySharing(
+        classId,
+        pathsForm ? "Side path selections" : "Auxiliary machine selections",
+        (target) => saveMissionSettings(target, patch)
+      );
+    }
     return;
   }
   if (form.dataset.form === "bob-skill-question") {
@@ -9334,6 +9479,7 @@ async function handleSubmit(event) {
     region.outerHTML = activityDirectionsTeacherMarkup(classId);
     document.querySelector("[data-lesson-priority-status]").textContent = removing ? "Activity link removed." : "Activity link saved.";
     document.querySelector(`[data-direction-card-id="${CSS.escape(card.id)}"] [data-lesson-assignment-type="${type}"] > summary`)?.focus();
+    if (resource) offerLessonStepSharing(classId, { ...card, resources });
     return;
   }
   if (form.dataset.form === "import-google-assignments") {
@@ -9610,6 +9756,11 @@ async function handleSubmit(event) {
       const saved = lessonStepFromService(result.step);
       backupAssignments.set(classId, saved);
       updateCurrentClassPlanSummary(classId);
+      offerActivitySharing(classId, title2, async (target) => {
+        const copy = await classroomLesson.saveStep({ classId: target, step: { ...step2, id: backupAssignmentId(target) } });
+        if (copy.ok) backupAssignments.set(target, lessonStepFromService(copy.step));
+        return copy.ok;
+      });
       status2.textContent = saved.status === "released" ? "Saved and available to this class." : "Saved and hidden from students.";
     } catch {
       status2.textContent = "The assignment could not be saved. Check your connection and try again.";
@@ -10561,6 +10712,22 @@ function whiteboardStudentDisplayImage(canvas = whiteboardCanvas()) {
   preview.height = Math.max(1, Math.round(canvas.height * scale));
   preview.getContext("2d").drawImage(canvas, 0, 0, preview.width, preview.height);
   return preview.toDataURL("image/jpeg", 0.78);
+}
+async function saveWhiteboardAssignmentForClass(classId, title2, snapshot) {
+  const pages = structuredClone(snapshot).map(({ title: title3, objects }) => ({ title: title3, objects }));
+  for (const [index, page] of snapshot.entries()) {
+    const backgroundId = await uploadWhiteboardAssignmentImage(page.backgroundSrc, classId);
+    if (backgroundId) pages[index].backgroundId = backgroundId;
+    for (const object of pages[index].objects) {
+      if (object.type !== "image" || !object.src) continue;
+      object.mediaId = await uploadWhiteboardAssignmentImage(object.src, classId);
+      delete object.src;
+    }
+  }
+  if (new TextEncoder().encode(JSON.stringify(pages)).length > 192e3) {
+    throw new Error("This assignment has too many editable objects. Try assigning fewer slides at a time.");
+  }
+  return classroomLesson.saveWorkspace({ kind: "whiteboard-assignments", classId, title: title2, pages });
 }
 async function uploadWhiteboardAssignmentImage(source, classId) {
   if (!source) return void 0;
@@ -16296,8 +16463,7 @@ async function handleClick(event) {
     }
     syncCurrentWhiteboardPage();
     const snapshot = structuredClone(whiteboardPages);
-    const pages = snapshot.map(({ title: title3, objects }) => ({ title: title3, objects }));
-    if (pages.length > 20) {
+    if (snapshot.length > 20) {
       status2.textContent = "This assignment is too large. Use up to 20 simple pages, or save it as a local board.";
       return;
     }
@@ -16306,20 +16472,7 @@ async function handleClick(event) {
     status2.textContent = "Saving assignment\u2026";
     let result;
     try {
-      for (const [index, page] of snapshot.entries()) {
-        const backgroundId = await uploadWhiteboardAssignmentImage(page.backgroundSrc, classId);
-        if (backgroundId) pages[index].backgroundId = backgroundId;
-        for (const object of pages[index].objects) {
-          if (object.type !== "image" || !object.src) continue;
-          object.mediaId = await uploadWhiteboardAssignmentImage(object.src, classId);
-          delete object.src;
-        }
-      }
-      if (!panel2.isConnected) return;
-      if (new TextEncoder().encode(JSON.stringify(pages)).length > 192e3) {
-        throw new Error("This assignment has too many editable objects. Try assigning fewer slides at a time.");
-      }
-      result = await classroomLesson.saveWorkspace({ kind: "whiteboard-assignments", classId, title: title2, pages });
+      result = await saveWhiteboardAssignmentForClass(classId, title2, snapshot);
     } catch (error) {
       action.disabled = false;
       status2.textContent = error.message;
@@ -16340,6 +16493,7 @@ async function handleClick(event) {
     panel2.querySelector('[data-action="whiteboard-review-assignment"]').disabled = false;
     status2.textContent = "Saved to Assigned Whiteboards for this class.";
     void loadClassroomPlanAssignments(classId, session.read(), { refresh: true });
+    offerActivitySharing(classId, title2, async (target) => (await saveWhiteboardAssignmentForClass(target, title2, snapshot)).ok);
     return;
   }
   if (["whiteboard-assignment-visibility", "whiteboard-assignment-archive"].includes(action.dataset.action)) {
@@ -16415,6 +16569,8 @@ async function handleClick(event) {
       }
       openWhiteboardDocument(result.board);
       status2.textContent = "Working copy opened. Changes here stay in your whiteboard.";
+      const { title: title2, pages } = result.board;
+      offerActivitySharing(classId, title2, async (target) => (await saveWhiteboardAssignmentForClass(target, title2, pages)).ok);
     }
     return;
   }
@@ -16927,7 +17083,8 @@ ${title2}`)) return;
       else activityDirections.withdraw(classId, result.card.id);
       const savedCard = activityDirections.read(classId).cards.find((item) => item.id === result.card.id);
       action.disabled = true;
-      await saveLessonStepToService(classId, savedCard);
+      const saved = await saveLessonStepToService(classId, savedCard);
+      if (saved.ok) offerLessonStepSharing(classId, savedCard);
     }
     if (action.dataset.action === "edit-direction-card") {
       const card = activityDirections.read(classId).cards.find((item) => item.id === id);
@@ -16945,7 +17102,9 @@ ${title2}`)) return;
     if (action.dataset.action === "release-direction-card") {
       activityDirections.release(classId, id);
       action.disabled = true;
-      await saveLessonStepToService(classId, activityDirections.read(classId).cards.find((item) => item.id === id));
+      const card = activityDirections.read(classId).cards.find((item) => item.id === id);
+      const saved = await saveLessonStepToService(classId, card);
+      if (card && saved.ok) offerLessonStepSharing(classId, card);
     }
     if (action.dataset.action === "withdraw-direction-card") {
       activityDirections.withdraw(classId, id);
@@ -18273,6 +18432,11 @@ root.addEventListener("change", async (event) => {
     return;
   }
   const assignmentPicker = event.target.closest("[data-whiteboard-assignment-picker]");
+  if (event.target.matches("[data-class-sharing-default]")) {
+    const state = session.read();
+    window.localStorage.setItem(classSharingPreference(state.teacherId), String(event.target.checked));
+    return;
+  }
   if (assignmentPicker) {
     syncWhiteboardAssignmentLifecycle(assignmentPicker.closest("[data-whiteboard-assignments]"));
     return;

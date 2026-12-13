@@ -4617,3 +4617,18 @@ dialog[data-student-whiteboard-permission]::backdrop { background: #102d3bb3; }
 @media (max-width: 600px) {
   .platform-student-home > .platform-student-whiteboard-callout { grid-template-columns: minmax(0, 1fr); }
 }
+
+.platform-class-sharing {
+  width: min(33rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1.25rem;
+  border: 2px solid var(--platform-blue);
+  border-radius: .75rem;
+  background: #f0f7fa;
+  color: #12384d;
+}
+
+.platform-class-sharing::backdrop { background: #102c46a8; }
+.platform-class-sharing h2 { margin: 0; }
+.platform-class-sharing fieldset label { display: block; margin-block: .35rem; }
+.platform-class-sharing .platform-actions { margin-top: .75rem; }
