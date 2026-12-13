@@ -5179,18 +5179,20 @@ function iCanGoal(goal) {
 }
 function suggestedClassTimeline(classId) {
   const profile = classSetupProfiles.profile(classId) ?? {};
-  const duration = Math.max(15, Number(profile.schedule?.durationMinutes || classTimerSchedule.read().durationMinutes) || 45);
+  const classMinutes = Number(profile.schedule?.durationMinutes || classTimerSchedule.read().durationMinutes) || 45;
+  const duration = Math.max(15, classMinutes);
   const launch = Math.max(3, Math.round(duration * 0.15));
   const reflect = Math.max(5, Math.round(duration * 0.2));
   const work = Math.max(5, duration - launch - reflect);
-  return `${launch} min launch \xB7 ${work} min work time \xB7 ${reflect} min reflection`;
+  return { classMinutes, duration, summary: `${launch} min launch \xB7 ${work} min work time \xB7 ${reflect} min reflection` };
 }
 function todaysGoalInputsMarkup(classId) {
   const profile = classSetupProfiles.profile(classId) ?? {};
+  const timeline = suggestedClassTimeline(classId);
   const automatic = automaticGoalsForClass(classId);
   const savedGoals = missionSettings(classId).goals;
   const goals = (savedGoals ?? (profile.todayGoalsMode === "custom" ? profile.todayGoals ?? [] : automatic)).map(iCanGoal).filter(Boolean);
-  return `<div class="platform-quick-goals" data-quick-goals data-goals-mode="${profile.todayGoalsMode === "custom" ? "custom" : "automatic"}"><div><h4>Today\u2019s \u201CI Can\u201D Goals</h4><p>${profile.todayGoalsMode === "custom" ? "Teacher-edited student goals" : "Suggested automatically from the class grade, mission goal, and selected activities"}</p><p class="platform-quick-goals-timeline"><strong>Suggested timeline:</strong> ${escapeHtml2(suggestedClassTimeline(classId))}</p></div><div data-quick-goal-list>${goals.length ? goals.map((goal, index) => `<label>I Can Goal ${index + 1}<span><input name="todayGoal" maxlength="90" value="${escapeHtml2(goal)}"><button type="button" data-action="delete-quick-goal" aria-label="Delete I Can goal ${index + 1}">Delete</button></span></label>`).join("") : `<p data-no-quick-goals>No goal is currently assigned.</p>`}</div><button type="button" data-action="add-quick-goal">+ Add an I Can Goal</button></div>`;
+  return `<div class="platform-quick-goals" data-quick-goals data-goals-mode="${profile.todayGoalsMode === "custom" ? "custom" : "automatic"}"><div><h4>Today\u2019s \u201CI Can\u201D Goals</h4><p>${profile.todayGoalsMode === "custom" ? "Teacher-edited student goals" : "Suggested automatically from the class grade, mission goal, and selected activities"}</p><p class="platform-quick-goals-timeline"><strong>Suggested timeline:</strong> ${escapeHtml2(timeline.summary)}<br><small>${timeline.duration === timeline.classMinutes ? `Based on the selected ${timeline.classMinutes}-minute class duration.` : `Your class duration is ${timeline.classMinutes} minutes. The suggested timeline uses a minimum of ${timeline.duration} minutes.`} To change it, go to <a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-schedule">Manage Classes \u2192 Class Schedule</a> and edit <strong>Class duration in minutes</strong>.</small></p></div><div data-quick-goal-list>${goals.length ? goals.map((goal, index) => `<label>I Can Goal ${index + 1}<span><input name="todayGoal" maxlength="90" value="${escapeHtml2(goal)}"><button type="button" data-action="delete-quick-goal" aria-label="Delete I Can goal ${index + 1}">Delete</button></span></label>`).join("") : `<p data-no-quick-goals>No goal is currently assigned.</p>`}</div><button type="button" data-action="add-quick-goal">+ Add an I Can Goal</button></div>`;
 }
 function blankClassSchedule() {
   return { enabled: false, weekdays: [...WEEKDAYS], startTime: "08:00", durationMinutes: 45, timeZone: "America/New_York", yellowSound: "Bird Chirping", redSound: "Cardinal", endSound: "Choir \u2014 Heavenly Transition", pomodoroEnabled: false, phases: recommendedTimerPhases(45) };
@@ -5309,7 +5311,45 @@ function classResourceTeacherMarkup(classId) {
     <button class="platform-return-current-plan" type="button" data-action="return-to-current-class-plan">Return to Today\u2019s Class Plan</button>
   </section>`;
 }
-function directionResourceMarkup(resource, title2) {
+function lessonAssignmentReference(value) {
+  try {
+    const url = new URL(value, window.location.href);
+    if (url.origin !== window.location.origin || url.pathname.replace(/index\.html$/, "") !== window.location.pathname.replace(/index\.html$/, "")) return null;
+    for (const type of ["whiteboard", "google"]) {
+      const key = url.searchParams.get(`lesson-${type}`);
+      if (key) return { type, key };
+    }
+  } catch {
+  }
+  return null;
+}
+function lessonAssignmentControls(card, type) {
+  const isGoogle = type === "google";
+  const label = isGoogle ? "Google Classroom Assignment" : "Whiteboard Activity";
+  const linked = card.resources.find(({ url }) => lessonAssignmentReference(url)?.type === type || isGoogle && url.startsWith("https://classroom.google.com/"));
+  const classroomUrl = linked?.url.startsWith("https://classroom.google.com/") ? linked.url : "";
+  return `<details class="platform-lesson-assignment-control" data-lesson-assignment-type="${type}">
+    <summary>${linked ? "Edit" : "Add"} ${label}</summary>
+    <form data-form="attach-lesson-assignment">
+      <label>Assigned activity<select name="assignment"><option value="">Choose an assigned activity</option></select></label>
+      <button type="button" data-action="load-lesson-assignment-options">Load Assigned Activities</button>
+      ${isGoogle ? `<label>Or paste a Google Classroom assignment link<input name="classroomUrl" type="url" value="${escapeHtml2(classroomUrl)}"></label>
+        <a href="${escapeHtml2(classroomUrl || "https://classroom.google.com/")}" target="_blank" rel="noopener noreferrer">${classroomUrl ? "Open assignment in Google Classroom" : "Create or edit in Google Classroom"}</a>` : '<button type="button" data-action="open-whiteboard" data-show-whiteboard-assignments>Open Whiteboard to Create or Edit a Copy</button>'}
+      <div class="platform-actions"><button type="submit">Save Activity Link</button>
+        ${linked ? '<button type="submit" name="operation" value="remove">Remove Activity Link</button>' : ""}</div>
+      <p data-lesson-assignment-status role="status"></p>
+    </form>
+  </details>`;
+}
+function directionResourceMarkup(resource, title2, student = false) {
+  const reference = lessonAssignmentReference(resource.url);
+  if (reference) {
+    if (!student) return `<p><strong>${escapeHtml2(resource.title)}</strong></p>`;
+    const action = reference.type === "whiteboard" ? "student-open-whiteboard" : "student-open-lesson-google";
+    return `<div data-lesson-assignment-launch>
+      <button class="platform-button platform-button-secondary" type="button" data-action="${action}" data-assignment-id="${escapeHtml2(reference.key)}" data-assignment-title="${escapeHtml2(resource.title)}">Open ${escapeHtml2(resource.title)}</button>
+      <p data-lesson-assignment-status role="status"></p></div>`;
+  }
   if (resource.mediaType === "image") return `<img class="platform-direction-image" src="${escapeHtml2(resource.url)}" alt="Visual for ${escapeHtml2(title2)}">`;
   if (resource.mediaType === "google-slides") {
     const previewUrl = resource.url.replace(/\/edit(?:\?.*)?$/i, "/preview").replace(/\/view(?:\?.*)?$/i, "/preview");
@@ -5322,9 +5362,9 @@ function directionResourceMarkup(resource, title2) {
   const fallbackLabels = { pdf: "PDF", youtube: "video", builder: "Builder", "mission-activity": "mission activity", "side-path": "Side Path", webpage: "webpage" };
   return `<a class="platform-button platform-button-secondary" href="${escapeHtml2(resource.url)}" target="_blank" rel="noopener noreferrer">Open ${escapeHtml2(resource.title || fallbackLabels[resource.mediaType] || "resource")}</a>`;
 }
-function directionMediaMarkup(card) {
+function directionMediaMarkup(card, student = false) {
   const resources = card.resources?.length ? card.resources : card.url && card.mediaType !== "none" ? [{ mediaType: card.mediaType, url: card.url }] : [];
-  return resources.length ? `<div class="platform-direction-resources">${resources.map((resource) => directionResourceMarkup(resource, card.title)).join("")}</div>` : "";
+  return resources.length ? `<div class="platform-direction-resources">${resources.map((resource) => directionResourceMarkup(resource, card.title, student)).join("")}</div>` : "";
 }
 var BLANK_GOOGLE_PROJECTS = {
   slides: { title: "Blank Google Slides", url: "https://slides.new/" },
@@ -5407,9 +5447,11 @@ function activityDirectionsTeacherMarkup(classId) {
   const ordered = lessonCardsInPlanOrder(classId, state.cards);
   const starred = new Set(missionSettings(classId).starredLessonSteps);
   const cards = ordered.map((card, index) => `<article class="platform-direction-card" data-direction-card-id="${escapeHtml2(card.id)}" data-status="${card.status}">
+    <span class="platform-lesson-drag" draggable="true" data-lesson-drag role="img" aria-label="Drag to reorder. For keyboard reordering, use Move Up or Move Down in More." title="Drag to reorder"></span>
     <div><span class="platform-direction-number">${index + 1}</span><span class="platform-direction-status">${card.status === "released" ? "Visible to students" : "Draft \u2014 teacher only"}</span></div>
     <h4>${escapeHtml2(card.title)} ${starred.has(card.id) ? '<span class="platform-lesson-priority">\u2605 Must Do</span>' : ""}</h4><p>${escapeHtml2(card.directions)}</p>${directionMediaMarkup(card)}
-    <div class="platform-direction-actions"><button type="button" data-action="star-direction-card" data-direction-id="${escapeHtml2(card.id)}" aria-pressed="${starred.has(card.id)}">\u2605 Must Do</button><button class="platform-lesson-drag" type="button" draggable="true" data-lesson-drag aria-label="Drag to reorder; use Move Up or Move Down with a keyboard">\u2195 Drag</button><button type="button" data-action="edit-direction-card" data-direction-id="${escapeHtml2(card.id)}">Edit</button>${card.status === "released" ? `<button type="button" data-action="withdraw-direction-card" data-direction-id="${escapeHtml2(card.id)}">Withdraw</button>` : `<button type="button" data-action="release-direction-card" data-direction-id="${escapeHtml2(card.id)}">Release</button>`}<details class="platform-direction-more"><summary>More</summary><div><button type="button" data-action="duplicate-direction-card" data-direction-id="${escapeHtml2(card.id)}">Duplicate</button><button type="button" data-action="move-direction-card" data-direction-id="${escapeHtml2(card.id)}" data-direction-offset="-1"${index === 0 ? " disabled" : ""}>Move Up</button><button type="button" data-action="move-direction-card" data-direction-id="${escapeHtml2(card.id)}" data-direction-offset="1"${index === state.cards.length - 1 ? " disabled" : ""}>Move Down</button><button type="button" data-action="remove-direction-card" data-direction-id="${escapeHtml2(card.id)}">Delete</button></div></details></div>
+    <div class="platform-direction-actions"><button type="button" data-action="star-direction-card" data-direction-id="${escapeHtml2(card.id)}" aria-pressed="${starred.has(card.id)}">\u2605 Must Do</button><button type="button" data-action="edit-direction-card" data-direction-id="${escapeHtml2(card.id)}"><strong>Edit</strong></button>${card.status === "released" ? `<button type="button" data-action="withdraw-direction-card" title="Hide from students and keep as a draft" data-direction-id="${escapeHtml2(card.id)}">Withdraw</button>` : `<button type="button" data-action="release-direction-card" data-direction-id="${escapeHtml2(card.id)}">Release</button>`}<details class="platform-direction-more"><summary>More</summary><div><button type="button" data-action="duplicate-direction-card" data-direction-id="${escapeHtml2(card.id)}">Duplicate</button><button type="button" data-action="move-direction-card" data-direction-id="${escapeHtml2(card.id)}" data-direction-offset="-1"${index === 0 ? " disabled" : ""}>Move Up</button><button type="button" data-action="move-direction-card" data-direction-id="${escapeHtml2(card.id)}" data-direction-offset="1"${index === state.cards.length - 1 ? " disabled" : ""}>Move Down</button><button type="button" data-action="remove-direction-card" title="Remove this lesson card from the list" data-direction-id="${escapeHtml2(card.id)}">Delete</button></div></details></div>
+    <div class="platform-direction-actions">${lessonAssignmentControls(card, "google")}${lessonAssignmentControls(card, "whiteboard")}</div>
   </article>`).join("");
   return `<section class="platform-command-card platform-activity-directions platform-visual-zone platform-zone-create" data-activity-directions-teacher aria-labelledby="activity-directions-title">
     <p class="platform-command-label">Directions, activities, and resources together</p><h2 id="activity-directions-title">Lesson Steps</h2>
@@ -5442,7 +5484,7 @@ function activityDirectionsStudentMarkup(classId) {
     <p class="platform-student-section-label">Teacher directions</p><h2 id="student-directions-title">${escapeHtml2(state.title)}</h2>
     ${settings.goals?.length ? `<h3>Today\u2019s \u201CI Can\u201D Goals</h3>${missionGoalsMarkup(settings.goals)}` : ""}
     ${cards.some((card) => starred.has(card.id)) ? "<p><strong>Do starred activities first.</strong></p>" : ""}
-    ${cards.length ? `<ol class="platform-student-direction-list">${cards.map((card) => `<li><h3>${escapeHtml2(card.title)} ${starred.has(card.id) ? '<span class="platform-lesson-priority">\u2605 Must Do</span>' : ""}</h3><p>${escapeHtml2(card.directions)}</p>${directionMediaMarkup({ ...card, mediaType: card.mediaType === "side-path" ? "none" : card.mediaType, resources: card.resources.filter((resource) => resource.mediaType !== "side-path") })}</li>`).join("")}</ol>` : `<p class="platform-student-empty-state">Your teacher has not released any directions yet.</p>`}
+    ${cards.length ? `<ol class="platform-student-direction-list">${cards.map((card) => `<li><h3>${escapeHtml2(card.title)} ${starred.has(card.id) ? '<span class="platform-lesson-priority">\u2605 Must Do</span>' : ""}</h3><p>${escapeHtml2(card.directions)}</p>${directionMediaMarkup({ ...card, mediaType: card.mediaType === "side-path" ? "none" : card.mediaType, resources: card.resources.filter((resource) => resource.mediaType !== "side-path") }, true)}</li>`).join("")}</ol>` : `<p class="platform-student-empty-state">Your teacher has not released any directions yet.</p>`}
   </section>`;
 }
 function assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, className) {
@@ -5571,8 +5613,8 @@ function sidePathActivityPreview(path, activity) {
   </div>`;
 }
 function studentCatalogSidePathsMarkup(classId) {
-  return selectedSidePathActivities(missionSettings(classId).sidePaths).map((path) => `<details class="platform-side-path-group"><summary>${escapeHtml2(path.name)} Side Path \xB7 ${path.activities.length} available</summary>
-      <div data-side-path-navigation>${path.activities.map((activity) => `<details class="platform-side-path-student-activity" data-side-path-activity><summary><strong>${escapeHtml2(activity[1])}</strong></summary>
+  return selectedSidePathActivities(missionSettings(classId).sidePaths).map((path) => `<details class="platform-side-path-group"><summary class="platform-panel-summary"><strong>${escapeHtml2(path.name)} Side Path</strong> <span class="platform-panel-summary-context">\xB7 ${path.activities.length} available</span></summary>
+      <div data-side-path-navigation>${path.activities.map((activity) => `<details class="platform-side-path-student-activity" data-side-path-activity><summary class="platform-panel-summary-subtitle">${escapeHtml2(activity[1])}</summary>
           ${sidePathActivityPreview(path, activity)}</details>`).join("")}</div>
     </details>`).join("");
 }
@@ -5609,7 +5651,7 @@ function teacherSidePathsMarkup(classId) {
     <form data-form="teacher-side-paths">
       ${workshopStartSelect(classId, "sidePathsStart")}
       ${SIDE_PATH_CATALOG.map(({ id, name, activities }) => `<details class="platform-side-path-group" data-side-path-group="${id}">
-          <summary>${escapeHtml2(name)} Side Path <small data-side-path-count>${activities.filter(([key]) => released.has(sidePathActivityKey(id, key))).length} / ${activities.length} selected</small></summary>
+          <summary class="platform-panel-summary"><strong>${escapeHtml2(name)} Side Path</strong> <small class="platform-panel-summary-context" data-side-path-count>${activities.filter(([key]) => released.has(sidePathActivityKey(id, key))).length} / ${activities.length} selected</small></summary>
           <div class="platform-side-path-options">
             <label>Preview an activity<select data-side-path-preview-select><option value="">Choose an activity</option>${activities.map(([activityId, title2]) => `<option value="${activityId}">${escapeHtml2(title2)}</option>`).join("")}</select></label>
             <div class="platform-side-path-preview" data-side-path-preview aria-live="polite" hidden></div>
@@ -5797,7 +5839,7 @@ function evidenceLogEntries(state, preview, expanded, demoItems) {
   const open = (key, fallback = false) => (expanded ? expanded.has(key) : fallback) ? " open" : "";
   const weeksMarkup = (weeks, current) => weeks.map(({ monday, label, items: items2 }, index) => `
     <details class="platform-evidence-folder" data-evidence-folder="${monday}"${open(String(monday), current && index === 0)}>
-      <summary>${escapeHtml2(label)}</summary>
+      <summary class="platform-panel-summary-subtitle">${escapeHtml2(label)}</summary>
       <ol>${items2.map((item) => {
     const title2 = escapeHtml2(item.title);
     const editable = isCameraEvidence(item.type);
@@ -5819,7 +5861,7 @@ function evidenceLogEntries(state, preview, expanded, demoItems) {
   }).join("")}</ol>
     </details>`).join("");
   return `${groups2.map((group) => group.current ? weeksMarkup(group.weeks, true) : `<details class="platform-evidence-folder" data-evidence-folder="${group.label}"${open(group.label)}>
-        <summary>${group.label}</summary>${weeksMarkup(group.weeks, false)}</details>`).join("")}
+        <summary class="platform-panel-summary"><strong>${escapeHtml2(group.label)}</strong></summary>${weeksMarkup(group.weeks, false)}</details>`).join("")}
     ${!items.length && !archive?.loading ? "<p>No evidence saved yet.</p>" : ""}
     ${archive?.loading ? '<p role="status">Loading evidence\u2026</p>' : ""}
     ${archive?.error ? '<p role="status">Evidence history couldn\u2019t load.</p>' : ""}
@@ -6810,9 +6852,9 @@ function teacherAuxiliaryMachinesMarkup(classId) {
 var googleAssignmentImports = /* @__PURE__ */ new WeakMap();
 function teacherGoogleAssignmentsMarkup(classId, className) {
   return `<details class="platform-teacher-google-assignments" id="teacher-google-assignments" data-teacher-google-assignments data-class-id="${escapeHtml2(classId)}">
-    <summary>Google Assignments \xB7 ${escapeHtml2(className)}</summary>
+    <summary class="platform-panel-summary"><strong>Google Assignments</strong> <span class="platform-panel-summary-context">\xB7 ${escapeHtml2(className)}</span></summary>
     <details class="platform-drive-copy-guide" open>
-      <summary>How to copy student file links</summary>
+      <summary class="platform-panel-summary-subtitle">How to copy student file links</summary>
       <ol>
         <li><strong>Find the assignment folder.</strong>
           <div class="platform-drive-copy-example" aria-hidden="true">Google Classroom \u2192 Your class \u2192 Classwork \u2192 Assignment \u2192 View assignment</div>
@@ -6828,7 +6870,7 @@ function teacherGoogleAssignmentsMarkup(classId, className) {
           <p>Return here and click <strong>Paste from Drive</strong>. Press <kbd>Ctrl+V</kbd> or <kbd>\u2318V</kbd>. Choose Google Docs or Google Slides, then click <strong>Review Matches</strong>.</p></li>
       </ol>
     </details>
-    <details><summary>Google Drive connection for previews</summary>
+    <details><summary class="platform-panel-summary-subtitle">Google Drive connection for previews</summary>
     <form method="post" action="/api/evidence/google/v1/connect/start">
       <p>Connect your school Google account to preview teacher-owned Docs and Slides.</p>
       <button type="submit">Connect Teacher Google Drive</button>
@@ -6844,7 +6886,7 @@ function teacherGoogleAssignmentsMarkup(classId, className) {
       <div data-google-assignment-matches></div>
       <button type="button" data-action="send-google-assignment-batch" hidden>Send Class Links</button>
     </form>
-    <details><summary>Assign one file or fix an unmatched student</summary>
+    <details><summary class="platform-panel-summary-subtitle">Assign one file or fix an unmatched student</summary>
     <form data-form="assign-google-file" hidden>
       <label>Student<select name="studentId" required></select></label>
       <label>Assignment title<input name="title" maxlength="100" required></label>
@@ -7004,10 +7046,10 @@ function classroomToolsChooserMarkup(classId, teacherId, tools) {
       <fieldset><legend>Choose what to use with this class</legend>
         ${CLASSROOM_TOOLS.map(([key, label, audience, detail]) => `<label><input type="checkbox" name="tool" value="${key}"${tools[key] ? " checked" : ""}><span><strong>${label}</strong><small>${audience} \xB7 ${detail}</small></span></label>`).join("")}
       </fieldset>
-      <details><summary>Pin favorite tools to Today</summary>
+      <details><summary class="platform-panel-summary-subtitle">Pin favorite tools to Today</summary>
         <fieldset><legend>Teacher-only shortcuts</legend>${PINNABLE_CLASSROOM_TOOLS.map(([key, label]) => `<label><input type="checkbox" name="tool" value="${key}"${tools[key] ? " checked" : ""}> ${label}</label>`).join("")}</fieldset>
       </details>
-      ${otherClasses.length ? `<details><summary>Copy these choices to other classes</summary><fieldset><legend>Other classes</legend>${otherClasses.map((item) => `<label><input type="checkbox" name="targetClass" value="${escapeHtml2(item.id)}"> ${escapeHtml2(teacherClassLabel(item))}</label>`).join("")}</fieldset></details>` : ""}
+      ${otherClasses.length ? `<details><summary class="platform-panel-summary-subtitle">Copy these choices to other classes</summary><fieldset><legend>Other classes</legend>${otherClasses.map((item) => `<label><input type="checkbox" name="targetClass" value="${escapeHtml2(item.id)}"> ${escapeHtml2(teacherClassLabel(item))}</label>`).join("")}</fieldset></details>` : ""}
       <div class="platform-actions"><button type="submit" value="today">Use Today</button><button type="submit" value="defaults">Use as Class Default</button></div>
       <p data-classroom-tools-status role="status"></p>
     </form>
@@ -7183,8 +7225,9 @@ function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBa
     <section class="platform-teacher-mission-step" id="teacher-mission-evidence" data-mission-step="3" aria-labelledby="teacher-mission-evidence-title">
       ${teacherMissionStepHeading(2)}
       <form data-form="teacher-evidence-activity">
-        <label>Current activity<input name="activity" maxlength="100" value="${escapeHtml2(activity)}" placeholder="No activity set"></label>
-        <button type="submit">Save Activity</button>
+        <label>Activity label for new evidence<input name="activity" maxlength="100" value="${escapeHtml2(activity)}" placeholder="Example: Ecosystem Evolution" aria-describedby="teacher-evidence-activity-help"></label>
+        <p id="teacher-evidence-activity-help">New evidence from this class will use this label.</p>
+        <button type="submit">Save Label</button>
         <p data-mission-settings-status role="status"></p>
       </form>
       <section id="teacher-mission-data" aria-labelledby="teacher-student-work-title">
@@ -7291,7 +7334,7 @@ function teacherDashboardView(state) {
     const message = messageLibrary.assigned(classRecord?.id, day);
     return message ? `<p>${day} \xB7 ${escapeHtml2(effectiveTimerSchedule.startTime)} \xB7 ${escapeHtml2(message.title)}</p>` : "";
   }).join("")}
-            <details><summary>Preview Current Message</summary><p>${memoText || "No message is ready yet."}</p></details>
+            <details><summary class="platform-panel-summary-subtitle">Preview Current Message</summary><p>${memoText || "No message is ready yet."}</p></details>
             <div class="platform-actions">
               <button type="button" data-action="open-message-board-quick">Write or Choose a Message</button>
               <button type="button" data-action="show-classroom-message"${hasMemo ? "" : " disabled"}>Show Now</button>
@@ -7669,7 +7712,7 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
         <button type="button" data-action="whiteboard-delete">Delete</button>
       </div>
       ${classRecord ? `<details class="platform-whiteboard-assignments" data-whiteboard-assignments data-class-id="${escapeHtml2(classRecord.id)}">
-        <summary>Assigned Whiteboards \xB7 ${escapeHtml2(className)}</summary>
+        <summary class="platform-panel-summary"><strong>Assigned Whiteboards</strong> <span class="platform-panel-summary-context">\xB7 ${escapeHtml2(className)}</span></summary>
         <div class="platform-whiteboard-assignment-actions">
           <button type="button" data-action="whiteboard-save-assignment">Save Current Board as Assignment</button>
           <button type="button" data-action="whiteboard-list-assignments">Load Assigned Whiteboards</button>
@@ -8874,6 +8917,62 @@ async function handleSubmit(event) {
     const status2 = form.querySelector("[data-mission-settings-status]");
     status2.textContent = saved ? pathsForm ? `${patch.sidePaths.length} activities released to this class.` : "Saved for this class." : "Couldn\u2019t save for this class. Try again.";
     if (saved) document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
+    return;
+  }
+  if (form.dataset.form === "attach-lesson-assignment") {
+    const classId = currentTeacherClass(session.read().teacherId)?.id;
+    const panel2 = form.closest("[data-lesson-assignment-type]");
+    const type = panel2.dataset.lessonAssignmentType;
+    const cardElement = panel2.closest("[data-direction-card-id]");
+    const card = activityDirections.read(classId).cards.find(({ id }) => id === cardElement.dataset.directionCardId);
+    if (!card || form.dataset.saving) return;
+    const status2 = form.querySelector("[data-lesson-assignment-status]");
+    const classroomUrl = form.elements.classroomUrl?.value.trim() ?? "";
+    const picker = form.elements.assignment;
+    const removing = event.submitter?.value === "remove";
+    let resource;
+    if (!removing && classroomUrl) {
+      if (!/^https:\/\/classroom\.google\.com\/[^\s]+$/i.test(classroomUrl)) {
+        status2.textContent = "Paste a link from classroom.google.com.";
+        return;
+      }
+      resource = { mediaType: "webpage", title: "Google Classroom Assignment", url: classroomUrl };
+    } else if (!removing && picker.value) {
+      resource = {
+        mediaType: "webpage",
+        title: picker.selectedOptions[0].textContent,
+        url: `./?lesson-${type}=${encodeURIComponent(picker.value)}`
+      };
+    } else if (!removing) {
+      status2.textContent = "Choose an assigned activity first.";
+      return;
+    }
+    const oldLink = card.resources.find(({ url }) => lessonAssignmentReference(url)?.type === type || type === "google" && url.startsWith("https://classroom.google.com/"));
+    const resources = card.resources.filter((item) => item !== oldLink);
+    if (resource) resources.push(resource);
+    if (resources.length > 8) {
+      status2.textContent = "A lesson step can have up to eight resources.";
+      return;
+    }
+    form.dataset.saving = "true";
+    status2.textContent = "Saving activity link\u2026";
+    let result;
+    try {
+      result = await saveLessonStepToService(classId, { ...card, resources });
+    } catch {
+      result = { ok: false };
+    }
+    delete form.dataset.saving;
+    if (!result.ok) {
+      status2.textContent = "Couldn\u2019t save the activity link. Try again.";
+      return;
+    }
+    activityDirections.saveCard(classId, { ...card, resources });
+    if (!form.isConnected) return;
+    const region = form.closest("[data-activity-directions-teacher]");
+    region.outerHTML = activityDirectionsTeacherMarkup(classId);
+    document.querySelector("[data-lesson-priority-status]").textContent = removing ? "Activity link removed." : "Activity link saved.";
+    document.querySelector(`[data-direction-card-id="${CSS.escape(card.id)}"] [data-lesson-assignment-type="${type}"] > summary`)?.focus();
     return;
   }
   if (form.dataset.form === "import-google-assignments") {
@@ -14930,11 +15029,47 @@ async function handleClick(event) {
     status2.textContent = !result.ok ? "Could not load whiteboard assignments." : result.assignments.length ? "" : "No whiteboards assigned yet.";
     return;
   }
+  if (action.dataset.action === "student-open-lesson-google") {
+    const active = session.read();
+    const assignments = studentGoogleAssignments.get(JSON.stringify([active.classId, active.studentId])) ?? [];
+    const launch = action.closest("[data-lesson-assignment-launch]");
+    const files = assignments.filter(({ title: title2, url }) => title2 === action.dataset.assignmentId && googleAssignmentUrl(url));
+    const status2 = launch.querySelector("[data-lesson-assignment-status]");
+    status2.textContent = files.length ? "Choose your assigned file below." : "This assignment isn\u2019t available for your sign-in yet.";
+    launch.querySelector("[data-lesson-google-files]")?.remove();
+    if (files.length) launch.insertAdjacentHTML("beforeend", `<ul data-lesson-google-files>${files.map(({ url }, index) => `<li><a href="${escapeHtml2(googleAssignmentUrl(url))}" target="_blank" rel="noopener noreferrer" data-open-google-assignment>${files.length === 1 ? "Open My Assignment" : `Open My Assignment ${index + 1}`}</a></li>`).join("")}</ul>`);
+    launch.querySelector("[data-lesson-google-files] a")?.focus();
+    return;
+  }
+  if (action.dataset.action === "load-lesson-assignment-options") {
+    const panel2 = action.closest("[data-lesson-assignment-type]");
+    const type = panel2.dataset.lessonAssignmentType;
+    const classId = currentTeacherClass(session.read().teacherId)?.id;
+    if (action.disabled || !classId) return;
+    const status2 = panel2.querySelector("[data-lesson-assignment-status]");
+    const picker = panel2.querySelector("select");
+    action.disabled = true;
+    status2.textContent = "Loading assigned activities\u2026";
+    const result = await classroomLesson.workspace({ classId, kind: type === "google" ? "google-assignments" : "whiteboard-assignments" });
+    if (!panel2.isConnected) return;
+    action.disabled = false;
+    if (!result.ok) {
+      status2.textContent = "Couldn\u2019t load assigned activities. Try again.";
+      return;
+    }
+    const items = new Map(result.assignments.map(({ id, title: title2 }) => [type === "google" ? title2 : id, title2]));
+    const card = activityDirections.read(classId).cards.find(({ id }) => id === panel2.closest("[data-direction-card-id]").dataset.directionCardId);
+    const current = card?.resources.map(({ url }) => lessonAssignmentReference(url)).find((ref) => ref?.type === type);
+    picker.replaceChildren(new Option("Choose an assigned activity", ""), ...Array.from(items, ([key, title2]) => new Option(title2, key)));
+    if (current && items.has(current.key)) picker.value = current.key;
+    status2.textContent = items.size ? "" : "No activities of this type have been assigned to this class yet.";
+    return;
+  }
   if (action.dataset.action === "student-open-whiteboard") {
     const display = document.querySelector("[data-student-whiteboard]");
-    const launch = action.closest("[data-student-whiteboard-launch]");
+    const launch = action.closest("[data-student-whiteboard-launch], [data-lesson-assignment-launch]");
     if (!display || !launch) return;
-    const status2 = launch.querySelector("[data-student-whiteboard-launch-status]");
+    const status2 = launch.querySelector("[data-student-whiteboard-launch-status], [data-lesson-assignment-status]");
     const id = action.dataset.assignmentId;
     const fetchPage = (pageIndex) => classroomLesson.workspace({ kind: "whiteboard-page", assignmentId: id, pageIndex });
     const buttons = launch.querySelectorAll("button");
@@ -14964,7 +15099,7 @@ async function handleClick(event) {
     whiteboardPageDock = "left";
     whiteboardZoom = 100;
     mountWhiteboard();
-    openWhiteboardDocument({ title: action.textContent, pages: results.map(({ page }) => page) });
+    openWhiteboardDocument({ title: action.dataset.assignmentTitle || action.textContent, pages: results.map(({ page }) => page) });
     whiteboardUndoStack = [];
     whiteboardRedoStack = [];
     updateWhiteboardHistoryControls();
@@ -14984,6 +15119,7 @@ async function handleClick(event) {
       display.hidden = false;
       mountWhiteboard();
       display.focus();
+      if (action.hasAttribute("data-show-whiteboard-assignments")) display.querySelector('[data-action="whiteboard-header-assignments"]')?.click();
     }
     return;
   }
@@ -18075,10 +18211,20 @@ for (const eventName of ["click", "auxclick"]) {
 }
 document.addEventListener("toggle", (event) => {
   const panel2 = event.target;
+  if (panel2.matches?.("[data-lesson-assignment-type][open]") && panel2.querySelector("select").options.length === 1) {
+    panel2.querySelector('[data-action="load-lesson-assignment-options"]').click();
+  }
+}, true);
+document.addEventListener("toggle", (event) => {
+  const panel2 = event.target;
   if (!panel2.matches?.("[data-teacher-google-assignments][open]")) return;
   const rosterLoaded = googleAssignmentImports.has(panel2);
   panel2.querySelector(rosterLoaded ? '[data-action="refresh-google-assignment-activity"]' : '[data-action="load-google-assignments"]').click();
 }, true);
+document.addEventListener("change", (event) => {
+  if (!event.target.matches?.('[data-form="attach-lesson-assignment"] select[name="assignment"]')) return;
+  if (event.target.value && event.target.form.elements.classroomUrl) event.target.form.elements.classroomUrl.value = "";
+});
 document.addEventListener("change", (event) => {
   const select = event.target;
   if (!select.matches?.("[data-drive-match]")) return;

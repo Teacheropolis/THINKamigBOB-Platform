@@ -4005,3 +4005,85 @@ strong[data-current-class-code],
   resize: vertical;
   overflow-wrap: anywhere;
 }
+
+.platform-panel-summary {
+  cursor: pointer;
+}
+
+.platform-panel-summary > strong {
+  font-size: 1.12em;
+  font-weight: 800;
+}
+
+.platform-panel-summary > .platform-panel-summary-context {
+  font-weight: 500;
+}
+
+summary.platform-panel-summary-subtitle {
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.platform-teacher-google-assignments > details {
+  margin-block-start: .5rem;
+}
+
+@media (min-width: 681px) {
+  .platform-student-home > :is(.platform-student-goal, .platform-todays-lesson-student) {
+    font-size: 1.12rem;
+  }
+
+  .platform-student-home > .platform-student-goal.platform-student-trail-stop-left {
+    grid-column: 1 / 12;
+  }
+
+  .platform-student-home > .platform-todays-lesson-student.platform-student-trail-stop-right {
+    grid-column: 2 / 13;
+  }
+}
+
+.platform-student-home :is(.platform-student-goal, .platform-todays-lesson-student) :is(li, p, .platform-direction-resources a) {
+  font-size: max(1rem, 1em);
+}
+
+.platform-direction-card[data-direction-card-id] {
+  position: relative;
+  padding-inline-start: 2.5rem;
+}
+
+.platform-direction-card .platform-lesson-drag {
+  position: absolute;
+  inset-block-start: .55rem;
+  inset-inline-start: .45rem;
+  width: 1.35rem;
+  height: 1.55rem;
+  border-radius: .3rem;
+  background: radial-gradient(circle, var(--platform-navy) 1.25px, transparent 1.5px) 0 0 / .43rem .43rem;
+  touch-action: none;
+}
+
+.platform-lesson-assignment-control {
+  max-width: 100%;
+  border: 1px solid var(--platform-border);
+  border-radius: .45rem;
+  padding: .55rem .65rem;
+  background: #fff;
+}
+
+.platform-lesson-assignment-control > summary {
+  cursor: pointer;
+  font-weight: 750;
+}
+
+.platform-lesson-assignment-control form {
+  display: grid;
+  min-width: 0;
+  gap: .5rem;
+  margin-block-start: .55rem;
+}
+
+.platform-lesson-assignment-control :is(select, input) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
