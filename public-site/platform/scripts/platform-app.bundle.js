@@ -8006,11 +8006,11 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
         <button type="button" data-action="whiteboard-delete">Delete Current Whiteboard</button>
       </div>
       ${classRecord ? `<details class="platform-whiteboard-assignments" data-whiteboard-assignments data-class-id="${escapeHtml2(classRecord.id)}">
-        <summary class="platform-panel-summary"><strong>Assigned Whiteboards</strong> <span class="platform-panel-summary-context">\xB7 ${escapeHtml2(className)}</span></summary>
+        <summary class="platform-panel-summary"><strong>Assign this whiteboard or open an existing assignment</strong> <span class="platform-panel-summary-context">\xB7 ${escapeHtml2(className)}</span></summary>
         <div class="platform-whiteboard-assignment-actions">
-          <button type="button" data-action="whiteboard-save-assignment">Assign Current Whiteboard</button>
-          <button type="button" data-action="whiteboard-list-assignments">Load Assigned Whiteboards</button>
-          <label>Assignment<select data-whiteboard-assignment-picker disabled><option value="">Choose an assignment</option></select></label>
+          <button type="button" data-action="whiteboard-save-assignment">Assign this whiteboard</button>
+          <button type="button" data-action="whiteboard-list-assignments">Load existing assignments</button>
+          <label>Existing assignment<select data-whiteboard-assignment-picker disabled><option value="">Choose an assignment</option></select></label>
           <button type="button" data-action="whiteboard-open-assignment" disabled>Open Assigned Whiteboard</button>
           <button type="button" data-action="whiteboard-review-assignment" disabled>Review Class Work</button>
           ${whiteboardAssignmentLifecycleButtons()}
@@ -13964,6 +13964,9 @@ function installCompactWhiteboardToolbar(display) {
     section.append(heading, content);
     return section;
   };
+  const slidesImportHelp = document.createElement("p");
+  slidesImportHelp.className = "platform-whiteboard-insert-tip";
+  slidesImportHelp.textContent = "In Google Slides, choose File \u2192 Download \u2192 PDF Document (.pdf) or Microsoft PowerPoint (.pptx), then import the downloaded file here.";
   const fileControls = student ? [action("whiteboard-export")] : [
     fileSection("Start or save a whiteboard", "current", [
       button("New blank whiteboard", "whiteboard-new-blank"),
@@ -13972,7 +13975,12 @@ function installCompactWhiteboardToolbar(display) {
       action("whiteboard-save-named")
     ]),
     fileSection("Open a saved board or template", "library", [field("saved"), action("whiteboard-load")]),
-    fileSection("Import or export a file", "files", [field("pdf"), field("pptx"), action("whiteboard-export")], true),
+    fileSection(
+      "Import PDF, PowerPoint (.pptx), or Google Slides downloads \xB7 Export PNG",
+      "files",
+      [slidesImportHelp, field("pdf"), field("pptx"), action("whiteboard-export")],
+      true
+    ),
     assignments ? fileSection("Manage class assignments", "assignments", [assignments]) : null,
     fileSection("Schedule a presentation", "schedule", [field("schedule-type"), field("day"), field("date"), field("student-display")], true),
     fileSection("Delete a board", "delete", [action("whiteboard-delete")], true)
