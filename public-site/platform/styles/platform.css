@@ -4344,3 +4344,14 @@ summary.platform-panel-summary-subtitle {
 #platform-classroom-whiteboard.platform-whiteboard-compact .platform-whiteboard-header h2 {
   font-size: calc(1rem + 2pt);
 }
+
+.platform-whiteboard-editing-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+}
+
+.platform-whiteboard-editing-symbol {
+  font-weight: 800;
+  line-height: 1;
+}

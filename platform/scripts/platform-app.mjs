@@ -8102,18 +8102,28 @@ function installCompactWhiteboardToolbar(display) {
   editing.className = "platform-whiteboard-editing-row";
   editing.setAttribute("role", "group");
   editing.setAttribute("aria-label", "Whiteboard editing shortcuts");
-  for (const [label, command] of [["Undo", "whiteboard-undo"], ["Redo", "whiteboard-redo"],
-    ["Select", "whiteboard-tool-select"], ["Text Box", "whiteboard-activate-text"],
-    ["Pen", "whiteboard-quick-tool"], ["Eraser", "whiteboard-quick-tool"]]) {
+  const editingButton = (label, command, symbol) => {
     const shortcut = button(label, command);
+    const icon = document.createElement("span");
+    icon.className = "platform-whiteboard-editing-symbol";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = symbol;
+    shortcut.prepend(icon);
+    editing.append(shortcut);
+    return shortcut;
+  };
+  for (const [label, command, symbol] of [["Undo", "whiteboard-undo", "↶"], ["Redo", "whiteboard-redo", "↷"],
+    ["Select", "whiteboard-tool-select", "➤"], ["Text Box", "whiteboard-activate-text", "T"],
+    ["Pen", "whiteboard-quick-tool", "✎"], ["Eraser", "whiteboard-quick-tool", "⌫"]]) {
+    const shortcut = editingButton(label, command, symbol);
     if (command === "whiteboard-quick-tool") shortcut.dataset.whiteboardQuickTool = label.toLowerCase();
     if (command === "whiteboard-tool-select") shortcut.dataset.whiteboardQuickTool = "select";
-    editing.append(shortcut);
   }
-  for (const [label, selector] of [["Image", "[data-whiteboard-image]"], ["Shapes", '[data-whiteboard-quick-tool="rectangle"]'],
-    ["Line", '[data-whiteboard-quick-tool="line"]'], ["Color", "[data-whiteboard-color]"],
-    ["Background", "[data-whiteboard-background-type]"], ["Zoom", "[data-whiteboard-zoom]"]]) {
-    const shortcut = button(label, "whiteboard-open-editing-options");
+  for (const [label, selector, symbol] of [["Image", "[data-whiteboard-image]", "▧"],
+    ["Shapes", '[data-whiteboard-quick-tool="rectangle"]', "□○△"], ["Line", '[data-whiteboard-quick-tool="line"]', "╱"],
+    ["Color", "[data-whiteboard-color]", "◉"], ["Background", "[data-whiteboard-background-type]", "▤"],
+    ["Zoom", "[data-whiteboard-zoom]", "⌕"]]) {
+    const shortcut = editingButton(label, "whiteboard-open-editing-options", symbol);
     shortcut.addEventListener("click", () => {
       const control = one(selector);
       const menu = control?.closest("[data-whiteboard-menu]");
@@ -8121,7 +8131,6 @@ function installCompactWhiteboardToolbar(display) {
       menu.open = true;
       window.requestAnimationFrame(() => control.focus());
     });
-    editing.append(shortcut);
   }
   top.after(editing);
 
