@@ -3615,7 +3615,7 @@ function teacherDashboardView(state) {
         <button type="button" data-action="close-voice-meter-display">Close Class Voice Meter</button>
       </div>
     </section>
-    ${classroomWhiteboardMarkup({ classRecord, className, pilotTeacherClasses, savedWhiteboards })}
+    ${classroomWhiteboardMarkup({ classRecord, className, teacherClasses: teacherClassOptions(state.teacherId), savedWhiteboards })}
   `, {
     title: "Teacher Command Center",
     eyebrow: "TODAY view",
@@ -3626,7 +3626,7 @@ function teacherDashboardView(state) {
   });
 }
 
-function classroomWhiteboardMarkup({ classRecord, className, pilotTeacherClasses = [], savedWhiteboards = [], student = false } = {}) {
+function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = [], savedWhiteboards = [], student = false } = {}) {
   return `
     <section id="platform-classroom-whiteboard" class="platform-classroom-whiteboard" data-page-dock="left"${student ? " data-student-whiteboard" : ""} role="dialog" aria-modal="true" aria-labelledby="classroom-whiteboard-title" tabindex="-1" hidden>
       <header class="platform-whiteboard-header">
@@ -3698,7 +3698,7 @@ function classroomWhiteboardMarkup({ classRecord, className, pilotTeacherClasses
       <div class="platform-whiteboard-controls" data-whiteboard-controls>
       <div class="platform-whiteboard-library" aria-label="Saved whiteboards">
         <label class="platform-whiteboard-library-primary">Board name<input type="text" data-whiteboard-title maxlength="60" placeholder="Example: Monday warm-up"></label>
-        <label class="platform-whiteboard-library-primary">Class<select data-whiteboard-class><option value="all">All classes</option>${pilotTeacherClasses.map((item) => `<option value="${escapeHtml(item.id)}"${item.id === classRecord?.id ? " selected" : ""}>${escapeHtml(item.displayName)}</option>`).join("")}</select></label>
+        <label class="platform-whiteboard-library-primary">Save board for<select data-whiteboard-class><option value="all">All classes</option>${teacherClasses.map((item) => `<option value="${escapeHtml(item.id)}"${item.id === classRecord?.id ? " selected" : ""}>${escapeHtml(item.displayName)}</option>`).join("")}</select></label>
         <label class="platform-whiteboard-library-primary">Schedule<select data-whiteboard-schedule-type><option value="none">No schedule</option><option value="weekly">Repeats weekly</option><option value="date">Specific date</option></select></label>
         <label data-whiteboard-weekday-label hidden>Day<select data-whiteboard-day>${WEEKDAYS.map((day) => `<option value="${day}">${day}</option>`).join("")}</select></label>
         <label data-whiteboard-date-label hidden>Date<input type="date" data-whiteboard-date></label>
