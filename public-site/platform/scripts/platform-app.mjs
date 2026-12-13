@@ -6786,7 +6786,7 @@ function refreshPendingWhiteboardTextEntryStyle() {
   const canvas = whiteboardCanvas();
   if (!entry || !canvas) return;
   const scaleX = canvas.clientWidth / canvas.width, scaleY = canvas.clientHeight / canvas.height;
-  const size = Math.max(22, Number(document.querySelector("[data-whiteboard-size]")?.value ?? 6) * 5);
+  const size = Number(document.querySelector("[data-whiteboard-text-size]")?.value ?? 30);
   const fontFamily = document.querySelector("[data-whiteboard-text-font]")?.value ?? "Arial";
   const backgroundName = document.querySelector("[data-whiteboard-text-background]")?.value ?? "transparent";
   const guide = fontFamily === "School Cursive" ? document.querySelector("[data-whiteboard-cursive-lines]")?.value ?? "none" : "none";
@@ -7004,7 +7004,7 @@ function openWhiteboardTextEntry(point, canvas) {
     const value = entry.value.trim().slice(0, 120);
     if (!value) { close(); setWhiteboardStatus("Text placement canceled."); return; }
     pushWhiteboardHistory();
-    const size = Math.max(22, Number(document.querySelector("[data-whiteboard-size]")?.value ?? 6) * 5);
+    const size = Number(document.querySelector("[data-whiteboard-text-size]")?.value ?? 30);
     const object = createWhiteboardObject("text", { text: value, x: point.x, y: point.y, width: Math.min(canvas.width - point.x, Math.max(180, value.length * size * 0.55)), height: size * 1.3, fontSize: size, fontFamily: document.querySelector("[data-whiteboard-text-font]")?.value ?? "Arial", color: document.querySelector("[data-whiteboard-text-color]")?.value ?? document.querySelector("[data-whiteboard-color]")?.value ?? "#12384d", background: document.querySelector("[data-whiteboard-text-background]")?.value ?? "transparent", cursiveGuide: document.querySelector("[data-whiteboard-cursive-lines]")?.value ?? "none", bold: document.querySelector('[data-text-command="bold"]')?.getAttribute("aria-pressed") === "true", italic: document.querySelector('[data-text-command="italic"]')?.getAttribute("aria-pressed") === "true", underline: document.querySelector('[data-text-command="underline"]')?.getAttribute("aria-pressed") === "true", rotation: 0 });
     const shouldModelCursive = object.fontFamily === "School Cursive" && document.querySelector("[data-whiteboard-cursive-coach]")?.value !== "off";
     const touchPractice = object.fontFamily === "School Cursive" && document.querySelector("[data-whiteboard-touch-practice]")?.checked;
@@ -8058,6 +8058,12 @@ function installCompactWhiteboardToolbar(display) {
   const library = one(".platform-whiteboard-library");
   const imageTools = [field("image"), one(".platform-whiteboard-youtube-control"), action("whiteboard-paste-system-image")];
   const textStyle = children("[data-whiteboard-text-panel]");
+  const textSize = document.createElement("label");
+  textSize.innerHTML = '<span>Text size</span><input type="range" min="18" max="160" value="30" data-whiteboard-text-size><output>30</output>';
+  textSize.querySelector("input").addEventListener("input", (event) => {
+    textSize.querySelector("output").value = event.target.value;
+    refreshPendingWhiteboardTextEntryStyle();
+  });
   const pageActions = ["add", "duplicate", "rename", "delete"].map((name) => action(`whiteboard-page-${name}`));
   const erase = tool("eraser")?.closest("div");
   const threeD = tool("cube")?.closest("div");
@@ -8081,7 +8087,7 @@ function installCompactWhiteboardToolbar(display) {
   fill.querySelector("small").textContent = "Fill a closed shape";
   const color = field("color");
   color.prepend(one("[data-whiteboard-color-chip]"));
-  addMenu(top, "Format", [color, fill, ...textStyle, field("text-background")]);
+  addMenu(top, "Format", [color, fill, textSize, ...textStyle, field("text-background")]);
   addMenu(top, "Slide", [...pageActions, one("[data-whiteboard-page-rename]"), one(".platform-whiteboard-page-order"),
     ...children(".platform-whiteboard-background-panel")]);
   addMenu(top, "Arrange", rotations);
@@ -8091,7 +8097,19 @@ function installCompactWhiteboardToolbar(display) {
   help.textContent = "Keyboard shortcuts";
   addMenu(top, "Help", [help]);
 
-  addMenu(rail, "Pen and highlighter", [...children("[data-whiteboard-pen-panel]"), field("size")], "✎");
+  const drawingColor = one("[data-whiteboard-color]");
+  const penColor = document.createElement("label");
+  penColor.innerHTML = 'Pen color<input type="color">';
+  const penColorInput = penColor.querySelector("input");
+  penColorInput.value = drawingColor.value;
+  drawingColor.addEventListener("input", () => { penColorInput.value = drawingColor.value; });
+  penColorInput.addEventListener("input", () => {
+    drawingColor.value = penColorInput.value;
+    drawingColor.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const penThickness = field("size");
+  penThickness.firstChild.textContent = "Pen thickness";
+  addMenu(rail, "Pen and highlighter", [...children("[data-whiteboard-pen-panel]"), penThickness, penColor], "✎");
   addMenu(rail, "Eraser", [...(erase?.children ?? [])], "⌫");
   addMenu(rail, "Measure and grid", [...children("[data-whiteboard-measure-panel]"), field("grid"), field("ruler"),
     tool("ruler-adjust"), field("ruler-sides"), one("[data-whiteboard-compare-unit]")], "↔");
@@ -8112,25 +8130,27 @@ function installCompactWhiteboardToolbar(display) {
     editing.append(shortcut);
     return shortcut;
   };
-  for (const [label, command, symbol] of [["Undo", "whiteboard-undo", "↶"], ["Redo", "whiteboard-redo", "↷"],
-    ["Select", "whiteboard-tool-select", "➤"], ["Text Box", "whiteboard-activate-text", "T"],
-    ["Pen", "whiteboard-quick-tool", "✎"], ["Eraser", "whiteboard-quick-tool", "⌫"]]) {
+  const openEditingOptions = (selector) => {
+    const control = one(selector);
+    const menu = control?.closest("[data-whiteboard-menu]");
+    if (!menu) return;
+    menu.open = true;
+    window.requestAnimationFrame(() => control.focus());
+  };
+  for (const [label, command, symbol, options] of [["Undo", "whiteboard-undo", "↶"], ["Redo", "whiteboard-redo", "↷"],
+    ["Select", "whiteboard-tool-select", "➤"], ["Text Box", "whiteboard-activate-text", "T", "[data-whiteboard-text-font]"],
+    ["Pen", "whiteboard-quick-tool", "✎", "[data-whiteboard-size]"], ["Eraser", "whiteboard-quick-tool", "⌫", "[data-whiteboard-eraser-size]"]]) {
     const shortcut = editingButton(label, command, symbol);
     if (command === "whiteboard-quick-tool") shortcut.dataset.whiteboardQuickTool = label.toLowerCase();
     if (command === "whiteboard-tool-select") shortcut.dataset.whiteboardQuickTool = "select";
+    if (options) shortcut.addEventListener("click", () => openEditingOptions(options));
   }
   for (const [label, selector, symbol] of [["Image", "[data-whiteboard-image]", "▧"],
     ["Shapes", '[data-whiteboard-quick-tool="rectangle"]', "□○△"], ["Line", '[data-whiteboard-quick-tool="line"]', "╱"],
     ["Color", "[data-whiteboard-color]", "◉"], ["Background", "[data-whiteboard-background-type]", "▤"],
     ["Zoom", "[data-whiteboard-zoom]", "⌕"]]) {
     const shortcut = editingButton(label, "whiteboard-open-editing-options", symbol);
-    shortcut.addEventListener("click", () => {
-      const control = one(selector);
-      const menu = control?.closest("[data-whiteboard-menu]");
-      if (!menu) return;
-      menu.open = true;
-      window.requestAnimationFrame(() => control.focus());
-    });
+    shortcut.addEventListener("click", () => openEditingOptions(selector));
   }
   top.after(editing);
 
@@ -9642,7 +9662,7 @@ async function handleClick(event) {
     const text = field?.value.trim();
     if (!canvas || !text) return;
     pushWhiteboardHistory();
-    const size = Math.max(22, Number(document.querySelector("[data-whiteboard-size]")?.value ?? 6) * 5);
+    const size = Number(document.querySelector("[data-whiteboard-text-size]")?.value ?? 30);
     const object = createWhiteboardObject("text", { text, x: 35, y: Math.min(canvas.height - 80, 30 + whiteboardObjects.length * 24), width: Math.min(canvas.width - 70, Math.max(180, text.length * size * 0.55)), height: size * 1.3, fontSize: size, fontFamily: document.querySelector("[data-whiteboard-text-font]")?.value ?? "Arial", color: document.querySelector("[data-whiteboard-text-color]")?.value ?? document.querySelector("[data-whiteboard-color]")?.value ?? "#12384d", background: document.querySelector("[data-whiteboard-text-background]")?.value ?? "transparent", cursiveGuide: document.querySelector("[data-whiteboard-cursive-lines]")?.value ?? "none", bold: document.querySelector('[data-text-command="bold"]')?.getAttribute("aria-pressed") === "true", italic: document.querySelector('[data-text-command="italic"]')?.getAttribute("aria-pressed") === "true", underline: document.querySelector('[data-text-command="underline"]')?.getAttribute("aria-pressed") === "true", rotation: 0 });
     whiteboardObjects.push(object); whiteboardSelectedObjectId = object.id; field.value = ""; renderWhiteboardObjects(canvas); saveWhiteboard(canvas); updateWhiteboardHistoryControls();
     return;

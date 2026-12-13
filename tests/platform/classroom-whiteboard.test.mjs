@@ -148,7 +148,7 @@ test("compact menus keep drawing tools available", () => {
   assert.match(css, /\.platform-whiteboard-rich-editor/);
   assert.match(app, /addMenu\(rail, "Measure and grid", \[\.\.\.children\("\[data-whiteboard-measure-panel\]"\), field\("grid"\), field\("ruler"\)/);
   assert.match(app, /addMenu\(top, "Edit", \[\.\.\.history/);
-  assert.match(app, /addMenu\(top, "Format", \[color, fill, \.\.\.textStyle/);
+  assert.match(app, /addMenu\(top, "Format", \[color, fill, textSize, \.\.\.textStyle/);
   assert.match(app, /--quick-menu-left/);
   assert.match(app, /--quick-menu-top/);
   assert.match(app, /bounds\.bottom \+ 2/);
