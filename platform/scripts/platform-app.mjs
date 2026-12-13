@@ -6170,43 +6170,108 @@ async function drawWhiteboardReviewPage(canvas, page) {
 
 function showWhiteboardClassReview(panel, assignmentId, { title, pages, students }) {
   const review = panel.closest("#platform-classroom-whiteboard").querySelector("[data-whiteboard-review]");
+  const display = review.closest("#platform-classroom-whiteboard");
+  const classId = panel.dataset.classId;
   review.hidden = false;
   review.innerHTML = `<header><h3>${escapeHtml(title)} · Class Work</h3><button type="button" data-close-whiteboard-review>Close Class Work</button></header>
-    <p>Use ↑ and ↓ to move between students and ← and → to move between pages.</p>
-    <div class="platform-whiteboard-class-gallery">${students.map(({ name, saves }, row) =>
+    <p>Use ↑ and ↓ to move between students and ← and → to move between pages. Thumbnails check for saved changes every 15 seconds.</p>
+    <button type="button" data-refresh-whiteboard-review>Refresh Thumbnails</button>
+    <span data-whiteboard-review-refresh-status role="status"></span>
+    <div class="platform-whiteboard-class-gallery">${students.map(({ name }, row) =>
       `<div class="platform-whiteboard-class-row"><strong>${escapeHtml(name)}</strong><div>
         ${pages.map((label, column) => `<button type="button" data-review-row="${row}" data-review-column="${column}">
-          <canvas width="160" height="90" aria-hidden="true"${saves.some(({ pageIndex }) => pageIndex === column) ? " data-saved-preview" : " hidden"}></canvas>
+          <canvas width="160" height="90" aria-hidden="true" hidden></canvas>
           <span>${escapeHtml(label)}</span></button>`).join("")}
       </div></div>`).join("") || "<p>No active students in this class.</p>"}</div>
     <figure class="platform-whiteboard-review-page" hidden><figcaption aria-live="polite"></figcaption></figure>`;
   const preview = review.querySelector("figure");
   const caption = preview.querySelector("figcaption");
   const load = (studentId, pageIndex) => classroomLesson.workspace({
-    kind: "whiteboard-page", classId: panel.dataset.classId, assignmentId, studentId, pageIndex,
+    kind: "whiteboard-page", classId, assignmentId, studentId, pageIndex,
   });
   const pageButton = (row, column) => review.querySelector(`[data-review-row="${row}"][data-review-column="${column}"]`);
+  const visible = new Set();
+  const loaded = new WeakMap();
+  const loading = new WeakSet();
+  const fingerprints = (roster) => new Map(roster.flatMap(({ id, saves }) => saves.map(({ pageIndex, revision, savedAt }) =>
+    [JSON.stringify([id, pageIndex]), `${revision}:${savedAt}`])));
+  let versions = fingerprints(students);
+  let disposed = false;
+  let refreshing = false;
+  const refreshMessage = review.querySelector("[data-whiteboard-review-refresh-status]");
+  const refreshButton = review.querySelector("[data-refresh-whiteboard-review]");
+  const active = () => !disposed && review.isConnected && !review.hidden && !display.hidden;
   const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting && entry.target.isConnected) continue;
-      observer.unobserve(entry.target);
-      if (!entry.isIntersecting) continue;
-      const canvas = entry.target;
-      const { reviewRow, reviewColumn } = canvas.parentElement.dataset;
-      void load(students[reviewRow].id, Number(reviewColumn)).then(async (result) => {
-        if (result.ok) await drawWhiteboardReviewPage(canvas, result.page);
-      }).catch(() => { canvas.hidden = true; });
+    for (const { target, isIntersecting } of entries) {
+      if (isIntersecting) {
+        visible.add(target);
+        void loadThumbnail(target);
+      } else visible.delete(target);
     }
   });
-  review.querySelectorAll("[data-saved-preview]").forEach((canvas) => observer.observe(canvas));
+  function disconnect() {
+    disposed = true;
+    window.clearInterval(timer);
+    observer.disconnect();
+    visible.clear();
+  }
+  async function loadThumbnail(button) {
+    if (!active() || loading.has(button)) return;
+    const { reviewRow, reviewColumn } = button.dataset;
+    const id = students[reviewRow].id;
+    const column = Number(reviewColumn);
+    const key = JSON.stringify([id, column]);
+    const version = versions.get(key);
+    const canvas = button.querySelector("canvas");
+    if (!version) { canvas.hidden = true; loaded.delete(button); return; }
+    if (loaded.get(button) === version) return;
+    loading.add(button);
+    try {
+      const result = await load(id, column);
+      if (!active() || versions.get(key) !== version || !result.ok) return;
+      await drawWhiteboardReviewPage(canvas, result.page);
+      if (!active() || versions.get(key) !== version) return;
+      loaded.set(button, version);
+      canvas.hidden = false;
+    } catch {
+      if (!loaded.has(button)) canvas.hidden = true;
+    } finally {
+      loading.delete(button);
+      if (active() && visible.has(button) && versions.get(key) !== version) void loadThumbnail(button);
+    }
+  }
+  async function refreshThumbnails(manual = false) {
+    if (!active()) { disconnect(); return; }
+    if (refreshing || (!manual && document.hidden)) return;
+    refreshing = true;
+    refreshButton.disabled = true;
+    if (manual) refreshMessage.textContent = "Checking for saved changes…";
+    try {
+      const result = await classroomLesson.workspace({ kind: "whiteboard-gallery", classId, assignmentId });
+      if (!active()) return;
+      if (!result.ok) {
+        refreshMessage.textContent = "Could not check for updates. The last previews are still shown.";
+        return;
+      }
+      versions = fingerprints(result.students);
+      await Promise.all([...visible].map(loadThumbnail));
+      if (active()) refreshMessage.textContent = manual ? "Thumbnails checked." : "";
+    } finally {
+      refreshing = false;
+      if (active()) refreshButton.disabled = false;
+    }
+  }
+  const timer = window.setInterval(() => void refreshThumbnails(), 15_000);
+  review.querySelectorAll("[data-review-row]").forEach((button) => observer.observe(button));
   let selected = 0;
   review.onclick = async (event) => {
     if (event.target.closest("[data-close-whiteboard-review]")) {
-      observer.disconnect();
+      disconnect();
       review.hidden = true;
       panel.querySelector('[data-action="whiteboard-review-assignment"]')?.focus();
       return;
     }
+    if (event.target.closest("[data-refresh-whiteboard-review]")) { await refreshThumbnails(true); return; }
     const button = event.target.closest("[data-review-row]");
     if (!button) return;
     const version = ++selected;
@@ -6243,7 +6308,7 @@ function showWhiteboardClassReview(panel, assignmentId, { title, pages, students
     if (next) { next.focus(); next.click(); }
   };
   review.querySelector("[data-close-whiteboard-review]").focus();
-  return observer;
+  return { disconnect };
 }
 
 function renderWhiteboardPageStrip() {
