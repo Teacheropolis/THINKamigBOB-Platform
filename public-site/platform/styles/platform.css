@@ -4721,15 +4721,14 @@ dialog[data-student-whiteboard-permission]::backdrop { background: #102d3bb3; }
 
 
 #platform-classroom-whiteboard.platform-whiteboard-compact {
-  --whiteboard-tools-surface: #e6f0ed;
+  --whiteboard-tools-surface: #eef5f3;
   --whiteboard-tools-border: #adc4be;
   --whiteboard-active-blue: #155d79;
-  --whiteboard-light-navy: #dce8f1;
-  --whiteboard-light-blue: #edf5fa;
+  --whiteboard-menu-green: #305653;
   --whiteboard-light-brass: #ecdbb4;
   --whiteboard-cream: #fbf6e9;
   color: var(--platform-navy);
-  background: var(--whiteboard-light-blue);
+  background: var(--whiteboard-tools-surface);
 }
 
 .platform-whiteboard-compact :is(.platform-whiteboard-quick-actions, .platform-whiteboard-editing-row, .platform-whiteboard-pages, .platform-whiteboard-tool-rail) {
@@ -4786,28 +4785,29 @@ dialog[data-student-whiteboard-permission]::backdrop { background: #102d3bb3; }
 
 /* Give the top menu bar its own tone above the lighter editing shortcuts. */
 #platform-classroom-whiteboard.platform-whiteboard-compact .platform-whiteboard-quick-actions {
-  background: var(--whiteboard-light-navy);
-  border-color: #9bb5cf;
+  background: repeating-linear-gradient(0deg, #ffffff0b 0 1px, transparent 1px 5px), var(--whiteboard-menu-green);
+  border-color: #254642;
 }
 
 #platform-classroom-whiteboard.platform-whiteboard-compact .platform-whiteboard-quick-actions > [data-whiteboard-menu]:not([open]) > summary {
-  background: var(--whiteboard-light-blue);
-  border-color: #9bb5cf;
+  color: var(--whiteboard-cream);
+  background: transparent;
+  border-color: #ffffff35;
 }
 
 #platform-classroom-whiteboard.platform-whiteboard-compact .platform-whiteboard-quick-actions > [data-whiteboard-menu] > summary:is(:hover, :focus-visible),
 #platform-classroom-whiteboard.platform-whiteboard-compact .platform-whiteboard-quick-actions > [data-whiteboard-menu][open] > summary {
-  color: #fff;
-  background: var(--whiteboard-active-blue);
-  border-color: var(--whiteboard-active-blue);
+  color: var(--whiteboard-cream);
+  background: #234340;
+  border-color: var(--whiteboard-light-brass);
 }
 
 #platform-classroom-whiteboard.platform-whiteboard-compact .platform-whiteboard-header {
   padding: .35rem .55rem;
-  color: var(--platform-navy);
-  background: var(--whiteboard-cream);
-  border: 1px solid var(--whiteboard-light-brass);
-  border-bottom-width: 3px;
+  color: var(--whiteboard-cream);
+  background: var(--platform-navy);
+  border: 1px solid var(--platform-navy);
+  border-bottom: 3px solid var(--platform-gold);
   border-radius: .45rem;
 }
 
@@ -4817,8 +4817,8 @@ dialog[data-student-whiteboard-permission]::backdrop { background: #102d3bb3; }
 
 .platform-whiteboard-compact .platform-whiteboard-quick-menu > div {
   color: var(--platform-navy);
-  background: var(--whiteboard-light-blue);
-  border-color: #92afc4;
+  background: var(--whiteboard-tools-surface);
+  border-color: var(--whiteboard-tools-border);
 }
 
 .platform-whiteboard-compact .platform-whiteboard-file-section > :is(strong, summary),
@@ -4837,4 +4837,30 @@ dialog[data-student-whiteboard-permission]::backdrop { background: #102d3bb3; }
   background: var(--whiteboard-cream);
   border-left: 3px solid var(--whiteboard-light-brass);
   padding: .25rem .4rem;
+}
+
+.platform-whiteboard-header h2 {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  color: inherit;
+}
+
+.platform-whiteboard-title-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 2rem;
+  height: 2rem;
+  border: 1px solid var(--whiteboard-cream);
+  border-radius: 50%;
+  background: var(--platform-gold);
+  color: var(--platform-navy);
+  font-size: .72rem;
+  font-weight: 900;
+}
+
+.platform-whiteboard-compact .platform-whiteboard-header-actions button {
+  color: var(--platform-navy);
+  background: var(--whiteboard-cream);
+  border: 1px solid var(--whiteboard-light-brass);
 }

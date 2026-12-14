@@ -4046,7 +4046,7 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
   return `
     <section id="platform-classroom-whiteboard" class="platform-classroom-whiteboard" data-page-dock="left"${student ? " data-student-whiteboard" : ""} role="dialog" aria-modal="true" aria-labelledby="classroom-whiteboard-title" tabindex="-1" hidden>
       <header class="platform-whiteboard-header">
-        <h2 id="classroom-whiteboard-title">Whiteboard</h2>
+        <h2 id="classroom-whiteboard-title"><span class="platform-whiteboard-title-mark" aria-hidden="true">BOB</span>Whiteboard</h2>
         <div class="platform-whiteboard-header-actions"><button type="button" data-action="whiteboard-toggle-controls" aria-expanded="true">Hide Menus</button><button type="button" data-action="close-whiteboard">Close Whiteboard</button></div>
       </header>
       <button class="platform-whiteboard-exit-presentation" type="button" data-action="whiteboard-exit-presentation" hidden>Exit Presentation</button>
