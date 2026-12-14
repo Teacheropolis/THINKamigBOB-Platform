@@ -479,7 +479,7 @@ test("remove background lives under More and the toolbar offers saved board back
   assert.match(app, /data-whiteboard-background-type/);
   assert.match(app, /createLinearGradient/);
   assert.match(app, /whiteboardBackground\.type === "image" && whiteboardBackground\.element/);
-  assert.match(app, /background: \{ type: whiteboardBackground\.type/);
+  assert.match(app, /page\.background = whiteboardSlideBackground\(whiteboardBackground\)/);
   assert.match(app, /board\.background/);
 });
 
