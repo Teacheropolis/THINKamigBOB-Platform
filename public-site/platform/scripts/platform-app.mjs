@@ -9419,9 +9419,9 @@ function installCompactWhiteboardToolbar(display) {
   fill.querySelector("small").textContent = "Fill a closed shape";
   const color = field("color");
   color.prepend(one("[data-whiteboard-color-chip]"));
-  const shapeTools = children("[data-whiteboard-shapes-panel]");
+  const shapeTools = [...children("[data-whiteboard-shapes-panel]"), color, button("Fill selected shape", "whiteboard-fill-selected"), fill];
   addMenu(top, "Insert", [pasteTip, button("Text Box", "whiteboard-activate-text"), ...imageTools,
-    ...shapeTools, color, button("Fill selected shape", "whiteboard-fill-selected"), fill, ...children("[data-whiteboard-line-panel]"), field("emoji")]);
+    ...shapeTools, ...children("[data-whiteboard-line-panel]"), field("emoji")]);
   addMenu(top, "Format", [textSize, ...textStyle, field("text-background")]);
   const slideCommands = children("[data-whiteboard-slide-menu]")
     .filter((control) => !student || !control.hasAttribute("data-teacher-slide-action"))

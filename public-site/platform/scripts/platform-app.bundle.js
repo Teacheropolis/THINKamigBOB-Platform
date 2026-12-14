@@ -14962,15 +14962,12 @@ function installCompactWhiteboardToolbar(display) {
   fill.querySelector("small").textContent = "Fill a closed shape";
   const color2 = field("color");
   color2.prepend(one("[data-whiteboard-color-chip]"));
-  const shapeTools = children2("[data-whiteboard-shapes-panel]");
+  const shapeTools = [...children2("[data-whiteboard-shapes-panel]"), color2, button("Fill selected shape", "whiteboard-fill-selected"), fill];
   addMenu(top, "Insert", [
     pasteTip,
     button("Text Box", "whiteboard-activate-text"),
     ...imageTools,
     ...shapeTools,
-    color2,
-    button("Fill selected shape", "whiteboard-fill-selected"),
-    fill,
     ...children2("[data-whiteboard-line-panel]"),
     field("emoji")
   ]);
