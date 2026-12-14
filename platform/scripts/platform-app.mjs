@@ -5,7 +5,7 @@ import { importWhiteboardPptx } from "./whiteboard-pptx-import.mjs";
 import { importWhiteboardPdf } from "./whiteboard-pdf-import.mjs";
 import { closeGoogleAssignmentPreview, openGoogleAssignmentPreview } from "./google-assignment-previews.mjs";
 import { driveAssignmentPasteText, matchDriveAssignmentPaste, matchGoogleAssignmentImport } from "./google-assignment-import.mjs";
-import { demoClassCode, demoStudentCode, demoStudentName, mountStudentSignInDemo } from "./student-signin-demo.mjs";
+import { demoClassCode, demoStudentCode, demoStudentName, mountStudentSignInDemo, updateStudentEntryMode } from "./student-signin-demo.mjs";
 import { mountStudentEvidenceDemo } from "./student-evidence-demo.mjs";
 import { STUDENT_RECOVERY_QUESTIONS, validRecoveryAnswers } from "./student-recovery.mjs";
 import { CLASSROOM_TOOLS, PINNABLE_CLASSROOM_TOOLS, normalizeClassroomTools, resolveClassroomTools } from "./classroom-tools.mjs";
@@ -82,7 +82,7 @@ import {
   WEEKLY_REFLECTION_STORAGE_KEY,
 } from "./weekly-reflections.mjs";
 import { SIDE_PATH_CATALOG, selectedSidePathActivities, sidePathActivityKey } from "./side-path-catalog.mjs";
-import { studentPictureChoicesMarkup } from "./picture-login-preview.mjs";
+import { studentPictureChoicesMarkup, teacherPictureMarkup } from "./picture-login-preview.mjs";
 import { matchAutomaticVisual } from "./automatic-visuals.mjs";
 import { createVoiceMeterStore, rmsToVoiceLevel, voiceMeterState, VOICE_METER_LEVELS } from "./voice-meter.mjs?v=preview-20261004-1";
 import { createWhiteboardObject, hitTestObjects, moveWhiteboardObject, rotateWhiteboardPoint, objectBounds, resizeWhiteboardObject, expandWhiteboardSelection, whiteboardObjectsInArea, duplicateWhiteboardSelection } from "./whiteboard-objects.mjs";
@@ -2385,7 +2385,7 @@ function shell(content, { title, eyebrow = "Platform Foundation", subtitle = "",
           <details class="platform-teacher-menu-category"><summary>Evidence</summary><div class="platform-teacher-menu-panel"><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-data">Student Evidence</a></div></details>
           <details class="platform-teacher-menu-category"><summary>Account</summary><div class="platform-teacher-menu-panel"><button type="button" data-action="reserved-nav" data-label="Settings">Settings</button><button type="button" data-action="sign-out">Sign Out</button></div></details>
         </nav>
-      ` : signedIn ? '<button class="platform-button platform-button-quiet" type="button" data-action="sign-out">Sign out</button>' : ""}
+      ` : signedIn ? `<button class="platform-button platform-button-quiet" type="button" data-action="sign-out">${switchBobEnabled && session.read().role === PLATFORM_ROLES.STUDENT ? "Switch Bob" : "Sign out"}</button>` : ""}
     </header>
     ${teacherContext ? `<aside class="platform-teacher-context" aria-label="Current teacher and class"><span><small>Teacher</small><strong>${escapeHtml(teacherContext.teacherName)}</strong></span><label class="platform-teacher-class-picker"><small>Current class</small>${teacherClassSelectMarkup(session.read().teacherId)}</label><span><small>Class code</small>${currentClassCodeMarkup(currentTeacherClass(session.read().teacherId))}</span><span><small>Current period</small><strong>${escapeHtml(teacherContext.periodLabel)}</strong></span></aside>` : ""}
     <main id="platform-main" class="platform-main" tabindex="-1">
@@ -2522,7 +2522,7 @@ function studentSignInRosterMarkup(roster, classCode) {
   return `<form class="platform-panel platform-class-entry-roster" data-form="production-student-entry" novalidate>
     <h2>${escapeHtml(roster.name)}</h2>
     <input type="hidden" name="classCode" value="${escapeHtml(classCode)}">
-    ${roster.students.length ? `<label>Choose your roster name and Bob Name
+    ${roster.students.length ? `<label>Choose your name
       <select name="studentId" data-entry-student-picker required>
         <option value="">Select your name</option>
         ${roster.students.map(({ id, name, bobName }) =>
@@ -2530,13 +2530,16 @@ function studentSignInRosterMarkup(roster, classCode) {
       </select>
     </label>` : "<p>No students are listed. Ask your teacher for help.</p>"}
     <div class="platform-entry-credentials" data-entry-credentials hidden>
-      ${roster.pictureLoginEnabled ? `<label>How will you sign in?<select name="mode" data-picture-entry-mode>
-        ${roster.pictureRequired ? "" : '<option value="code">Use my private code</option>'}
-        <option value="sign-in">Sign in with my Secret Picture</option>
-        <option value="setup">${roster.pictureRequired ? "Set up my first Secret Picture" : "Set or reset my Secret Picture"}</option>
-      </select></label>` : '<input type="hidden" name="mode" value="code">'}
-      <label data-picture-private-code${roster.pictureRequired ? " hidden" : ""}>Private student code<input name="studentCode" type="password" autocomplete="off" maxlength="32"></label>
-      ${roster.pictureLoginEnabled ? `<div data-entry-picture-choices${roster.pictureRequired ? "" : " hidden"}>${studentPictureChoicesMarkup()}</div>` : ""}
+      <input type="hidden" name="mode" value="${roster.pictureLoginEnabled ? "sign-in" : "code"}">
+      ${roster.pictureLoginEnabled ? `
+        <strong data-entry-title>Choose your Secret Picture</strong>
+        ${roster.pictureRequired ? "" : '<label class="entry-option"><input type="checkbox" data-use-code> Use my student code instead</label>'}
+      ` : ""}
+      <label data-picture-private-code${roster.pictureLoginEnabled ? " hidden" : ""}>Student code<input name="studentCode" type="password" autocomplete="off" maxlength="32"></label>
+      ${roster.pictureLoginEnabled ? `<details data-picture-setup><summary>First time or forgot your picture?</summary>
+          <label class="entry-option"><input type="checkbox" data-setup-picture> Set or reset my Secret Picture with my code</label>
+        </details>
+        <div data-entry-picture-choices>${studentPictureChoicesMarkup()}</div>` : ""}
       <details class="platform-student-recovery">
         <summary>Forgot both sign-in methods?</summary>
         <p>Answer your three questions, then ask your teacher to reset your sign-in.</p>
@@ -2546,7 +2549,7 @@ function studentSignInRosterMarkup(roster, classCode) {
       </details>
     </div>
     <p class="platform-error" data-error role="alert" tabindex="-1" hidden></p>
-    <button class="platform-button platform-button-primary" type="submit" disabled>Open Student Dashboard</button>
+    <button class="platform-button platform-button-primary" type="submit" disabled>Let’s go!</button>
     <button type="button" data-action="change-student-entry-class">Use a Different Class Code</button>
   </form>`;
 }
@@ -2582,7 +2585,7 @@ function studentEntryView() {
       `}
       ${productionIdentityConfig.studentEnabled ? "" : fixtureNotice(access)}
     </div>
-  `, { title: "Student Entry", eyebrow: "Step 1 of 3" });
+  `, { title: "Student Entry", eyebrow: "THINKamigBOB" });
 }
 
 function classRosterPanelMarkup(classroom) {
@@ -2600,7 +2603,7 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
   const removed = roster.students.filter((student) => !student.active);
   const pending = active.filter((student) => student.bobNameRequest).length;
   const destinations = productionTeacherClasses.filter(({ id }) => id !== roster.classId);
-  const printRows = active.map((student) => `<tr><td>${escapeHtml(student.name)}</td><td>${escapeHtml(student.bobName || "—")}</td><td>${student.studentCode ? `<code>${escapeHtml(student.studentCode)}</code>` : "Reset code to print"}</td></tr>`).join("");
+  const printRows = active.map((student) => `<tr><td>${escapeHtml(student.name)}</td><td>${escapeHtml(student.bobName || "—")}</td><td>${student.studentCode ? `<code>${escapeHtml(student.studentCode)}</code>` : "Reset code to print"}</td><td>${teacherPictureMarkup(student)}</td></tr>`).join("");
   const activeForm = (student) => `<form data-form="class-roster-change" data-student-id="${escapeHtml(student.id)}" aria-label="Settings for ${escapeHtml(student.name)}">
     <h5>${escapeHtml(student.name)}</h5>
     <div class="platform-roster-fields">
@@ -2642,9 +2645,9 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
     </div>
   </form>`;
   return `
-    <button class="platform-button platform-button-secondary" type="button" data-action="print-current-roster">Print Class Roster &amp; Private Codes</button>
-    <template data-print-class-roster><h1>${escapeHtml(roster.name)}</h1><p>Teacher copy · Private sign-in codes</p>
-      <table><thead><tr><th>Student name</th><th>Bob Name</th><th>Private code</th></tr></thead><tbody>${printRows}</tbody></table></template>
+    <button class="platform-button platform-button-secondary" type="button" data-action="print-current-roster">Print Roster with Secret Pictures &amp; Codes</button>
+    <template data-print-class-roster><h1>${escapeHtml(roster.name)}</h1><p>Private teacher copy · Keep this sheet secure</p>
+      <table><thead><tr><th>Student name</th><th>Bob Name</th><th>Private code</th><th>Secret Picture</th></tr></thead><tbody>${printRows}</tbody></table></template>
     <form data-form="class-roster-change"><button class="platform-archive-class-button" type="submit" name="operation" value="archive-class">Archive This Class</button></form>
     <p data-roster-status role="status">${escapeHtml(message)}</p>
     ${pending ? `<p><strong>${pending} Bob Name ${pending === 1 ? "request" : "requests"} to review</strong></p>` : ""}
@@ -2661,9 +2664,10 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
       <p>Students select their roster name and Bob Name together, then use their Secret Picture or private code.</p>
       <label>Sign-in method<select name="pictureLogin">
         <option value="off"${roster.pictureLoginEnabled ? "" : " selected"}>Private code only</option>
-        <option value="picture"${roster.pictureRequired ? " selected" : ""}>Secret Picture</option>
-        <option value="on"${roster.pictureLoginEnabled && !roster.pictureRequired ? " selected" : ""}>Let students choose each time</option>
+        <option value="picture"${roster.pictureRequired ? " selected" : ""}>Secret Picture only</option>
+        <option value="on"${roster.pictureLoginEnabled && !roster.pictureRequired ? " selected" : ""}>Secret Picture with optional student code</option>
       </select></label>
+      <label class="entry-option"><input type="checkbox" name="switchBobEnabled"${roster.switchBobEnabled ? " checked" : ""}> Show Switch Bob for this class (shared devices)</label>
       <button type="submit" name="operation" value="settings">Save Sign-In Settings</button>
       ${roster.classCode ? "" : `<label>Existing class code<input name="existingClassCode" maxlength="32" autocomplete="off"></label>
         <button type="submit" name="operation" value="save-existing-class-code">Show My Existing Class Code</button>`}
@@ -2715,8 +2719,8 @@ function classroomSetupMarkup() {
       <fieldset class="platform-create-class-sign-in">
         <legend>How will students sign in?</legend>
         <label><input type="radio" name="signInMethod" value="code"> Student code</label>
-        <label><input type="radio" name="signInMethod" value="picture"> Secret Picture</label>
-        <label><input type="radio" name="signInMethod" value="choice" checked> Let students choose each time</label>
+        <label><input type="radio" name="signInMethod" value="picture"> Secret Picture only</label>
+        <label><input type="radio" name="signInMethod" value="choice" checked> Secret Picture with optional student code</label>
         <small>Students use their private code to set up their first Secret Picture.</small>
       </fieldset>
       <button class="platform-button platform-button-primary" type="submit"${productionIdentityConfig.enabled ? "" : " disabled"}>Create Class</button>
@@ -2768,7 +2772,7 @@ function studentIdentifierView(state) {
           <small id="identifier-help">Enter the private identifier provided by your teacher.</small>
         </div>
         <p class="platform-error" data-error role="alert" hidden></p>
-        <button class="platform-button platform-button-primary" type="submit">Open Student Dashboard</button>
+        <button class="platform-button platform-button-primary" type="submit">Let’s go!</button>
         <a class="platform-back-link" href="#${ROUTES.STUDENT_ROSTER}">Choose a different name</a>
       </form>
       ${fixtureNotice(access)}
@@ -5738,7 +5742,7 @@ async function handleSubmit(event) {
       bobName: data.get("bobName"),
       signInName: data.get("signInName"),
       pictureLoginEnabled: ["on", "picture"].includes(data.get("pictureLogin")),
-      ...(operation === "settings" ? { pictureRequired: data.get("pictureLogin") === "picture" } : {}),
+      ...(operation === "settings" ? { pictureRequired: data.get("pictureLogin") === "picture", switchBobEnabled: data.has("switchBobEnabled") } : {}),
     });
     delete panel.dataset.busy;
     if (button) button.disabled = false;
@@ -11804,7 +11808,12 @@ async function handleClick(event) {
       frame.contentWindow.addEventListener("afterprint", () => frame.remove(), { once: true });
       frame.contentWindow.print();
     }, { once: true });
-    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>Print Class Roster</title><style>body{font:12pt system-ui;color:#111}table{width:100%;border-collapse:collapse}th,td{padding:.45em;text-align:left;border-bottom:1px solid #aaa}tr{break-inside:avoid}</style></head><body>${template.innerHTML}</body></html>`;
+    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><title>Print Class Roster</title><style>body{font:12pt system-ui;color:#111}table{width:100%;border-collapse:collapse}th,td{padding:.45em;text-align:left;border-bottom:1px solid #aaa}tr{break-inside:avoid}
+      .sequence{display:flex;font:9pt system-ui;text-align:center}
+      .tile{width:6em}.tile span{display:block;width:3.6em;margin:auto;aspect-ratio:1;background-size:400% 400%;background-repeat:no-repeat;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+      .picture-bob{background-image:url(./assets/images/picture-login/bob-costumes.webp)}
+      .picture-pet{background-image:url(./assets/images/picture-login/pets.webp)}
+      .picture-place{background-image:url(./assets/images/picture-login/places.webp)}</style></head><body>${template.innerHTML}</body></html>`;
     document.body.append(frame);
     return;
   }
@@ -12071,6 +12080,17 @@ async function handleClick(event) {
     return;
   }
   if (action.dataset.action === "sign-out") {
+    const switching = switchBobEnabled && session.read().role === PLATFORM_ROLES.STUDENT;
+    if (switching) {
+      action.disabled = true;
+      const result = await productionIdentity.signOut();
+      if (!result.ok) {
+        action.disabled = false;
+        window.alert("Couldn’t sign out. Please try again before sharing this device.");
+        return;
+      }
+      switchBobEnabled = false;
+    }
     window.sessionStorage.removeItem(BACKUP_ASSIGNMENT_SESSION_KEY);
     missionWorkspaceByClass.clear();
     evidenceLogOpen = false;
@@ -12082,12 +12102,12 @@ async function handleClick(event) {
     teacherMemo.clear();
     todaysMission.clear();
     studentDisplayMode.clear();
-    navigate(ROUTES.WELCOME, { replace: true });
+    navigate(switching ? ROUTES.STUDENT_ENTRY : ROUTES.WELCOME, { replace: true });
     if (studentTimerPopout && !studentTimerPopout.closed) studentTimerPopout.close();
     studentTimerPopout = null;
     if (classroomPresentationWindow && !classroomPresentationWindow.closed) classroomPresentationWindow.close();
     classroomPresentationWindow = null;
-    if (productionIdentityConfig.enabled) void productionIdentity.signOut();
+    if (!switching && productionIdentityConfig.enabled) void productionIdentity.signOut();
     pb002jClasswide.signOut();
   }
   if (action.dataset.action === "pb002j-withdraw") {
@@ -12909,17 +12929,11 @@ root.addEventListener("change", async (event) => {
     form.querySelector('[type="submit"]').disabled = !studentPicker.value;
     form.elements.studentCode.value = "";
     form.querySelector("[data-error]").hidden = true;
-    for (const choice of form.querySelectorAll("[data-picture-label]:checked")) choice.checked = false;
-    for (const selected of form.querySelectorAll("[data-picture-selected]")) selected.textContent = "";
+    updateStudentEntryMode(form);
     return;
   }
-  const pictureMode = event.target.closest("[data-picture-entry-mode]");
-  if (pictureMode) {
-    const form = pictureMode.form;
-    form.querySelector("[data-picture-private-code]").hidden = pictureMode.value === "sign-in";
-    form.querySelector("[data-entry-picture-choices]").hidden = pictureMode.value === "code";
-    form.elements.studentCode.value = "";
-    form.querySelector("[data-error]").hidden = true;
+  if (event.target.matches("[data-use-code], [data-setup-picture]")) {
+    updateStudentEntryMode(event.target.form, event.target);
     return;
   }
   if (event.target.matches("[data-picture-label]")) {
@@ -13937,9 +13951,12 @@ document.addEventListener("paste", (event) => {
 });
 window.addEventListener("pagehide", releaseEvidenceCamera);
 
+let switchBobEnabled = false;
+
 async function startPlatform() {
   if (productionIdentityConfig.enabled) {
     const result = await productionIdentity.session();
+    switchBobEnabled = result.ok && result.value.student?.switchBobEnabled === true;
     if (result.ok && result.value.teacher?.id) {
       session.signInTeacher(result.value.teacher.id);
       const classrooms = await productionIdentity.listClassrooms();

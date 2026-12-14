@@ -455,3 +455,26 @@ test("matching recovery answers only request a teacher reset and never issue a s
     sql.close();
   }
 });
+
+test("Switch Bob is opt-in, class-specific and controlled by the teacher", async () => {
+  const { sql, repository, request } = setup();
+  try {
+    const room = await repository.createClassroom({ teacherId: "owner", name: "STEM", studentLabels: ["Ava M"], signInMethod: "choice" });
+    const classId = room.classId;
+    const session = await repository.createSession({ role: "student", userId: room.students[0].studentId, classId });
+    const read = async () => (await (await request("/api/auth/v1/session", {
+      method: "GET", cookie: `__Host-thinkamigbob_session=${session.token}`,
+    })).json()).student;
+    const set = (switchBobEnabled, teacherId = "owner") => repository.updateClassRoster({
+      teacherId, classId, change: { operation: "settings", name: "STEM", signInName: "roster", pictureLoginEnabled: true, switchBobEnabled },
+    });
+    assert.equal((await repository.readClassRoster({ teacherId: "owner", classId })).switchBobEnabled, false);
+    assert.equal((await read()).switchBobEnabled, undefined);
+    await assert.rejects(set(true, "other"), { status: 403 });
+    await assert.rejects(set("false"), /invalid-classroom-settings/);
+    await set(true);
+    assert.equal((await read()).switchBobEnabled, true);
+    await set(false);
+    assert.equal((await read()).switchBobEnabled, undefined);
+  } finally { sql.close(); }
+});

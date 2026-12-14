@@ -189,7 +189,8 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
   async function findSessionRecord(token) {
     const value = String(token || "");
     if (value.length < 32 || value.length > 200) return null;
-    const row = await primary(db).prepare(`SELECT role, user_id, class_id, expires_at
+    const row = await primary(db).prepare(`SELECT role, user_id, class_id, expires_at,
+        (SELECT switch_bob_enabled FROM platform_class_entry WHERE class_id = platform_sessions.class_id) AS switch_bob_enabled
       FROM platform_sessions
       WHERE session_hash = ?1 AND revoked_at IS NULL AND expires_at > ?2
       LIMIT 1`).bind(sessionHash(value), now()).first();
@@ -197,6 +198,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
     try {
       const identity = { role: row.role, id: clean(row.user_id, "user-id") };
       if (row.role === "student") identity.classId = clean(row.class_id, "class-id");
+      if (row.role === "student" && row.switch_bob_enabled === 1) identity.switchBobEnabled = true;
       return Object.freeze(identity);
     } catch { return null; }
   }
@@ -468,7 +470,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
       const owner = clean(teacherId, "teacher-id");
       const classroom = clean(classId, "class-id");
       const connection = primary(db);
-      const state = await connection.prepare(`SELECT c.class_name, c.sign_in_name, c.teacher_code_encrypted, c.picture_required, COALESCE(p.enabled, 0) AS picture_enabled
+      const state = await connection.prepare(`SELECT c.class_name, c.sign_in_name, c.teacher_code_encrypted, c.switch_bob_enabled, c.picture_required, COALESCE(p.enabled, 0) AS picture_enabled
         FROM platform_class_entry c JOIN platform_class_teachers t ON t.class_id = c.class_id
         LEFT JOIN platform_class_picture_login p ON p.class_id = c.class_id
         WHERE c.class_id = ?1 AND t.teacher_id = ?2 AND c.status = 'active' AND t.status = 'active'`)
@@ -488,6 +490,7 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
         name: state.class_name,
         classCode: formatClassroomCode(openCredential("class-code", classroom, state.teacher_code_encrypted)),
         signInName: state.sign_in_name,
+        switchBobEnabled: state.switch_bob_enabled === 1,
         pictureLoginEnabled: state.picture_enabled === 1,
         pictureRequired: state.picture_enabled === 1 && state.picture_required === 1,
         students: (result.results || []).map((student) => ({
@@ -632,15 +635,16 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
         const name = String(change.name || "").trim().replace(/\s+/g, " ");
         const mode = change.signInName;
         const pictureRequired = change.pictureRequired ?? roster.pictureRequired;
-        if (typeof pictureRequired !== "boolean") throw rosterError("invalid-classroom-settings");
+        const switchBobEnabled = change.switchBobEnabled ?? roster.switchBobEnabled;
+        if (typeof switchBobEnabled !== "boolean" || typeof pictureRequired !== "boolean") throw rosterError("invalid-classroom-settings");
         if (name.length < 2 || name.length > 80 || !["roster", "bob"].includes(mode) || typeof change.pictureLoginEnabled !== "boolean") {
           throw rosterError("invalid-classroom-settings");
         }
         const names = active.map((item) => normalizedRosterName(mode === "bob" ? item.bobName || item.name : item.name));
         if (new Set(names).size !== names.length) throw rosterError("duplicate-roster-name", 409);
         await db.batch([
-          db.prepare(`UPDATE platform_class_entry SET class_name = ?3, sign_in_name = ?4, updated_at = ?5, picture_required = ?6
-            WHERE class_id = ?1 AND ${ownedClass}`).bind(classroom, owner, name, mode, nowMs, Number(change.pictureLoginEnabled && pictureRequired)),
+          db.prepare(`UPDATE platform_class_entry SET class_name = ?3, sign_in_name = ?4, updated_at = ?5, picture_required = ?6, switch_bob_enabled = ?7
+            WHERE class_id = ?1 AND ${ownedClass}`).bind(classroom, owner, name, mode, nowMs, Number(change.pictureLoginEnabled && pictureRequired), Number(switchBobEnabled)),
           db.prepare(`INSERT INTO platform_class_picture_login (class_id, enabled)
             SELECT ?1, ?3 WHERE ${ownedClass} ON CONFLICT(class_id) DO UPDATE SET enabled = excluded.enabled`)
             .bind(classroom, owner, Number(change.pictureLoginEnabled)),

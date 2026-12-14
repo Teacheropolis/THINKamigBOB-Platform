@@ -1,3 +1,27 @@
+export function updateStudentEntryMode(form, input) {
+  const code = form.querySelector("[data-use-code]");
+  const setup = form.querySelector("[data-setup-picture]");
+  if (!setup) return;
+  if (input !== setup) setup.checked = false;
+  if (code && input !== code) code.checked = false;
+  const mode = setup.checked ? "setup" : code?.checked ? "code" : "sign-in";
+  form.elements.mode.value = mode;
+  const title = form.querySelector("[data-entry-title]");
+  title.hidden = mode === "code";
+  title.textContent = mode === "setup" ? "Enter your code and choose a new picture" : "Choose your Secret Picture";
+  form.querySelector('[type="submit"]').textContent = mode === "setup" ? "Save picture and sign in" : "Let’s go!";
+  const details = form.querySelector("[data-picture-setup]");
+  details.hidden = mode === "code";
+  details.open = mode === "setup";
+  form.querySelector("[data-picture-private-code]").hidden = mode === "sign-in";
+  form.querySelector("[data-entry-picture-choices]").hidden = mode === "code";
+  form.elements.studentCode.value = "";
+  form.querySelector("[data-error]").hidden = true;
+  for (const choice of form.querySelectorAll("[data-picture-label]:checked")) choice.checked = false;
+  for (const label of form.querySelectorAll("[data-picture-selected]")) label.textContent = "";
+  form.querySelectorAll(".platform-picture-category").forEach((group, i) => { group.open = i === 0; });
+}
+
 export const demoClassCode = "apple42";
 export const demoStudentCode = "123";
 export const demoStudentName = "Sample Student";
@@ -39,11 +63,9 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
       roster.querySelector("[data-error]").hidden = true;
       credentials.hidden = !input.value;
       signIn.disabled = !input.value;
-    } else if (input.matches("[data-picture-entry-mode]")) {
-      roster.querySelector("[data-error]").hidden = true;
-      roster.querySelector("[data-picture-private-code]").hidden = input.value === "sign-in";
-      roster.querySelector("[data-entry-picture-choices]").hidden = input.value === "code";
-      roster.elements.studentCode.value = "";
+      updateStudentEntryMode(roster);
+    } else if (input.matches("[data-use-code], [data-setup-picture]")) {
+      updateStudentEntryMode(roster, input);
     } else if (input.matches("[data-picture-label]")) {
       const category = input.closest(".platform-picture-category");
       category.querySelector("[data-picture-selected]").textContent = " · " + input.dataset.pictureLabel;
@@ -92,8 +114,7 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
       form.reset();
       form.querySelectorAll("[data-picture-selected]").forEach((label) => { label.textContent = ""; });
       credentials.hidden = true;
-      roster.querySelector("[data-picture-private-code]").hidden = false;
-      roster.querySelector("[data-entry-picture-choices]").hidden = true;
+      updateStudentEntryMode(roster);
       signIn.disabled = true;
       showDashboard();
       return;
@@ -135,10 +156,9 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
       }
       case "demo-reset-picture":
         picture = null;
-        roster.elements.mode.value = "setup";
-        roster.querySelector("[data-picture-private-code]").hidden = false;
-        roster.querySelector("[data-entry-picture-choices]").hidden = false;
-        roster.elements.studentCode.value = "";
+        const setup = roster.querySelector("[data-setup-picture]");
+        setup.checked = true;
+        updateStudentEntryMode(roster, setup);
         roster.querySelectorAll("[data-picture-label]:checked").forEach((input) => { input.checked = false; });
         roster.querySelectorAll("[data-picture-selected]").forEach((label) => { label.textContent = ""; });
         button.closest("details").open = false;

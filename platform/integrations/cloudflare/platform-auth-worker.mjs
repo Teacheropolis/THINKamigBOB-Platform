@@ -63,7 +63,7 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
         if (path === SESSION_PATH && request.method === "GET") {
           return json(200, {
             teacher: session?.role === "teacher" ? { id: session.id } : null,
-            student: session?.role === "student" ? { id: session.id, classId: session.classId } : null,
+            student: session?.role === "student" ? { id: session.id, classId: session.classId, ...(session.switchBobEnabled ? { switchBobEnabled: true } : {}) } : null,
           });
         }
 

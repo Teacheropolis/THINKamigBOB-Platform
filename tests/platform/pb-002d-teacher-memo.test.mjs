@@ -114,7 +114,7 @@ test("teacher editor and Student Display follow the approved separation", () => 
   assert.match(appSource, /event\.inputType !== "insertText"/);
   assert.match(appSource, /New typing will use/);
   assert.match(appSource,
-    /session\.signOut\(\);\s*teacherMemo\.clear\(\);\s*todaysMission\.clear\(\);\s*studentDisplayMode\.clear\(\);\s*navigate\(ROUTES\.WELCOME/);
+    /session\.signOut\(\);\s*teacherMemo\.clear\(\);\s*todaysMission\.clear\(\);\s*studentDisplayMode\.clear\(\);\s*navigate\(switching \? ROUTES\.STUDENT_ENTRY : ROUTES\.WELCOME/);
   assert.match(cssSource,
     /\.platform-teacher-memo-actions button \{ min-height: 2\.75rem/);
   assert.match(cssSource, /data-memo-size="huge"/);

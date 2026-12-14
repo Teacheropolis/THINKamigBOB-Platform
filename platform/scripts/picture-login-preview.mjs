@@ -52,6 +52,17 @@ function tileArt(kind, index) {
 
 const optionArt = (group, option, index) => group === 0 ? bobArt(option[1]) : tileArt(group === 1 ? "pet" : "place", index);
 
+export function teacherPictureMarkup(student) {
+  if (!student.picture) return student.pictureIsSet ? "Reset picture to print" : "Not set";
+  const tiles = groups.map((group, category) => {
+    const index = group.options.findIndex((option, i) => (category === 0 ? option[1] : i) === student.picture[category]);
+    if (index < 0) return null;
+    const option = group.options[index];
+    return `<span class="tile">${optionArt(category, option, index)}${option[0]}</span>`;
+  });
+  return tiles.includes(null) ? "Reset picture to print" : `<div class="sequence">${tiles.join("")}</div>`;
+}
+
 export function studentPictureChoicesMarkup(picture = []) {
   return groups.map((group, category) => {
     const current = group.options.find((option, index) => (category === 0 ? option[1] : index) === picture[category]);
