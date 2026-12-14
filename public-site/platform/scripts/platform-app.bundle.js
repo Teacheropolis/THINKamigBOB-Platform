@@ -14962,11 +14962,12 @@ function installCompactWhiteboardToolbar(display) {
   fill.querySelector("small").textContent = "Fill a closed shape";
   const color2 = field("color");
   color2.prepend(one("[data-whiteboard-color-chip]"));
+  const shapeTools = children2("[data-whiteboard-shapes-panel]");
   addMenu(top, "Insert", [
     pasteTip,
     button("Text Box", "whiteboard-activate-text"),
     ...imageTools,
-    ...children2("[data-whiteboard-shapes-panel]"),
+    ...shapeTools,
     color2,
     button("Fill selected shape", "whiteboard-fill-selected"),
     fill,
@@ -15034,26 +15035,30 @@ function installCompactWhiteboardToolbar(display) {
   const restoreEditingOption = (menu) => {
     const promoted = promotedOptions.get(menu);
     if (!promoted) return;
-    const { option, placeholder } = promoted;
-    option.removeAttribute("data-whiteboard-requested-option");
-    placeholder.replaceWith(option);
+    for (const { option, placeholder } of promoted) {
+      option.removeAttribute("data-whiteboard-requested-option");
+      placeholder.replaceWith(option);
+    }
     promotedOptions.delete(menu);
   };
-  const openEditingOptions = (selector) => {
+  const openEditingOptions = (selector, relatedOptions = []) => {
     const control = one(selector);
     const menu = control?.closest("[data-whiteboard-menu]");
     const panel2 = menu?.querySelector(":scope > div");
     if (!panel2) return;
     restoreEditingOption(menu);
     const option = control.closest("label") ?? control;
-    const placeholder = document.createComment("Original tool position");
-    option.before(placeholder);
-    panel2.prepend(option);
-    promotedOptions.set(menu, { option, placeholder });
+    const promoted = [option, ...relatedOptions.filter((item) => item !== option)].map((item) => {
+      const placeholder = document.createComment("Original tool position");
+      item.before(placeholder);
+      return { option: item, placeholder };
+    });
+    panel2.prepend(...promoted.map(({ option: option2 }) => option2));
+    promotedOptions.set(menu, promoted);
     option.dataset.whiteboardRequestedOption = "";
     menu.open = true;
     window.requestAnimationFrame(() => {
-      if (!menu.open || promotedOptions.get(menu)?.placeholder !== placeholder) return;
+      if (!menu.open || promotedOptions.get(menu) !== promoted) return;
       panel2.scrollTop = 0;
       control.focus({ preventScroll: true });
     });
@@ -15080,7 +15085,7 @@ function installCompactWhiteboardToolbar(display) {
     ["Zoom", "[data-whiteboard-zoom]", "\u2315"]
   ]) {
     const shortcut = editingButton(label, "whiteboard-open-editing-options", symbol);
-    shortcut.addEventListener("click", () => openEditingOptions(selector));
+    shortcut.addEventListener("click", () => openEditingOptions(selector, label === "Shapes" ? shapeTools : []));
   }
   top.after(editing);
   display.append(one("[data-whiteboard-tool]"));
