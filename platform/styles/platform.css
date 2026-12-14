@@ -4777,3 +4777,21 @@ dialog[data-student-whiteboard-permission]::backdrop { background: #102d3bb3; }
   border: 1px solid #718596;
   border-radius: 50%;
 }
+
+/* Give the top menu bar its own tone above the lighter editing shortcuts. */
+#platform-classroom-whiteboard.platform-whiteboard-compact .platform-whiteboard-quick-actions {
+  background: #cbdced;
+  border-color: #9bb5cf;
+}
+
+#platform-classroom-whiteboard.platform-whiteboard-compact .platform-whiteboard-quick-actions > [data-whiteboard-menu]:not([open]) > summary {
+  background: #e2edf8;
+  border-color: #9bb5cf;
+}
+
+#platform-classroom-whiteboard.platform-whiteboard-compact .platform-whiteboard-quick-actions > [data-whiteboard-menu] > summary:is(:hover, :focus-visible),
+#platform-classroom-whiteboard.platform-whiteboard-compact .platform-whiteboard-quick-actions > [data-whiteboard-menu][open] > summary {
+  color: #fff;
+  background: var(--whiteboard-active-blue);
+  border-color: var(--whiteboard-active-blue);
+}
