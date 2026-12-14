@@ -478,3 +478,23 @@ test("Switch Bob is opt-in, class-specific and controlled by the teacher", async
     assert.equal((await read()).switchBobEnabled, undefined);
   } finally { sql.close(); }
 });
+
+test("only the owning teacher can delete the exact lesson step in the requested class", async () => {
+  const { sql, request, repository } = setup();
+  try {
+    const room = await repository.createClassroom({ teacherId: "owner", name: "STEM", studentLabels: ["Ada"] });
+    const second = await repository.createClassroom({ teacherId: "owner", name: "Math", studentLabels: ["Sam"] });
+    const step = await repository.saveLessonStep({ teacherId: "owner", classId: room.classId,
+      step: { title: "Build", directions: "Design a bridge", status: "released" } });
+    const remove = async (userId, classId) => {
+      const session = await repository.createSession({ role: "teacher", userId });
+      return request("/api/classrooms/v1/lesson-steps", { cookie: `__Host-thinkamigbob_session=${session.token}`,
+        body: { classId, step: { id: step.id, operation: "remove" } } });
+    };
+    assert.equal((await remove("other", room.classId)).status, 403);
+    assert.equal((await (await remove("owner", second.classId)).json()).removed, false);
+    assert.equal((await repository.listReleasedLessonSteps({ classId: room.classId })).length, 1);
+    assert.equal((await (await remove("owner", room.classId)).json()).removed, true);
+    assert.equal((await repository.listReleasedLessonSteps({ classId: room.classId })).length, 0);
+  } finally { sql.close(); }
+});

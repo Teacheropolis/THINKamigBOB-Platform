@@ -1,3 +1,5 @@
+import { mountDashboard } from "./teacher-dashboard.mjs";
+import { offerCopy, copiedStepId, changes, mergeChoices } from "./class-changes.mjs";
 import { importWhiteboardDocx } from "./whiteboard-docx-import.mjs";
 import { createSkillPassport, radiusPassportQuestion } from "./skill-passport.mjs";
 import { whiteboardSlidesGif, whiteboardSlidesPdf } from "./whiteboard-slide-export.mjs";
@@ -223,7 +225,7 @@ function lessonStepFromService(step = {}) {
 }
 
 async function saveLessonStepToService(classId, card) {
-  if (!productionIdentityConfig.enabled || !classId || !card) return { ok: true, localPreview: true };
+  if (!onlineClass() || !classId || !card) return { ok: true, localPreview: true };
   const cards = activityDirections.read(classId).cards;
   const order = Math.max(0, cards.findIndex((item) => item.id === card.id));
   const result = await classroomLesson.saveStep({ classId, step: lessonStepForService(card, order) });
@@ -929,7 +931,7 @@ function scheduledDoNowForClass(classId) {
 function doNowEditorMarkup(post) {
   post.classIds = post.classIds?.length ? post.classIds : [post.classId || currentDoNowClassId()];
   const state = session.read();
-  const teacherClasses = getClassesForTeacher(state.teacherId);
+  const teacherClasses = teacherClassOptions(state.teacherId);
   const classes = teacherClasses.length ? teacherClasses : [{ id: currentDoNowClassId(), periodLabel: "Current class", displayName: "Current class" }];
   const posts = readDoNowPosts().filter((item) => (item.classIds || [item.classId]).includes(currentDoNowClassId()));
   const classChoices = classes.map((item) => `<label><input type="checkbox" data-do-now-class value="${escapeHtml(item.id)}"${post.classIds.includes(item.id) ? " checked" : ""}> ${escapeHtml(item.periodLabel)} — ${escapeHtml(item.displayName)}</label>`).join("");
@@ -966,6 +968,16 @@ function saveDoNowDraft(show = false) {
   doNowDraft.classId = doNowDraft.classIds[0]; doNowDraft.savedAt = Date.now();
   const posts = readDoNowPosts().filter((item) => item.id !== doNowDraft.id); posts.unshift(structuredClone(doNowDraft)); writeDoNowPosts(posts);
   if (show) showDoNow(doNowDraft);
+  const postId = doNowDraft.id;
+  if (doNowDraft.classIds.length === 1) offerActivitySharing(doNowDraft.classId, "Do Now post", target => {
+    const posts = readDoNowPosts();
+    const post = posts.find(item => item.id === postId);
+    if (!post) return false;
+    const id = "copy-" + postId + "-" + target;
+    if (posts.length >= 40 && !posts.some(item => item.id === id)) throw new Error("Post library full.");
+    writeDoNowPosts([{ ...post, id, classId: target, classIds: [target] }, ...posts.filter(item => item.id !== id)]);
+    return true;
+  });
   const status = editor?.querySelector("[data-do-now-status]"); if (status) status.textContent = show ? "Saved and showing on the classroom display now." : "Do Now Post saved for this class.";
 }
 
@@ -1054,7 +1066,7 @@ function currentClassPlanMarkup(classId, teacherId, { detailsOpen = true } = {})
     ${[["activities", "Assigned activities"], ["access", "Students can work in"], ["message", "Current message"], ["whiteboard", "Latest whiteboard"]].map(([key, title]) =>
       card(key, title, `<p class="platform-current-plan-status">${escapeHtml(summary[key] || "Not set")}</p>`, "platform-current-plan-textured")).join("")}
   </div></details>`;
-  return `<div id="teacher-live-lesson-dashboard" data-class-id="${escapeHtml(classId)}" class="platform-current-class-plan-stack"><section class="platform-current-class-plan platform-current-class-plan-compact" aria-label="Run today’s class controls">${lessonDetails}${presentationToolControls}<div class="platform-current-plan-featured platform-current-plan-grid">${card("timer", "Today’s Class Timer", timerBody, "platform-current-plan-timer-card", "Edit Schedule", timer.status === LESSON_TIMER_STATES.RUNNING || timer.status === LESSON_TIMER_STATES.PAUSED, "open-class-schedule-quick")}${card("voice", "Live Voice Meter", liveVoiceBody, "platform-current-plan-live-voice-card", "History", voiceIsOn)}</div><div class="platform-current-plan-modal" data-current-plan-modal data-current-class-id="${escapeHtml(classId)}" data-current-teacher-id="${escapeHtml(teacherId)}" hidden><div class="platform-current-plan-modal-backdrop" data-action="close-current-plan-editor"></div><section role="dialog" aria-modal="true" aria-labelledby="current-plan-editor-title"><header><h3 id="current-plan-editor-title">Quick edit</h3><button type="button" data-action="close-current-plan-editor" aria-label="Close quick editor">×</button></header><div data-current-plan-editor-content></div><button class="platform-return-current-plan" type="button" data-action="return-current-plan">Return to Today’s Class Plan</button></section></div></section></div>`;
+  return `<div id="teacher-live-lesson-dashboard" hidden data-class-id="${escapeHtml(classId)}" class="platform-current-class-plan-stack"><section class="platform-current-class-plan platform-current-class-plan-compact" aria-label="Run today’s class controls">${lessonDetails}${presentationToolControls}<div class="platform-current-plan-featured platform-current-plan-grid">${card("timer", "Today’s Class Timer", timerBody, "platform-current-plan-timer-card", "Edit Schedule", timer.status === LESSON_TIMER_STATES.RUNNING || timer.status === LESSON_TIMER_STATES.PAUSED, "open-class-schedule-quick")}${card("voice", "Live Voice Meter", liveVoiceBody, "platform-current-plan-live-voice-card", "History", voiceIsOn)}</div><div class="platform-current-plan-modal" data-current-plan-modal data-current-class-id="${escapeHtml(classId)}" data-current-teacher-id="${escapeHtml(teacherId)}" hidden><div class="platform-current-plan-modal-backdrop" data-action="close-current-plan-editor"></div><section role="dialog" aria-modal="true" aria-labelledby="current-plan-editor-title"><header><h3 id="current-plan-editor-title">Quick edit</h3><button type="button" data-action="close-current-plan-editor" aria-label="Close quick editor">×</button></header><div data-current-plan-editor-content></div><button class="platform-return-current-plan" type="button" data-action="return-current-plan">Return to Today’s Class Plan</button></section></div></section></div>`;
 }
 
 function currentClassPlanEditorMarkup(category, classId, teacherId) {
@@ -1078,9 +1090,11 @@ function refreshCurrentClassPlan() {
   const current = document.querySelector(".platform-current-class-plan-stack");
   const state = session.read();
   const classId = currentTeacherClass(state.teacherId)?.id;
+  const wasHidden = current?.hidden;
   if (current && classId) current.outerHTML = currentClassPlanMarkup(classId, state.teacherId, {
     detailsOpen: current.querySelector(".platform-current-plan-details").open,
   });
+  if (current && classId) document.getElementById("teacher-live-lesson-dashboard").hidden = wasHidden;
 }
 
 function closeCurrentClassPlanEditor() {
@@ -1151,10 +1165,13 @@ function readTeacherAssignedResearch(classId) {
   catch { return { topic: "", links: [] }; }
 }
 
-function writeTeacherAssignedResearch(classId, research) {
+function writeTeacherAssignedResearch(classId, research, offer = true) {
   const all = (() => { try { return JSON.parse(window.localStorage.getItem(TEACHER_ASSIGNED_RESEARCH_KEY) || "{}"); } catch { return {}; } })();
   all[classId] = research;
   window.localStorage.setItem(TEACHER_ASSIGNED_RESEARCH_KEY, JSON.stringify(all));
+  if (offer) queueMicrotask(() => offerActivitySharing(classId, research.topic || (research.links.length ? "Approved research" : "Clear approved research"),
+    target => writeTeacherAssignedResearch(target, research, false), { removal: !research.links.length }));
+  return true;
 }
 
 function teacherAssignedResearchLinksText(research) { return research.links.map((link) => `${link.title} | ${link.url}`).join("\n"); }
@@ -1222,18 +1239,145 @@ function classSharingPreference(teacherId) {
   return `thinkamigbob.share-with-all-classes.${teacherId}`;
 }
 
-function offerActivitySharing(classId, activity, saveForClass, { linkedAssignments = false } = {}) {
+function offerActivitySharing(classId, activity, saveForClass, options = {}) {
+  const { teacherId, role } = session.read();
+  if (!classId || role !== PLATFORM_ROLES.TEACHER || !teacherId ||
+      !teacherClassOptions(teacherId).some(item => item.id !== classId)) return;
+  offerCopy(activity, () => {
+    if (teacherId === session.read().teacherId) openClassPicker(classId, activity, saveForClass, options);
+  });
+}
+
+function saveProfileFields(id, fields) {
+  const state = classSetupProfiles.save(id, { ...classSetupProfiles.profile(id), ...fields });
+  return Boolean(state.profiles[id]);
+}
+
+function offerDisplayChange(field, value, label) {
+  const id = currentTeacherClass(session.read().teacherId)?.id;
+  if (!id) return;
+  const fields = { [field]: value };
+  saveProfileFields(id, fields);
+  offerActivitySharing(id, label, target => saveProfileFields(target, fields), { removal: !value });
+}
+
+function offerTimerChange(before, after) {
+  const patch = changes(before, after);
+  sessionStorage.removeItem("timer-override." + currentTeacherClass(session.read().teacherId)?.id);
+  if (!Object.keys(patch).length) return;
+  if (patch.durationMinutes) patch.phases = after.phases;
+  const id = currentTeacherClass(session.read().teacherId)?.id;
+  const removal = patch.enabled === false || patch.pomodoroEnabled === false;
+  offerActivitySharing(id, patch.enabled === false ? "Turn off automatic timing" :
+    patch.pomodoroEnabled === false ? "Turn off Pomodoro timing" : "Timer schedule changes", target => {
+    const schedule = classSetupProfiles.profile(target)?.schedule ?? blankClassSchedule();
+    sessionStorage.removeItem("timer-override." + target);
+    return saveProfileFields(target, { schedule: { ...schedule, ...patch } });
+  }, { removal });
+}
+
+function onlineClass() {
+  return productionIdentityConfig.enabled && session.read().teacherId !== "teacher-preview-1";
+}
+
+async function targetSettings(classId) {
+  if (!onlineClass()) return missionSettings(classId);
+  const result = await classroomLesson.workspace({ classId, since: startOfLocalWeek(Date.now()) });
+  if (!result.ok) throw new Error("Couldn’t load class settings.");
+  missionWorkspaceByClass.set(classId, result);
+  return result.settings ?? {};
+}
+
+function offerResourceRemoval(classId, index, rowId) {
+  const row = classResourceSharing.read(classId).audienceRows.find(item => item.id === (rowId || "whole-class"));
+  const resource = row?.resources[Number(index)];
+  classResourceSharing.stop(classId, index, rowId);
+  if (!resource || row.audienceType !== "whole-class") return;
+  offerActivitySharing(classId, "Hide " + resource.title, target => {
+    const other = classResourceSharing.read(target).audienceRows.find(item => item.audienceType === "whole-class");
+    const match = other?.resources.findIndex(item => item.id === resource.id && item.url === resource.url);
+    if (!(match >= 0)) throw new Error("No matching copy.");
+    classResourceSharing.stop(target, match, other.id);
+    return true;
+  }, { removal: true });
+}
+
+function offerResource(classId, resource, publish) {
+  offerActivitySharing(classId, resource.title, target => {
+    const state = classResourceSharing.read(target);
+    const row = state.audienceRows.find(item => item.audienceType === "whole-class");
+    if (publish && !row) throw new Error("No whole-class tray.");
+    const index = row?.resources.findIndex(item => item.id === resource.id);
+    if (publish && index < 0 && row.resources.length >= row.slotCount) throw new Error("Resource tray full.");
+    if (!classResourceSharing.prepare(target, resource).ok) return false;
+    return !publish || classResourceSharing.push(target, index < 0 ? "auto" : index, row.id).ok;
+  });
+}
+
+async function removeStep(classId, id) {
+  if (onlineClass()) {
+    const result = await classroomLesson.saveStep({ classId, step: { id, operation: "remove" } });
+    if (!result.ok || !result.removed) return false;
+  }
+  return activityDirections.remove(classId, id).ok;
+}
+
+function offerStepChange(classId, card, label, transform) {
+  offerActivitySharing(classId, label + " “" + card.title + "”", async target => {
+    const id = await copiedStepId(target, card.id);
+    const result = onlineClass() ? await classroomLesson.teacherSteps(target) : null;
+    if (result && !result.ok) return false;
+    const existing = (result ? result.steps : activityDirections.read(target).cards).find(item => item.id === id);
+    if (!existing) throw new Error("No matching copy.");
+    if (!transform) return removeStep(target, id);
+    const next = transform(result ? lessonStepFromService(existing) : existing);
+    if (result && !(await classroomLesson.saveStep({ classId: target, step: lessonStepForService(next, existing.order) })).ok) return false;
+    const saved = activityDirections.saveCard(target, next);
+    if (saved.ok && next.status === "draft") activityDirections.withdraw(target, id);
+    return result ? true : saved.ok;
+  }, { removal: true });
+}
+
+function offerWhiteboard(classId, title, pages, sourceId) {
+  offerActivitySharing(classId, title, async target => {
+    const copy = await saveWhiteboardAssignmentForClass(target, title, pages);
+    if (!copy.ok) return false;
+    const key = whiteboardCopyKey(classId, sourceId, target);
+    window.localStorage.setItem(key, copy.assignment.id);
+    return true;
+  });
+}
+
+function whiteboardCopyKey(classId, sourceId, target) {
+  return JSON.stringify(["whiteboard-copy", session.read().teacherId, classId, sourceId, target]);
+}
+
+function offerGoogleTitle(classId, title) {
+  offerActivitySharing(classId, "Google assignment title only · " + title, target => {
+    const key = googleTitleKey(target);
+    const titles = JSON.parse(localStorage.getItem(key) || "[]");
+    localStorage.setItem(key, JSON.stringify([...new Set([title, ...titles])].slice(0, 30)));
+    return true;
+  }, { note: "Add this title to Google Assignments on this browser. Each class needs its own student file links." });
+}
+
+function googleTitleKey(id) {
+  return JSON.stringify(["google-title", session.read().teacherId, id]);
+}
+
+function openClassPicker(classId, activity, saveForClass, { linkedAssignments = false, removal = false, note = "" } = {}) {
   const state = session.read();
   if (state.role !== PLATFORM_ROLES.TEACHER || !state.teacherId || !classId) return;
-  const classes = teacherClassOptions(state.teacherId).filter((item) => item.id !== classId);
+  const classes = teacherClassOptions(state.teacherId).filter((item) => item.id !== classId && item.status !== "inactive");
   if (!classes.length) return;
   const preference = classSharingPreference(state.teacherId);
   const dialog = document.createElement("dialog");
   dialog.className = "platform-class-sharing";
   dialog.setAttribute("aria-labelledby", "class-sharing-title");
   dialog.innerHTML = `<form>
-    <h2 id="class-sharing-title">Use this in other classes?</h2>
+    <h2 id="class-sharing-title">Copy this change?</h2>
     <p>${escapeHtml(activity)}</p>
+    ${note ? `<p>${escapeHtml(note)}</p>` : ""}
     ${linkedAssignments ? "<p>Linked assignments use an active assignment with the same title in each selected class.</p>" : ""}
     <fieldset>
       <legend>Choose other classes</legend>
@@ -1242,7 +1386,7 @@ function offerActivitySharing(classId, activity, saveForClass, { linkedAssignmen
     </fieldset>
     <p role="status"></p>
     <div class="platform-actions">
-      <button type="submit" disabled>Share with selected classes</button>
+      <button type="submit" disabled>Apply to selected classes</button>
       <button type="button" data-share-close>Done</button>
     </div>
   </form>`;
@@ -1262,7 +1406,7 @@ function offerActivitySharing(classId, activity, saveForClass, { linkedAssignmen
     all.disabled = saving || !available.length;
     submit.disabled = saving || !selected.length;
   };
-  choices.forEach((choice) => { choice.checked = window.localStorage.getItem(preference) === "true"; });
+  choices.forEach((choice) => { choice.checked = !removal && window.localStorage.getItem(preference) === "true"; });
   form.addEventListener("change", (event) => {
     if (event.target === all) choices.filter((choice) => !choice.disabled).forEach((choice) => { choice.checked = all.checked; });
     sync();
@@ -1275,10 +1419,12 @@ function offerActivitySharing(classId, activity, saveForClass, { linkedAssignmen
     sync();
     close.disabled = true;
     choices.forEach((choice) => { choice.disabled = true; });
-    status.textContent = "Sharing…";
+    status.textContent = "Applying changes…";
     const failures = [];
     for (const choice of selected) {
       try {
+        if (session.read().teacherId !== state.teacherId || choice.value === classId ||
+            !teacherClassOptions(state.teacherId).some(item => item.id === choice.value)) throw new Error("Class unavailable.");
         if (!await saveForClass(choice.value)) throw new Error("Couldn’t save.");
         completed.add(choice.value);
       } catch (error) {
@@ -1288,8 +1434,8 @@ function offerActivitySharing(classId, activity, saveForClass, { linkedAssignmen
     }
     choices.forEach((choice) => { choice.disabled = completed.has(choice.value); });
     status.textContent = [
-      completed.size ? `Shared with ${completed.size} other ${completed.size === 1 ? "class" : "classes"}.` : "",
-      failures.length ? `Couldn’t share with ${failures.join("; ")} You can retry those classes.` : "",
+      completed.size ? `Updated ${completed.size} other ${completed.size === 1 ? "class" : "classes"}.` : "",
+      failures.length ? `Couldn’t update ${failures.join("; ")} You can retry those classes.` : "",
     ].filter(Boolean).join(" ");
     saving = false;
     close.disabled = false;
@@ -1329,9 +1475,7 @@ async function shareLessonStep(classId, card) {
     const key = reference.type === "whiteboard" ? matches[0].id : matches[0].title;
     resources.push({ ...resource, url: `./?lesson-${reference.type}=${encodeURIComponent(key)}` });
   }
-  const stableKey = new TextEncoder().encode(JSON.stringify([classId, card.id]));
-  const digest = await crypto.subtle.digest("SHA-256", stableKey);
-  const id = "shared-" + Array.from(new Uint8Array(digest).slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const id = await copiedStepId(classId, card.id);
   const sharedCard = { ...card, id, resources };
   if (productionIdentityConfig.enabled && session.read().teacherId !== "teacher-preview-1") {
     const target = await classroomLesson.teacherSteps(classId);
@@ -1345,7 +1489,7 @@ async function shareLessonStep(classId, card) {
   const local = activityDirections.saveCard(classId, sharedCard);
   if (local.ok && card.status === "released") activityDirections.release(classId, local.card.id);
   else if (local.ok) activityDirections.withdraw(classId, local.card.id);
-  return true;
+  return onlineClass() || local.ok;
 }
 
 function teacherClassSelectMarkup(teacherId) {
@@ -1432,6 +1576,8 @@ function blankClassSchedule() {
 function activateClassSetup(classId) {
   const profile = classSetupProfiles.profile(classId);
   classTimerSchedule.save(profile?.schedule ?? blankClassSchedule());
+  const today = JSON.parse(sessionStorage.getItem("timer-override." + classId) || "null");
+  if (today?.date === classroomToolsDate()) classTimerSchedule.saveTodayOverride(today);
   if (profile?.memo?.text) teacherMemo.save(profile.memo.text, profile.memo); else teacherMemo.clear();
   if (profile?.mission?.title) todaysMission.save(profile.mission); else todaysMission.clear();
   if (!profile) preserveCurrentClassSetup(classId);
@@ -1651,6 +1797,31 @@ async function saveLessonPriorities(region, classId, patch, id) {
   delete region.dataset.savingPriorities;
   if (!region.isConnected) return;
   if (saved) {
+    if (patch.starredLessonSteps) {
+      const starred = patch.starredLessonSteps.includes(id);
+      const title = activityDirections.read(classId).cards.find(item => item.id === id)?.title;
+      offerActivitySharing(classId, (starred ? "Mark as Must Do · " : "Remove Must Do · ") + title, async target => {
+        const copy = await copiedStepId(target, id);
+        const cards = onlineClass() ? (await classroomLesson.teacherSteps(target)).steps : activityDirections.read(target).cards;
+        if (!cards?.some(item => item.id === copy)) throw new Error("No matching copy.");
+        const selected = new Set((await targetSettings(target)).starredLessonSteps);
+        if (starred) selected.add(copy); else selected.delete(copy);
+        return saveMissionSettings(target, { starredLessonSteps: [...selected] });
+      }, { removal: !starred });
+    }
+    if (patch.lessonOrder) {
+      offerActivitySharing(classId, "Reorder copied lesson steps", async target => {
+        const cards = onlineClass() ? (await classroomLesson.teacherSteps(target)).steps : activityDirections.read(target).cards;
+        if (!cards) return false;
+        const order = await Promise.all(patch.lessonOrder.map(source => copiedStepId(target, source)));
+        await targetSettings(target);
+        const ids = lessonCardsInPlanOrder(target, cards).map(item => item.id).filter(item => item !== backupAssignmentId(target));
+        const matching = order.filter(id => ids.includes(id));
+        if (matching.length < 2) throw new Error("Fewer than two matching copies.");
+        let i = 0;
+        return saveMissionSettings(target, { lessonOrder: ids.map(id => matching.includes(id) ? matching[i++] : id) });
+      });
+    }
     const updated = new DOMParser().parseFromString(activityDirectionsTeacherMarkup(classId), "text/html");
     region.querySelector(".platform-direction-list").innerHTML = updated.querySelector(".platform-direction-list").innerHTML;
     region.querySelector(`[data-direction-card-id="${CSS.escape(id)}"] [data-action="star-direction-card"]`)?.focus();
@@ -1700,14 +1871,14 @@ function activityDirectionsTeacherMarkup(classId) {
     <div><span class="platform-direction-number">${index + 1}</span><span class="platform-direction-status">${card.status === "released" ? "Visible to students" : "Draft — teacher only"}</span></div>
     <h4>${escapeHtml(card.title)} ${starred.has(card.id) ? '<span class="platform-lesson-priority">★ Must Do</span>' : ""}</h4><p>${escapeHtml(card.directions)}</p>${directionMediaMarkup(card)}
     <div class="platform-direction-actions"><button type="button" data-action="star-direction-card" data-direction-id="${escapeHtml(card.id)}" aria-pressed="${starred.has(card.id)}">★ Must Do</button><button type="button" data-action="edit-direction-card" data-direction-id="${escapeHtml(card.id)}"><strong>Edit</strong></button>${card.status === "released" ? `<button type="button" data-action="withdraw-direction-card" title="Hide from students and keep as a draft" data-direction-id="${escapeHtml(card.id)}">Withdraw from student view</button>` : `<button type="button" data-action="release-direction-card" data-direction-id="${escapeHtml(card.id)}">Release</button>`}<details class="platform-direction-more"><summary>More</summary><div><button type="button" data-action="duplicate-direction-card" data-direction-id="${escapeHtml(card.id)}">Duplicate</button><button type="button" data-action="move-direction-card" data-direction-id="${escapeHtml(card.id)}" data-direction-offset="-1"${index === 0 ? " disabled" : ""}>Move Up</button><button type="button" data-action="move-direction-card" data-direction-id="${escapeHtml(card.id)}" data-direction-offset="1"${index === state.cards.length - 1 ? " disabled" : ""}>Move Down</button><button type="button" data-action="remove-direction-card" title="Remove this lesson card from the list" data-direction-id="${escapeHtml(card.id)}">Delete</button></div></details></div>
-    <div class="platform-direction-actions">${lessonAssignmentControls(card, "google")}${lessonAssignmentControls(card, "whiteboard")}</div>
+    <details><summary>Attach an assignment</summary><div class="platform-direction-actions">${lessonAssignmentControls(card, "google")}${lessonAssignmentControls(card, "whiteboard")}</div></details>
   </article>`).join("");
   return `<section class="platform-command-card platform-activity-directions platform-visual-zone platform-zone-create" data-activity-directions-teacher aria-labelledby="activity-directions-title">
-    <p class="platform-command-label">Directions, activities, and resources together</p><h2 id="activity-directions-title">Lesson Steps</h2>
-    <p>Add each step as the lesson develops, then attach everything students need directly to that step. Draft steps stay private until you release them.</p>
+    <h2 id="activity-directions-title">Lesson Steps</h2>
+
     <label class="platform-activity-title">Activity title<input data-activity-directions-title maxlength="100" value="${escapeHtml(state.title)}"></label>
     <p data-lesson-priority-status role="status"></p>
-    <div class="platform-direction-list">${cards || `<p class="platform-student-empty-state">No direction cards yet. Add the first card below.</p>`}</div>
+    <div class="platform-direction-list">${cards || `<p class="platform-student-empty-state">Start with a lesson step. Students only see steps you release.</p>`}</div>
     <details class="platform-direction-editor"><summary>Add or Edit a Lesson Step</summary>
       <form data-form="activity-direction" novalidate><input type="hidden" name="id">
         <label>Card title<input name="title" maxlength="100" placeholder="Example: Step 1 — Investigate" required></label>
@@ -1757,7 +1928,7 @@ function backupAssignmentTeacherMarkup(classId) {
   const assignment = backupAssignments.get(classId);
   const values = assignment ?? DEFAULT_BACKUP_ASSIGNMENT;
   const loaded = backupAssignments.has(classId);
-  return `<details data-lesson-builder="backup">
+  return `<details hidden data-lesson-builder="backup">
     <summary>Backup Assignment</summary>
     <form data-form="backup-assignment" novalidate>
       <p>Give students something to start when they haven’t received directions for today. Students who start it can go straight to the Evidence Vault.</p>
@@ -1794,18 +1965,18 @@ function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, 
   const planningRange = classSetupProfiles.profile(classId)?.planningWindow?.scope ?? "today";
   const missionState = todaysMission.read();
   const state = activityDirections.read(classId), resources = state.cards.flatMap((card) => card.resources || []).length;
-  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><p class="platform-command-label">Build and release as students learn</p><h2 id="todays-lesson-title" tabindex="-1">Today’s Lesson</h2><p>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} · ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} · ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><button type="button" data-action="open-teacher-side-paths">Side Paths</button><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps" open><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><form class="platform-class-readiness-panel" data-form="class-readiness">
+  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><h2 id="todays-lesson-title" tabindex="-1">Today’s Lesson</h2><p>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} · ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} · ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><button type="button" data-action="open-class-readiness">${missionSettings(classId).goals?.length ? "Review Today’s Plan" : "Set goals"}</button><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps" open><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><form hidden class="platform-class-readiness-panel" data-form="class-readiness">
             <div class="platform-class-readiness-heading"><div><h3>Goals and Plan Duration</h3></div></div>
             ${todaysGoalInputsMarkup(classId)}
             <label>Today’s plan<select name="mission" data-readiness-setting="mission"><option value="previous"${readiness.mission === "previous" ? " selected" : ""}>Continue current settings</option><option value="new"${readiness.mission === "new" ? " selected" : ""}>Start a new mission</option><option value="none"${readiness.mission === "none" ? " selected" : ""}>No mission needed today</option></select></label>
             <fieldset class="platform-planning-range"><legend>How long should this plan be used?</legend><label><input type="radio" name="planningRange" value="today"${planningRange === "today" ? " checked" : ""}> Today only</label><label><input type="radio" name="planningRange" value="week"${planningRange === "week" ? " checked" : ""}> This school week (5 days)</label><label><input type="radio" name="planningRange" value="seven-weeks"${planningRange === "seven-weeks" ? " checked" : ""}> Seven school weeks (35 days)</label><p>You can change any day later. Activities and directions may still be added as students learn.</p></fieldset>
             <div class="platform-actions"><button type="button" data-action="save-class-readiness" aria-label="Save Today’s Plan Setting">Save Plan</button></div>
             <div class="platform-todays-mission-confirmation" data-readiness-no-mission-confirmation hidden role="dialog" aria-modal="true" aria-labelledby="readiness-no-mission-title"><div class="platform-todays-mission-confirmation-panel"><h4 id="readiness-no-mission-title">Remove today’s mission?</h4><p>The selected mission is <strong data-readiness-current-mission>${escapeHtml(missionState.title || "No mission selected")}</strong>. Are you sure you want no mission for this class today?</p><div class="platform-todays-mission-confirmation-actions"><button type="button" data-action="keep-readiness-mission">Keep Selected Mission</button><button type="button" data-action="confirm-readiness-no-mission">Use No Mission Today</button></div></div></div>
-          </form><section class="platform-workshop-start-settings" aria-labelledby="workshop-start-title">
+          </form><section hidden class="platform-workshop-start-settings" aria-labelledby="workshop-start-title">
       <h3 id="workshop-start-title">When Extra Activities May Start</h3>
       ${teacherAuxiliaryMachinesMarkup(classId)}
       ${teacherSidePathsMarkup(classId)}
-    </section><details data-lesson-builder="research"><summary>Approved Research</summary>${assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, className)}</details>${backupAssignmentTeacherMarkup(classId)}</div></section>`;
+    </section><details hidden data-lesson-builder="research"><summary>Approved Research</summary>${assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, className)}</details>${backupAssignmentTeacherMarkup(classId)}</div></section>`;
 }
 
 function readStudentNameplate(studentId) {
@@ -1939,6 +2110,7 @@ function openTeacherSidePaths() {
   const section = document.getElementById("teacher-side-paths");
   if (!section) return;
   section.closest("[data-mission-step]").hidden = false;
+  section.closest(".platform-workshop-start-settings").hidden = false;
   section.scrollIntoView({ behavior: "smooth", block: "start" });
   section.querySelector("h3")?.focus({ preventScroll: true });
 }
@@ -2380,7 +2552,7 @@ function shell(content, { title, eyebrow = "Platform Foundation", subtitle = "",
       </a>
       ${teacherContext ? `
         <nav class="platform-teacher-menu" aria-label="Teacher tools">
-          <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_DASHBOARD ? " is-active" : ""}"><summary>Today</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Teacher Command Center</strong><a href="#${ROUTES.TEACHER_DASHBOARD}">Run Today’s Class</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-workshop">Inventor’s Workshop</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-live-lesson-dashboard">Live Lesson Dashboard</a></div></details>
+          <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_DASHBOARD ? " is-active" : ""}"><summary>Today</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Teacher Command Center</strong><a href="#${ROUTES.TEACHER_DASHBOARD}">Run Today’s Class</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-workshop">Inventor’s Workshop</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-live-lesson-dashboard">Live Lesson Dashboard</a><a href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview Student View — No Code</a></div></details>
           <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_CLASSES ? " is-active" : ""}"><summary>Classes</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Manage Classes</strong><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-existing-class">Edit Existing Class</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-schedule">Class Schedule</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-sharing">Share Setup &amp; Messages</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-create-classroom">Create a New Class</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-setup-tools">Connections &amp; Safeguards</a></div></details>
           <details class="platform-teacher-menu-category"><summary>Evidence</summary><div class="platform-teacher-menu-panel"><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-data">Student Evidence</a></div></details>
           <details class="platform-teacher-menu-category"><summary>Account</summary><div class="platform-teacher-menu-panel"><button type="button" data-action="reserved-nav" data-label="Settings">Settings</button><button type="button" data-action="sign-out">Sign Out</button></div></details>
@@ -2916,6 +3088,7 @@ function saveQuickClassTimerSchedule(form) {
   const error = form.querySelector("[data-class-timer-schedule-error]");
   if (result.ok) {
     preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
+    offerTimerChange(existing, result.schedule);
     if (status) status.textContent = `${result.schedule.pomodoroEnabled ? "Pomodoro timer" : "Standard timer"} saved automatically at ${result.schedule.durationMinutes} minutes.`;
     if (error) { error.textContent = ""; error.hidden = true; }
   } else if (error) {
@@ -3229,7 +3402,8 @@ function teacherGoogleAssignmentsMarkup(classId, className) {
     <details><summary class="platform-panel-summary-subtitle">Assign one file or fix an unmatched student</summary>
     <form data-form="assign-google-file" hidden>
       <label>Student<select name="studentId" required></select></label>
-      <label>Assignment title<input name="title" maxlength="100" required></label>
+      <label>Assignment title<input name="title" list="copied-google-titles" maxlength="100" required></label>
+      <datalist id="copied-google-titles">${JSON.parse(localStorage.getItem(googleTitleKey(classId)) || "[]").map(title => `<option value="${escapeHtml(title)}"></option>`).join("")}</datalist>
       <label>Student’s Google file link<input name="url" type="url" maxlength="2000" required></label>
       <button type="submit">Send to Student Dashboard</button>
     </form>
@@ -3401,18 +3575,13 @@ function activeClassroomTools(classId) {
 
 function classroomToolsChooserMarkup(classId, teacherId, tools) {
   if (!classId) return "";
-  const otherClasses = teacherClassOptions(teacherId).filter((item) => item.id !== classId);
+
   return `<details class="platform-classroom-tools-chooser" id="teacher-classroom-tool-choices">
-    <summary>Choose Classroom Tools</summary>
+    <summary>Class settings</summary>
     <form data-form="classroom-tools">
       <fieldset><legend>Choose what to use with this class</legend>
         ${CLASSROOM_TOOLS.map(([key, label, audience, detail]) => `<label><input type="checkbox" name="tool" value="${key}"${tools[key] ? " checked" : ""}><span><strong>${label}</strong><small>${audience} · ${detail}</small></span></label>`).join("")}
       </fieldset>
-      <details><summary class="platform-panel-summary-subtitle">Pin favorite tools to Today</summary>
-        <fieldset><legend>Teacher-only shortcuts</legend>${PINNABLE_CLASSROOM_TOOLS.map(([key, label]) =>
-          `<label><input type="checkbox" name="tool" value="${key}"${tools[key] ? " checked" : ""}> ${label}</label>`).join("")}</fieldset>
-      </details>
-      ${otherClasses.length ? `<details><summary class="platform-panel-summary-subtitle">Copy these choices to other classes</summary><fieldset><legend>Other classes</legend>${otherClasses.map((item) => `<label><input type="checkbox" name="targetClass" value="${escapeHtml(item.id)}"> ${escapeHtml(teacherClassLabel(item))}</label>`).join("")}</fieldset></details>` : ""}
       <div class="platform-actions"><button type="submit" value="today">Use Today</button><button type="submit" value="defaults">Use as Class Default</button></div>
       <p data-classroom-tools-status role="status"></p>
     </form>
@@ -3420,7 +3589,7 @@ function classroomToolsChooserMarkup(classId, teacherId, tools) {
 }
 
 function classroomStudentPreviewMarkup() {
-  return `<button class="platform-button platform-button-secondary" type="button" data-action="open-todays-student-preview">Preview Student View</button>
+  return `
     <dialog class="platform-todays-student-preview" aria-labelledby="todays-student-preview-title">
       <header><div><h2 id="todays-student-preview-title">Today’s Student View</h2><p>Practice the steps as a sample student. Demo work clears when you close this view or after 15 minutes.</p></div>
         <form method="dialog"><button class="platform-button platform-button-secondary" type="submit">Close Preview</button></form>
@@ -3612,7 +3781,7 @@ function whiteboardAssignmentOption({ title, id, status = "active" }) {
 function teacherStudentWorkMarkup(classId, className) {
   if (!classId) return "";
   const activity = currentEvidenceActivity();
-  return `<section id="teacher-mission-data" aria-labelledby="teacher-student-work-title">
+  return `<section id="teacher-mission-data" hidden aria-labelledby="teacher-student-work-title">
         <h3 id="teacher-student-work-title" tabindex="-1">Review Student Work</h3>
         <div class="platform-actions platform-student-work-views" role="group" aria-label="Student work views">
           ${[["evidence", "Student Evidence"], ["whiteboards", "Whiteboard Assignments"], ["google", "Google Assignments"]].map(([view, title]) =>
@@ -3651,20 +3820,20 @@ function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBa
   const required = weeklyReflections.requirement(classId);
   const remaining = progress?.filter((student) => student.completed < required).length;
   return `<div class="platform-teacher-mission-workspace">
-    <section class="platform-teacher-mission-step" id="teacher-mission-briefing" data-optional-dashboard-section${tools.directions ? "" : " hidden"} data-mission-step="1" aria-labelledby="teacher-mission-briefing-title">
+    <section class="platform-teacher-mission-step" id="teacher-mission-briefing" data-optional-dashboard-section hidden data-mission-step="1" aria-labelledby="teacher-mission-briefing-title">
       ${teacherMissionStepHeading(0)}
       ${missionGoalsMarkup(missionSettings(classId).goals ?? [])}
       <button type="button" data-action="open-class-readiness" data-readiness-focus="mission">Edit Today’s Plan</button>
     </section>
-    <section class="platform-teacher-mission-step" id="teacher-mission-workshop" data-optional-dashboard-section${tools.extras || tools.directions || tools.backup ? "" : " hidden"} data-mission-step="2" aria-labelledby="teacher-mission-workshop-title">
-      ${teacherMissionStepHeading(1)}
+    <section class="platform-teacher-mission-step" id="teacher-mission-workshop" data-optional-dashboard-section data-mission-step="2" aria-labelledby="todays-lesson-title">
+
       ${todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, className)}
     </section>
-    <section class="platform-teacher-mission-step" id="teacher-mission-evidence" data-mission-step="3" aria-labelledby="teacher-mission-evidence-title">
+    <section class="platform-teacher-mission-step" id="teacher-mission-evidence" hidden data-mission-step="3" aria-labelledby="teacher-mission-evidence-title">
       ${teacherMissionStepHeading(2)}
       <button type="button" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-data">View Student Evidence</button>
     </section>
-    <section class="platform-teacher-mission-step" id="teacher-mission-captains-log" data-optional-dashboard-section${tools.reflection ? "" : " hidden"} data-mission-step="4" aria-labelledby="teacher-mission-captains-log-title">
+    <section class="platform-teacher-mission-step" id="teacher-mission-captains-log" data-optional-dashboard-section hidden data-mission-step="4" aria-labelledby="teacher-mission-captains-log-title">
       ${teacherMissionStepHeading(3)}
       ${remaining === undefined ? "" : `<p data-captains-progress>${remaining} of ${progress.length} students still need to finish this week.</p>`}
       <button type="button" data-action="load-mission-data" data-kind="captains-log" data-jump-to-data>Teacher Data</button>
@@ -3709,7 +3878,7 @@ function teacherDashboardView(state) {
   const builderAvailable = missionState.builder === TODAYS_MISSION_AVAILABILITY.AVAILABLE;
   const workshopAvailable = missionState.workshop === TODAYS_MISSION_AVAILABILITY.AVAILABLE;
   const readiness = classReadiness(classRecord?.id);
-  const planReady = hasMission || readiness.mission === "none";
+
   const timerReady = readiness.timer !== "off";
   const selectedVoiceLevel = voiceMeter.read();
   const selectedVoiceActivity = readVoiceMeterActivity();
@@ -3724,30 +3893,25 @@ function teacherDashboardView(state) {
       <section class="platform-today-board" aria-label="Today">
 
         <section class="platform-teacher-overview platform-visual-zone platform-zone-today" aria-labelledby="teacher-overview-title">
-          <div>
-            <p class="platform-command-label">Teacher workspace</p>
-            <h2 id="teacher-overview-title">Run today’s class</h2>
-            <p class="platform-today-class-name">${escapeHtml(className)}</p>
-            <p class="platform-today-evidence-status">Evidence Vault open</p>
-            <p>${escapeHtml(currentEvidenceActivity() || missionState.title || "Introduce today’s activity to the class.")}</p>
-          </div>
-          <div class="platform-teacher-overview-status platform-run-class-actions" aria-label="Run class actions">
-            <div class="platform-lesson-readiness-items">
-              <button class="platform-set-todays-plan" type="button" data-action="open-class-readiness" data-readiness-focus="mission"><i aria-hidden="true">${planReady ? "✓" : "!"}</i> ${planReady ? `Review Today’s Plan${classSetupProfiles.profile(classRecord?.id)?.planningWindow?.label ? ` · ${escapeHtml(classSetupProfiles.profile(classRecord?.id).planningWindow.label)}` : ""}` : "Set Today’s Plan"}</button>
+          <div data-my-tools${classRecord ? "" : " data-no-class"}>
+            <div class="my-tools-header"><h2 id="teacher-overview-title">Today</h2>
+              ${classRecord ? `<button type="button" data-add-tools>＋ Add tools</button>` : `<a class="platform-button" href="#${ROUTES.TEACHER_CLASSES}">Create a class</a>`}
             </div>
-            <button class="platform-button" type="button" data-action="open-whiteboard">Open Whiteboard</button>
-            ${classroomBobScreenToggle("teacher")}
-
-          ${classRecord ? classroomStudentPreviewMarkup() : ""}
-            ${PINNABLE_CLASSROOM_TOOLS.filter(([key]) => key !== "whiteboard" && classroomTools[key] && (key !== "savedMessages" || !classroomTools.message))
-              .map(([, label, action]) => `<button type="button" data-action="${action}">${label}</button>`).join("")}
-            ${classroomTools.timer || classroomTools.message ? '<button class="platform-start-classroom-display" type="button" data-action="open-classroom-presentation-window">Start Classroom Display</button>' : ""}
+            <div class="platform-teacher-overview-status" data-shortcuts></div><div data-tip></div><span role="status"></span>
+            <dialog aria-labelledby="my-tools-title">
+              <h2 id="my-tools-title">My dashboard</h2>
+              <p>Choose shortcuts for this class on this browser. Student access stays the same.</p>
+              <div data-options></div>
+              <footer><label><input type="checkbox" data-suggestions> Show helpful suggestions</label>
+                <button type="button" data-done>Done</button></footer>
+            </dialog>
           </div>
+          ${classRecord ? `${classroomStudentPreviewMarkup()}` : ""}
           <section class="platform-live-lesson-hub" aria-label="Live Lesson Dashboard">
             ${currentClassPlanMarkup(classRecord?.id, state.teacherId)}
             ${teacherStudentWorkMarkup(classRecord?.id, className)}
           </section>
-          ${classroomTools.message ? `<details class="platform-classroom-tools-chooser">
+          ${classroomTools.message ? `<details hidden class="platform-classroom-tools-chooser">
             <summary>Classroom Display Messages</summary>
             <p>These messages appear on your smartboard or projector.</p>
             <p>${!effectiveTimerSchedule.enabled ? "Automatic timer is off." : "Scheduled messages appear when the class timer starts."}</p>
@@ -3775,7 +3939,6 @@ function teacherDashboardView(state) {
             <a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-sharing">Choose What to Share With Other Classes</a>
             <button class="platform-return-current-plan" type="button" data-action="return-to-current-class-plan">Return to Today’s Class Plan</button>
           </section>
-          <a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview Student View — No Code</a>
         </section>
         <div data-class-schedule-storage hidden>${classTimerScheduleMarkup(classRecord?.id, { showBackToToday: false })}</div>
         <div class="platform-today-primary-grid" id="teacher-today-tools">
@@ -3794,7 +3957,9 @@ function teacherDashboardView(state) {
           </div>
           ${teacherMissionWorkspaceMarkup(classRecord?.id, assignedResearch, researchLinkBank, className, classroomTools)}
           <details class="platform-teacher-advanced-tools">
-            <summary>More Planning &amp; Classroom Tools</summary>
+            <summary>More tools</summary>
+            <button type="button" data-action="open-classroom-presentation-window">Start Classroom Display</button>
+            ${classRecord ? classResourceTeacherMarkup(classRecord.id) : ""}
             ${classRecord ? teacherMissionRouteMarkup(classRecord.id) : ""}
             <div class="platform-today-primary-grid">
           <section id="teacher-timer-card" class="platform-command-card platform-command-card-timer" hidden>
@@ -4037,10 +4202,7 @@ function teacherDashboardView(state) {
     </section>
     ${classroomWhiteboardMarkup({ classRecord, className, teacherClasses: teacherClassOptions(state.teacherId), savedWhiteboards })}
   `, {
-    title: "Teacher Command Center",
-    eyebrow: "TODAY view",
-    subtitle: "Class focus, organization, and readiness at a glance.",
-    headingAction: '<button class="platform-button" type="button" data-action="open-whiteboard">Open Whiteboard</button>',
+    title: "Today",
     signedIn: true,
     teacherContext: { teacherName, className, periodLabel },
   });
@@ -5303,7 +5465,9 @@ async function handleSubmit(event) {
     const status = form.querySelector("[data-classroom-tools-status]");
     const buttons = form.querySelectorAll('button[type="submit"]');
     buttons.forEach((button) => { button.disabled = true; });
-    const tools = normalizeClassroomTools(Object.fromEntries(data.getAll("tool").map((key) => [key, true])));
+    const previous = activeClassroomTools(current.id);
+    const tools = { ...previous, ...Object.fromEntries(CLASSROOM_TOOLS.map(([key]) => [key, data.getAll("tool").includes(key)])) };
+    const delta = changes(previous, tools);
     const date = classroomToolsDate();
     const useDefault = event.submitter?.value === "defaults";
     const classroomTools = useDefault ? { defaults: tools, today: { date, tools } } : { today: { date, tools } };
@@ -5314,13 +5478,20 @@ async function handleSubmit(event) {
     if (results[0]) {
       render();
       const chooser = document.querySelector("#teacher-classroom-tool-choices");
-      chooser.open = true;
+      chooser.open = false;
       chooser.querySelector("[data-classroom-tools-status]").textContent = results.every(Boolean)
         ? targets.length === 1 ? "Saved for this class." : `Saved for ${targets.length} classes.`
         : `Saved for ${results.filter(Boolean).length} of ${targets.length} classes. Try again to update the others.`;
       chooser.querySelector("summary")?.focus();
       if (targets.length === 1) {
-        offerActivitySharing(current.id, "Classroom tool selections", (target) => saveMissionSettings(target, { classroomTools }));
+        const keys = Object.keys(delta);
+        const labels = CLASSROOM_TOOLS.filter(([key]) => keys.includes(key)).map(([key, label]) => (delta[key] ? "On · " : "Off · ") + label);
+        offerActivitySharing(current.id, labels.join(", ") || "Classroom tool selections", async target => {
+          const settings = await targetSettings(target);
+          const next = keys.length ? { ...activeClassroomTools(target), ...delta } : tools;
+          const defaults = keys.length ? { ...normalizeClassroomTools(settings.classroomTools?.defaults ?? next), ...delta } : tools;
+          return saveMissionSettings(target, { classroomTools: { today: { date, tools: next }, ...(useDefault ? { defaults } : {}) } });
+        }, { removal: Object.values(delta).includes(false) });
       }
     } else {
       delete form.dataset.saving;
@@ -5334,6 +5505,7 @@ async function handleSubmit(event) {
     const classId = currentTeacherClass(state.teacherId)?.id;
     const result = weeklyReflections.setRequirement(classId, Number(data.get("required")));
     const status = form.querySelector("[data-weekly-reflection-teacher-status]");
+    if (result.ok) offerActivitySharing(classId, "Required reflections · " + result.required, target => weeklyReflections.setRequirement(target, result.required).ok, { removal: !result.required });
     if (status) status.textContent = result.ok ? `Saved: ${result.required} response${result.required === 1 ? "" : "s"} required this week.` : "Choose a requirement from 0 to 5.";
     return;
   }
@@ -5346,6 +5518,7 @@ async function handleSubmit(event) {
     const patch = pathsForm ? { sidePaths: data.getAll("sidePathActivity"), sidePathsStart: data.get("startRule") }
       : form.dataset.form === "teacher-mission-tools" ? { tools: data.getAll("tool"), machinesStart: data.get("startRule") }
         : { activity: String(data.get("activity") ?? "").trim() };
+    const prior = missionSettings(classId);
     const saved = await saveMissionSettings(classId, patch);
     if (!form.isConnected) return;
     button.disabled = false;
@@ -5354,9 +5527,18 @@ async function handleSubmit(event) {
       ? pathsForm ? `${patch.sidePaths.length} activities released to this class.` : "Saved for this class."
       : "Couldn’t save for this class. Try again.";
     if (saved) document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
-    if (saved && form.dataset.form !== "teacher-evidence-activity") {
+    if (saved && form.dataset.form === "teacher-evidence-activity") {
+      offerActivitySharing(classId, patch.activity || "Clear evidence label", target => saveMissionSettings(target, patch), { removal: !patch.activity });
+    } else if (saved) {
       offerActivitySharing(classId, pathsForm ? "Side path selections" : "Auxiliary machine selections",
-        (target) => saveMissionSettings(target, patch));
+        async target => {
+          const other = await targetSettings(target);
+          const key = pathsForm ? "sidePaths" : "tools";
+          const fallback = pathsForm ? [] : STUDENT_WORKSHOP_TOOLS.map(item => item.theme);
+          const delta = changes(prior, patch);
+          if (key in delta) delta[key] = mergeChoices(prior[key] ?? fallback, patch[key], other[key] ?? fallback);
+          return saveMissionSettings(target, Object.keys(delta).length ? delta : patch);
+        }, { removal: true });
     }
     return;
   }
@@ -5427,6 +5609,10 @@ async function handleSubmit(event) {
     document.querySelector("[data-lesson-priority-status]").textContent = removing ? "Activity link removed." : "Activity link saved.";
     document.querySelector(`[data-direction-card-id="${CSS.escape(card.id)}"] [data-lesson-assignment-type="${type}"] > summary`)?.focus();
     if (resource) offerLessonStepSharing(classId, { ...card, resources });
+    else if (oldLink) offerStepChange(classId, card, "Remove " + oldLink.title + " from", other => ({
+      ...other, resources: other.resources.filter(item => !(item.title === oldLink.title &&
+        (item.url === oldLink.url || lessonAssignmentReference(item.url)?.type === type))),
+    }));
     return;
   }
   if (form.dataset.form === "import-google-assignments") {
@@ -5453,7 +5639,7 @@ async function handleSubmit(event) {
       const setAside = [...parsed.issues, ...parsed.files.filter((file) => !selected.has(file)).map((file) => ({
         name: file.name, message: file.copy ? "Extra copy" : "No unique match",
       }))];
-      review.innerHTML = `<label>Assignment title<input name="driveTitle" maxlength="100" value="${escapeHtml(parsed.title)}" required></label>
+      review.innerHTML = `<label>Assignment title<input name="driveTitle" list="copied-google-titles" maxlength="100" value="${escapeHtml(parsed.title)}" required></label>
         <p role="status" data-drive-match-count></p>
         <ul class="platform-drive-match-list">${parsed.rows.map(({ name, file }, rowIndex) =>
           `<li><label><strong>${escapeHtml(name)}</strong>
@@ -5492,6 +5678,7 @@ async function handleSubmit(event) {
         : "The assignment couldn’t be saved.";
     if (result.ok) {
       form.elements.url.value = "";
+      offerGoogleTitle(panel.dataset.classId, data.get("title"));
       await loadTeacherGoogleAssignments(panel);
     }
     return;
@@ -5528,7 +5715,10 @@ async function handleSubmit(event) {
     if (result.ok && data.get("saveToLibrary") === "on") weeklyReflections.saveCaptainLogPrompt(prompt);
     const status = form.querySelector("[data-captains-log-status]");
     if (status) status.textContent = result.ok ? `Saved: Week ${result.plan.week} · ${result.plan.schedule} · ${result.plan.required} log${result.plan.required === 1 ? "" : "s"} this week.` : "Add a prompt and choose a week, day, and number of logs.";
-    if (result.ok) render();
+    if (result.ok) {
+      render();
+      offerActivitySharing(classId, "Captain’s Log · Week " + result.plan.week, target => weeklyReflections.saveCaptainLogPlan(target, result.plan).ok);
+    }
     return;
   }
   if (form.dataset.form === "captains-log-week-plan") {
@@ -5546,6 +5736,10 @@ async function handleSubmit(event) {
     if (status) status.textContent = result.ok ? `Saved: students complete ${result.plan.required} of ${CAPTAINS_LOG_WEEKDAYS.filter((day) => days[day].enabled).length} available Captain’s Logs in Week ${result.plan.week}.` : result.reason === "goal-exceeds-prompts" ? `Add more prompts or lower the weekly goal. Students cannot complete ${requestedGoal} different logs with fewer available prompts.` : result.reason === "goal-below-assigned" ? "Raise the weekly goal or change some assigned-day prompts to student choices." : "Every selected prompt needs text.";
     if (result.ok) {
       const shared = await saveMissionSettings(classId, { plans: { [result.plan.week]: result.plan }, activeWeek: currentRotationWeek(classId) });
+      if (shared) offerActivitySharing(classId, "Captain’s Log · Replace week " + result.plan.week, async target => {
+        if (!await saveMissionSettings(target, { plans: { [result.plan.week]: result.plan } })) return false;
+        return weeklyReflections.saveCaptainLogWeekPlan(target, result.plan).ok;
+      }, { removal: true });
       if (status && !shared) status.textContent = "Saved in this browser. Sharing with students failed. Try saving again.";
       if (shared && form.isConnected && classId) document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
     }
@@ -5789,6 +5983,20 @@ async function handleSubmit(event) {
       ? assignedBobNames ? `Assigned ${assignedBobNames} Bob ${assignedBobNames === 1 ? "Name" : "Names"}.` : "No students needed a Bob Name."
       : operation === "move-student" ? "Student moved to the selected class."
         : operation === "offer-sign-in-choice-in-all-classes" ? "Students in all your active classes can now choose a code or picture." : "Classroom changes saved.";
+    if (operation === "settings") {
+      const delta = {};
+      if (form.elements.pictureLogin.value !== Array.from(form.elements.pictureLogin.options).find(o => o.defaultSelected)?.value) {
+        delta.pictureLoginEnabled = roster.pictureLoginEnabled;
+        delta.pictureRequired = roster.pictureRequired;
+      }
+      if (form.elements.switchBobEnabled.checked !== form.elements.switchBobEnabled.defaultChecked) delta.switchBobEnabled = roster.switchBobEnabled;
+      if (Object.keys(delta).length) offerActivitySharing(roster.classId, "Class sign-in settings", async target => {
+        const current = await productionIdentity.classRoster(target);
+        if (!current.ok) return false;
+        const { name, signInName, pictureLoginEnabled, pictureRequired } = current.value.roster;
+        return (await productionIdentity.updateClassRoster(target, { operation: "settings", name, signInName, pictureLoginEnabled, pictureRequired, ...delta })).ok;
+      }, { removal: true });
+    }
     panel.querySelector("[data-class-roster-content]").innerHTML = classRosterDetailsMarkup(roster, issued, message);
     return;
   }
@@ -5930,6 +6138,7 @@ async function handleSubmit(event) {
       if (output) { output.textContent = "Upload an audio file before choosing Custom Upload."; output.hidden = false; }
       return;
     }
+    const previousSchedule = classTimerSchedule.read();
     const result = classTimerSchedule.save({
       enabled: data.get("enabled") === "yes",
       weekdays: data.getAll("weekdays"),
@@ -5969,10 +6178,12 @@ async function handleSubmit(event) {
       lessonTimer.setDuration(result.schedule.durationMinutes);
     }
     const classId = currentTeacherClass(session.read().teacherId)?.id;
-    if (classId) saveCurrentRotationWeek(classId, data.get("rotationWeek"));
+    if (classId && data.has("rotationWeek")) saveCurrentRotationWeek(classId, data.get("rotationWeek"));
     preserveCurrentClassSetup(classId);
     syncLessonTimerPresentation();
-    return render();
+    render();
+    offerTimerChange(previousSchedule, result.schedule);
+    return;
   }
 
   if (form.dataset.form === "timer-today-override") {
@@ -5993,7 +6204,15 @@ async function handleSubmit(event) {
       const elapsed = current.durationSeconds - current.remainingSeconds;
       lessonTimer.startScheduled(durationMinutes, Math.max(1, durationMinutes * 60 - elapsed));
     } else lessonTimer.setDuration(durationMinutes);
-    return render();
+    render();
+    const classId = currentTeacherClass(session.read().teacherId)?.id;
+    const override = { date: classroomToolsDate(), durationMinutes, phases, pomodoroEnabled: true };
+    offerActivitySharing(classId, "Today’s timer · " + durationMinutes + " minutes", target => {
+      sessionStorage.setItem("timer-override." + target, JSON.stringify(override));
+      return true;
+    });
+    sessionStorage.setItem("timer-override." + classId, JSON.stringify(override));
+    return;
   }
 
   if (form.dataset.form === "teacher-memo") {
@@ -6020,6 +6239,7 @@ async function handleSubmit(event) {
       error.hidden = true;
     }
     syncTeacherMemoPresentation();
+    offerDisplayChange("memo", teacherMemo.read(), "Class message");
     if (status) {
       status.dataset.state = "saved";
       status.textContent = "Saved for refresh and Student Display.";
@@ -6059,6 +6279,7 @@ async function handleSubmit(event) {
     const state = session.read();
     const classId = currentTeacherClass(state.teacherId)?.id;
     if (classId) weeklyReflections.recordActivity(classId, result.state.title);
+    offerDisplayChange("mission", todaysMission.read(), "Today’s mission");
     syncTodaysMissionPresentation();
     if (status) {
       status.dataset.state = "saved";
@@ -10260,7 +10481,25 @@ async function handleClick(event) {
   if (action.dataset.action === "do-now-toggle-format") { const box = doNowDraft?.boxes[Number(action.closest("[data-do-now-box]")?.dataset.doNowBox)]; if (box) { box[action.dataset.format] = !box[action.dataset.format]; action.setAttribute("aria-pressed", String(box[action.dataset.format])); updateDoNowDraftFromEditor(action.closest("[data-do-now-editor]")); } return; }
   if (action.dataset.action === "remove-do-now-image") { if (doNowDraft) doNowDraft.image = ""; openDoNowEditor(doNowDraft); return; }
   if (action.dataset.action === "load-do-now") { const id = action.closest("[data-do-now-editor]")?.querySelector("[data-do-now-saved]")?.value; const post = readDoNowPosts().find((item) => item.id === id); if (post) openDoNowEditor(post); return; }
-  if (action.dataset.action === "delete-do-now") { const editor = action.closest("[data-do-now-editor]"), id = editor?.querySelector("[data-do-now-saved]")?.value; if (id && window.confirm("Delete this saved Do Now Post?")) { writeDoNowPosts(readDoNowPosts().filter((item) => item.id !== id)); openDoNowEditor(); } return; }
+  if (action.dataset.action === "delete-do-now") {
+    const id = action.closest("[data-do-now-editor]")?.querySelector("[data-do-now-saved]")?.value;
+    if (!id || !window.confirm("Delete this Do Now post for the current class?")) return;
+    const remove = target => {
+      const posts = readDoNowPosts();
+      const post = posts.find(item => (item.id === id || item.id === "copy-" + id + "-" + target) &&
+        (item.classIds || [item.classId]).includes(target));
+      if (!post) throw new Error("No matching copy.");
+      post.classIds = (post.classIds || [post.classId]).filter(classId => classId !== target);
+      post.classId = post.classIds[0];
+      writeDoNowPosts(posts.filter(item => item !== post || post.classId));
+      return true;
+    };
+    const classId = currentDoNowClassId();
+    remove(classId);
+    openDoNowEditor();
+    offerActivitySharing(classId, "Delete this Do Now post", remove, { removal: true });
+    return;
+  }
   if (handleNamePickerAction(action, document)) return;
   if (handleActivitySideTimerAction(action)) return;
   if (action.dataset.action === "assign-research-bank-group") { const state = session.read(), classId = currentTeacherClass(state.teacherId)?.id, group = readTeacherResearchLinkBank().find((item) => item.id === action.dataset.researchGroupId); if (!classId || !group) return; writeTeacherAssignedResearch(classId, { topic: group.title, links: group.links }); render(); return; }
@@ -10323,6 +10562,7 @@ async function handleClick(event) {
   }
   if (action.dataset.action === "current-plan-open-resources") {
     closeCurrentClassPlanEditor();
+    document.querySelector("#teacher-todays-resources")?.closest("details")?.setAttribute("open", "");
     document.querySelector("#teacher-todays-resources")?.scrollIntoView({ behavior: "smooth", block: "start" });
     return;
   }
@@ -10335,11 +10575,13 @@ async function handleClick(event) {
     if (result.ok) {
       preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
       syncTeacherMemoPresentation();
+      offerDisplayChange("memo", teacherMemo.read(), "Class message");
     }
     return;
   }
   if (action.dataset.action === "clear-current-plan-message") {
     teacherMemo.clear();
+    offerDisplayChange("memo", null, "Clear class message");
     preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
     syncTeacherMemoPresentation();
     const modal = action.closest("[data-current-plan-modal]");
@@ -10381,14 +10623,18 @@ async function handleClick(event) {
       panel.closest("[data-mission-step]").hidden = false;
       panel.hidden = false;
       const lesson = panel.closest(".platform-todays-lesson");
-      lesson.scrollIntoView({ block: "start" });
-      lesson.querySelector("#todays-lesson-title").focus({ preventScroll: true });
+      panel.scrollIntoView({ block: "start" });
+      panel.querySelector("input,select")?.focus({ preventScroll: true });
     }
     return;
   }
   if (action.dataset.action === "open-today-timer-tools") {
     const card = document.querySelector("#teacher-timer-card");
     const adjuster = card?.querySelector(".platform-timer-display-settings");
+    if (card) {
+      card.hidden = false;
+      card.closest("details")?.setAttribute("open", "");
+    }
     if (adjuster) adjuster.open = true;
     card?.scrollIntoView({ behavior: "smooth", block: "start" });
     return;
@@ -10543,6 +10789,13 @@ async function handleClick(event) {
     }
     pendingScrollTarget = "teacher-mission-workshop";
     render();
+    const cleared = readiness.mission === "none" || !todayGoals.length;
+    const mission = cleared ? null : todaysMission.read();
+    offerActivitySharing(classId, cleared ? "Clear today’s goals" : "Today’s goals and duration", async target => {
+      if (!await saveMissionSettings(target, { goals: cleared ? [] : todayGoals })) return false;
+      return saveProfileFields(target, { mission, todayGoals, todayGoalsMode, planningWindow,
+        readiness: { ...classReadiness(target), mission: readiness.mission } });
+    }, { removal: cleared });
     return;
   }
   if (action.dataset.action === "select-catalog-resource") {
@@ -10705,6 +10958,12 @@ async function handleClick(event) {
       return page ? { id: `webpage-${Date.now()}-${selectionIndex}`, type: "Webpage", title: page.title, url: page.url, release: form.elements.release.value } : null;
     }).filter(Boolean);
     classResourceSharing.replaceActive(classId, [...retained, ...selectedPages]);
+    offerActivitySharing(classId, selectedPages.length ? "Replace catalog webpages" : "Remove catalog webpages", target => {
+      const state = classResourceSharing.read(target);
+      if (state.audienceRows[0]?.audienceType !== "whole-class") return false;
+      const keep = state.activeResources.filter(item => item.type !== "Webpage" || !catalogUrls.has(item.url));
+      return classResourceSharing.replaceActive(target, [...keep, ...selectedPages]).ok;
+    }, { removal: true });
     region.outerHTML = classResourceTeacherMarkup(classId);
     const status = document.querySelector("[data-class-resource-status]");
     if (status) status.textContent = selected.length ? `${selected.length} webpage${selected.length === 1 ? " is" : "s are"} now available to students.` : "Catalog webpages were removed from the student page.";
@@ -11213,8 +11472,7 @@ async function handleClick(event) {
     panel.querySelector('[data-action="whiteboard-review-assignment"]').disabled = false;
     status.textContent = "Saved to Assigned Whiteboards for this class.";
     void loadClassroomPlanAssignments(classId, session.read(), { refresh: true });
-    offerActivitySharing(classId, title, async (target) =>
-      (await saveWhiteboardAssignmentForClass(target, title, snapshot)).ok);
+    offerWhiteboard(classId, title, snapshot, result.assignment.id);
     return;
   }
   if (["whiteboard-assignment-visibility", "whiteboard-assignment-archive"].includes(action.dataset.action)) {
@@ -11232,6 +11490,13 @@ async function handleClick(event) {
       const replacement = whiteboardAssignmentOption({ id: option.value, title: option.dataset.assignmentTitle, status });
       replacement.selected = option.selected;
       option.replaceWith(replacement);
+      const source = panel.dataset.classId;
+      const verb = { active: "Resume", paused: "Pause", archived: "Archive" }[status];
+      offerActivitySharing(source, verb + " " + option.dataset.assignmentTitle, async target => {
+        const assignmentId = localStorage.getItem(whiteboardCopyKey(source, option.value, target));
+        if (!assignmentId) throw new Error("No linked whiteboard on this browser.");
+        return (await classroomLesson.saveWorkspace({ kind: "whiteboard-assignment-status", classId: target, assignmentId, status })).ok;
+      }, { removal: status !== "active" });
       void loadClassroomPlanAssignments(panel.dataset.classId, session.read(), { refresh: true });
     }
     syncWhiteboardAssignmentLifecycle(panel);
@@ -11283,8 +11548,7 @@ async function handleClick(event) {
       openWhiteboardDocument(result.board);
       status.textContent = "Working copy opened. Changes here stay in your whiteboard.";
       const { title, pages } = result.board;
-      offerActivitySharing(classId, title, async (target) =>
-        (await saveWhiteboardAssignmentForClass(target, title, pages)).ok);
+      offerWhiteboard(classId, title, pages, assignmentId);
     }
     return;
   }
@@ -11498,6 +11762,7 @@ async function handleClick(event) {
       action.hidden = true;
       form.reset();
       form.querySelector("[data-google-assignment-matches]").replaceChildren();
+      offerGoogleTitle(panel.dataset.classId, title);
       googleAssignmentImports.set(panel, { roster: state.roster });
       await loadTeacherGoogleAssignments(panel);
     }
@@ -11666,7 +11931,7 @@ async function handleClick(event) {
   if (action.dataset.action === "add-lesson-step") {
     const builder = document.querySelector('[data-lesson-builder="steps"]');
     const editor = builder?.querySelector(".platform-direction-editor");
-    if (builder) builder.open = true;
+    if (builder) { builder.hidden = false; builder.open = true; }
     if (editor) editor.open = true;
     editor?.querySelector('[name="title"]')?.focus();
     return;
@@ -11723,10 +11988,22 @@ async function handleClick(event) {
     if (action.dataset.action === "withdraw-direction-card") {
       activityDirections.withdraw(classId, id);
       action.disabled = true;
-      await saveLessonStepToService(classId, activityDirections.read(classId).cards.find((item) => item.id === id));
+      const card = activityDirections.read(classId).cards.find(item => item.id === id);
+      if (card && (await saveLessonStepToService(classId, card)).ok) offerStepChange(classId, card, "Hide", other => ({ ...other, status: "draft" }));
     }
-    if (action.dataset.action === "duplicate-direction-card") activityDirections.duplicate(classId, id);
-    if (action.dataset.action === "remove-direction-card") activityDirections.remove(classId, id);
+    if (action.dataset.action === "duplicate-direction-card") {
+      const copy = activityDirections.duplicate(classId, id);
+      if (copy.ok && (await saveLessonStepToService(classId, copy.card)).ok) offerLessonStepSharing(classId, copy.card);
+    }
+    if (action.dataset.action === "remove-direction-card") {
+      const card = activityDirections.read(classId).cards.find(item => item.id === id);
+      if (!card || !window.confirm("Delete this lesson step from this class?")) return;
+      if (!await removeStep(classId, id)) {
+        region.querySelector("[data-lesson-priority-status]").textContent = "Couldn’t delete this step. Refresh and try again.";
+        return;
+      }
+      offerStepChange(classId, card, "Delete");
+    }
     updateCurrentClassPlanSummary(classId);
     region.outerHTML = activityDirectionsTeacherMarkup(classId);
     return;
@@ -11763,7 +12040,7 @@ async function handleClick(event) {
     if (!classId || !region || !form) return;
     let result = { ok: true };
     if (["prepare-class-resource", "push-class-resource"].includes(action.dataset.action)) {
-      const result = classResourceSharing.prepare(classId, { type: form.elements.type.value, title: form.elements.title.value, url: form.elements.url.value, release: form.elements.release.value });
+      result = classResourceSharing.prepare(classId, { type: form.elements.type.value, title: form.elements.title.value, url: form.elements.url.value, release: form.elements.release.value });
       if (!result.ok) {
         const status = region.querySelector("[data-class-resource-status]");
         if (status) status.textContent = "Add a title and a safe http(s) or platform resource address.";
@@ -11771,9 +12048,20 @@ async function handleClick(event) {
       }
     }
     if (action.dataset.action === "push-class-resource") result = classResourceSharing.push(classId, form.elements.slot.value, form.elements.rowId.value);
-    if (action.dataset.action === "hide-class-resource") classResourceSharing.stop(classId, action.dataset.resourceIndex, action.dataset.resourceRowId);
+    if (action.dataset.action === "hide-class-resource") offerResourceRemoval(classId, action.dataset.resourceIndex, action.dataset.resourceRowId);
     if (action.dataset.action === "push-saved-resource") result = classResourceSharing.pushSaved(classId, action.dataset.resourceId, form.elements.slot.value, form.elements.rowId.value);
-    if (action.dataset.action === "remove-saved-resource") classResourceSharing.removeSaved(classId, action.dataset.resourceId);
+    if (action.dataset.action === "remove-saved-resource") {
+      const item = classResourceSharing.read(classId).saved.find(x => x.id === action.dataset.resourceId);
+      classResourceSharing.removeSaved(classId, action.dataset.resourceId);
+      if (item) offerActivitySharing(classId, "Remove saved resource “" + item.title + "”", target => {
+        if (!classResourceSharing.read(target).saved.some(x => x.id === item.id && x.url === item.url)) throw new Error("No matching copy.");
+        return classResourceSharing.removeSaved(target, item.id);
+      }, { removal: true });
+    }
+    if (result.ok && result.resource && (action.dataset.action === "prepare-class-resource" ||
+        classResourceSharing.read(classId).audienceRows.find(row => row.id === form.elements.rowId.value)?.audienceType === "whole-class")) {
+      offerResource(classId, result.resource, action.dataset.action !== "prepare-class-resource");
+    }
     region.outerHTML = classResourceTeacherMarkup(classId);
     if (!result.ok && result.reason === "tray-full") {
       const status = document.querySelector("[data-class-resource-status]");
@@ -12173,6 +12461,7 @@ async function handleClick(event) {
   }
   if (action.dataset.action === "clear-teacher-memo") {
     teacherMemo.clear();
+    offerDisplayChange("memo", null, "Clear class message");
     syncTeacherMemoPresentation();
     const error = document.querySelector("[data-teacher-memo-error]");
     const status = document.querySelector("[data-teacher-memo-status]");
@@ -12246,7 +12535,7 @@ async function handleClick(event) {
   }
   if (action.dataset.action === "use-saved-message") {
     const message = messageLibrary.read().messages.find((item) => item.id === action.dataset.messageId);
-    if (message) { teacherMemo.save(message.text, message); render(); }
+    if (message) { teacherMemo.save(message.text, message); render(); offerDisplayChange("memo", teacherMemo.read(), "Class message"); }
   }
   if (action.dataset.action === "delete-saved-message") {
     if (window.confirm("Delete this saved message?")) { messageLibrary.remove(action.dataset.messageId); render(); }
@@ -12265,8 +12554,11 @@ async function handleClick(event) {
     return;
   }
   if (action.dataset.action === "save-message-assignments") {
-    document.querySelectorAll("[data-message-assignment]").forEach((select) => messageLibrary.assign(action.dataset.classId, select.dataset.messageAssignment, select.value));
+    const assignments = [...document.querySelectorAll("[data-message-assignment]")].map(select => [select.dataset.messageAssignment, select.value]);
+    const assign = target => { for (const [day, value] of assignments) messageLibrary.assign(target, day, value); return true; };
+    assign(action.dataset.classId);
     render();
+    offerActivitySharing(action.dataset.classId, "Replace weekly message schedule", assign, { removal: true });
   }
   if (action.dataset.action === "clear-todays-mission") {
     const confirmation = document.querySelector("[data-todays-mission-confirmation]");
@@ -12282,6 +12574,7 @@ async function handleClick(event) {
     if (action.disabled) return;
     action.disabled = true;
     todaysMission.clear();
+    offerDisplayChange("mission", null, "Clear today’s mission");
     syncTodaysMissionPresentation();
     const form = document.querySelector('[data-form="todays-mission"]');
     if (form) {
@@ -12418,7 +12711,11 @@ function render() {
     window.clearTimeout(studentWhiteboard.timer);
     studentWhiteboard = null;
   }
+  document.querySelector(".class-copy-offer")?.remove();
   root.innerHTML = viewForRoute(allowedRoute, state);
+  if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
+    mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, () => setTeacherStudentWorkView("google"), offerActivitySharing);
+  }
   window.clearInterval(studentWhiteboardAssignmentTimer);
   const studentLaunch = root.querySelector("[data-student-whiteboard-launch]");
   if (studentLaunch) {
@@ -12448,6 +12745,8 @@ function render() {
     const scrollTarget = pendingScrollTarget ? document.querySelector(`#${pendingScrollTarget}`) : null;
     if (scrollTarget) {
       if (scrollTarget.id === "teacher-google-assignments") setTeacherStudentWorkView("google");
+      if (scrollTarget.closest("#teacher-mission-data")) root.querySelector("#teacher-mission-data").hidden = false;
+      if (scrollTarget.id === "teacher-live-lesson-dashboard") scrollTarget.hidden = false;
       if (scrollTarget.id === "teacher-mission-data") {
         const button = scrollTarget.querySelector('[data-work-view="evidence"]');
         if (button?.getAttribute("aria-expanded") !== "true") button?.click();
@@ -12959,12 +13258,21 @@ root.addEventListener("change", async (event) => {
     return;
   }
   const activityTitle = event.target.closest?.("[data-activity-directions-title]");
-  if (activityTitle) { const state = session.read(), classId = currentTeacherClass(state.teacherId)?.id; if (classId) activityDirections.setTitle(classId, activityTitle.value); return; }
+  if (activityTitle) { const state = session.read(), classId = currentTeacherClass(state.teacherId)?.id; if (classId) {
+    const title = activityTitle.value;
+    activityDirections.setTitle(classId, title);
+    offerActivitySharing(classId, title || "Clear activity title", target => activityDirections.setTitle(target, title), { removal: !title });
+  } return; }
   const rotationWeek = event.target.closest?.("[data-current-rotation-week]");
   if (rotationWeek) {
     const classId = currentTeacherClass(session.read().teacherId)?.id;
     if (classId) {
       const week = saveCurrentRotationWeek(classId, rotationWeek.value);
+      offerActivitySharing(classId, "Rotation week " + week, async target => {
+        if (!await saveMissionSettings(target, { activeWeek: week })) return false;
+        weeklyReflections.setActiveCaptainLogWeek(target, week);
+        return saveProfileFields(target, { rotationWeek: week });
+      });
       const status = rotationWeek.closest("form")?.querySelector("[data-class-timer-schedule-status]");
       if (status) status.textContent = `Current Rotation Week saved as Week ${week}. Captain’s Log and student activities now follow Week ${week}.`;
     }
@@ -13050,7 +13358,7 @@ root.addEventListener("change", async (event) => {
     const state = session.read();
     const classId = currentTeacherClass(state.teacherId)?.id;
     if (!classId) return;
-    classResourceSharing.stop(classId, planResourceToggle.dataset.resourceIndex, planResourceToggle.dataset.resourceRowId);
+    offerResourceRemoval(classId, planResourceToggle.dataset.resourceIndex, planResourceToggle.dataset.resourceRowId);
     refreshCurrentClassPlan();
     return;
   }
@@ -13067,7 +13375,13 @@ root.addEventListener("change", async (event) => {
     const region = planMode.closest("[data-class-resource-teacher]");
     if (!classId || !region) return;
     const current = classResourceSharing.read(classId);
-    classResourceSharing.configureAssignment(classId, planMode.value, current.exceptionsEnabled);
+    const mode = planMode.value;
+    classResourceSharing.configureAssignment(classId, mode, current.exceptionsEnabled);
+    offerActivitySharing(classId, "Change resource audience to " + planMode.selectedOptions[0].textContent, target => {
+      const other = classResourceSharing.read(target);
+      if (other.activeResources.length && other.assignmentMode !== mode) throw new Error("Review active resources in this class first.");
+      return classResourceSharing.configureAssignment(target, mode, other.exceptionsEnabled);
+    }, { removal: true, note: "Student and group selections stay in their original class." });
     region.outerHTML = classResourceTeacherMarkup(classId);
     return;
   }
@@ -13078,7 +13392,10 @@ root.addEventListener("change", async (event) => {
     const region = exceptionsEnabled.closest("[data-class-resource-teacher]");
     if (!classId || !region) return;
     const current = classResourceSharing.read(classId);
-    classResourceSharing.configureAssignment(classId, current.assignmentMode, exceptionsEnabled.value === "yes");
+    const enabled = exceptionsEnabled.value === "yes";
+    classResourceSharing.configureAssignment(classId, current.assignmentMode, enabled);
+    offerActivitySharing(classId, enabled ? "Allow resource exceptions" : "Turn off resource exceptions and remove exception rows", target =>
+      classResourceSharing.configureAssignment(target, classResourceSharing.read(target).assignmentMode, enabled), { removal: !enabled });
     region.outerHTML = classResourceTeacherMarkup(classId);
     return;
   }
@@ -13126,7 +13443,7 @@ root.addEventListener("change", async (event) => {
     const classId = currentTeacherClass(state.teacherId)?.id;
     const region = activeResourceToggle.closest("[data-class-resource-teacher]");
     if (!classId || !region) return;
-    classResourceSharing.stop(classId, activeResourceToggle.dataset.resourceIndex, activeResourceToggle.dataset.resourceRowId);
+    offerResourceRemoval(classId, activeResourceToggle.dataset.resourceIndex, activeResourceToggle.dataset.resourceRowId);
     region.outerHTML = classResourceTeacherMarkup(classId);
     const status = document.querySelector("[data-class-resource-status]");
     if (status) status.textContent = "Resource removed from the student page.";
@@ -13696,6 +14013,7 @@ root.addEventListener("input", (event) => {
       const currentSchedule = classTimerSchedule.read();
       const saved = classTimerSchedule.save({ ...currentSchedule, durationMinutes: duration, phases: recommendedTimerPhases(duration) });
       if (saved.ok) {
+        offerTimerChange(currentSchedule, saved.schedule);
         preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
         const status = form?.querySelector("[data-class-timer-schedule-status]");
         if (status) status.textContent = `Class duration saved automatically at ${duration} minutes.`;

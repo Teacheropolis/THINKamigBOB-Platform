@@ -4870,3 +4870,77 @@ dialog[data-student-whiteboard-permission]::backdrop { background: #102d3bb3; }
 }
 label.entry-option input[type="checkbox"] { width: 1.25rem; height: 1.25rem; min-height: 0; flex: none; margin: 0; }
 [data-picture-setup] summary { cursor: pointer; padding-block: .4rem; }
+
+.class-copy-offer {
+  position: fixed; inset: auto 1rem 1rem auto; margin: 0; z-index: 100000;
+  width: min(26rem, calc(100vw - 2rem)); box-sizing: border-box;
+  display: grid; grid-template-columns: 1fr auto; gap: .25rem .75rem;
+  padding: .8rem 1rem; background: #102f45; color: white;
+  border: 1px solid #ffffff55; border-radius: .85rem; box-shadow: 0 6px 24px #102f4533;
+  font: 500 1rem/1.4 Lexend, system-ui, sans-serif;
+}
+.class-copy-offer span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.class-copy-offer button { font: inherit; cursor: pointer; border: 0; background: transparent; padding: .4rem 0; color: #ffdb76; justify-self: start; text-decoration: underline; }
+.class-copy-offer button:last-child { grid-area: 1/2/3; width: 2.5rem; font-size: 1.5rem; color: white; text-decoration: none; }
+.platform-class-sharing label { cursor: pointer; padding: .4rem; }
+.platform-class-sharing input[type=checkbox] { width: 1.2rem; height: 1.2rem; vertical-align: middle; }
+
+/* Keep unpinned panels available to the menu and classroom display. */
+.platform-teacher-mission-layout [hidden],
+#platform-main:has(> .platform-teacher-mission-layout) > .platform-page-heading,
+#teacher-mission-workshop > .platform-student-step-heading,
+.platform-todays-lesson [data-activity-directions-teacher] > :is(.platform-command-label,h2),
+.platform-todays-lesson-heading > .platform-command-label { display: none !important; }
+#platform-main:has(> .platform-teacher-mission-layout) { max-width: 72rem; }
+.platform-teacher-mission-layout .platform-today-board > .platform-teacher-overview {
+  display: block; padding: 1rem 1.35rem; background: #10394b; border: none; border-radius: 1rem;
+}
+.platform-teacher-overview > .platform-live-lesson-hub:not(:has(> :not([hidden]))) { display:none; }
+[data-my-tools] .my-tools-header, [data-my-tools] footer, [data-shortcuts], [data-tip] {
+  display: flex; align-items:center; gap:.55rem; flex-wrap:wrap;
+}
+.my-tools-header,[data-my-tools] footer { justify-content: space-between; }
+[data-my-tools] .my-tools-header h2 { margin:0; color:white; font-size:1.65rem; }
+[data-my-tools] button { min-height: 2.65rem; padding:.55rem .95rem; border:none; border-radius:.6rem; font:inherit; font-weight:700; cursor:pointer; background:#fff; color:#10394b; }
+[data-my-tools] [data-add-tools], [data-my-tools] [data-done] { background:#ffda75; color:#102f45; }
+[data-my-tools] button:hover { background:#c4f3e7; }
+[data-shortcuts]:not(:empty), [data-tip]:not(:empty) { margin-top:.8rem; }
+[data-tip] { color:white; font-size:.94rem; }
+[data-tip] button { color:#ffda75; text-decoration:underline; background:transparent; min-height:2rem; padding:.3rem; }
+[data-tip] button:hover { color:#10394b; }
+[data-my-tools] dialog { width:min(43rem,94vw); max-height:90dvh; padding:1.35rem; border:0; border-radius:1rem; color:#10394b; background:white; }
+[data-my-tools] dialog::backdrop { background:#092735a8; }
+.platform-teacher-mission-layout .platform-today-board .platform-teacher-overview [data-my-tools] dialog :is(h2,p) { color:#10394b; margin:0 0 .7rem; text-shadow:none; }
+[data-options] { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr)); gap:.5rem; }
+[data-my-tools] dialog label { display:flex; gap:.7rem; align-items:center; cursor:pointer; color:#10394b; }
+[data-options] label { padding:.72rem; border:1px solid #cfdee5; border-radius:.65rem; }
+[data-options] label:has(:checked) { background:#e2f6ef; border-color:#168465; }
+[data-options] small { display:block; font-weight:400; margin-top:.2rem; }
+[data-my-tools] input[type=checkbox] { width:1.15rem; height:1.15rem; accent-color:#087960; flex:none; }
+[data-my-tools] footer { position:sticky; bottom:-1.35rem; background:white; padding-block:1rem; }
+#teacher-mission-workshop, #teacher-mission-workshop .platform-activity-directions { padding:0; background:transparent; border:none; box-shadow:none; }
+#teacher-classroom-tool-choices { margin:.6rem 0 0; }
+#teacher-classroom-tool-choices:not([open]) { border:none; background:none; padding:0; }
+#teacher-classroom-tool-choices:not([open]) > summary { color:white; font-size:.95rem; }
+#teacher-timer-card:not([hidden]) { display:block; }
+#teacher-mission-workshop .platform-activity-directions::before,
+#teacher-mission-workshop .platform-activity-directions::after { display:none; }
+#teacher-mission-workshop .platform-activity-directions { padding:.8rem; }
+#teacher-mission-workshop .platform-todays-lesson-actions button { padding:.6rem .85rem; min-height:44px; border-radius:.65rem; }
+#teacher-mission-workshop [data-action="add-lesson-step"] { background:#105678; color:white; font-weight:bold; }
+#teacher-mission-workshop .platform-activity-directions:has(.platform-student-empty-state):has(.platform-direction-editor:not([open])) .platform-activity-title,
+#teacher-mission-workshop .platform-direction-editor:not([open]):has(form) > summary { display:none; }
+#teacher-mission-workshop .platform-direction-editor:not([open]) { display:none; }
+#teacher-mission-workshop .platform-direction-list .platform-student-empty-state { margin:0; }
+#teacher-mission-workshop .platform-direction-list:has(.platform-student-empty-state) { min-height:0; }
+#teacher-mission-workshop .platform-todays-lesson-sections { grid-template-columns: minmax(0,1fr); }
+#teacher-mission-workshop .platform-todays-lesson-heading > p:has(+ .platform-todays-lesson-actions) { font-size: .95rem; }
+@media (max-width: 620px) {
+  .platform-teacher-context:has(+ #platform-main .platform-teacher-mission-layout) {
+    grid-template-columns:minmax(0, 2fr) minmax(5rem, 1fr); padding-block:.65rem;
+  }
+  .platform-teacher-context:has(+ #platform-main .platform-teacher-mission-layout) > span:is(:first-child,:last-child) { display:none; }
+  .platform-header:has(.platform-teacher-menu) { padding-block:.65rem; gap:.6rem; }
+  .platform-teacher-menu { grid-template-columns: repeat(4,minmax(0,1fr)); gap:.25rem; }
+  .platform-teacher-menu-category > summary { padding-inline:.15rem; font-size:.85rem; }
+}

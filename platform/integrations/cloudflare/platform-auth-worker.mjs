@@ -194,6 +194,10 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
         if (path === LESSON_STEPS_PATH && request.method === "POST") {
           if (session?.role !== "teacher") return json(401, { error: "authenticated-teacher-required" });
           const input = await body(request);
+          if (input.step?.operation === "remove") {
+            const removed = await repository.removeLessonStep({ teacherId: session.id, classId: input.classId, id: input.step.id });
+            return json(200, { removed });
+          }
           const step = await repository.saveLessonStep({ teacherId: session.id, classId: input.classId, step: input.step });
           return json(201, { step });
         }

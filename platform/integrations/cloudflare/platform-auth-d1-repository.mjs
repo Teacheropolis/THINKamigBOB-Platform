@@ -233,6 +233,16 @@ export function createPlatformAuthD1Repository({ database, classroomCodeKey, now
         .bind(studentId, classHash, recoveryDigest(studentId, answers), now()).run();
     },
 
+    async removeLessonStep({ teacherId, classId, id }) {
+      const owner = clean(teacherId, "teacher-id");
+      const classroom = clean(classId, "class-id");
+      if (!await this.teacherOwnsClass({ teacherId: owner, classId: classroom })) throw rosterError("teacher-class-authorization-required", 403);
+      const result = await db.prepare(`DELETE FROM platform_lesson_steps
+        WHERE class_id = ?1 AND teacher_id = ?2 AND step_id = ?3`)
+        .bind(classroom, owner, clean(id, "lesson-step-id")).run();
+      return result.meta?.changes === 1;
+    },
+
     async saveLessonStep({ teacherId, classId, step }) {
       const owner = clean(teacherId, "teacher-id");
       const classroom = clean(classId, "class-id");
