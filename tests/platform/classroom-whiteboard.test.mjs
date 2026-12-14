@@ -878,12 +878,8 @@ test("CAD dimensions show an interactive comparison in another unit", () => {
   assert.match(app, /syncWhiteboardDimensionCompareControl/);
   assert.match(app, /annotationOffset/);
   assert.match(app, /Drag the red measurement to the object perimeter/);
-  for (const text of ["Bob asks:", "Do you want to compare this measurement to other measurements in the real world?", "Compare measurements with Bob", "The comparison beneath the measurement updates automatically."]) assert.match(app, new RegExp(text.replace(/[?]/g, "\\?")));
-  assert.match(app, /WHITEBOARD_BOB_MEASUREMENT_COACH_KEY/);
-  assert.match(app, /showWhiteboardBobMeasurementCoach/);
-  assert.match(css, /\.platform-whiteboard-bob-coach\[data-state="collapsed"\]/);
-  assert.match(app, /data-whiteboard-compare-unit/);
-  assert.match(app, /compareUnit\.dataset\.bobHighlight/);
-  assert.match(css, /\.platform-whiteboard-compare-unit\[data-bob-highlight="true"\]::after/);
-  assert.match(css, /@keyframes platform-compare-arrow-pulse/);
+  assert.match(app, /data-whiteboard-measurement-help/);
+  assert.match(app, /Select the red measurement line, then choose another unit below/);
+  assert.match(app, /addMenu\(rail, "Laser measure".*whiteboard-measurement-help.*whiteboard-compare-unit/);
+  assert.doesNotMatch(app, /data-whiteboard-bob-coach/);
 });

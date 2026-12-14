@@ -1699,9 +1699,6 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
 .platform-whiteboard-lasso-actions strong { color: #b31322; font-size: var(--platform-small-text); }
 .platform-whiteboard-compare-unit { position: relative; }
 .platform-whiteboard-compare-unit > span, .platform-whiteboard-compare-name { color: #c51f2d; font-weight: 900; }
-.platform-whiteboard-compare-unit[data-bob-highlight="true"]::after { position: absolute; z-index: 280; right: 0.55rem; top: 0.7rem; color: #d31324; content: "↓"; font-size: 2.2rem; font-weight: 1000; line-height: 1; text-shadow: 0 2px 0 #fff, 0 0 8px rgba(211,19,36,0.55); pointer-events: none; animation: platform-compare-arrow-pulse 0.75s ease-in-out infinite alternate; }
-@keyframes platform-compare-arrow-pulse { from { opacity: 0.72; transform: translateY(-0.35rem) scale(0.92); } to { opacity: 1; transform: translateY(0.2rem) scale(1.14); } }
-@media (prefers-reduced-motion: reduce) { .platform-whiteboard-compare-unit[data-bob-highlight="true"]::after { animation: none; } }
 .platform-whiteboard-toolbar select, .platform-whiteboard-toolbar input { min-height: 2.5rem; }
 .platform-whiteboard-toolbar input[type="color"] { width: 4.5rem; padding: 0.15rem; }
 .platform-whiteboard-toolbar input[type="range"] { min-width: 9rem; }
@@ -1856,21 +1853,6 @@ article[data-plan-card="voice"] .platform-current-plan-card-title::before { cont
   .platform-whiteboard-object-actions, .platform-whiteboard-lasso-actions, .platform-whiteboard-display-option { grid-column: 1 / -1; }
   .platform-whiteboard-toolbar button, .platform-whiteboard-library button { min-width: 0; }
 }
-.platform-whiteboard-bob-coach[hidden] { display: none !important; }
-.platform-whiteboard-bob-coach { position: fixed; z-index: 274; right: 50%; bottom: 2rem; display: grid; grid-template-columns: 7rem minmax(0, 1fr); width: min(32rem, calc(100vw - 2rem)); gap: 0.9rem; align-items: center; padding: 1rem; transform: translateX(50%); border: 3px solid var(--platform-blue); border-radius: 1rem; color: var(--platform-navy); background: #fff7cf; box-shadow: 0 1rem 2.5rem rgba(7,27,39,0.32); transition: width 180ms ease, right 180ms ease, bottom 180ms ease, transform 180ms ease; }
-.platform-whiteboard-bob-coach > img { width: 100%; max-height: 9rem; object-fit: contain; }
-.platform-whiteboard-bob-coach-copy { display: grid; gap: 0.55rem; }
-.platform-whiteboard-bob-coach-copy[hidden] { display: none !important; }
-.platform-whiteboard-bob-coach-copy strong { font-size: 1.05rem; }
-.platform-whiteboard-bob-coach-copy p, .platform-whiteboard-bob-coach-copy ol { margin: 0; line-height: 1.45; }
-.platform-whiteboard-bob-coach-copy div { display: flex; flex-wrap: wrap; gap: 0.45rem; }
-.platform-whiteboard-bob-mini { display: none; width: 7rem; min-height: 7rem; padding: 0.35rem; border-radius: 50%; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; text-align: center; }
-.platform-whiteboard-bob-mini img { width: 3.1rem; height: 3.1rem; object-fit: contain; }
-.platform-whiteboard-bob-mini span { font-size: var(--platform-small-text); line-height: 1.05; }
-.platform-whiteboard-bob-coach[data-state="collapsed"] { right: 1rem; bottom: 1rem; display: block; width: 7rem; padding: 0; transform: none; border: 0; border-radius: 50%; background: transparent; box-shadow: none; }
-.platform-whiteboard-bob-coach[data-state="collapsed"] > img, .platform-whiteboard-bob-coach[data-state="collapsed"] .platform-whiteboard-bob-coach-copy { display: none; }
-.platform-whiteboard-bob-coach[data-state="collapsed"] .platform-whiteboard-bob-mini { display: flex; }
-.platform-whiteboard-bob-coach:not([data-state="collapsed"]) .platform-whiteboard-bob-mini { display: none; }
 .platform-whiteboard-exit-presentation { position: fixed; z-index: 265; top: 1rem; right: 1rem; }
 .platform-classroom-whiteboard[data-presentation="true"] { grid-template-areas: "surface"; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); padding: 0; background: #fff; }
 .platform-classroom-whiteboard[data-presentation="true"] .platform-whiteboard-header,
@@ -4727,3 +4709,12 @@ dialog[data-student-whiteboard-permission]::backdrop { background: #102d3bb3; }
 .platform-whiteboard-gif-editor [data-gif-crop-outline] svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .platform-whiteboard-gif-editor [data-gif-mask-shade] { fill: #0e2e50a0; }
 .platform-whiteboard-gif-editor [data-gif-mask-edge] { fill: none; stroke: #067bad; stroke-width: 2; }
+
+
+.platform-whiteboard-measurement-help {
+  margin: 0;
+  padding: .45rem .6rem;
+  border-left: 3px solid var(--platform-blue);
+  background: #eef7fa;
+  font-size: var(--platform-small-text);
+}

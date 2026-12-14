@@ -4665,7 +4665,6 @@ var WHITEBOARD_OBJECT_SESSION_KEY = "thinkamigbob.classroom-whiteboard-objects.v
 var WHITEBOARD_PAGES_SESSION_KEY = "thinkamigbob.classroom-whiteboard-pages.v1";
 var WHITEBOARD_VIEW_SESSION_KEY = "thinkamigbob.classroom-whiteboard-view.v1";
 var WHITEBOARD_LIBRARY_KEY = "thinkamigbob.classroom-whiteboard-library.v1";
-var WHITEBOARD_BOB_MEASUREMENT_COACH_KEY = "thinkamigbob.whiteboard-bob-measurement-coach.v1";
 var TEACHER_ASSIGNED_RESEARCH_KEY = "thinkamigbob.teacher-assigned-research.v1";
 var TEACHER_RESEARCH_LINK_BANK_KEY = "thinkamigbob.teacher-research-link-bank.v1";
 var DO_NOW_POSTS_KEY = "thinkamigbob.do-now-posts.v1";
@@ -8418,20 +8417,9 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
           </form>
         </div>
       </aside>` : ""}
-      <aside class="platform-whiteboard-bob-coach" data-whiteboard-bob-coach data-state="intro" aria-live="polite" hidden>
-        <img src="./assets/images/whiteboard-bob.webp" alt="Bob">
-        <div class="platform-whiteboard-bob-coach-copy" data-whiteboard-bob-intro>
-          <strong>Bob asks:</strong>
-          <p>Do you want to compare this measurement to other measurements in the real world?</p>
-          <div><button type="button" data-action="whiteboard-bob-directions">Yes\u2014show me how</button><button type="button" data-action="whiteboard-bob-collapse">Not right now</button></div>
-        </div>
-        <div class="platform-whiteboard-bob-coach-copy" data-whiteboard-bob-directions hidden>
-          <strong>Compare measurements with Bob</strong>
-          <ol><li>Select the red measurement line or its label.</li><li>Open <strong>Laser measure</strong> on the right and find the <strong class="platform-whiteboard-compare-name">\u201CThis is the same as\u2026\u201D unit</strong> menu.</li><li>Choose millimeters, centimeters, meters, inches, feet, or yards.</li><li>The comparison beneath the measurement updates automatically.</li></ol>
-          <button type="button" data-action="whiteboard-bob-collapse">Got it</button>
-        </div>
-        <button class="platform-whiteboard-bob-mini" type="button" data-action="whiteboard-bob-open" aria-label="Open Bob's measurement comparison directions"><img src="./assets/images/whiteboard-bob.webp" alt=""><span>Compare measurements</span></button>
-      </aside>
+      <p class="platform-whiteboard-measurement-help" data-whiteboard-measurement-help>
+        <strong>BOB\u2019s tip</strong> Select the red measurement line, then choose another unit below.
+      </p>
       <div class="platform-whiteboard-clear-confirmation" data-whiteboard-clear-confirmation role="alertdialog" aria-modal="true" aria-labelledby="whiteboard-clear-title" hidden>
         <div><h3 id="whiteboard-clear-title">Clear the current slide?</h3><p>This removes the objects on this slide. Its background and the other slides stay in place.</p><button type="button" data-action="whiteboard-keep">Keep slide</button><button type="button" data-action="whiteboard-confirm-clear">Clear slide</button></div>
       </div>
@@ -10869,36 +10857,6 @@ function setWhiteboardStatus(message) {
   if (status2) status2.textContent = message;
   const pixelStatus = document.querySelector("[data-pixel-status]");
   if (pixelStatus) pixelStatus.textContent = message;
-}
-function showWhiteboardBobMeasurementCoach() {
-  const coach = document.querySelector("[data-whiteboard-bob-coach]");
-  if (!coach) return;
-  if (!coach.hidden && ["intro", "directions"].includes(coach.dataset.state)) return;
-  let seen = false;
-  try {
-    seen = window.sessionStorage.getItem(WHITEBOARD_BOB_MEASUREMENT_COACH_KEY) === "seen";
-  } catch {
-  }
-  coach.hidden = false;
-  coach.dataset.state = seen ? "collapsed" : "intro";
-  coach.querySelector("[data-whiteboard-bob-intro]").hidden = seen;
-  coach.querySelector("[data-whiteboard-bob-directions]").hidden = true;
-  if (!seen) {
-    try {
-      window.sessionStorage.setItem(WHITEBOARD_BOB_MEASUREMENT_COACH_KEY, "seen");
-    } catch {
-    }
-  }
-}
-function setWhiteboardBobCoachState(state) {
-  const coach = document.querySelector("[data-whiteboard-bob-coach]");
-  if (!coach) return;
-  coach.hidden = false;
-  coach.dataset.state = state;
-  coach.querySelector("[data-whiteboard-bob-intro]").hidden = state !== "intro";
-  coach.querySelector("[data-whiteboard-bob-directions]").hidden = state !== "directions";
-  const compareUnit = document.querySelector("[data-whiteboard-compare-unit]");
-  if (compareUnit) compareUnit.dataset.bobHighlight = state === "directions" ? "true" : "false";
 }
 function syncWhiteboardDimensionCompareControl() {
   const control = document.querySelector("[data-whiteboard-dimension-compare]");
@@ -15024,7 +14982,7 @@ function installCompactWhiteboardToolbar(display) {
   const rulerVisibility = document.createElement("label");
   rulerVisibility.innerHTML = 'Ruler visibility<select data-whiteboard-ruler-visible><option value="off">Off</option><option value="on">On</option></select>';
   addMenu(rail, "Ruler", [rulerVisibility, field("ruler"), tool("ruler-adjust"), field("ruler-sides")], "\u{1F4CF}\uFE0E");
-  addMenu(rail, "Laser measure", [...children2("[data-whiteboard-measure-panel]"), one("[data-whiteboard-compare-unit]")], "\u2194");
+  addMenu(rail, "Laser measure", [...children2("[data-whiteboard-measure-panel]"), one("[data-whiteboard-measurement-help]"), one("[data-whiteboard-compare-unit]")], "\u2194");
   addMenu(rail, "3D Workshop", [...workshop.children], "\u25C7", true);
   addMenu(rail, "Handwriting practice", [field("cursive-lines"), field("cursive-coach"), field("touch-practice")], "Aa");
   if (!student) {
@@ -15046,16 +15004,31 @@ function installCompactWhiteboardToolbar(display) {
     editing.append(shortcut);
     return shortcut;
   };
+  const promotedOptions = /* @__PURE__ */ new Map();
+  const restoreEditingOption = (menu) => {
+    const promoted = promotedOptions.get(menu);
+    if (!promoted) return;
+    const { option, placeholder } = promoted;
+    option.removeAttribute("data-whiteboard-requested-option");
+    placeholder.replaceWith(option);
+    promotedOptions.delete(menu);
+  };
   const openEditingOptions = (selector) => {
     const control = one(selector);
     const menu = control?.closest("[data-whiteboard-menu]");
-    if (!menu) return;
-    menu.querySelector("[data-whiteboard-requested-option]")?.removeAttribute("data-whiteboard-requested-option");
-    const highlight = control.closest("label") ?? control;
-    highlight.dataset.whiteboardRequestedOption = "";
+    const panel2 = menu?.querySelector(":scope > div");
+    if (!panel2) return;
+    restoreEditingOption(menu);
+    const option = control.closest("label") ?? control;
+    const placeholder = document.createComment("Original tool position");
+    option.before(placeholder);
+    panel2.prepend(option);
+    promotedOptions.set(menu, { option, placeholder });
+    option.dataset.whiteboardRequestedOption = "";
     menu.open = true;
     window.requestAnimationFrame(() => {
-      highlight.scrollIntoView({ block: "nearest" });
+      if (!menu.open || promotedOptions.get(menu)?.placeholder !== placeholder) return;
+      panel2.scrollTop = 0;
       control.focus({ preventScroll: true });
     });
   };
@@ -15091,7 +15064,10 @@ function installCompactWhiteboardToolbar(display) {
   display.classList.add("platform-whiteboard-compact");
   for (const menu of menus) {
     menu.addEventListener("toggle", () => {
-      if (!menu.open) return;
+      if (!menu.open) {
+        restoreEditingOption(menu);
+        return;
+      }
       if (menu.dataset.whiteboardMenu === "slide") syncWhiteboardSlideCommands(menu);
       for (const other of menus) if (other !== menu) other.open = false;
       const bounds = menu.firstElementChild.getBoundingClientRect();
@@ -15216,10 +15192,6 @@ function mountWhiteboard() {
   renderWhiteboardPageStrip();
   hydrateWhiteboardImages(() => renderWhiteboardObjects(canvas));
   renderWhiteboardObjects(canvas);
-  try {
-    if (window.sessionStorage.getItem(WHITEBOARD_BOB_MEASUREMENT_COACH_KEY) === "seen") showWhiteboardBobMeasurementCoach();
-  } catch {
-  }
   const start = (event) => {
     if (event.button !== void 0 && event.button !== 0) return;
     event.preventDefault();
@@ -16962,14 +16934,6 @@ async function handleClick(event) {
     }
     return;
   }
-  if (action.dataset.action === "whiteboard-bob-directions") {
-    setWhiteboardBobCoachState("directions");
-    return;
-  }
-  if (action.dataset.action === "whiteboard-bob-collapse") {
-    setWhiteboardBobCoachState("collapsed");
-    return;
-  }
   if (action.dataset.action === "bob-skill-open") {
     const prompt = action.closest("[data-bob-skill-prompt]");
     const body = prompt.querySelector("[data-bob-skill-content]");
@@ -16986,10 +16950,6 @@ async function handleClick(event) {
   if (action.dataset.action === "bob-skill-hint") {
     const challenge = currentBobRadiusChallenge();
     if (challenge) action.closest("form").querySelector("[data-bob-skill-feedback]").textContent = challenge.question.hint;
-    return;
-  }
-  if (action.dataset.action === "whiteboard-bob-open") {
-    setWhiteboardBobCoachState("directions");
     return;
   }
   if (action.dataset.action === "whiteboard-dimension-cancel") {
@@ -17050,7 +17010,6 @@ async function handleClick(event) {
     syncWhiteboardDimensionCompareControl();
     renderWhiteboardObjects();
     saveWhiteboard();
-    showWhiteboardBobMeasurementCoach();
     setWhiteboardStatus(`CAD dimension added: ${label}. ${suggestion.tip}`);
     return;
   }
