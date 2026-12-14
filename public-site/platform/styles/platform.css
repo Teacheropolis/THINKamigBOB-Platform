@@ -4718,3 +4718,62 @@ dialog[data-student-whiteboard-permission]::backdrop { background: #102d3bb3; }
   background: #eef7fa;
   font-size: var(--platform-small-text);
 }
+
+
+#platform-classroom-whiteboard.platform-whiteboard-compact {
+  --whiteboard-tools-surface: #edf2f7;
+  --whiteboard-tools-border: #c6d3df;
+  --whiteboard-active-blue: #115a9e;
+}
+
+.platform-whiteboard-compact :is(.platform-whiteboard-quick-actions, .platform-whiteboard-editing-row, .platform-whiteboard-pages, .platform-whiteboard-tool-rail) {
+  color: #142f47;
+  background: var(--whiteboard-tools-surface);
+  border-color: var(--whiteboard-tools-border);
+}
+
+.platform-whiteboard-compact :is(.platform-whiteboard-editing-row, .platform-whiteboard-tool-rail) > button:not([aria-pressed="true"]),
+.platform-whiteboard-compact .platform-whiteboard-quick-menu:not([open]) > summary {
+  color: #142f47;
+  background: #f8fafc;
+  border-color: var(--whiteboard-tools-border);
+}
+
+.platform-whiteboard-compact :is(.platform-whiteboard-editing-row, .platform-whiteboard-quick-menu) button[aria-pressed="true"],
+.platform-whiteboard-compact .platform-whiteboard-pages button[aria-current="page"] {
+  color: #fff;
+  background: var(--whiteboard-active-blue);
+  border-color: var(--whiteboard-active-blue);
+}
+
+.platform-whiteboard-compact .platform-whiteboard-quick-menu[open] > summary {
+  color: #123b64;
+  background: #dbe9f7;
+  border-color: #729ac4;
+}
+
+#platform-classroom-whiteboard.platform-whiteboard-compact .platform-whiteboard-add-page {
+  color: #fff;
+  background: var(--whiteboard-active-blue);
+  border-color: var(--whiteboard-active-blue);
+  font-size: 2rem;
+}
+
+.platform-whiteboard-background-presets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .3rem;
+  min-width: 0;
+  margin: 0;
+  padding: .4rem;
+  border: 1px solid var(--whiteboard-tools-border);
+}
+
+.platform-whiteboard-background-presets button span {
+  display: inline-block;
+  width: .85rem;
+  height: .85rem;
+  margin-inline-end: .25rem;
+  border: 1px solid #718596;
+  border-radius: 50%;
+}

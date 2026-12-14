@@ -4077,7 +4077,12 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
         </div></details>
         <details class="platform-whiteboard-quick-menu"><summary><span class="platform-whiteboard-color-chip" data-whiteboard-color-chip style="--whiteboard-selected-color:#12384d" aria-hidden="true"></span><small>Color</small></summary><div data-whiteboard-color-panel><button type="button" data-action="whiteboard-eyedropper">◉ Eyedropper — match a screen color</button></div></details>
         <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="fill" title="Fill a closed shape with the selected color"><span class="platform-whiteboard-paint-can-icon" data-whiteboard-paint-can-icon style="--whiteboard-selected-color:#12384d" aria-hidden="true"><svg viewBox="0 0 28 24"><path class="platform-whiteboard-paint-can-body" d="M5 8h15l-2 12H7L5 8Z"/><path d="M4 7h17M7 8c0-7 11-7 11 0M20 12l4 4 2-2-4-4"/></svg></span><small>Paint Can</small></button>
-        <details class="platform-whiteboard-quick-menu"><summary><span aria-hidden="true">▤</span><small>Background</small></summary><div class="platform-whiteboard-background-panel"><label>Background type<select data-whiteboard-background-type><option value="white">Plain white</option><option value="solid">Solid color</option><option value="gradient">Gradient</option><option value="image">Image</option></select></label><label>First color<input type="color" data-whiteboard-background-color-1 value="#ffffff"></label><label>Second gradient color<input type="color" data-whiteboard-background-color-2 value="#d8edf5"></label><label>Background image<input type="file" data-whiteboard-background-image accept="image/*"></label><button type="button" data-action="whiteboard-apply-background">Apply Background</button></div></details>
+        <details class="platform-whiteboard-quick-menu"><summary><span aria-hidden="true">▤</span><small>Background</small></summary><div class="platform-whiteboard-background-panel"><fieldset class="platform-whiteboard-background-presets"><legend>Slide background presets</legend>
+          <button type="button" data-action="whiteboard-apply-background" data-background-preset="#ffffff"><span style="background:#ffffff" aria-hidden="true"></span>White</button>
+          <button type="button" data-action="whiteboard-apply-background" data-background-preset="#fff4df"><span style="background:#fff4df" aria-hidden="true"></span>Cream</button>
+          <button type="button" data-action="whiteboard-apply-background" data-background-preset="#e5f2ff"><span style="background:#e5f2ff" aria-hidden="true"></span>Pale blue</button>
+          <button type="button" data-action="whiteboard-apply-background" data-background-preset="#e4f5ee"><span style="background:#e4f5ee" aria-hidden="true"></span>Mint</button>
+        </fieldset><label>Background type<select data-whiteboard-background-type><option value="white">Plain white</option><option value="solid">Solid color</option><option value="gradient">Gradient</option><option value="image">Image</option></select></label><label>First color<input type="color" data-whiteboard-background-color-1 value="#ffffff"></label><label>Second gradient color<input type="color" data-whiteboard-background-color-2 value="#d8edf5"></label><label>Background image<input type="file" data-whiteboard-background-image accept="image/*"></label><button type="button" data-action="whiteboard-apply-background">Apply Background</button></div></details>
         <details class="platform-whiteboard-quick-menu" data-whiteboard-primary-tool="pen"><summary><span aria-hidden="true">✎</span><small>Pen</small></summary><div data-whiteboard-pen-panel>
           <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="pen">Pen</button>
           <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="calligraphy">Calligraphy pen</button>
@@ -10822,11 +10827,15 @@ async function handleClick(event) {
     return;
   }
   if (action.dataset.action === "whiteboard-apply-background") {
-    const type = document.querySelector("[data-whiteboard-background-type]")?.value ?? "white";
+    const preset = action.dataset.backgroundPreset;
+    const type = preset
+      ? (preset === "#ffffff" ? "white" : "solid")
+      : document.querySelector("[data-whiteboard-background-type]")?.value ?? "white";
     if (type === "image" && !whiteboardBackground.imageSrc) { setWhiteboardStatus("Choose a background image first."); return; }
     whiteboardBackground.type = ["white", "solid", "gradient", "image"].includes(type) ? type : "white";
-    whiteboardBackground.color1 = document.querySelector("[data-whiteboard-background-color-1]")?.value ?? "#ffffff";
+    whiteboardBackground.color1 = preset ?? document.querySelector("[data-whiteboard-background-color-1]")?.value ?? "#ffffff";
     whiteboardBackground.color2 = document.querySelector("[data-whiteboard-background-color-2]")?.value ?? "#d8edf5";
+    syncWhiteboardBackgroundFields(whiteboardBackground.type, whiteboardBackground);
     renderWhiteboardObjects(); saveWhiteboard(); setWhiteboardStatus(`${whiteboardBackground.type === "white" ? "Plain white" : whiteboardBackground.type === "solid" ? "Solid color" : whiteboardBackground.type === "gradient" ? "Gradient" : "Image"} background applied.`); return;
   }
   if (action.dataset.action === "whiteboard-download-selection") {
