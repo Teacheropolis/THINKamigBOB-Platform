@@ -1,9 +1,6 @@
-const demoLifetime = 15 * 60 * 1000;
-
-export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, onExpire }) {
+export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, isActive }) {
   const region = page.querySelector("[data-evidence-foundation]");
   const events = new AbortController();
-  const expiresAt = Date.now() + demoLifetime;
   const demo = { draft: null, items: [], logOpen: false, notice: "" };
   let stream;
   let recorder;
@@ -24,7 +21,6 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
   }
 
   function cleanup() {
-    clearTimeout(timer);
     events.abort();
     resetDraft();
     demo.items.forEach((entry) => {
@@ -34,19 +30,10 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
     demo.items.length = 0;
   }
 
-  function expire() {
-    cleanup();
-    onExpire();
-  }
-
   function checkTime() {
-    if (events.signal.aborted) return false;
-    if (Date.now() < expiresAt) return true;
-    expire();
-    return false;
+    return !events.signal.aborted && isActive();
   }
 
-  const timer = setTimeout(expire, demoLifetime);
   if (!region) return cleanup;
 
   const cameraType = (type) => type === types.PHOTO || type === types.VIDEO;

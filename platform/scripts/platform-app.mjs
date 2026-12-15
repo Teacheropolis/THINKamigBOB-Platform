@@ -1,3 +1,4 @@
+import { maxMinutes, previewTimer, readMinutes, saveMinutes } from "./student-preview-timer.mjs";
 import { mountDashboard } from "./teacher-dashboard.mjs";
 import { offerCopy, copiedStepId, changes, mergeChoices } from "./class-changes.mjs";
 import { importWhiteboardDocx } from "./whiteboard-docx-import.mjs";
@@ -2404,7 +2405,7 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
         <div>${productionIdentityConfig.enabled ? "" : '<p class="platform-stem-work-label">Fictional pilot data</p>'}<h4 id="evidence-log-title" tabindex="-1">Evidence Timeline</h4></div>
         <div data-evidence-log-entries>${evidenceLogEntries(state, preview, undefined, demo?.items)}</div>
       </section>
-      <p class="platform-evidence-boundary">${demo ? "Practice evidence clears when you close the demo or after 15 minutes. Links open outside the demo." : productionIdentityConfig.enabled ? "Your teacher can see evidence details and available previews. Project links are sent to your teacher. Access is managed in the project’s sharing settings." : "Fictional pilot only. Photo and Screenshot use the teacher-owned Drive when the local pilot service is running; all other evidence remains in this browser session."}</p>
+      <p class="platform-evidence-boundary">${demo ? "Practice evidence clears when the preview closes or its timer ends. Links open outside the demo." : productionIdentityConfig.enabled ? "Your teacher can see evidence details and available previews. Project links are sent to your teacher. Access is managed in the project’s sharing settings." : "Fictional pilot only. Photo and Screenshot use the teacher-owned Drive when the local pilot service is running; all other evidence remains in this browser session."}</p>
     </div>`;
 }
 
@@ -3591,9 +3592,18 @@ function classroomToolsChooserMarkup(classId, teacherId, tools) {
 function classroomStudentPreviewMarkup() {
   return `
     <dialog class="platform-todays-student-preview" aria-labelledby="todays-student-preview-title">
-      <header><div><h2 id="todays-student-preview-title">Today’s Student View</h2><p>Practice the steps as a sample student. Demo work clears when you close this view or after 15 minutes.</p></div>
+      <header><div><h2 id="todays-student-preview-title">Today’s Student View</h2><p>Practice work clears when you close the preview or time runs out.</p></div>
+        <form class="preview-duration">
+          <label>Minutes <input type="number" name="minutes" min="1" max="${maxMinutes}" step="1" required inputmode="numeric"></label>
+          <button type="submit" class="platform-button platform-button-secondary">Set time</button>
+          <span>Time left <strong role="timer" data-preview-clock></strong></span>
+        </form>
         <form method="dialog"><button class="platform-button platform-button-secondary" type="submit">Close Preview</button></form>
       </header>
+      <p data-preview-notice role="status"></p>
+      <div data-preview-ended hidden>
+        <button type="button" class="platform-button platform-button-primary">Start preview again</button>
+      </div>
       <iframe title="Interactive student dashboard demo" sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
     </dialog>`;
 }
@@ -3601,7 +3611,8 @@ function classroomStudentPreviewMarkup() {
 let clearStudentDashboardDemo;
 
 function showTodaysStudentPreview() {
-  const classroom = currentTeacherClass(session.read().teacherId);
+  const teacherId = session.read().teacherId;
+  const classroom = currentTeacherClass(teacherId);
   const dialog = document.querySelector(".platform-todays-student-preview");
   if (!classroom || !dialog) return;
   const preview = document.createElement("template");
@@ -3666,25 +3677,63 @@ function showTodaysStudentPreview() {
     .map((link) => `<link rel="stylesheet" href="${escapeHtml(link.href)}">`).join("");
   const frame = dialog.querySelector("iframe");
   clearStudentDashboardDemo?.();
-  let unmount;
+  const form = dialog.querySelector(".preview-duration");
+  const input = form.elements.minutes;
+  const clock = dialog.querySelector("[data-preview-clock]");
+  const notice = dialog.querySelector("[data-preview-notice]");
+  const ended = dialog.querySelector("[data-preview-ended]");
   const abort = new AbortController();
-  const clear = () => {
-    abort.abort();
+  const options = { signal: abort.signal };
+  let unmount;
+  let minutes = readMinutes(teacherId, classroom.id);
+  let changed = false;
+  input.value = minutes;
+  notice.textContent = "";
+
+  function discardWork() {
     unmount?.();
+    unmount = null;
     frame.removeAttribute("srcdoc");
+  }
+  const timer = previewTimer(value => { clock.textContent = value; }, () => {
+    discardWork();
+    frame.hidden = true;
+    form.hidden = true;
+    ended.hidden = false;
+    notice.textContent = "Time’s up. Practice work has been cleared.";
+    ended.querySelector("button").focus();
+  });
+  const clear = () => {
+    timer.stop();
+    abort.abort();
+    discardWork();
     if (clearStudentDashboardDemo === clear) clearStudentDashboardDemo = null;
   };
   clearStudentDashboardDemo = clear;
-  dialog.addEventListener("close", clear, { once: true, signal: abort.signal });
+  dialog.addEventListener("close", () => {
+    clear();
+    if (changed && session.read().teacherId === teacherId) {
+      offerActivitySharing(classroom.id, "Student preview · " + minutes + (minutes === 1 ? " minute" : " minutes"),
+        target => saveMinutes(teacherId, target, minutes), { note: "This changes only the teacher preview timer on this browser." });
+    }
+  }, options);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!timer.check() || !timer.start(input.valueAsNumber)) return;
+    minutes = input.valueAsNumber;
+    const saved = saveMinutes(teacherId, classroom.id, minutes);
+    changed = saved;
+    notice.textContent = saved ? "Timer restarted. Saved for this class on this browser." : "Timer restarted. This browser couldn’t save your preference.";
+  }, options);
+  document.addEventListener("visibilitychange", timer.check, options);
+  window.addEventListener("pageshow", timer.check, options);
   frame.addEventListener("load", () => {
     const page = frame.contentDocument;
-    if (!page?.querySelector("[data-evidence-foundation]")) return;
+    if (!page?.querySelector("[data-demo-student-dashboard]") || !timer.check()) return;
     unmount = mountStudentEvidenceDemo({
       document: page, types: EVIDENCE_TYPES, projectUrl: evidenceProjectUrl,
       renderMarkup: (demo) => evidenceCaptureMarkup(state, true, demo),
-      onExpire() {
-        frame.srcdoc = '<!doctype html><html lang="en"><meta charset="utf-8"><p role="status">Demo expired. Close Preview and open it again to start a new demo.</p></html>';
-      },
+      isActive: timer.check,
     });
     mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices });
     installSidePathNavigation(page);
@@ -3724,7 +3773,7 @@ function showTodaysStudentPreview() {
       }
     });
   }, { signal: abort.signal });
-  frame.srcdoc = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+  const initialPage = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="script-src 'none'; form-action 'none'">
     <meta name="viewport" content="width=device-width,initial-scale=1"><title>Student dashboard preview</title>${styles}</head>
     <body class="platform-app"><div class="platform-root">
@@ -3734,6 +3783,20 @@ function showTodaysStudentPreview() {
       </div>
       ${demoEntry}<div data-demo-student-dashboard>${preview.innerHTML}</div>
     </div></body></html>`;
+  function start() {
+    frame.hidden = false;
+    form.hidden = false;
+    ended.hidden = true;
+    input.value = minutes;
+    notice.textContent = "";
+    timer.start(minutes);
+    frame.srcdoc = initialPage;
+  }
+  ended.querySelector("button").addEventListener("click", () => {
+    start();
+    input.focus();
+  }, options);
+  start();
   dialog.showModal();
 }
 
