@@ -2359,11 +2359,45 @@ function weeklyEvidenceMarkup(state, preview = false) {
   </section>`;
 }
 
+function screenshotGuideMarkup() {
+  return `
+    <ol class="screenshot-guide" aria-label="Chromebook screenshot steps">
+      <li>
+        <strong>On your Chromebook, press these keys together.</strong>
+        <div class="screenshot-keys">
+          <kbd>Ctrl</kbd> + <kbd>Shift</kbd> +
+          <kbd aria-label="Show windows"><svg aria-hidden="true" width="32" height="22" viewBox="0 0 32 22" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="3" width="18" height="16" rx="2"/><path d="M25 3v16M30 3v16"/>
+          </svg></kbd>
+        </div>
+        Look for <b>Show windows</b> on the top row.
+      </li>
+      <li class="screenshot-select">
+        <svg aria-hidden="true" width="74" height="54" viewBox="0 0 74 54" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="1" y="1" width="68" height="46" rx="5" fill="#eef7ff"/>
+          <path d="M1 10h68M6 6h3m3 0h3"/>
+          <rect x="12" y="16" width="40" height="23" fill="#bce7ff" stroke-dasharray="4 2"/>
+          <path d="M48 34l6 17 3-6 6-2z" fill="currentColor" stroke="white"/>
+        </svg>
+        <span>Choose <b>Partial screenshot</b>. Drag a box around your work, then click <b>Capture</b>.</span>
+      </li>
+      <li>
+        Come back to the <b>Evidence Vault</b>.
+        <div class="screenshot-paste" tabindex="0" role="group" aria-label="Paste screenshot here with Control V">
+          <strong>Click inside this box, then press</strong>
+          <span class="screenshot-keys"><kbd>Ctrl</kbd> + <kbd>V</kbd></span>
+        </div>
+        Check your picture, then click <b>Save Evidence</b>.
+      </li>
+    </ol>`;
+}
+
 function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
   const activity = escapeHtml((preview ? missionSettings(state.classId).activity : currentEvidenceActivity()) || "No activity set");
   const draft = demo ? demo.draft : preview ? null : evidenceDraft;
   const logOpen = demo ? demo.logOpen : !preview && evidenceLogOpen;
   const inputAccept = draft?.type === EVIDENCE_TYPES.VIDEO ? "video/*" : draft?.type === EVIDENCE_TYPES.MORE ? "*/*" : "image/*";
+  const showGuide = draft?.type === EVIDENCE_TYPES.SCREENSHOT && !draft.hasSelection;
   const needsFile = draft && ![EVIDENCE_TYPES.REFLECTION, EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft.type);
   return `
     <div class="platform-evidence-workspace">
@@ -2375,12 +2409,13 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
         <button type="button" data-action="evidence-start" data-evidence-type="Project Link" data-google-project="vids">Google Vids</button>
         <button class="platform-button platform-button-secondary" type="button" data-action="evidence-open-log" aria-controls="student-evidence-log" aria-expanded="${logOpen}">${logOpen ? "Close Evidence Log" : "Open Evidence Log"}</button>
       </div>
-      <div class="platform-evidence-drop" tabindex="0">
+      ${showGuide ? "" : `<div class="platform-evidence-drop" tabindex="0">
         Drag a file here from Files, or press Ctrl+V to paste an image.
         <label>Browse files<input data-evidence-file type="file"></label>
-      </div>
+      </div>`}
       ${draft ? `<section class="platform-evidence-capture" aria-labelledby="evidence-capture-title">
         <p class="platform-stem-work-label">Capture</p><h4 id="evidence-capture-title" tabindex="-1">Add ${escapeHtml(draft.type)}</h4>
+        ${showGuide ? screenshotGuideMarkup() : ""}
         ${needsFile ? `<label class="platform-evidence-file">Choose ${draft.type.toLowerCase()}<input data-evidence-file type="file" accept="${inputAccept}"></label>` : [EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft.type) ? `<div>
           ${(draft.type === EVIDENCE_TYPES.SLIDES || draft.googleProject === "vids") ? `<a href="${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].url}" target="_blank" rel="noopener noreferrer">Open ${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].title}</a>` : ""}
           <label>Project name<input data-evidence-project-title maxlength="150" placeholder="Example: My robot design" value="${draft.googleProject === "vids" ? "Google Vids project" : ""}"></label>
@@ -2393,7 +2428,7 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
           <button type="button" data-action="evidence-camera-capture" hidden>${draft.type === EVIDENCE_TYPES.PHOTO ? "Take Photo" : "Start Recording"}</button>
           <button type="button" data-action="evidence-camera-open">Open Camera</button>
         </div>` : ""}
-        <div class="platform-evidence-preview" data-evidence-preview>
+        <div class="platform-evidence-preview" data-evidence-preview${showGuide ? " hidden" : ""}>
           ${draft.previewUrl ? (draft.type === EVIDENCE_TYPES.VIDEO ? `<video src="${draft.previewUrl}" controls></video>` : draft.type === EVIDENCE_TYPES.MORE ? `<p><strong>${escapeHtml(draft.fileName)}</strong><br>${escapeHtml(draft.detail)}</p>` : `<img src="${draft.previewUrl}" alt="Preview of evidence ready to save">`) : `<p>${draft.detail ? escapeHtml(draft.detail) : "Your preview will appear here before anything is saved."}</p>`}
         </div>
         ${isCameraEvidence(draft.type) && draft.hasSelection ? `<label>Label for this ${draft.type.toLowerCase()}<input data-evidence-label-input maxlength="150" value="${escapeHtml(draft.label || "")}" placeholder="Example: My tower test"></label>` : ""}
