@@ -1,3 +1,4 @@
+import { studentRedirect, showEntry, destination, studentExit } from "./shared-signin.mjs";
 import { maxMinutes, previewTimer, readMinutes, saveMinutes } from "./student-preview-timer.mjs";
 import { mountDashboard } from "./teacher-dashboard.mjs";
 import { offerCopy, copiedStepId, changes, mergeChoices } from "./class-changes.mjs";
@@ -2586,6 +2587,7 @@ function shell(content, { title, eyebrow = "Platform Foundation", subtitle = "",
           ${teacherContext ? `<span class="platform-amig-meaning" aria-label="AMIG means Ask, Make, Improve, Grow"><b>AMIG</b><span>Ask <i aria-hidden="true">•</i> Make <i aria-hidden="true">•</i> Improve <i aria-hidden="true">•</i> Grow</span></span>` : ""}
         </span>
       </a>
+      ${activeTeacherRoute === ROUTES.WELCOME && !signedIn ? '<a class="platform-button" style="margin-left:auto;background:#ffd064;color:#11334d;border-radius:24px" href="#/student/dashboard" target="_blank">Sign in</a>' : ""}
       ${teacherContext ? `
         <nav class="platform-teacher-menu" aria-label="Teacher tools">
           <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_DASHBOARD ? " is-active" : ""}"><summary>Today</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Teacher Command Center</strong><a href="#${ROUTES.TEACHER_DASHBOARD}">Run Today’s Class</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-workshop">Inventor’s Workshop</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-live-lesson-dashboard">Live Lesson Dashboard</a><a href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview Student View — No Code</a></div></details>
@@ -6399,7 +6401,7 @@ async function submitProductionStudentEntry(form, data) {
   if (!form.isConnected || form.elements.studentId.value !== studentId) return;
   if (!result.ok) return showFormError(form, result.status === 429 ? "Too many attempts. Wait a minute and try again."
     : "Sign-in didn’t work. Check your name and code. Ask your teacher if you need a new code.");
-  window.location.assign(result.value.redirect);
+  studentRedirect(result.value.redirect);
 }
 
 async function submitStudentPicture(form, data) {
@@ -6418,7 +6420,7 @@ async function submitStudentPicture(form, data) {
   button.disabled = !form.elements.studentId.value;
   if (!form.isConnected || form.elements.studentId.value !== studentId) return;
   if (result.ok) {
-    window.location.assign(result.value.redirect);
+    studentRedirect(result.value.redirect);
     return;
   }
   const message = result.status === 429 ? "Too many attempts. Wait a minute and try again."
@@ -12484,6 +12486,7 @@ async function handleClick(event) {
     resetEvidenceDraft();
     storeLessonTimerDisplayOpen(false);
     lessonTimer.clear();
+    studentExit();
     session.signOut();
     teacherMemo.clear();
     todaysMission.clear();
@@ -12811,6 +12814,7 @@ function render() {
   }
   document.querySelector(".class-copy-offer")?.remove();
   root.innerHTML = viewForRoute(allowedRoute, state);
+  if (allowedRoute === ROUTES.STUDENT_ENTRY && productionIdentityConfig.studentEnabled) showEntry(root);
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
     mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, () => setTeacherStudentWorkView("google"), offerActivitySharing);
   }
@@ -14382,6 +14386,7 @@ async function startPlatform() {
     else if (result.ok) session.signOut();
     if (result.ok && (result.value.teacher?.id || result.value.student?.id)) await loadLessonStepsFromService(session.read());
     if (result.ok && result.value.student?.id) void syncMissionWork(session.read());
+    if (result.ok && !result.value.teacher && result.value.student?.id && result.value.student?.classId && currentRoute() === ROUTES.STUDENT_DASHBOARD) destination();
   }
   render();
   enterStandaloneClassroomDisplayMode();
