@@ -1,3 +1,96 @@
+// platform/scripts/shared-signin.mjs
+var allowed = /* @__PURE__ */ new Set([
+  "https://bobiscool.thinkamigbob.com",
+  "https://bobs-challenge-test.jennifer-willi486100.chatgpt.site",
+  "https://thinkamigbob-sphero-mini-croquet.jennifer-willi486100.chatgpt.site",
+  "https://change-the-world-arcade.jennifer-willi486100.chatgpt.site",
+  "https://builder.thinkamigbob.com",
+  "https://thinkamigbob-morning-meetings.jennifer-willi486100.chatgpt.site",
+  "https://bob-3d-pen-coach.almond-knoll-9343.chatgpt.site",
+  "https://zap.thinkamigbob.com",
+  "https://dance.thinkamigbob.com",
+  "https://clipstudio-classroom.jennifer-willi486100.chatgpt.site",
+  "https://earth.thinkamigbob.com",
+  "https://games.thinkamigbob.com",
+  "https://thinkamigbob-classroom-test.pages.dev",
+  "https://thinkamigbob-builder-voxel-world.pages.dev"
+]);
+var home = "https://bobiscool.thinkamigbob.com/";
+var help = "https://docs.google.com/document/d/1_ukTaJ9y5k_fUz5TT1-wrFj_KfFh71dec84N9o05pzw/edit?tab=t.ifysvu9e4nn3";
+var app = new URL(location.href).searchParams.get("app");
+var launched = allowed.has(app);
+function notify(event) {
+  if (launched && window.opener && !window.opener.closed) {
+    window.opener.postMessage({ type: "thinkamigbob:" + event }, app);
+  }
+}
+function studentExit() {
+  notify("exit");
+}
+function studentRedirect(redirect) {
+  const url = new URL(redirect, location.href);
+  if (url.origin !== location.origin) return;
+  if (launched) url.searchParams.set("app", app);
+  url.searchParams.set("signedIn", "1");
+  location.replace(url.href);
+}
+function popup(container, title2, content) {
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("aria-label", title2);
+  dialog.style.cssText = "margin:auto;inset:0;width:min(94vw,640px);max-height:90dvh;overflow:auto;background:white;color:#132e47;border:none;border-radius:18px;padding:0;box-shadow:0 20px 80px #00193466";
+  dialog.innerHTML = '<style>dialog[aria-label]::backdrop{background:#071f35bf}.bob-options{display:flex;gap:12px;flex-wrap:wrap}.bob-options button{flex:auto;min-height:48px;border:2px solid #11334d;border-radius:12px;background:#ffd064;color:#11334d;font:bold 17px system-ui;cursor:pointer}.bob-options button:first-child{background:#0c5070;color:white}</style><h2 style="background:#102f45;color:white;padding:18px 22px;margin:0;border-bottom:4px solid #e3ac28;font:bold 25px system-ui">' + title2 + '</h2><div style="padding:20px">' + content + "</div>";
+  container.append(dialog);
+  return dialog;
+}
+function showEntry(root2) {
+  const form = root2.querySelector("[data-production-student-signin]");
+  if (!form) return;
+  const footer = document.createElement("div");
+  footer.innerHTML = '<a target="_blank" rel="noopener noreferrer" href="' + help + '" style="display:flex;align-items:center;justify-content:flex-end;gap:10px;color:#11334d;margin:18px 0 3px;font:bold 16px system-ui">need help signing in? <span aria-hidden="true" style="display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:linear-gradient(#ffe67d,#ffb800);border:2px solid #173554;box-shadow:0 2px 0 #173554;font:900 26px system-ui">?</span></a>';
+  if (!launched) {
+    form.after(footer);
+    return;
+  }
+  const dialog = popup(root2, "Student Entry", "");
+  const slot = dialog.lastElementChild;
+  const parent = form.parentElement;
+  slot.append(form, footer);
+  dialog.onclose = () => {
+    if (parent.isConnected) parent.prepend(form, footer);
+    dialog.remove();
+  };
+  dialog.showModal();
+  notify("entry");
+}
+function destination() {
+  const url = new URL(location.href);
+  if (!launched && url.searchParams.get("signedIn") !== "1") return;
+  url.searchParams.delete("app");
+  url.searchParams.delete("signedIn");
+  history.replaceState(history.state, "", url);
+  const dialog = popup(document.body, "Where do you want to go?", `<p style="font:18px/1.5 system-ui;margin:0 0 20px">Your THINKamigBOB student dashboard will open in a new tab so you can add today's evidence.</p><div class="bob-options"><button type="button">Stay here</button><button type="button">Go to Bobiscool</button></div>`);
+  const [stay, bob] = dialog.querySelectorAll("button");
+  notify("ready");
+  dialog.onclose = () => dialog.remove();
+  stay.onclick = () => {
+    dialog.close();
+    if (launched) window.opener?.focus();
+    else window.open(url.href, "_blank", "noopener");
+  };
+  bob.onclick = () => {
+    if (launched && window.opener && !window.opener.closed) {
+      notify("home");
+      window.opener.focus();
+    } else if (window.open(url.href, "_blank")) location.assign(home);
+    else {
+      window.alert("Allow a new tab so your dashboard can stay open.");
+      return;
+    }
+    dialog.close();
+  };
+  dialog.showModal();
+}
+
 // platform/scripts/student-preview-timer.mjs
 var defaultMinutes = 15;
 var maxMinutes = 1440;
@@ -140,7 +233,7 @@ function mountDashboard(root2, teacherId, classId, showGoogle, offer) {
     }
     for (const input of list.querySelectorAll("input")) input.checked = pins.has(input.value);
   }
-  list.innerHTML = available.map(([id, label, help]) => `<label><input type="checkbox" value="${id}"><span><strong>${label}</strong><small>${help}</small></span></label>`).join("");
+  list.innerHTML = available.map(([id, label, help2]) => `<label><input type="checkbox" value="${id}"><span><strong>${label}</strong><small>${help2}</small></span></label>`).join("");
   function suggest(id, reason) {
     tip.replaceChildren();
     const tool = available.find((item) => item[0] === id);
@@ -193,9 +286,9 @@ function mountDashboard(root2, teacherId, classId, showGoogle, offer) {
 function changes(before, after) {
   return Object.fromEntries(Object.entries(after).filter(([key2, value]) => JSON.stringify(before?.[key2]) !== JSON.stringify(value)));
 }
-function mergeChoices(before, after, destination) {
+function mergeChoices(before, after, destination2) {
   const removed = new Set(before.filter((item) => !after.includes(item)));
-  return [.../* @__PURE__ */ new Set([...destination.filter((item) => !removed.has(item)), ...after.filter((item) => !before.includes(item))])];
+  return [.../* @__PURE__ */ new Set([...destination2.filter((item) => !removed.has(item)), ...after.filter((item) => !before.includes(item))])];
 }
 async function copiedStepId(target, sourceId) {
   const bytes = new TextEncoder().encode(JSON.stringify([target, sourceId]));
@@ -1261,7 +1354,7 @@ function mountStudentSignInDemo(page, { recoveryAnswers: recoveryAnswers2, valid
     output.textContent = message;
     output.hidden = false;
   }
-  function showEntry() {
+  function showEntry2() {
     entry.hidden = false;
     dashboard.hidden = true;
     classForm.elements.classCode.focus();
@@ -1349,7 +1442,7 @@ function mountStudentSignInDemo(page, { recoveryAnswers: recoveryAnswers2, valid
       case "demo-first-sign-in":
         roster.hidden = true;
         classForm.hidden = false;
-        showEntry();
+        showEntry2();
         break;
       case "demo-return-dashboard":
         showDashboard();
@@ -1357,7 +1450,7 @@ function mountStudentSignInDemo(page, { recoveryAnswers: recoveryAnswers2, valid
       case "change-student-entry-class":
         roster.hidden = true;
         classForm.hidden = false;
-        showEntry();
+        showEntry2();
         break;
       case "request-student-recovery": {
         const selection = recoveryAnswers2(new FormData(roster));
@@ -3630,13 +3723,13 @@ function createBrowserMessageLibrary(windowRef) {
 var CLASS_SETUP_PROFILES_KEY = "thinkamigbob.class-setup-profiles.v1";
 var empty2 = (firstClassId = "") => ({ version: 1, currentClassId: firstClassId, profiles: {} });
 function createClassSetupProfiles({ storage, classIds = [] } = {}) {
-  const allowed = new Set(classIds);
+  const allowed2 = new Set(classIds);
   const read = () => {
     try {
       const value = JSON.parse(storage?.getItem(CLASS_SETUP_PROFILES_KEY) || "null");
       if (!value || value.version !== 1) return empty2(classIds[0]);
-      const currentClassId = allowed.has(value.currentClassId) ? value.currentClassId : classIds[0] ?? "";
-      const profiles = Object.fromEntries(Object.entries(value.profiles ?? {}).filter(([id]) => allowed.has(id)));
+      const currentClassId = allowed2.has(value.currentClassId) ? value.currentClassId : classIds[0] ?? "";
+      const profiles = Object.fromEntries(Object.entries(value.profiles ?? {}).filter(([id]) => allowed2.has(id)));
       return { version: 1, currentClassId, profiles };
     } catch {
       return empty2(classIds[0]);
@@ -3650,11 +3743,11 @@ function createClassSetupProfiles({ storage, classIds = [] } = {}) {
     read,
     select(classId) {
       const state = read();
-      return allowed.has(classId) ? write({ ...state, currentClassId: classId }) : state;
+      return allowed2.has(classId) ? write({ ...state, currentClassId: classId }) : state;
     },
     save(classId, profile) {
       const state = read();
-      if (!allowed.has(classId)) return state;
+      if (!allowed2.has(classId)) return state;
       return write({ ...state, profiles: { ...state.profiles, [classId]: profile } });
     },
     profile(classId) {
@@ -3665,7 +3758,7 @@ function createClassSetupProfiles({ storage, classIds = [] } = {}) {
       const source = state.profiles[sourceId];
       if (!source) return state;
       const profiles = { ...state.profiles };
-      targetIds.filter((id) => allowed.has(id) && id !== sourceId).forEach((id) => {
+      targetIds.filter((id) => allowed2.has(id) && id !== sourceId).forEach((id) => {
         const current = profiles[id] ?? {};
         profiles[id] = { ...current, ...components.timer ? { schedule: source.schedule } : {}, ...components.memo ? { memo: source.memo } : {} };
       });
@@ -3820,8 +3913,8 @@ function createClassResourceSharing({ storage, now = () => Date.now() }) {
     return updateAudienceRows(classId, audienceRows);
   };
   const configureAssignment = (classId, assignmentMode, exceptionsEnabled = false) => {
-    const allowed = ["whole-class", "students", "teacher-group", "random-group"];
-    const mode = allowed.includes(assignmentMode) ? assignmentMode : "whole-class";
+    const allowed2 = ["whole-class", "students", "teacher-group", "random-group"];
+    const mode = allowed2.includes(assignmentMode) ? assignmentMode : "whole-class";
     const current = classState(classId);
     const primary = normalizeAudienceRow({
       ...current.audienceRows[0],
@@ -5164,9 +5257,9 @@ function startOfLocalWeek(value) {
   date.setDate(date.getDate() - (date.getDay() + 6) % 7);
   return date.getTime();
 }
-function voiceActivityMinutes(history, classId) {
+function voiceActivityMinutes(history2, classId) {
   const totals = { "teacher-led": 0, independent: 0, collaborative: 0 };
-  history.filter((item) => item.classId === classId).forEach((item) => {
+  history2.filter((item) => item.classId === classId).forEach((item) => {
     const detected = item.detectedSeconds;
     if (detected && typeof detected === "object") Object.keys(totals).forEach((key2) => {
       totals[key2] += Number(detected[key2]) || 0;
@@ -5175,9 +5268,9 @@ function voiceActivityMinutes(history, classId) {
   });
   return totals;
 }
-function voiceActivitySummary(history, classId, { editable = true } = {}) {
-  const classHistory = history.filter((item) => item.classId === classId);
-  const totals = voiceActivityMinutes(history, classId);
+function voiceActivitySummary(history2, classId, { editable = true } = {}) {
+  const classHistory = history2.filter((item) => item.classId === classId);
+  const totals = voiceActivityMinutes(history2, classId);
   const latest = classHistory[0];
   const starGoal = readVoiceMeterStarGoal();
   const weeklyStarGoal = readVoiceMeterWeeklyStarGoal();
@@ -5219,10 +5312,10 @@ function recordVoiceMeterUse() {
     voiceMeterUsage = null;
     return;
   }
-  const history = readVoiceMeterHistory();
-  history.unshift({ classId, usedAt: Date.now(), activityMode: voiceMeterUsage.activityMode, durationSeconds: Math.max(1, Math.round((Date.now() - voiceMeterUsage.startedAt) / 1e3)), detectedSeconds: voiceMeterUsage.detectedSeconds, goalSeconds: Math.round(voiceMeterUsage.goalMilliseconds / 1e3), loudSeconds: Math.round(voiceMeterUsage.loudMilliseconds / 1e3), average: Math.round(voiceMeterUsage.total / voiceMeterUsage.count), peak: voiceMeterUsage.peak });
+  const history2 = readVoiceMeterHistory();
+  history2.unshift({ classId, usedAt: Date.now(), activityMode: voiceMeterUsage.activityMode, durationSeconds: Math.max(1, Math.round((Date.now() - voiceMeterUsage.startedAt) / 1e3)), detectedSeconds: voiceMeterUsage.detectedSeconds, goalSeconds: Math.round(voiceMeterUsage.goalMilliseconds / 1e3), loudSeconds: Math.round(voiceMeterUsage.loudMilliseconds / 1e3), average: Math.round(voiceMeterUsage.total / voiceMeterUsage.count), peak: voiceMeterUsage.peak });
   try {
-    window.localStorage.setItem(VOICE_METER_HISTORY_KEY, JSON.stringify(history.slice(0, 100)));
+    window.localStorage.setItem(VOICE_METER_HISTORY_KEY, JSON.stringify(history2.slice(0, 100)));
   } catch {
   }
   voiceMeterUsage = null;
@@ -5645,15 +5738,15 @@ function currentClassPlanEditorMarkup(category, classId, teacherId) {
   const memo = teacherMemo.read();
   const timer = lessonTimer.read();
   const boards = readWhiteboardLibrary().filter((board) => board.classId === classId || board.classId === "all").sort((a, b) => Number(b.savedAt || 0) - Number(a.savedAt || 0));
-  const history = readVoiceMeterHistory();
+  const history2 = readVoiceMeterHistory();
   const classes2 = getClassesForTeacher(teacherId);
   if (category === "activities") return `<p><strong>${escapeHtml2(currentClassPlanSummary(classId).activities || "No released or assigned activities yet.")}</strong></p><p>Uncheck an activity to remove it from the live student tray.</p><div class="platform-current-plan-editor-list">${resourceEntries.length ? resourceEntries.map(({ resource, row, index }) => `<label><input type="checkbox" data-current-plan-resource-toggle data-resource-row-id="${escapeHtml2(row.id)}" data-resource-index="${index}" checked><span><strong>${escapeHtml2(resource.title)}</strong><small>${escapeHtml2(resource.type)} \xB7 ${escapeHtml2(row.audienceType === "whole-class" ? "Whole class" : row.audienceLabel || "Selected students")}</small></span></label>`).join("") : `<p>No activities are currently assigned.</p>`}</div><button type="button" data-action="current-plan-open-resources">Add or reorganize activities</button><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-workshop">Edit Lesson Steps</a>`;
   if (category === "access") return `<p><strong>${escapeHtml2(currentClassPlanSummary(classId).access || "No student work areas configured yet.")}</strong></p><div class="platform-current-plan-editor-list">${resourceEntries.length ? resourceEntries.map(({ resource, row }) => `<p><strong>${escapeHtml2(resource.type)}</strong><br>${escapeHtml2(resource.title)} \xB7 ${escapeHtml2(row.audienceType === "whole-class" ? "Whole class" : row.audienceLabel || "Selected students")}</p>`).join("") : `<p>No student resources are live.</p>`}</div><button type="button" data-action="current-plan-open-resources">Change resource access</button><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-classroom-tool-choices">Choose Classroom Tools</a>`;
   if (category === "message") return `<label class="platform-current-plan-message">Message shown to students<textarea maxlength="${TEACHER_MEMO_MAX_CHARACTERS}" data-current-plan-message>${escapeHtml2(memo.text)}</textarea></label><div class="platform-current-plan-editor-actions"><button type="button" data-action="save-current-plan-message">Save Message</button><button type="button" data-action="clear-current-plan-message">Clear Message</button><button type="button" data-action="open-message-board-quick">Formatting and saved messages</button></div><p data-current-plan-editor-status role="status"></p>`;
   if (category === "timer") return `<p class="platform-current-plan-timer-large" data-current-plan-timer>${escapeHtml2(timer.status)} \xB7 ${formatLessonTime(timer.remainingSeconds)}</p><div class="platform-current-plan-editor-actions"><button type="button" data-action="timer-start">Start</button><button type="button" data-action="timer-pause">Pause</button><button type="button" data-action="timer-resume">Resume</button><button type="button" data-action="timer-subtract-minute">\u2212 1 minute</button><button type="button" data-action="timer-add-minute">+ 1 minute</button><button type="button" data-action="timer-reset">Reset</button></div><button type="button" data-action="open-today-timer-tools">Open full timer settings</button>`;
   if (category === "whiteboard") return `<p><strong>Latest whiteboard:</strong> ${escapeHtml2(currentClassPlanSummary(classId).whiteboard || "No whiteboard yet.")}</p>${boards[0] ? `<img class="platform-current-plan-editor-board" src="${escapeHtml2(boards[0].displayImage || boards[0].image)}" alt="Latest saved whiteboard"><p><strong>${escapeHtml2(boards[0].title)}</strong> \xB7 saved ${new Date(boards[0].savedAt).toLocaleString()}</p>` : `<p>No saved whiteboard is available yet.</p>`}<button type="button" data-action="open-whiteboard">Open Whiteboard</button>`;
-  const classHistory = history.filter((item) => item.classId === classId).slice(0, 5);
-  return `<p>The meter estimates classroom sound patterns only. It cannot identify a speaker and never records audio.</p>${voiceActivitySummary(history, classId)}<div class="platform-current-plan-editor-list">${classHistory.length ? classHistory.map((item) => `<p><strong>${new Date(item.usedAt).toLocaleDateString()}</strong><br>${escapeHtml2(VOICE_METER_ACTIVITIES.find((activity) => activity.key === item.activityMode)?.label || "Classroom sound session")} \xB7 ${Math.ceil(item.durationSeconds / 60)} min \xB7 ${(soundGoalPercentage([item]) ?? 0) >= readVoiceMeterStarGoal() ? "\u{1F642} Goal achieved" : "Louder than expected"}</p>`).join("") : `<p>No voice-meter sessions have been saved yet.</p>`}</div><label>Compare with another class<select data-class-plan-comparison><option value="">Choose a class</option>${classes2.filter((item) => item.id !== classId).map((item) => `<option value="${escapeHtml2(item.id)}">${escapeHtml2(item.periodLabel)} \u2014 ${escapeHtml2(item.displayName)}</option>`).join("")}</select></label>`;
+  const classHistory = history2.filter((item) => item.classId === classId).slice(0, 5);
+  return `<p>The meter estimates classroom sound patterns only. It cannot identify a speaker and never records audio.</p>${voiceActivitySummary(history2, classId)}<div class="platform-current-plan-editor-list">${classHistory.length ? classHistory.map((item) => `<p><strong>${new Date(item.usedAt).toLocaleDateString()}</strong><br>${escapeHtml2(VOICE_METER_ACTIVITIES.find((activity) => activity.key === item.activityMode)?.label || "Classroom sound session")} \xB7 ${Math.ceil(item.durationSeconds / 60)} min \xB7 ${(soundGoalPercentage([item]) ?? 0) >= readVoiceMeterStarGoal() ? "\u{1F642} Goal achieved" : "Louder than expected"}</p>`).join("") : `<p>No voice-meter sessions have been saved yet.</p>`}</div><label>Compare with another class<select data-class-plan-comparison><option value="">Choose a class</option>${classes2.filter((item) => item.id !== classId).map((item) => `<option value="${escapeHtml2(item.id)}">${escapeHtml2(item.periodLabel)} \u2014 ${escapeHtml2(item.displayName)}</option>`).join("")}</select></label>`;
 }
 function refreshCurrentClassPlan() {
   const current = document.querySelector(".platform-current-class-plan-stack");
@@ -7056,6 +7149,7 @@ function shell(content, { title: title2, eyebrow = "Platform Foundation", subtit
           ${teacherContext ? `<span class="platform-amig-meaning" aria-label="AMIG means Ask, Make, Improve, Grow"><b>AMIG</b><span>Ask <i aria-hidden="true">\u2022</i> Make <i aria-hidden="true">\u2022</i> Improve <i aria-hidden="true">\u2022</i> Grow</span></span>` : ""}
         </span>
       </a>
+      ${activeTeacherRoute === ROUTES.WELCOME && !signedIn ? '<a class="platform-button" style="margin-left:auto;background:#ffd064;color:#11334d;border-radius:24px" href="#/student/dashboard" target="_blank">Sign in</a>' : ""}
       ${teacherContext ? `
         <nav class="platform-teacher-menu" aria-label="Teacher tools">
           <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_DASHBOARD ? " is-active" : ""}"><summary>Today</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Teacher Command Center</strong><a href="#${ROUTES.TEACHER_DASHBOARD}">Run Today\u2019s Class</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-workshop">Inventor\u2019s Workshop</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-live-lesson-dashboard">Live Lesson Dashboard</a><a href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview Student View \u2014 No Code</a></div></details>
@@ -8094,9 +8188,9 @@ function showTodaysStudentPreview() {
     const href = link.getAttribute("href");
     if (href.startsWith("#") && !href.startsWith("#/")) link.href = `about:srcdoc${href}`;
     else {
-      const destination = link.closest(activities) && demoResourceUrl(href);
-      if (destination) {
-        link.href = destination;
+      const destination2 = link.closest(activities) && demoResourceUrl(href);
+      if (destination2) {
+        link.href = destination2;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
       } else {
@@ -10030,8 +10124,8 @@ async function handleSubmit(event) {
     const date = classroomToolsDate();
     const useDefault = event.submitter?.value === "defaults";
     const classroomTools = useDefault ? { defaults: tools2, today: { date, tools: tools2 } } : { today: { date, tools: tools2 } };
-    const allowed = new Set(teacherClassOptions(state.teacherId).map(({ id }) => id));
-    const targets = [.../* @__PURE__ */ new Set([current.id, ...data.getAll("targetClass")])].filter((id) => allowed.has(id));
+    const allowed2 = new Set(teacherClassOptions(state.teacherId).map(({ id }) => id));
+    const targets = [.../* @__PURE__ */ new Set([current.id, ...data.getAll("targetClass")])].filter((id) => allowed2.has(id));
     const results = await Promise.all(targets.map((id) => saveMissionSettings(id, { classroomTools }).catch(() => false)));
     if (!form.isConnected) return;
     if (results[0]) {
@@ -10908,7 +11002,7 @@ async function submitProductionStudentEntry(form, data) {
   button.disabled = !form.elements.studentId.value;
   if (!form.isConnected || form.elements.studentId.value !== studentId) return;
   if (!result.ok) return showFormError(form, result.status === 429 ? "Too many attempts. Wait a minute and try again." : "Sign-in didn\u2019t work. Check your name and code. Ask your teacher if you need a new code.");
-  window.location.assign(result.value.redirect);
+  studentRedirect(result.value.redirect);
 }
 async function submitStudentPicture(form, data) {
   const mode = data.get("mode");
@@ -10926,7 +11020,7 @@ async function submitStudentPicture(form, data) {
   button.disabled = !form.elements.studentId.value;
   if (!form.isConnected || form.elements.studentId.value !== studentId) return;
   if (result.ok) {
-    window.location.assign(result.value.redirect);
+    studentRedirect(result.value.redirect);
     return;
   }
   const message = result.status === 429 ? "Too many attempts. Wait a minute and try again." : result.status === 401 ? mode === "setup" ? "Picture setup did not work. Check your code and ask whether your teacher turned it on." : "Picture sign-in did not work. Check your choices or use your private code to reset the picture." : "Picture sign-in is unavailable. You can still use your private code.";
@@ -15493,12 +15587,12 @@ function installCompactWhiteboardToolbar(display) {
   if (student && library) {
     library.hidden = true;
   }
-  const history = ["undo", "redo"].map((name) => action(`whiteboard-${name}`));
-  history.forEach((item) => {
+  const history2 = ["undo", "redo"].map((name) => action(`whiteboard-${name}`));
+  history2.forEach((item) => {
     item.textContent = item.title;
   });
   addMenu(top, "Edit", [
-    ...history,
+    ...history2,
     ...WHITEBOARD_GROUP_COMMANDS.map(([command, label]) => button(label, `whiteboard-${command}-objects`)),
     ...children2("[data-whiteboard-select-panel]"),
     ...["copy", "paste", "duplicate", "clear"].map((name) => action(`whiteboard-${name}`)),
@@ -15538,9 +15632,9 @@ function installCompactWhiteboardToolbar(display) {
   addMenu(top, "Arrange", rotations);
   addMenu(top, "Tools", [action("whiteboard-eyedropper"), action("whiteboard-remove-selection-background")]);
   addMenu(top, "Extensions", [action("whiteboard-open-pixel-studio")]);
-  const help = action("whiteboard-keyboard-help");
-  help.textContent = "Keyboard shortcuts";
-  addMenu(top, "Help", [help]);
+  const help2 = action("whiteboard-keyboard-help");
+  help2.textContent = "Keyboard shortcuts";
+  addMenu(top, "Help", [help2]);
   const drawingColor = one("[data-whiteboard-color]");
   const penColor = document.createElement("label");
   penColor.innerHTML = 'Pen color<input type="color">';
@@ -16300,9 +16394,9 @@ async function startReflectionDictation(button) {
 }
 function closeQuickMessageBoard() {
   const panel2 = document.querySelector("[data-message-board-quick-panel]");
-  const home = document.querySelector("[data-message-board-home]");
+  const home2 = document.querySelector("[data-message-board-home]");
   const board = document.querySelector("#teacher-message-board");
-  if (home && board) home.append(board);
+  if (home2 && board) home2.append(board);
   if (panel2) panel2.hidden = true;
 }
 function closeQuickClassSchedule() {
@@ -16327,9 +16421,9 @@ async function updateStudentWhiteboardAvailability(launch) {
   const result = await classroomLesson.workspace({ kind: "whiteboard-assignments" });
   if (!launch.isConnected || !result.ok) return;
   launch.hidden = !result.assignments.length;
-  const allowed = new Set(result.assignments.map(({ id }) => id));
+  const allowed2 = new Set(result.assignments.map(({ id }) => id));
   launch.querySelectorAll("[data-assignment-id]").forEach((button) => {
-    if (!allowed.has(button.dataset.assignmentId)) button.remove();
+    if (!allowed2.has(button.dataset.assignmentId)) button.remove();
   });
 }
 async function handleClick(event) {
@@ -16345,11 +16439,11 @@ async function handleClick(event) {
   const action = event.target.closest("[data-action]");
   const sectionLink = event.target.closest('a[href^="#"]:not([href^="#/"]):not([target])');
   if (sectionLink) {
-    const destination = document.getElementById(sectionLink.hash.slice(1));
-    const gated = sectionLink.dataset.promptLocked === "true" || destination?.closest(".is-captains-log-locked");
-    if (destination || gated) {
+    const destination2 = document.getElementById(sectionLink.hash.slice(1));
+    const gated = sectionLink.dataset.promptLocked === "true" || destination2?.closest(".is-captains-log-locked");
+    if (destination2 || gated) {
       event.preventDefault();
-      const section = gated ? document.getElementById("reflection-check-title") : destination;
+      const section = gated ? document.getElementById("reflection-check-title") : destination2;
       if (section) {
         section.setAttribute("tabindex", "-1");
         section.focus({ preventScroll: true });
@@ -17741,16 +17835,16 @@ async function handleClick(event) {
     return;
   }
   if (action.dataset.action === "whiteboard-keyboard-help") {
-    const help = document.querySelector("[data-whiteboard-keyboard-help]");
-    if (help) {
-      help.hidden = false;
-      help.querySelector("button")?.focus();
+    const help2 = document.querySelector("[data-whiteboard-keyboard-help]");
+    if (help2) {
+      help2.hidden = false;
+      help2.querySelector("button")?.focus();
     }
     return;
   }
   if (action.dataset.action === "whiteboard-close-keyboard-help") {
-    const help = document.querySelector("[data-whiteboard-keyboard-help]");
-    if (help) help.hidden = true;
+    const help2 = document.querySelector("[data-whiteboard-keyboard-help]");
+    if (help2) help2.hidden = true;
     document.querySelector('[data-action="whiteboard-keyboard-help"]')?.focus();
     return;
   }
@@ -18993,6 +19087,7 @@ ${title2}`)) return;
     resetEvidenceDraft();
     storeLessonTimerDisplayOpen(false);
     lessonTimer.clear();
+    studentExit();
     session.signOut();
     teacherMemo.clear();
     todaysMission.clear();
@@ -19330,6 +19425,7 @@ function render() {
   }
   document.querySelector(".class-copy-offer")?.remove();
   root.innerHTML = viewForRoute(allowedRoute, state);
+  if (allowedRoute === ROUTES.STUDENT_ENTRY && productionIdentityConfig.studentEnabled) showEntry(root);
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
     mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, () => setTeacherStudentWorkView("google"), offerActivitySharing);
   }
@@ -19777,9 +19873,9 @@ root.addEventListener("dragover", (event) => {
   const vault = evidenceDropTarget(event);
   if (vault) {
     event.preventDefault();
-    const allowed = !evidenceSaving && !vault.matches('[aria-disabled="true"]');
-    event.dataTransfer.dropEffect = allowed ? "copy" : "none";
-    event.target.closest(".platform-evidence-drop, .platform-evidence-capture")?.classList.toggle("is-evidence-drag-over", allowed);
+    const allowed2 = !evidenceSaving && !vault.matches('[aria-disabled="true"]');
+    event.dataTransfer.dropEffect = allowed2 ? "copy" : "none";
+    event.target.closest(".platform-evidence-drop, .platform-evidence-capture")?.classList.toggle("is-evidence-drag-over", allowed2);
     return;
   }
   if (event.target.closest("[data-group-drop-row-id]")) event.preventDefault();
@@ -20202,8 +20298,8 @@ root.addEventListener("change", async (event) => {
     if (emojiLabel) emojiLabel.hidden = false;
     const lassoActions = document.querySelector("[data-whiteboard-lasso-actions]");
     if (lassoActions) lassoActions.hidden = whiteboardTool.value !== "lasso-select";
-    const help = document.querySelector("[data-whiteboard-push-help]");
-    if (help) help.hidden = whiteboardTool.value !== "pull-3d";
+    const help2 = document.querySelector("[data-whiteboard-push-help]");
+    if (help2) help2.hidden = whiteboardTool.value !== "pull-3d";
     if (whiteboardTool.value !== "laser-dimension" && whiteboardPendingDimension && !whiteboardPendingDimension.end) {
       whiteboardPendingDimension = null;
       renderWhiteboardObjects();
@@ -21104,6 +21200,7 @@ async function startPlatform() {
     else if (result.ok) session.signOut();
     if (result.ok && (result.value.teacher?.id || result.value.student?.id)) await loadLessonStepsFromService(session.read());
     if (result.ok && result.value.student?.id) void syncMissionWork(session.read());
+    if (result.ok && !result.value.teacher && result.value.student?.id && result.value.student?.classId && currentRoute() === ROUTES.STUDENT_DASHBOARD) destination();
   }
   render();
   enterStandaloneClassroomDisplayMode();
