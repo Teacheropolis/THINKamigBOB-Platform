@@ -140,7 +140,7 @@ document.documentElement.onpointerleave=()=>aim()
 $('#motion').onclick=()=>{paused=!paused;aim();$('#motion').textContent=paused?'Resume motion':'Pause motion'}
 $('#glitter').value='Lime';glitter();draw()
 const mini=['?badge','?castle'].includes(location.search)
-const parentOrigin=location.search==='?castle'?'https://bobiscool.thinkamigbob.com':location.origin
+const parentOrigin=['?castle','?castle-edit'].includes(location.search)?'https://bobiscool.thinkamigbob.com':location.origin
 document.body.classList.toggle('mini',mini)
 const send=data=>parent.postMessage(data,parentOrigin)
 function restore(p){
