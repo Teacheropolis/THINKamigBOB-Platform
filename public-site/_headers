@@ -15,3 +15,9 @@
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   X-Robots-Tag: noindex, nofollow, noarchive
+
+/bob-studio/*
+  Cache-Control: no-store
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self' https://bobiscool.thinkamigbob.com; base-uri 'none'; form-action 'none'
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex

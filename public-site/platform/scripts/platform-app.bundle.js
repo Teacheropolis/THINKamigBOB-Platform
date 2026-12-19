@@ -1,3 +1,109 @@
+// platform/scripts/bob-studio.mjs
+var castle = "https://bobiscool.thinkamigbob.com";
+var launched = new URL(location.href).searchParams.get("app") === castle;
+function forward(look) {
+  if (launched && window.opener && !window.opener.closed) window.opener.postMessage({ type: "thinkamigbob:outfit", look }, castle);
+}
+var initial = { grade: 3, gear: [], body: "Original", trim: "Original", glitter: "Off", mood: -1, attitude: 1, paused: false };
+var base = "/bob-studio/index.html";
+var BobStudio = class extends HTMLElement {
+  disconnectedCallback() {
+    this.abort?.abort();
+  }
+  connectedCallback() {
+    const controller = this.abort = new AbortController(), { signal } = controller;
+    const viewer = encodeURIComponent(JSON.stringify([this.dataset.room, this.dataset.student]));
+    const headers = { "X-Bob-Viewer": viewer, "Content-Type": "application/json" };
+    this.style.display = "block";
+    this.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;gap:18px;padding:10px;background:#102f45;color:white;border-radius:16px;margin:12px auto">
+   <iframe title="My Bob" hidden style="width:108px;height:112px;border:0;pointer-events:none" tabindex="-1"></iframe>
+   <div><button type="button" disabled style="background:#ffd062;color:#102f45;padding:10px 17px;border-radius:12px;font-weight:bold">Customize Bob</button>
+   <div role="status" style="font-size:14px;margin-top:4px">Finding your Bob\u2026</div></div>
+   </div><dialog style="width:min(1080px,96vw);max-width:96vw;border:2px solid gold;background:#091c36;border-radius:16px;padding:0" aria-label="Bob Studio">
+   <button type="button" style="float:right;color:white;background:#183659;margin:4px 12px;padding:6px 12px">Close</button>
+   <iframe title="Customize Bob" style="display:block;width:100%;height:80dvh;border:0"></iframe></dialog>`;
+    const [badge, editor] = this.querySelectorAll("iframe"), [open, close] = this.querySelectorAll("button");
+    const note = this.querySelector("[role=status]"), dialog = this.querySelector("dialog");
+    let current, busy = false;
+    const post = (frame, data) => frame.contentWindow?.postMessage(data, location.origin);
+    function update() {
+      if (!badge.hasAttribute("src")) badge.src = base + "?badge";
+      badge.hidden = false;
+      post(badge, { type: "look", look: current.look });
+      forward(current.look);
+    }
+    async function load() {
+      open.disabled = true;
+      try {
+        const r = await fetch("/api/bob-studio", { headers, signal, cache: "no-store" });
+        if (!r.ok) throw Error();
+        const result = await r.json();
+        if (signal.aborted) return;
+        current = { look: result.look || initial, rev: result.rev };
+        update();
+        open.textContent = "Customize Bob";
+        note.textContent = result.rev ? "My Bob" : "Choose a grade to get started.";
+      } catch {
+        current = null;
+        badge.hidden = true;
+        forward(null);
+        dialog.close();
+        open.textContent = "Try again";
+        note.textContent = "Bob couldn\u2019t load. Check your sign-in.";
+      } finally {
+        open.disabled = false;
+      }
+    }
+    open.onclick = () => {
+      if (!current) return load();
+      editor.src = base;
+      dialog.showModal();
+    };
+    close.onclick = () => dialog.close();
+    dialog.oncancel = (e) => {
+      if (busy) e.preventDefault();
+    };
+    dialog.onclose = () => editor.removeAttribute("src");
+    window.addEventListener("pointermove", (e) => {
+      if (!current || dialog.open || current.look.paused) return;
+      const r = badge.getBoundingClientRect();
+      post(badge, { type: "aim", clientX: e.clientX - r.left, clientY: e.clientY - r.top });
+    }, { signal });
+    window.addEventListener("message", async (e) => {
+      if (e.origin !== location.origin || !current) return;
+      const frame = e.source === badge.contentWindow ? badge : e.source === editor.contentWindow ? editor : null;
+      if (!frame) return;
+      if (e.data?.type === "ready") post(frame, { type: "look", look: current.look });
+      if (frame !== editor || !dialog.open || busy || e.data?.type !== "save") return;
+      busy = close.disabled = true;
+      try {
+        const look = e.data.look;
+        const r = await fetch("/api/bob-studio", { method: "PUT", headers, signal, body: JSON.stringify({ look, rev: current.rev }) });
+        if (signal.aborted) return;
+        if ([401, 403, 409].includes(r.status)) {
+          dialog.close();
+          await load();
+          note.textContent = r.status === 409 ? "Bob changed in another tab. Reopen to edit." : "Please sign in again.";
+          return;
+        }
+        if (!r.ok) throw Error();
+        const { rev } = await r.json();
+        if (signal.aborted) return;
+        current = { look, rev };
+        update();
+        dialog.close();
+        note.textContent = "Your Bob is saved!";
+      } catch {
+        post(editor, { type: "error", message: "Couldn\u2019t save. Try again." });
+      } finally {
+        busy = close.disabled = false;
+      }
+    }, { signal });
+    load();
+  }
+};
+customElements.define("student-bob-studio", BobStudio);
+
 // platform/scripts/shared-signin.mjs
 var allowed = /* @__PURE__ */ new Set([
   "https://bobiscool.thinkamigbob.com",
@@ -18,19 +124,56 @@ var allowed = /* @__PURE__ */ new Set([
 var home = "https://bobiscool.thinkamigbob.com/";
 var help = "https://docs.google.com/document/d/1_ukTaJ9y5k_fUz5TT1-wrFj_KfFh71dec84N9o05pzw/edit?tab=t.ifysvu9e4nn3";
 var app = new URL(location.href).searchParams.get("app");
-var launched = allowed.has(app);
+var launched2 = allowed.has(app);
 function notify(event) {
-  if (launched && window.opener && !window.opener.closed) {
+  if (launched2 && window.opener && !window.opener.closed) {
     window.opener.postMessage({ type: "thinkamigbob:" + event }, app);
   }
 }
+var stopWatching = () => {
+};
 function studentExit() {
+  stopWatching();
   notify("exit");
+}
+function watchBobiscool(identity, student) {
+  if (app !== "https://bobiscool.thinkamigbob.com" || !window.opener || !identity || !student?.id) return;
+  let active = true, busy = false;
+  const same = (session2) => session2.ok && !session2.value.teacher && session2.value.student?.id === student.id && session2.value.student?.classId === student.classId;
+  async function check() {
+    if (!active || busy) return;
+    if (!window.opener || window.opener.closed) return stopWatching();
+    busy = true;
+    try {
+      const result = await identity.session();
+      if (active && !same(result)) studentExit();
+    } finally {
+      busy = false;
+    }
+  }
+  const timer = setInterval(check, 6e4);
+  stopWatching = () => {
+    active = false;
+    clearInterval(timer);
+    window.removeEventListener("focus", check);
+    window.removeEventListener("pagehide", studentExit);
+  };
+  window.addEventListener("focus", check);
+  window.addEventListener("pagehide", studentExit);
+  void (async () => {
+    const profile = await identity.studentBobNameOptions();
+    const alias = profile.ok && profile.value.profile?.bobName;
+    if (!active || typeof alias !== "string" || !alias.trim()) return;
+    const session2 = await identity.session();
+    if (!active) return;
+    if (!same(session2)) return studentExit();
+    window.opener?.postMessage({ type: "thinkamigbob:profile", bobName: alias.trim().slice(0, 40) }, app);
+  })();
 }
 function studentRedirect(redirect) {
   const url = new URL(redirect, location.href);
   if (url.origin !== location.origin) return;
-  if (launched) url.searchParams.set("app", app);
+  if (launched2) url.searchParams.set("app", app);
   url.searchParams.set("signedIn", "1");
   location.replace(url.href);
 }
@@ -47,7 +190,7 @@ function showEntry(root2) {
   if (!form) return;
   const footer = document.createElement("div");
   footer.innerHTML = '<a target="_blank" rel="noopener noreferrer" href="' + help + '" style="display:flex;align-items:center;justify-content:flex-end;gap:10px;color:#11334d;margin:18px 0 3px;font:bold 16px system-ui">need help signing in? <span aria-hidden="true" style="display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:linear-gradient(#ffe67d,#ffb800);border:2px solid #173554;box-shadow:0 2px 0 #173554;font:900 26px system-ui">?</span></a>';
-  if (!launched) {
+  if (!launched2) {
     form.after(footer);
     return;
   }
@@ -62,23 +205,24 @@ function showEntry(root2) {
   dialog.showModal();
   notify("entry");
 }
-function destination() {
+function destination(identity, student) {
   const url = new URL(location.href);
-  if (!launched && url.searchParams.get("signedIn") !== "1") return;
+  if (!launched2 && url.searchParams.get("signedIn") !== "1") return;
   url.searchParams.delete("app");
   url.searchParams.delete("signedIn");
   history.replaceState(history.state, "", url);
   const dialog = popup(document.body, "Where do you want to go?", `<p style="font:18px/1.5 system-ui;margin:0 0 20px">Your THINKamigBOB student dashboard will open in a new tab so you can add today's evidence.</p><div class="bob-options"><button type="button">Stay here</button><button type="button">Go to Bobiscool</button></div>`);
   const [stay, bob] = dialog.querySelectorAll("button");
   notify("ready");
+  watchBobiscool(identity, student);
   dialog.onclose = () => dialog.remove();
   stay.onclick = () => {
     dialog.close();
-    if (launched) window.opener?.focus();
+    if (launched2) window.opener?.focus();
     else window.open(url.href, "_blank", "noopener");
   };
   bob.onclick = () => {
-    if (launched && window.opener && !window.opener.closed) {
+    if (launched2 && window.opener && !window.opener.closed) {
       notify("home");
       window.opener.focus();
     } else if (window.open(url.href, "_blank")) location.assign(home);
@@ -851,8 +995,8 @@ async function importWhiteboardPdf(file) {
     const pages = [];
     for (let index = 1; index <= document2.numPages; index++) {
       const page = await document2.getPage(index);
-      const base = page.getViewport({ scale: 1 });
-      const viewport = page.getViewport({ scale: Math.min(1350 / base.width, 780 / base.height) });
+      const base2 = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: Math.min(1350 / base2.width, 780 / base2.height) });
       const canvas = globalThis.document.createElement("canvas");
       canvas.width = Math.ceil(viewport.width);
       canvas.height = Math.ceil(viewport.height);
@@ -1267,10 +1411,10 @@ function driveRosterMatch(name, roster) {
   if (exact.length) return exact.length === 1 ? exact[0].id : "";
   const fullName = /^(\S+) (?:.* )?(\p{L})[\p{L}\p{M}'’–-]+$/u.exec(name);
   if (!fullName) return "";
-  const [, firstName, initial] = fullName;
+  const [, firstName, initial2] = fullName;
   const candidates = roster.filter((student) => {
     const words2 = student.name.split(" ");
-    return words2.length > 1 && words2[0] === firstName && words2.at(-1).startsWith(initial);
+    return words2.length > 1 && words2[0] === firstName && words2.at(-1).startsWith(initial2);
   });
   const [candidate] = candidates;
   return candidates.length === 1 && /^\p{L}\.?$/u.test(candidate.name.split(" ").at(-1)) ? candidate.id : "";
@@ -1288,8 +1432,8 @@ function matchDriveAssignmentPaste(input, roster, type) {
   for (const [, name, rawUrl] of links) {
     const url = copiedGoogleFileUrl(rawUrl.replaceAll("\\&", "&"), type);
     const copy = /^copy of\s+/i.test(name);
-    const base = name.replace(/^copy of\s+/i, "").replace(/^\d+\s*/, "");
-    const [studentName, ...titleParts] = base.split(/\s+[-–—]\s+/);
+    const base2 = name.replace(/^copy of\s+/i, "").replace(/^\d+\s*/, "");
+    const [studentName, ...titleParts] = base2.split(/\s+[-–—]\s+/);
     if (!url || /\.(?:png|jpe?g|gif|webp|pdf|pptx?|docx?|zip|mp4|heic)$/i.test(name)) {
       issues.push({ name, message: "Skipped. Select Google Docs or Slides assignment files." });
       continue;
@@ -2540,18 +2684,18 @@ function sanitizeState3(value) {
   if (!value || typeof value !== "object" || ![1, 2, 3].includes(value.version) || typeof value.text !== "string") return emptyState();
   const text = value.text.trim();
   if (!text || text.length > TEACHER_MEMO_MAX_CHARACTERS) return emptyState();
-  const base = {
+  const base2 = {
     version: 3,
     text,
     color: TEACHER_MEMO_COLORS.includes(value.color) ? value.color : "white",
     size: TEACHER_MEMO_SIZES.includes(value.size) ? value.size : "extra-large",
     style: TEACHER_MEMO_STYLES.includes(value.style) ? value.style : "bold"
   };
-  const segments = sanitizeSegments(value.segments, base);
-  if (segments.map((segment) => segment.text).join("").trim() !== text) base.segments = [{ text, color: base.color, size: base.size, style: base.style }];
-  else base.segments = segments;
-  base.image = String(value.image ?? "").startsWith("data:image/") && String(value.image).length <= 7e5 ? String(value.image) : "";
-  return base;
+  const segments = sanitizeSegments(value.segments, base2);
+  if (segments.map((segment) => segment.text).join("").trim() !== text) base2.segments = [{ text, color: base2.color, size: base2.size, style: base2.style }];
+  else base2.segments = segments;
+  base2.image = String(value.image ?? "").startsWith("data:image/") && String(value.image).length <= 7e5 ? String(value.image) : "";
+  return base2;
 }
 function createTeacherMemoStore({ storage } = {}) {
   let memoryState = emptyState();
@@ -3329,8 +3473,8 @@ function formatPastedRoster(value, order) {
     const given = order === "first-last" ? parts[0] : parts[1];
     const first = given.split(/\s+/)[0];
     const last = order === "last-first" ? parts[0] : parts.at(-1);
-    const initial = last.match(/\p{L}\p{M}*/u)[0].toLocaleUpperCase();
-    const label = `${first} ${initial}`;
+    const initial2 = last.match(/\p{L}\p{M}*/u)[0].toLocaleUpperCase();
+    const label = `${first} ${initial2}`;
     if (label.length > 80) return { ok: false, reason: "invalid-name", row };
     labels.push(label);
   }
@@ -9208,6 +9352,7 @@ function studentDashboardView(state, { previewClass } = {}) {
     <div class="platform-student-home">
       ${state.studentId === "student-preview-1" ? `<aside class="platform-student-preview-banner"><div><strong>Student Preview \u2014 No Sign-In Code</strong><p>You are viewing fictional student Ada Rivera in Preview STEM Class. Work completed here is only preview data in this browser.</p></div><a class="platform-button platform-button-secondary" href="#${ROUTES.WELCOME}">Exit Student Preview</a></aside>` : ""}
       ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
+      ${productionIdentityConfig.enabled && !previewClass && state.studentId !== "student-preview-1" ? `<student-bob-studio data-room="${escapeHtml2(state.classId)}" data-student="${escapeHtml2(state.studentId)}"></student-bob-studio>` : ""}
       ${studentMissionRouteMarkup(routeStops)}
       ${!previewClass && state.studentId !== "student-preview-1" ? `<section class="platform-student-whiteboard-callout" data-student-whiteboard-launch hidden>
         <div><h3>Assigned Whiteboard</h3><p>The teacher has assigned you a whiteboard. Open it and follow the teacher's directions.</p></div>
@@ -10893,8 +11038,8 @@ async function handleSubmit(event) {
   if (form.dataset.form === "timer-today-override") {
     const durationMinutes = Number(data.get("durationMinutes"));
     const starts = data.getAll("phaseStart").map(Number);
-    const base = classTimerSchedule.readEffective();
-    const phases = base.phases.map((phase, index) => ({ ...phase, startMinute: index === 0 ? 0 : starts[index - 1] }));
+    const base2 = classTimerSchedule.readEffective();
+    const phases = base2.phases.map((phase, index) => ({ ...phase, startMinute: index === 0 ? 0 : starts[index - 1] }));
     const result = classTimerSchedule.saveTodayOverride({ durationMinutes, phases, pomodoroEnabled: true });
     const error = form.querySelector("[data-timer-today-error]");
     if (!result.ok) {
@@ -14776,10 +14921,10 @@ function bisectWhiteboardShapeWithLine(line) {
   });
   if (!candidate) return false;
   const bounds = objectBounds(candidate), normalizedCut = { x1: (x1 - bounds.x) / bounds.width, y1: (y1 - bounds.y) / bounds.height, x2: (x2 - bounds.x) / bounds.width, y2: (y2 - bounds.y) / bounds.height };
-  const base = structuredClone(serializableWhiteboardObjects().find((object) => object.id === candidate.id));
-  delete base.id;
-  delete base.type;
-  const fragments = [-1, 1].map((cutSide) => createWhiteboardObject("shape-fragment", { ...base, sourceType: candidate.type, cutSide, normalizedCut }));
+  const base2 = structuredClone(serializableWhiteboardObjects().find((object) => object.id === candidate.id));
+  delete base2.id;
+  delete base2.type;
+  const fragments = [-1, 1].map((cutSide) => createWhiteboardObject("shape-fragment", { ...base2, sourceType: candidate.type, cutSide, normalizedCut }));
   whiteboardObjects = whiteboardObjects.filter((object) => object.id !== candidate.id && object.id !== line.id);
   whiteboardObjects.push(...fragments);
   whiteboardSelectedObjectId = fragments[0].id;
@@ -21200,7 +21345,7 @@ async function startPlatform() {
     else if (result.ok) session.signOut();
     if (result.ok && (result.value.teacher?.id || result.value.student?.id)) await loadLessonStepsFromService(session.read());
     if (result.ok && result.value.student?.id) void syncMissionWork(session.read());
-    if (result.ok && !result.value.teacher && result.value.student?.id && result.value.student?.classId && currentRoute() === ROUTES.STUDENT_DASHBOARD) destination();
+    if (result.ok && !result.value.teacher && result.value.student?.id && result.value.student?.classId && currentRoute() === ROUTES.STUDENT_DASHBOARD) destination(productionIdentity, result.value.student);
   }
   render();
   enterStandaloneClassroomDisplayMode();

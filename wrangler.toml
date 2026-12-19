@@ -19,3 +19,8 @@ service = "thinkamigbob-platform-identity-staging"
 [[env.production.services]]
 binding = "EVIDENCE_API"
 service = "thinkamigbob-evidence-api-staging"
+
+[[env.production.d1_databases]]
+binding = "BOB_STUDIO"
+database_name = "bob-studio"
+database_id = "3e56a5de-90ad-4a85-b310-2ef4049256e1"

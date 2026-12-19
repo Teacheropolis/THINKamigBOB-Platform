@@ -1,3 +1,4 @@
+import "./bob-studio.mjs";
 import { studentRedirect, showEntry, destination, studentExit } from "./shared-signin.mjs";
 import { maxMinutes, previewTimer, readMinutes, saveMinutes } from "./student-preview-timer.mjs";
 import { mountDashboard } from "./teacher-dashboard.mjs";
@@ -4697,6 +4698,7 @@ function studentDashboardView(state, { previewClass } = {}) {
     <div class="platform-student-home">
       ${state.studentId === "student-preview-1" ? `<aside class="platform-student-preview-banner"><div><strong>Student Preview — No Sign-In Code</strong><p>You are viewing fictional student Ada Rivera in Preview STEM Class. Work completed here is only preview data in this browser.</p></div><a class="platform-button platform-button-secondary" href="#${ROUTES.WELCOME}">Exit Student Preview</a></aside>` : ""}
       ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
+      ${productionIdentityConfig.enabled && !previewClass && state.studentId !== "student-preview-1" ? `<student-bob-studio data-room="${escapeHtml(state.classId)}" data-student="${escapeHtml(state.studentId)}"></student-bob-studio>` : ""}
       ${studentMissionRouteMarkup(routeStops)}
       ${!previewClass && state.studentId !== "student-preview-1" ? `<section class="platform-student-whiteboard-callout" data-student-whiteboard-launch hidden>
         <div><h3>Assigned Whiteboard</h3><p>The teacher has assigned you a whiteboard. Open it and follow the teacher's directions.</p></div>
@@ -14386,7 +14388,7 @@ async function startPlatform() {
     else if (result.ok) session.signOut();
     if (result.ok && (result.value.teacher?.id || result.value.student?.id)) await loadLessonStepsFromService(session.read());
     if (result.ok && result.value.student?.id) void syncMissionWork(session.read());
-    if (result.ok && !result.value.teacher && result.value.student?.id && result.value.student?.classId && currentRoute() === ROUTES.STUDENT_DASHBOARD) destination();
+    if (result.ok && !result.value.teacher && result.value.student?.id && result.value.student?.classId && currentRoute() === ROUTES.STUDENT_DASHBOARD) destination(productionIdentity, result.value.student);
   }
   render();
   enterStandaloneClassroomDisplayMode();
