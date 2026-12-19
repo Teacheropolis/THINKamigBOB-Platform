@@ -1,7 +1,7 @@
+import { castles } from './shared-signin.mjs';
 const castle='https://bobiscool.thinkamigbob.com';
-const launched=new URL(location.href).searchParams.get('app')===castle;
 function forward(look, ticket){
- if(launched&&window.opener&&!window.opener.closed)window.opener.postMessage({type:'thinkamigbob:outfit',look,ticket},castle);
+ for(const tab of castles)if(!tab.closed)tab.postMessage({type:'thinkamigbob:outfit',look,ticket},castle);
 }
 const initial={grade:3,gear:[],body:'Original',trim:'Original',glitter:'Off',mood:-1,attitude:1,paused:false};
 const base='/bob-studio/index.html';
@@ -30,6 +30,7 @@ class BobStudio extends HTMLElement{
    ticket=crypto.randomUUID();
    forward(current.look,ticket);
   }
+  window.addEventListener('bob-castle-connected',()=>{if(current)forward(current.look,ticket)},{signal});
   async function load(){
    open.disabled=true;
    try{
@@ -54,7 +55,7 @@ class BobStudio extends HTMLElement{
    post(badge,{type:'aim',clientX:e.clientX-r.left,clientY:e.clientY-r.top});
   },{signal});
   window.addEventListener('message',async e=>{
-   const remote=launched && e.origin===castle && window.opener && e.source===window.opener && e.data?.type==='thinkamigbob:save';
+   const remote=e.origin===castle && castles.has(e.source) && e.data?.type==='thinkamigbob:save';
    if(!current)return;
    const fail=message=>{
     if(remote)e.source.postMessage({type:'thinkamigbob:saveResult',request:e.data.request,message},castle);
