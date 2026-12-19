@@ -23,7 +23,41 @@ function notify(event) {
     window.opener.postMessage({type:'thinkamigbob:'+event},app);
   }
 }
-export function studentExit(){ notify('exit'); }
+let stopWatching = () => {};
+export function studentExit(){ stopWatching(); notify('exit'); }
+function watchBobiscool(identity, student) {
+  if (app !== 'https://bobiscool.thinkamigbob.com' || !window.opener || !identity || !student?.id) return;
+  let active = true, busy = false;
+  const same = (session) => session.ok && !session.value.teacher &&
+    session.value.student?.id === student.id && session.value.student?.classId === student.classId;
+  async function check() {
+    if (!active || busy) return;
+    if (!window.opener || window.opener.closed) return stopWatching();
+    busy = true;
+    try {
+      const result = await identity.session();
+      if (active && !same(result)) studentExit();
+    } finally { busy = false; }
+  }
+  const timer = setInterval(check, 60000);
+  stopWatching = () => {
+    active = false;
+    clearInterval(timer);
+    window.removeEventListener('focus', check);
+    window.removeEventListener('pagehide', studentExit);
+  };
+  window.addEventListener('focus', check);
+  window.addEventListener('pagehide', studentExit);
+  void (async () => {
+    const profile = await identity.studentBobNameOptions();
+    const alias = profile.ok && profile.value.profile?.bobName;
+    if (!active || typeof alias !== 'string' || !alias.trim()) return;
+    const session = await identity.session();
+    if (!active) return;
+    if (!same(session)) return studentExit();
+    window.opener?.postMessage({type:'thinkamigbob:profile',bobName:alias.trim().slice(0,40)},app);
+  })();
+}
 export function studentRedirect(redirect){
   const url = new URL(redirect, location.href);
   if (url.origin !== location.origin) return;
@@ -53,7 +87,7 @@ export function showEntry(root){
   dialog.showModal();
   notify('entry');
 }
-export function destination(){
+export function destination(identity,student){
   const url=new URL(location.href);
   if(!launched && url.searchParams.get('signedIn')!=='1')return;
   url.searchParams.delete('app');
@@ -62,6 +96,7 @@ export function destination(){
   const dialog=popup(document.body,'Where do you want to go?',`<p style="font:18px/1.5 system-ui;margin:0 0 20px">Your THINKamigBOB student dashboard will open in a new tab so you can add today's evidence.</p><div class="bob-options"><button type="button">Stay here</button><button type="button">Go to Bobiscool</button></div>`);
   const [stay,bob]=dialog.querySelectorAll('button');
   notify('ready');
+  watchBobiscool(identity, student);
   dialog.onclose=()=>dialog.remove();
   stay.onclick=()=>{
     dialog.close();
