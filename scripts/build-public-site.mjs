@@ -169,6 +169,12 @@ const headers = `/index.html
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   X-Robots-Tag: noindex, nofollow, noarchive
+
+/bob-studio/*
+  Cache-Control: no-store
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self' https://bobiscool.thinkamigbob.com; base-uri 'none'; form-action 'none'
+  X-Content-Type-Options: nosniff
+  X-Robots-Tag: noindex
 `;
 
 // Cloudflare Pages serves index.html for the site root without a catch-all
@@ -260,6 +266,11 @@ async function build() {
   // separately generated and reviewed Platform application instead of
   // replacing it with only the public holding page.
   await cp(join(outputDirectory, "platform"), join(temporaryDirectory, "platform"), { recursive: true });
+  // Preserve only the two reviewed Bob Studio assets alongside Platform.
+  await mkdir(join(temporaryDirectory, "bob-studio"), { recursive: true });
+  for (const name of ["index.html", "studio.js"]) {
+    await cp(join(outputDirectory, "bob-studio", name), join(temporaryDirectory, "bob-studio", name));
+  }
   await rm(outputDirectory, { recursive: true, force: true });
   await rename(temporaryDirectory, outputDirectory);
 }
