@@ -1,3 +1,5 @@
+import { mountHub } from './class-hub.mjs';
+import './bob-inbox.mjs';
 import "./bob-studio.mjs";
 import { studentRedirect, showEntry, destination, studentExit } from "./shared-signin.mjs";
 import { maxMinutes, previewTimer, readMinutes, saveMinutes } from "./student-preview-timer.mjs";
@@ -3993,6 +3995,7 @@ function teacherDashboardView(state) {
     <div class="platform-command-layout platform-command-layout-no-sidebar platform-teacher-mission-layout">
       ${classroomDemoModeIsEnabled() ? `<aside class="platform-classroom-demo-banner"><div><p class="platform-command-label">Populated mock view</p><strong>Fictional classroom-use data is active</strong><span>Explore the dashboard as if this class has been using the platform.</span></div><a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_TEACHER}">Return to Regular Preview</a></aside>` : ""}
       <section class="platform-today-board" aria-label="Today">
+        ${productionIdentityConfig.enabled && state.teacherId && !state.teacherId.startsWith("teacher-preview") ? "<bob-inbox></bob-inbox>" : ""}
 
         <section class="platform-teacher-overview platform-visual-zone platform-zone-today" aria-labelledby="teacher-overview-title">
           <div data-my-tools${classRecord ? "" : " data-no-class"}>
@@ -12472,7 +12475,8 @@ async function handleClick(event) {
   }
   if (action.dataset.action === "sign-out") {
     const switching = switchBobEnabled && session.read().role === PLATFORM_ROLES.STUDENT;
-    if (switching) {
+    const studentHub=productionIdentityConfig.enabled&&!!root.querySelector("student-bob-studio");
+    if (switching||studentHub) {
       action.disabled = true;
       const result = await productionIdentity.signOut();
       if (!result.ok) {
@@ -12494,6 +12498,7 @@ async function handleClick(event) {
     teacherMemo.clear();
     todaysMission.clear();
     studentDisplayMode.clear();
+    if(studentHub){location.replace('https://bobiscool.thinkamigbob.com/');return}
     navigate(switching ? ROUTES.STUDENT_ENTRY : ROUTES.WELCOME, { replace: true });
     if (studentTimerPopout && !studentTimerPopout.closed) studentTimerPopout.close();
     studentTimerPopout = null;
@@ -12817,6 +12822,11 @@ function render() {
   }
   document.querySelector(".class-copy-offer")?.remove();
   root.innerHTML = viewForRoute(allowedRoute, state);
+  mountHub(root,allowedRoute===ROUTES.STUDENT_DASHBOARD?state:null,productionIdentity,()=>{
+    if(evidenceCamera?.recorder?.state==='recording'){window.alert('Finish your recording before returning to Bobiscool.');return false}
+    releaseEvidenceCamera();
+    return true;
+  });
   if (allowedRoute === ROUTES.STUDENT_ENTRY && productionIdentityConfig.studentEnabled) showEntry(root);
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
     mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, () => setTeacherStudentWorkView("google"), offerActivitySharing);
