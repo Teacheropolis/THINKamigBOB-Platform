@@ -4,7 +4,7 @@ function forward(look, ticket){
  for(const tab of castles)if(!tab.closed)tab.postMessage({type:'thinkamigbob:outfit',look,ticket},castle);
 }
 const initial={grade:3,gear:[],body:'Original',trim:'Original',glitter:'Off',mood:-1,attitude:1,paused:false};
-const base='/bob-studio/index.html';
+const base=castle+'/bob-studio/index.html';
 class BobStudio extends HTMLElement{
  disconnectedCallback(){this.abort?.abort()}
  connectedCallback(){
@@ -22,7 +22,7 @@ class BobStudio extends HTMLElement{
   const [badge,editor]=this.querySelectorAll('iframe'),[open,close]=this.querySelectorAll('button');
   const note=this.querySelector('[role=status]'),dialog=this.querySelector('dialog');
   let current,ticket,busy=false;
-  const post=(frame,data)=>frame.contentWindow?.postMessage(data,location.origin);
+  const post=(frame,data)=>frame.contentWindow?.postMessage(data,castle);
   function update(){
    if(!badge.hasAttribute('src'))badge.src=base+'?badge';
    badge.hidden=false;
@@ -38,8 +38,8 @@ class BobStudio extends HTMLElement{
     if(!r.ok)throw Error();
     const result=await r.json();
     if(signal.aborted)return;
-    current={look:result.look||initial,rev:result.rev};
-    update();open.textContent='Customize Bob';note.textContent=result.rev?'My Bob':'Choose a grade to get started.';
+    current={look:result.look||{...initial,grade:result.grade,attitude:result.grade-2},rev:result.rev};
+    update();open.textContent='Customize Bob';note.textContent=result.rev?'My Bob':'Choose a look for Bob.';
    }catch{
     current=null;badge.hidden=true;forward(null);dialog.close();
     open.textContent='Try again';note.textContent='Bob couldn’t load. Check your sign-in.';
@@ -65,7 +65,7 @@ class BobStudio extends HTMLElement{
     if(!ticket||ticket!==e.data.ticket)return fail('Bob changed. Close and reopen Bob Studio.');
     if(busy||dialog.open)return fail('Finish editing on your dashboard first.');
    }else{
-    if(e.origin!==location.origin)return;
+    if(e.origin!==castle)return;
     const frame=e.source===badge.contentWindow?badge:e.source===editor.contentWindow?editor:null;
     if(!frame)return;
     if(e.data?.type==='ready')post(frame,{type:'look',look:current.look});
@@ -93,3 +93,54 @@ class BobStudio extends HTMLElement{
  }
 }
 customElements.define('student-bob-studio',BobStudio);
+
+class BobGrades extends HTMLElement {
+ async connectedCallback(){
+  const url='/api/bob-studio?classId='+encodeURIComponent(this.dataset.room);
+  this.textContent='Loading Bob Studio grades…';
+  try{
+   const result=await fetch(url,{cache:'no-store'});
+   if(!result.ok)throw Error();
+   const data=await result.json();
+   if(!this.isConnected)return;
+   const overrides=new Map(data.overrides);
+   this.innerHTML='<details style="padding:14px 0"><summary style="font-weight:bold;cursor:pointer">Bob Studio grade</summary><p>Set the grade once for this class. Students see their options the next time they sign in. K–2 share grade 3 options and grades 7–12 share grade 6 options.</p></details>';
+   const panel=this.firstChild;
+   function select(label,value,empty){
+    const row=document.createElement('label'),input=document.createElement('select');
+    row.style.cssText='display:flex;gap:1em;align-items:center;margin:8px 0';
+    row.textContent=label;
+    input.add(new Option(empty,''));
+    for(let i=0;i<=12;i++)input.add(new Option(i?'Grade '+i:'Kindergarten',String(i)));
+    input.value=value??'';
+    row.append(input);return {row,input};
+   }
+   const room=select('Class grade',data.grade,'Choose grade');
+   const mixed=document.createElement('details');
+   mixed.innerHTML='<summary>Different grades for individual students</summary>';
+   const students=[];
+   for(const [id,name] of JSON.parse(this.dataset.students)){
+    const {row,input}=select(name,overrides.get(id),'Use class grade');
+    students.push([id,input]);mixed.append(row);
+   }
+   const save=document.createElement('button'),status=document.createElement('p');
+   save.type='button';save.className='platform-button platform-button-primary';save.textContent='Save grades';
+   status.setAttribute('role','status');
+   panel.append(room.row,mixed,save,status);
+   panel.onchange=()=>{status.textContent='Choose Save grades to apply your changes.'};
+   save.onclick=async()=>{
+    if(room.input.value===''){status.textContent='Choose a class grade first.';return}
+    save.disabled=true;status.textContent='Saving…';
+    try{
+     const body={grade:+room.input.value,rev:data.rev,overrides:students.filter(([,el])=>el.value!=='').map(([id,el])=>[id,+el.value])};
+     const response=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+     if(!response.ok)throw Error();
+     data.rev=(await response.json()).rev;
+     status.textContent='Grades saved. Students can sign in again for their updated choices.';
+    }catch{status.textContent='Could not save grades. Reopen the roster and try again.'}
+    finally{save.disabled=false}
+   };
+  }catch{this.textContent='Could not load Bob Studio grades. Reopen the roster to try again.'}
+ }
+}
+customElements.define('bob-grades',BobGrades);
