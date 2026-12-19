@@ -2856,6 +2856,7 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
     </div>
   </form>`;
   return `
+    <bob-grades data-room="${escapeHtml(roster.classId)}" data-students="${escapeHtml(JSON.stringify(active.map(s=>[s.id,s.name])))}"></bob-grades>
     <button class="platform-button platform-button-secondary" type="button" data-action="print-current-roster">Print Roster with Secret Pictures &amp; Codes</button>
     <template data-print-class-roster><h1>${escapeHtml(roster.name)}</h1><p>Private teacher copy · Keep this sheet secure</p>
       <table><thead><tr><th>Student name</th><th>Bob Name</th><th>Private code</th><th>Secret Picture</th></tr></thead><tbody>${printRows}</tbody></table></template>
