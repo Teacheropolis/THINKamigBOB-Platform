@@ -46,9 +46,14 @@ class BobStudio extends HTMLElement{
    }finally{open.disabled=false}
   }
   open.onclick=()=>{if(busy)return;if(!current)return load();editor.src=base;dialog.showModal()};
-  close.onclick=()=>dialog.close();
-  dialog.oncancel=e=>{if(busy)e.preventDefault()};
-  dialog.onclose=()=>editor.removeAttribute('src');
+  let ready=false;
+  function finish(){
+   if(!ready)return dialog.close();
+   post(editor,{type:'finish'});
+  }
+  close.onclick=finish;
+  dialog.oncancel=e=>{e.preventDefault();finish()};
+  dialog.onclose=()=>{ready=false;editor.removeAttribute('src')};
   window.addEventListener('pointermove',e=>{
    if(!current||dialog.open||current.look.paused)return;
    const r=badge.getBoundingClientRect();
@@ -68,13 +73,17 @@ class BobStudio extends HTMLElement{
     if(e.origin!==castle)return;
     const frame=e.source===badge.contentWindow?badge:e.source===editor.contentWindow?editor:null;
     if(!frame)return;
-    if(e.data?.type==='ready')post(frame,{type:'look',look:current.look});
+    if(e.data?.type==='ready'){
+     if(frame===editor)ready=true;
+     post(frame,{type:'look',look:current.look,autosave:true});
+    }
+    if(frame===editor&&!busy&&e.data?.type==='close')return dialog.close();
     if(frame!==editor||!dialog.open||busy||e.data?.type!=='save')return;
    }
-   busy=close.disabled=true;
+   busy=true;
    try{
     const look=e.data.look;
-    const r=await fetch('/api/bob-studio',{method:'PUT',headers,signal,body:JSON.stringify({look,rev:current.rev})});
+    const r=await fetch('/api/bob-studio',{method:'PUT',headers,signal:AbortSignal.any([signal,AbortSignal.timeout(10000)]),body:JSON.stringify({look,rev:current.rev})});
     if(signal.aborted)return;
     if([401,403,409].includes(r.status)){
      fail(r.status===409?"Bob changed. Close and reopen Bob Studio.":"Please sign in again.");dialog.close();await load();note.textContent=r.status===409?'Bob changed in another tab. Reopen to edit.':'Please sign in again.';return;
@@ -84,6 +93,7 @@ class BobStudio extends HTMLElement{
     if(signal.aborted)return;
     current={look,rev};update();
     if(remote)e.source.postMessage({type:'thinkamigbob:saveResult',request:e.data.request},castle);
+    else if(e.data.automatic)post(editor,{type:'saved'});
     else dialog.close();
     note.textContent='Your Bob is saved!';
    }catch{fail('Couldn’t save. Try again.')}

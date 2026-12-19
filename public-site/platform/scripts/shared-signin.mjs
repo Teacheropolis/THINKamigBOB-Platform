@@ -25,7 +25,7 @@ function notify(event) {
 }
 const castleOrigin=new URL(home).origin;
 export const castles=new Set();
-let pendingCastle=null;
+
 function sendCastle(data){
   for(const tab of castles){
     if(tab.closed) castles.delete(tab);
@@ -34,43 +34,10 @@ function sendCastle(data){
 }
 let stopWatching = () => {};
 export function studentExit(){ stopWatching();
-  pendingCastle=null;
+
   sendCastle({type:'thinkamigbob:exit'});
   castles.clear();
-  if(app!==castleOrigin)notify('exit'); }
-function watchBobiscool(identity, student) {
-  if (!identity || !student?.id) return;
-  let active = true, busy = false;
-  const same = (session) => session.ok && !session.value.teacher &&
-    session.value.student?.id === student.id && session.value.student?.classId === student.classId;
-  async function check() {
-    if (!active || busy) return;
-    if (![...castles].some(tab=>!tab.closed)) return;
-    busy = true;
-    try {
-      const result = await identity.session();
-      if (active && !same(result)) studentExit();
-    } finally { busy = false; }
-  }
-  const timer = setInterval(check, 60000);
-  stopWatching = () => {
-    active = false;
-    clearInterval(timer);
-    window.removeEventListener('focus', check);
-    window.removeEventListener('pagehide', studentExit);
-  };
-  window.addEventListener('focus', check);
-  window.addEventListener('pagehide', studentExit);
-  void (async () => {
-    const profile = await identity.studentBobNameOptions();
-    const alias = profile.ok && profile.value.profile?.bobName;
-    if (!active || typeof alias !== 'string' || !alias.trim()) return;
-    const session = await identity.session();
-    if (!active) return;
-    if (!same(session)) return studentExit();
-    sendCastle({type:'thinkamigbob:profile',bobName:alias.trim().slice(0,40)});
-  })();
-}
+  notify('exit'); }
 export function studentRedirect(redirect){
   const url = new URL(redirect, location.href);
   if (url.origin !== location.origin) return;
@@ -106,45 +73,11 @@ export function destination(identity,student){
   url.searchParams.delete('app');
   url.searchParams.delete('signedIn');
   history.replaceState(history.state,'',url);
-  const original=launched && window.opener && !window.opener.closed ? window.opener : null;
-  const otherApp=original && app!==castleOrigin;
-  if(original && app===castleOrigin) castles.add(original);
   notify('ready');
-  watchBobiscool(identity, student);
-  const dialog=popup(document.body,'Where do you want to go?',`<p role="status" style="font:18px/1.5 system-ui;margin:0 0 20px">Your THINKamigBOB dashboard is open in this tab. Keep it open to add today’s evidence.</p><div class="bob-options"><button type="button">${otherApp?'Return to my app':'Stay on dashboard'}</button><button type="button">Go to Bobiscool</button></div>`);
-  const [stay,bob]=dialog.querySelectorAll('button');
-  const status=dialog.querySelector('p');
-  dialog.onclose=()=>dialog.remove();
-  function switchTab(label){
-    const dismiss=()=>{if(document.hidden)dialog.close()};
-    document.addEventListener('visibilitychange',dismiss);
-    try{original.focus()}catch{}
-    setTimeout(()=>{
-      document.removeEventListener('visibilitychange',dismiss);
-      if(!dialog.open)return;
-      if(document.hidden || !document.hasFocus())return dialog.close();
-      status.textContent='Select the '+label+' tab at the top of your browser, or open Bobiscool in a new tab.';
-      bob.textContent='Open Bobiscool in a new tab';
-      bob.onclick=openCastle;
-    },450);
+  if(launched&&window.opener&&!window.opener.closed&&app!==castleOrigin){
+    const dialog=popup(document.body,'You’re signed in',`<p>Bobiscool is ready. You can also return to your activity.</p><div class="bob-options"><button>Return to my app</button><button>Open Bobiscool</button></div>`);
+    const [back,stay]=dialog.querySelectorAll('button');
+    back.onclick=()=>{window.opener?.focus();dialog.querySelector('p').textContent='Select the activity tab to continue.'};
+    stay.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.showModal();
   }
-  stay.onclick=()=>otherApp && !original.closed ? switchTab('original app') : dialog.close();
-  async function connect(e){
-    if(!pendingCastle || e.source!==pendingCastle || e.origin!==castleOrigin || e.data?.type!=='thinkamigbob:castleReady')return;
-    const tab=pendingCastle;
-    pendingCastle=null;
-    const session=await identity.session();
-    if(tab.closed || !session.ok || session.value.teacher || session.value.student?.id!==student.id || session.value.student?.classId!==student.classId)return;
-    castles.add(tab);
-    tab.postMessage({type:'thinkamigbob:ready'},castleOrigin);
-    window.dispatchEvent(new Event('bob-castle-connected'));
-    dialog.close();
-  }
-  function openCastle(){
-    window.addEventListener('message',connect);
-    pendingCastle=window.open(home+'#from-dashboard','_blank');
-    status.textContent=pendingCastle?'Select the Bobiscool tab to visit the castle.':'Allow pop-ups for this site and try again, or select your existing Bobiscool tab.';
-  }
-  bob.onclick=()=>original && !original.closed && app===castleOrigin ? switchTab('Bobiscool') : openCastle();
-  dialog.showModal();
 }

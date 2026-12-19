@@ -26,7 +26,6 @@ function notify(event) {
 }
 var castleOrigin = new URL(home).origin;
 var castles = /* @__PURE__ */ new Set();
-var pendingCastle = null;
 function sendCastle(data) {
   for (const tab of castles) {
     if (tab.closed) castles.delete(tab);
@@ -37,44 +36,9 @@ var stopWatching = () => {
 };
 function studentExit() {
   stopWatching();
-  pendingCastle = null;
   sendCastle({ type: "thinkamigbob:exit" });
   castles.clear();
-  if (app !== castleOrigin) notify("exit");
-}
-function watchBobiscool(identity, student) {
-  if (!identity || !student?.id) return;
-  let active = true, busy = false;
-  const same = (session2) => session2.ok && !session2.value.teacher && session2.value.student?.id === student.id && session2.value.student?.classId === student.classId;
-  async function check() {
-    if (!active || busy) return;
-    if (![...castles].some((tab) => !tab.closed)) return;
-    busy = true;
-    try {
-      const result = await identity.session();
-      if (active && !same(result)) studentExit();
-    } finally {
-      busy = false;
-    }
-  }
-  const timer = setInterval(check, 6e4);
-  stopWatching = () => {
-    active = false;
-    clearInterval(timer);
-    window.removeEventListener("focus", check);
-    window.removeEventListener("pagehide", studentExit);
-  };
-  window.addEventListener("focus", check);
-  window.addEventListener("pagehide", studentExit);
-  void (async () => {
-    const profile = await identity.studentBobNameOptions();
-    const alias = profile.ok && profile.value.profile?.bobName;
-    if (!active || typeof alias !== "string" || !alias.trim()) return;
-    const session2 = await identity.session();
-    if (!active) return;
-    if (!same(session2)) return studentExit();
-    sendCastle({ type: "thinkamigbob:profile", bobName: alias.trim().slice(0, 40) });
-  })();
+  notify("exit");
 }
 function studentRedirect(redirect) {
   const url = new URL(redirect, location.href);
@@ -117,61 +81,334 @@ function destination(identity, student) {
   url.searchParams.delete("app");
   url.searchParams.delete("signedIn");
   history.replaceState(history.state, "", url);
-  const original = launched && window.opener && !window.opener.closed ? window.opener : null;
-  const otherApp = original && app !== castleOrigin;
-  if (original && app === castleOrigin) castles.add(original);
   notify("ready");
-  watchBobiscool(identity, student);
-  const dialog = popup(document.body, "Where do you want to go?", `<p role="status" style="font:18px/1.5 system-ui;margin:0 0 20px">Your THINKamigBOB dashboard is open in this tab. Keep it open to add today\u2019s evidence.</p><div class="bob-options"><button type="button">${otherApp ? "Return to my app" : "Stay on dashboard"}</button><button type="button">Go to Bobiscool</button></div>`);
-  const [stay, bob] = dialog.querySelectorAll("button");
-  const status2 = dialog.querySelector("p");
-  dialog.onclose = () => dialog.remove();
-  function switchTab(label) {
-    const dismiss = () => {
-      if (document.hidden) dialog.close();
+  if (launched && window.opener && !window.opener.closed && app !== castleOrigin) {
+    const dialog = popup(document.body, "You\u2019re signed in", `<p>Bobiscool is ready. You can also return to your activity.</p><div class="bob-options"><button>Return to my app</button><button>Open Bobiscool</button></div>`);
+    const [back, stay] = dialog.querySelectorAll("button");
+    back.onclick = () => {
+      window.opener?.focus();
+      dialog.querySelector("p").textContent = "Select the activity tab to continue.";
     };
-    document.addEventListener("visibilitychange", dismiss);
-    try {
-      original.focus();
-    } catch {
-    }
-    setTimeout(() => {
-      document.removeEventListener("visibilitychange", dismiss);
-      if (!dialog.open) return;
-      if (document.hidden || !document.hasFocus()) return dialog.close();
-      status2.textContent = "Select the " + label + " tab at the top of your browser, or open Bobiscool in a new tab.";
-      bob.textContent = "Open Bobiscool in a new tab";
-      bob.onclick = openCastle;
-    }, 450);
+    stay.onclick = () => dialog.close();
+    dialog.onclose = () => dialog.remove();
+    dialog.showModal();
   }
-  stay.onclick = () => otherApp && !original.closed ? switchTab("original app") : dialog.close();
-  async function connect(e) {
-    if (!pendingCastle || e.source !== pendingCastle || e.origin !== castleOrigin || e.data?.type !== "thinkamigbob:castleReady") return;
-    const tab = pendingCastle;
-    pendingCastle = null;
-    const session2 = await identity.session();
-    if (tab.closed || !session2.ok || session2.value.teacher || session2.value.student?.id !== student.id || session2.value.student?.classId !== student.classId) return;
-    castles.add(tab);
-    tab.postMessage({ type: "thinkamigbob:ready" }, castleOrigin);
-    window.dispatchEvent(new Event("bob-castle-connected"));
-    dialog.close();
-  }
-  function openCastle() {
-    window.addEventListener("message", connect);
-    pendingCastle = window.open(home + "#from-dashboard", "_blank");
-    status2.textContent = pendingCastle ? "Select the Bobiscool tab to visit the castle." : "Allow pop-ups for this site and try again, or select your existing Bobiscool tab.";
-  }
-  bob.onclick = () => original && !original.closed && app === castleOrigin ? switchTab("Bobiscool") : openCastle();
-  dialog.showModal();
 }
 
-// platform/scripts/bob-studio.mjs
+// platform/scripts/class-hub.mjs
 var castle = "https://bobiscool.thinkamigbob.com";
+var current;
+function mountHub(root2, state, identity, leave) {
+  const student = root2.querySelector(".platform-student-home student-bob-studio");
+  if (!student || !state?.studentId) {
+    current?.dispose();
+    return;
+  }
+  const key2 = JSON.stringify([state.classId, state.studentId]);
+  if (current?.key === key2) {
+    current.refresh();
+    return;
+  }
+  current?.dispose();
+  const view = document.createElement("div");
+  view.innerHTML = `<style>
+ #classCastle{position:fixed;inset:0;z-index:2147483600;width:100%;height:100%;border:0;background:#102f45}
+ #hubBar{position:fixed;inset:0 0 auto;display:flex;align-items:center;gap:16px;padding:8px 14px;min-height:60px;background:#0d2846;color:#fff7d4;font:800 18px system-ui;border-bottom:3px solid #e8b64c;z-index:9999;box-sizing:border-box}
+ #hubBar button{cursor:pointer;background:#ffdc74;color:#0c2846;font:800 16px system-ui;border-radius:24px;padding:10px 16px;border:0}
+ #hubBar[hidden]{display:none!important}
+ #classCastle[inert]{visibility:hidden;pointer-events:none}
+ html.in-castle{overflow:hidden}
+ html.in-castle #platform-root{visibility:hidden}
+ html.in-tool{scroll-padding-top:82px}
+ html.in-tool #platform-root{padding-top:74px}
+ html.in-tool :is(.platform-page-heading,.platform-header,.platform-student-quest-map,.platform-student-trail-arrow,.platform-footer){display:none!important}
+ html.in-tool .platform-student-home>.hub-away{display:none!important}
+ html.in-tool .platform-student-home>.hub-focus{width:100%!important;max-width:1080px!important;margin:0 auto!important;grid-column:1/-1!important}
+ #hubWait{position:fixed;inset:0;z-index:2147483601;display:grid;place-content:center;text-align:center;background:#0d2846;color:#ffdf83;font:700 22px system-ui}
+ #hubWait[hidden]{display:none}
+ #hubWait button{background:#ffe28a;color:#0d2846;padding:14px;border:0;border-radius:24px;font:700 17px system-ui;cursor:pointer}
+ @media(max-width:520px){#hubBar{font-size:15px;gap:8px}#hubBar button{font-size:14px;padding:10px}}
+ </style><div id="hubWait"><p>Opening Bobiscool\u2026</p><button hidden>Open class tools</button></div>
+ <div id="hubBar" hidden><button type="button">\u2190 Bobiscool</button><span></span></div>
+ <iframe id="classCastle" title="Bobiscool class home" src="${castle}/?classroom=1"></iframe>`;
+  const frame = view.querySelector("iframe"), bar = view.querySelector("#hubBar"), wait = view.querySelector("#hubWait");
+  let active = "", peer, ready = false, checking = false, previous = "";
+  const control = new AbortController(), { signal } = control;
+  const send = (data) => peer?.postMessage(data, castle);
+  function tasks() {
+    const items = /* @__PURE__ */ new Map();
+    for (const el of root2.querySelectorAll(".platform-student-quest-map a[data-mission-stop]")) {
+      const id = el.dataset.missionStop, locked = el.dataset.promptLocked === "true";
+      items.set(id, { label: locked ? "Reflection" : el.querySelector("strong").textContent, locked, target: root2.querySelector(el.getAttribute("href")) });
+    }
+    items.set("lookbook", { label: "My Lookbook", target: root2.querySelector(".platform-student-later") });
+    const board = root2.querySelector("[data-student-whiteboard-launch]:not([hidden])");
+    if (board) items.set("board", { label: "Whiteboard", target: board });
+    const backup = root2.querySelector("[data-student-backup]");
+    if (backup) items.set("backup", { label: "Backup activity", target: backup });
+    items.set("more", { label: "Class tools" });
+    return items;
+  }
+  function update() {
+    if (!ready) return;
+    const list = [...tasks()].map(([id, t]) => ({ id, locked: !!t.locked }));
+    if (JSON.stringify(list) === previous) return;
+    previous = JSON.stringify(list);
+    send({ type: "hub:tasks", tasks: list });
+  }
+  function show(id, reset = true) {
+    const task = tasks().get(id);
+    active = task ? id : "";
+    const home2 = !active;
+    const summary = root2.querySelector(".platform-student-later>summary");
+    if (summary) summary.textContent = "My Lookbook";
+    document.documentElement.classList.toggle("in-castle", home2);
+    document.documentElement.classList.toggle("in-tool", !home2);
+    document.title = home2 ? "Bobiscool \xB7 THINKamigBOB" : task.label + " \xB7 Bobiscool";
+    root2.inert = home2;
+    bar.hidden = home2;
+    frame.inert = !home2;
+    wait.hidden = ready || !home2;
+    if (home2) {
+      if (ready && reset) frame.focus();
+      return;
+    }
+    bar.querySelector("span").textContent = task.label;
+    const target = task.target;
+    if (target?.tagName === "DETAILS") target.open = true;
+    for (const node of root2.querySelectorAll(".platform-student-home > *")) {
+      const focus = !!target && node.contains(target);
+      const keep = node.matches("dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]");
+      node.classList.toggle("hub-away", !!target && !focus && !keep || !target && node.matches(".platform-student-trail-stop,.platform-student-later") && ready);
+      node.classList.toggle("hub-focus", focus);
+    }
+    if (reset) {
+      window.scrollTo(0, 0);
+      bar.querySelector("button").focus({ preventScroll: true });
+    }
+  }
+  async function verify() {
+    if (checking || document.hidden) return;
+    checking = true;
+    try {
+      const auth = await identity.session();
+      if (signal.aborted) return;
+      if (!auth.ok && auth.status !== 401) return;
+      if (!auth.ok || auth.value.teacher || auth.value.student?.id !== state.studentId || auth.value.student?.classId !== state.classId) {
+        dispose();
+        location.replace(location.pathname + "?check=1#/student/entry");
+        return;
+      }
+    } finally {
+      checking = false;
+    }
+  }
+  const delayed = setTimeout(() => {
+    if (!ready) {
+      wait.querySelector("p").textContent = "The castle is taking a while.";
+      wait.querySelector("button").hidden = false;
+    }
+  }, 6500);
+  wait.querySelector("button").onclick = () => show("more");
+  bar.querySelector("button").onclick = () => {
+    if (!leave()) return;
+    if (ready) show("");
+    else location.reload();
+  };
+  root2.addEventListener("click", (e) => {
+    if (e.target.closest('[data-action="start-due-captains-log"]')) show("captains-log");
+  }, { signal });
+  window.addEventListener("message", (e) => {
+    if (e.origin !== castle || e.source !== frame.contentWindow) return;
+    if (e.data?.type === "hub:ready") {
+      peer = frame.contentWindow;
+      castles.add(peer);
+      ready = true;
+      previous = "";
+      send({ type: "thinkamigbob:ready" });
+      update();
+      wait.hidden = true;
+      identity.studentBobNameOptions().then((r) => {
+        const alias = r.ok && r.value.profile?.bobName;
+        if (!signal.aborted && typeof alias === "string" && alias.trim()) send({ type: "thinkamigbob:profile", bobName: alias.trim().slice(0, 40) });
+      }).catch(() => {
+      });
+      window.dispatchEvent(new Event("bob-castle-connected"));
+    }
+    if (!ready || e.data?.type !== "hub:open") return;
+    const id = e.data.task;
+    if (id === "exit") {
+      root2.querySelector('[data-action="sign-out"]')?.click();
+      return;
+    }
+    if (tasks().has(id)) show(id);
+  }, { signal });
+  const observer = new MutationObserver(update);
+  observer.observe(root2, { subtree: true, attributeFilter: ["hidden", "data-prompt-locked"] });
+  const poll = setInterval(verify, 6e4);
+  window.addEventListener("focus", verify, { signal });
+  document.addEventListener("visibilitychange", verify, { signal });
+  function dispose() {
+    clearInterval(poll);
+    clearTimeout(delayed);
+    observer.disconnect();
+    control.abort();
+    castles.delete(peer);
+    root2.inert = false;
+    view.remove();
+    current = null;
+    document.documentElement.classList.remove("in-castle", "in-tool");
+  }
+  current = { key: key2, dispose, refresh() {
+    update();
+    show(active, false);
+  } };
+  document.body.append(view);
+  show("");
+}
+
+// platform/scripts/bob-inbox.mjs
+var bob = "https://bobiscool.thinkamigbob.com";
+var endpoint = "/api/bob-notes";
+async function call(body) {
+  const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
+  const value = await response.json();
+  if (!response.ok) throw Error(value.setup ? "Notes are not connected yet." : response.status === 401 ? "Sign in as a student first." : response.status === 409 ? "Your sign-in changed. Reopen your messages." : "Could not connect. Please try again.");
+  return value;
+}
+window.addEventListener("message", async (event) => {
+  const { origin, source, data } = event;
+  if (origin !== bob || !castles.has(source) || !data || data.kind !== "bob-note" || !["list", "send", "seen"].includes(data.action)) return;
+  let result;
+  const studio = document.querySelector("student-bob-studio");
+  if (!studio || !studio.dataset.student || !studio.dataset.room) return;
+  try {
+    result = await call({ ...data, classroom: studio.dataset.room, expected: studio.dataset.student, staff: false });
+  } catch (e) {
+    result = { error: e.message };
+  }
+  if (castles.has(source)) source.postMessage({ kind: "bob-result", key: data.key, result }, bob);
+});
+var BobInbox = class extends HTMLElement {
+  connectedCallback() {
+    this.innerHTML = `<style>
+  bob-inbox{display:block;margin:0 0 14px}
+  bob-inbox button{font:inherit;cursor:pointer;font-weight:700;border:0;border-radius:10px;color:white;background:#104e67;padding:10px 16px}
+  bob-inbox .notice{width:100%;text-align:left;background:#fdf5df;border:2px solid #bb8a26;color:#143249;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  bob-inbox .notice i{width:13px;height:13px;border-radius:50%;background:#627687;flex-shrink:0}
+  bob-inbox .notice.urgent i{background:#cc1526;box-shadow:0 0 8px #e1202c;animation:bob-alert 1.5s infinite}
+  @keyframes bob-alert{50%{opacity:.22}}
+  @media(prefers-reduced-motion:reduce){bob-inbox .notice.urgent i{animation:none}}
+  bob-inbox dialog{margin:auto;width:min(95vw,680px);max-height:85vh;border:0;border-radius:18px;color:#102f45;background:#f4f8fa;padding:20px}
+  bob-inbox dialog::backdrop{background:#061b2ced}
+  bob-inbox article{background:white;padding:16px;border-radius:12px;margin-top:12px;overflow-wrap:anywhere;border-left:5px solid #568199}
+  bob-inbox article[data-rank="2"]{border-color:#c31824}
+  bob-inbox textarea{display:block;margin:10px 0;border:1px solid #59728a;padding:10px;font:inherit;width:100%;border-radius:8px}
+  bob-inbox header{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  bob-inbox button+button{margin-left:6px}
+  </style>
+  <button class="notice" type="button"><i></i>Student messages &amp; check-ins <span role="status"></span></button>
+  <dialog aria-label="Student inbox"><header><strong>Student inbox</strong><button type="button">Refresh</button><button type="button">Close</button></header><p role="status"></p><section></section></dialog>`;
+    const [notice, refresh, close] = this.querySelectorAll("button"), panel2 = this.querySelector("dialog"), status2 = panel2.querySelector("p"), list = panel2.querySelector("section");
+    const summary = async () => {
+      try {
+        const r = await call({ staff: true, action: "list" });
+        if (this.viewer && this.viewer !== r.viewer) panel2.close();
+        this.viewer = r.viewer;
+        notice.classList.toggle("urgent", r.urgent > 0);
+        notice.querySelector("span").textContent = [r.urgent ? r.urgent + " need help ASAP" : "", r.personal ? r.personal + " need a personal reply" : "", r.unread ? r.unread + " to review" : "All reviewed"].filter(Boolean).join(" \xB7 ");
+      } catch {
+        panel2.close();
+        notice.querySelector("span").textContent = "Inbox unavailable";
+      }
+    };
+    const show = async () => {
+      status2.textContent = "Checking messages\u2026";
+      try {
+        const { items, viewer } = await call({ staff: true, action: "list", details: true });
+        if (!panel2.open) return;
+        list.replaceChildren();
+        status2.textContent = items.length ? "Urgent notes appear first. You can reply to any note, including those Bob answered." : "No notes yet.";
+        for (const item of items) {
+          const card = document.createElement("article");
+          card.dataset.rank = item.reviewed ? 0 : item.priority;
+          const add = (tag, text) => {
+            const e = document.createElement(tag);
+            e.textContent = text;
+            card.append(e);
+            return e;
+          };
+          add("strong", item.label + " \xB7 " + (item.reviewed ? "Reviewed" : ["Routine", "Personal reply", "ASAP"][item.priority]));
+          add("p", new Date(item.at).toLocaleString() + (item.mood ? " \xB7 " + item.mood : ""));
+          if (item.text) add("p", item.text);
+          for (const r of item.replies) add("p", (r.bob ? "Bob (automatic)" : "Teacher") + " \xB7 " + new Date(r.at).toLocaleString() + " \u2014 " + r.text);
+          if (!item.priority && !item.replies.length) add("small", "Bob will respond one hour after submission unless you reply first.");
+          const box = add("textarea", "");
+          box.maxLength = 400;
+          box.placeholder = "Write a private reply";
+          box.setAttribute("aria-label", "Reply to " + item.label);
+          const feedback = add("p", "");
+          feedback.role = "status";
+          for (const action of item.reviewed ? ["reply"] : ["reply", "review"]) {
+            const button = add("button", action === "reply" ? "Send reply" : "Mark reviewed");
+            button.type = "button";
+            button.onclick = async () => {
+              if (action === "reply" && !box.value.trim()) {
+                box.focus();
+                return;
+              }
+              const buttons = card.querySelectorAll("button");
+              buttons.forEach((b) => b.disabled = true);
+              try {
+                await call({ staff: true, viewer, action, id: item.id, text: box.value });
+                if (action === "reply") {
+                  add("p", "Teacher \u2014 " + box.value);
+                  box.value = "";
+                }
+                feedback.textContent = action === "reply" ? "Reply sent" : "Reviewed";
+                card.dataset.rank = 0;
+                card.querySelector("strong").textContent = item.label + " \xB7 Reviewed";
+                card.querySelector("small")?.remove();
+                buttons[1]?.remove();
+                summary();
+              } catch {
+                feedback.textContent = "Could not save. Please retry.";
+              } finally {
+                buttons.forEach((b) => b.disabled = false);
+              }
+            };
+          }
+          list.append(card);
+        }
+      } catch {
+        status2.textContent = "Could not load messages. Try again.";
+      }
+    };
+    notice.onclick = () => {
+      panel2.showModal();
+      show();
+    };
+    close.onclick = () => panel2.close();
+    panel2.onclose = () => list.replaceChildren();
+    refresh.onclick = () => {
+      if (!Array.from(list.querySelectorAll("textarea")).some((t) => t.value) || confirm("Discard draft replies and refresh?")) show();
+    };
+    summary();
+    this.timer = setInterval(summary, 15e3);
+  }
+  disconnectedCallback() {
+    clearInterval(this.timer);
+  }
+};
+if (!customElements.get("bob-inbox")) customElements.define("bob-inbox", BobInbox);
+
+// platform/scripts/bob-studio.mjs
+var castle2 = "https://bobiscool.thinkamigbob.com";
 function forward(look, ticket) {
-  for (const tab of castles) if (!tab.closed) tab.postMessage({ type: "thinkamigbob:outfit", look, ticket }, castle);
+  for (const tab of castles) if (!tab.closed) tab.postMessage({ type: "thinkamigbob:outfit", look, ticket }, castle2);
 }
 var initial = { grade: 3, gear: [], body: "Original", trim: "Original", glitter: "Off", mood: -1, attitude: 1, paused: false };
-var base = castle + "/bob-studio/index.html";
+var base = castle2 + "/bob-studio/index.html";
 var BobStudio = class extends HTMLElement {
   disconnectedCallback() {
     this.abort?.abort();
@@ -190,17 +427,17 @@ var BobStudio = class extends HTMLElement {
    <iframe title="Customize Bob" style="display:block;width:100%;height:80dvh;border:0"></iframe></dialog>`;
     const [badge, editor] = this.querySelectorAll("iframe"), [open, close] = this.querySelectorAll("button");
     const note = this.querySelector("[role=status]"), dialog = this.querySelector("dialog");
-    let current, ticket, busy = false;
-    const post = (frame, data) => frame.contentWindow?.postMessage(data, castle);
+    let current2, ticket, busy = false;
+    const post = (frame, data) => frame.contentWindow?.postMessage(data, castle2);
     function update() {
       if (!badge.hasAttribute("src")) badge.src = base + "?badge";
       badge.hidden = false;
-      post(badge, { type: "look", look: current.look });
+      post(badge, { type: "look", look: current2.look });
       ticket = crypto.randomUUID();
-      forward(current.look, ticket);
+      forward(current2.look, ticket);
     }
     window.addEventListener("bob-castle-connected", () => {
-      if (current) forward(current.look, ticket);
+      if (current2) forward(current2.look, ticket);
     }, { signal });
     async function load() {
       open.disabled = true;
@@ -209,12 +446,12 @@ var BobStudio = class extends HTMLElement {
         if (!r.ok) throw Error();
         const result = await r.json();
         if (signal.aborted) return;
-        current = { look: result.look || { ...initial, grade: result.grade, attitude: result.grade - 2 }, rev: result.rev };
+        current2 = { look: result.look || { ...initial, grade: result.grade, attitude: result.grade - 2 }, rev: result.rev };
         update();
         open.textContent = "Customize Bob";
         note.textContent = result.rev ? "My Bob" : "Choose a look for Bob.";
       } catch {
-        current = null;
+        current2 = null;
         badge.hidden = true;
         forward(null);
         dialog.close();
@@ -226,41 +463,54 @@ var BobStudio = class extends HTMLElement {
     }
     open.onclick = () => {
       if (busy) return;
-      if (!current) return load();
+      if (!current2) return load();
       editor.src = base;
       dialog.showModal();
     };
-    close.onclick = () => dialog.close();
+    let ready = false;
+    function finish() {
+      if (!ready) return dialog.close();
+      post(editor, { type: "finish" });
+    }
+    close.onclick = finish;
     dialog.oncancel = (e) => {
-      if (busy) e.preventDefault();
+      e.preventDefault();
+      finish();
     };
-    dialog.onclose = () => editor.removeAttribute("src");
+    dialog.onclose = () => {
+      ready = false;
+      editor.removeAttribute("src");
+    };
     window.addEventListener("pointermove", (e) => {
-      if (!current || dialog.open || current.look.paused) return;
+      if (!current2 || dialog.open || current2.look.paused) return;
       const r = badge.getBoundingClientRect();
       post(badge, { type: "aim", clientX: e.clientX - r.left, clientY: e.clientY - r.top });
     }, { signal });
     window.addEventListener("message", async (e) => {
-      const remote = e.origin === castle && castles.has(e.source) && e.data?.type === "thinkamigbob:save";
-      if (!current) return;
+      const remote = e.origin === castle2 && castles.has(e.source) && e.data?.type === "thinkamigbob:save";
+      if (!current2) return;
       const fail = (message) => {
-        if (remote) e.source.postMessage({ type: "thinkamigbob:saveResult", request: e.data.request, message }, castle);
+        if (remote) e.source.postMessage({ type: "thinkamigbob:saveResult", request: e.data.request, message }, castle2);
         else post(editor, { type: "error", message });
       };
       if (remote) {
         if (!ticket || ticket !== e.data.ticket) return fail("Bob changed. Close and reopen Bob Studio.");
         if (busy || dialog.open) return fail("Finish editing on your dashboard first.");
       } else {
-        if (e.origin !== castle) return;
+        if (e.origin !== castle2) return;
         const frame = e.source === badge.contentWindow ? badge : e.source === editor.contentWindow ? editor : null;
         if (!frame) return;
-        if (e.data?.type === "ready") post(frame, { type: "look", look: current.look });
+        if (e.data?.type === "ready") {
+          if (frame === editor) ready = true;
+          post(frame, { type: "look", look: current2.look, autosave: true });
+        }
+        if (frame === editor && !busy && e.data?.type === "close") return dialog.close();
         if (frame !== editor || !dialog.open || busy || e.data?.type !== "save") return;
       }
-      busy = close.disabled = true;
+      busy = true;
       try {
         const look = e.data.look;
-        const r = await fetch("/api/bob-studio", { method: "PUT", headers, signal, body: JSON.stringify({ look, rev: current.rev }) });
+        const r = await fetch("/api/bob-studio", { method: "PUT", headers, signal: AbortSignal.any([signal, AbortSignal.timeout(1e4)]), body: JSON.stringify({ look, rev: current2.rev }) });
         if (signal.aborted) return;
         if ([401, 403, 409].includes(r.status)) {
           fail(r.status === 409 ? "Bob changed. Close and reopen Bob Studio." : "Please sign in again.");
@@ -272,9 +522,10 @@ var BobStudio = class extends HTMLElement {
         if (!r.ok) throw Error();
         const { rev } = await r.json();
         if (signal.aborted) return;
-        current = { look, rev };
+        current2 = { look, rev };
         update();
-        if (remote) e.source.postMessage({ type: "thinkamigbob:saveResult", request: e.data.request }, castle);
+        if (remote) e.source.postMessage({ type: "thinkamigbob:saveResult", request: e.data.request }, castle2);
+        else if (e.data.automatic) post(editor, { type: "saved" });
         else dialog.close();
         note.textContent = "Your Bob is saved!";
       } catch {
@@ -1149,7 +1400,7 @@ async function openGoogleAssignmentPreview(host, { classId, fileId }) {
   let observer;
   let refreshing = false;
   let refreshTimer;
-  const endpoint = (fields = {}) => `/api/evidence/google/v1/assignment-preview?${new URLSearchParams({ classId, fileId, ...fields })}`;
+  const endpoint2 = (fields = {}) => `/api/evidence/google/v1/assignment-preview?${new URLSearchParams({ classId, fileId, ...fields })}`;
   function mediaCard(index, label) {
     const button = document.createElement("button");
     button.type = "button";
@@ -1166,7 +1417,7 @@ async function openGoogleAssignmentPreview(host, { classId, fileId }) {
     return button;
   }
   async function showPdf() {
-    const response = await fetch(endpoint({ view: "pdf" }), { signal });
+    const response = await fetch(endpoint2({ view: "pdf" }), { signal });
     if (!response.ok) throw new Error("Google couldn\u2019t export this document. Open it in Google to review it.");
     const bytes = await response.arrayBuffer();
     const pdfPath = new URL("../assets/vendor/pdfjs/pdf.min.mjs", new URL("./scripts/", document.baseURI));
@@ -1224,7 +1475,7 @@ async function openGoogleAssignmentPreview(host, { classId, fileId }) {
     refreshing = true;
     if (!version) status2.textContent = "Loading the latest saved work\u2026";
     try {
-      const res = await fetch(endpoint({ ...version ? { knownVersion: version } : {} }), { signal });
+      const res = await fetch(endpoint2({ ...version ? { knownVersion: version } : {} }), { signal });
       const manifest = await res.json();
       if (!res.ok) throw new Error(manifest.error === "connect-teacher-drive" || manifest.error === "google-file-permission-required" ? "Connect your teacher\u2019s Google Drive and give THINKamigBOB access to this file, or use Open in Google." : "Google previews are unavailable. Open the assignment in Google to review it.");
       if (signal.aborted || manifest.unchanged) return;
@@ -1238,7 +1489,7 @@ async function openGoogleAssignmentPreview(host, { classId, fileId }) {
         const image = document.createElement("img");
         image.alt = `Preview of slide ${index + 1}`;
         image.loading = "lazy";
-        image.src = endpoint({ view: "thumbnail", page, version: manifest.version });
+        image.src = endpoint2({ view: "thumbnail", page, version: manifest.version });
         image.addEventListener("error", () => {
           if (!signal.aborted) status2.textContent = "Some slide previews couldn\u2019t load. Use Open in Google to view the file.";
         }, { signal });
@@ -2168,9 +2419,9 @@ function createSessionStore(storage) {
       return write({ ...EMPTY_STATE, pendingClassId: cleanId(classId) });
     },
     selectStudent(studentId) {
-      const current = read();
-      if (!current.pendingClassId) return current;
-      return write({ ...current, pendingStudentId: cleanId(studentId) });
+      const current2 = read();
+      if (!current2.pendingClassId) return current2;
+      return write({ ...current2, pendingStudentId: cleanId(studentId) });
     },
     signInTeacher(teacherId) {
       return write({ ...EMPTY_STATE, role: PLATFORM_ROLES.TEACHER, teacherId: cleanId(teacherId) });
@@ -2462,21 +2713,21 @@ function createLessonTimer({ storage, now = () => Date.now() } = {}) {
     return sanitizeState2(memoryState);
   }
   function read() {
-    const current = storedState();
-    if (current.status !== LESSON_TIMER_STATES.RUNNING || current.endsAt === null) return current;
-    const remainingSeconds = Math.max(0, Math.ceil((current.endsAt - now()) / 1e3));
+    const current2 = storedState();
+    if (current2.status !== LESSON_TIMER_STATES.RUNNING || current2.endsAt === null) return current2;
+    const remainingSeconds = Math.max(0, Math.ceil((current2.endsAt - now()) / 1e3));
     if (remainingSeconds > MAX_LESSON_SECONDS) {
-      return persist(createReadyState(current.durationSeconds));
+      return persist(createReadyState(current2.durationSeconds));
     }
     if (remainingSeconds === 0) {
       return persist({
-        ...current,
+        ...current2,
         status: LESSON_TIMER_STATES.COMPLETE,
         remainingSeconds: 0,
         endsAt: null
       });
     }
-    return { ...current, remainingSeconds };
+    return { ...current2, remainingSeconds };
   }
   return Object.freeze({
     read,
@@ -2489,9 +2740,9 @@ function createLessonTimer({ storage, now = () => Date.now() } = {}) {
       return { ok: true, state: persist(createReadyState(durationSeconds)) };
     },
     start() {
-      const current = read();
-      if (current.status !== LESSON_TIMER_STATES.READY || current.remainingSeconds <= 0) return current;
-      return persist({ ...current, status: LESSON_TIMER_STATES.RUNNING, endsAt: now() + current.remainingSeconds * 1e3 });
+      const current2 = read();
+      if (current2.status !== LESSON_TIMER_STATES.READY || current2.remainingSeconds <= 0) return current2;
+      return persist({ ...current2, status: LESSON_TIMER_STATES.RUNNING, endsAt: now() + current2.remainingSeconds * 1e3 });
     },
     startScheduled(durationMinutes, remainingSeconds) {
       const duration = Number(durationMinutes);
@@ -2507,51 +2758,51 @@ function createLessonTimer({ storage, now = () => Date.now() } = {}) {
       return { ok: true, state };
     },
     pause() {
-      const current = read();
-      if (current.status !== LESSON_TIMER_STATES.RUNNING) return current;
-      return persist({ ...current, status: LESSON_TIMER_STATES.PAUSED, endsAt: null });
+      const current2 = read();
+      if (current2.status !== LESSON_TIMER_STATES.RUNNING) return current2;
+      return persist({ ...current2, status: LESSON_TIMER_STATES.PAUSED, endsAt: null });
     },
     resume() {
-      const current = read();
-      if (current.status !== LESSON_TIMER_STATES.PAUSED || current.remainingSeconds <= 0) return current;
-      return persist({ ...current, status: LESSON_TIMER_STATES.RUNNING, endsAt: now() + current.remainingSeconds * 1e3 });
+      const current2 = read();
+      if (current2.status !== LESSON_TIMER_STATES.PAUSED || current2.remainingSeconds <= 0) return current2;
+      return persist({ ...current2, status: LESSON_TIMER_STATES.RUNNING, endsAt: now() + current2.remainingSeconds * 1e3 });
     },
     addMinute() {
-      const current = read();
-      const adjustable = current.status === LESSON_TIMER_STATES.RUNNING || current.status === LESSON_TIMER_STATES.PAUSED;
-      if (!adjustable || current.remainingSeconds > MAX_LESSON_SECONDS - LESSON_TIMER_ADJUSTMENT_SECONDS) return current;
+      const current2 = read();
+      const adjustable = current2.status === LESSON_TIMER_STATES.RUNNING || current2.status === LESSON_TIMER_STATES.PAUSED;
+      if (!adjustable || current2.remainingSeconds > MAX_LESSON_SECONDS - LESSON_TIMER_ADJUSTMENT_SECONDS) return current2;
       return persist({
-        ...current,
-        remainingSeconds: current.remainingSeconds + LESSON_TIMER_ADJUSTMENT_SECONDS,
-        endsAt: current.status === LESSON_TIMER_STATES.RUNNING ? current.endsAt + LESSON_TIMER_ADJUSTMENT_SECONDS * 1e3 : null
+        ...current2,
+        remainingSeconds: current2.remainingSeconds + LESSON_TIMER_ADJUSTMENT_SECONDS,
+        endsAt: current2.status === LESSON_TIMER_STATES.RUNNING ? current2.endsAt + LESSON_TIMER_ADJUSTMENT_SECONDS * 1e3 : null
       });
     },
     subtractMinute() {
-      const current = read();
-      const adjustable = current.status === LESSON_TIMER_STATES.RUNNING || current.status === LESSON_TIMER_STATES.PAUSED;
-      if (!adjustable) return current;
-      if (current.remainingSeconds <= LESSON_TIMER_ADJUSTMENT_SECONDS) {
+      const current2 = read();
+      const adjustable = current2.status === LESSON_TIMER_STATES.RUNNING || current2.status === LESSON_TIMER_STATES.PAUSED;
+      if (!adjustable) return current2;
+      if (current2.remainingSeconds <= LESSON_TIMER_ADJUSTMENT_SECONDS) {
         return persist({
-          ...current,
+          ...current2,
           status: LESSON_TIMER_STATES.COMPLETE,
           remainingSeconds: 0,
           endsAt: null
         });
       }
       return persist({
-        ...current,
-        remainingSeconds: current.remainingSeconds - LESSON_TIMER_ADJUSTMENT_SECONDS,
-        endsAt: current.status === LESSON_TIMER_STATES.RUNNING ? current.endsAt - LESSON_TIMER_ADJUSTMENT_SECONDS * 1e3 : null
+        ...current2,
+        remainingSeconds: current2.remainingSeconds - LESSON_TIMER_ADJUSTMENT_SECONDS,
+        endsAt: current2.status === LESSON_TIMER_STATES.RUNNING ? current2.endsAt - LESSON_TIMER_ADJUSTMENT_SECONDS * 1e3 : null
       });
     },
     reset() {
-      const current = read();
-      return persist(createReadyState(current.durationSeconds));
+      const current2 = read();
+      return persist(createReadyState(current2.durationSeconds));
     },
     end() {
-      const current = read();
-      if (current.status === LESSON_TIMER_STATES.COMPLETE) return current;
-      return persist({ ...current, status: LESSON_TIMER_STATES.COMPLETE, remainingSeconds: 0, endsAt: null });
+      const current2 = read();
+      if (current2.status === LESSON_TIMER_STATES.COMPLETE) return current2;
+      return persist({ ...current2, status: LESSON_TIMER_STATES.COMPLETE, remainingSeconds: 0, endsAt: null });
     },
     clear() {
       memoryState = createReadyState();
@@ -2970,22 +3221,22 @@ function createTodaysMissionStore({ storage } = {}) {
   return Object.freeze({
     read,
     save({ title: title2, focus, builder, workshop } = {}) {
-      const current = read();
+      const current2 = read();
       const cleanTitle = normalizeText(title2);
       const cleanFocus = normalizeText(focus);
-      if (!cleanTitle) return { ok: false, reason: "missing-title", state: current };
+      if (!cleanTitle) return { ok: false, reason: "missing-title", state: current2 };
       if (cleanTitle.length > TODAYS_MISSION_TITLE_MAX_CHARACTERS) {
-        return { ok: false, reason: "title-too-long", state: current };
+        return { ok: false, reason: "title-too-long", state: current2 };
       }
-      if (!cleanFocus) return { ok: false, reason: "missing-focus", state: current };
+      if (!cleanFocus) return { ok: false, reason: "missing-focus", state: current2 };
       if (cleanFocus.length > TODAYS_MISSION_FOCUS_MAX_CHARACTERS) {
-        return { ok: false, reason: "focus-too-long", state: current };
+        return { ok: false, reason: "focus-too-long", state: current2 };
       }
       if (!VALID_AVAILABILITY.has(builder)) {
-        return { ok: false, reason: "missing-builder", state: current };
+        return { ok: false, reason: "missing-builder", state: current2 };
       }
       if (!VALID_AVAILABILITY.has(workshop)) {
-        return { ok: false, reason: "missing-workshop", state: current };
+        return { ok: false, reason: "missing-workshop", state: current2 };
       }
       return {
         ok: true,
@@ -3428,43 +3679,43 @@ function createEvidenceGovernanceSimulation({ storage, now = () => (/* @__PURE__
   return Object.freeze({
     read,
     submit({ evidenceId, evidenceLabel, reason, exportOffered } = {}) {
-      const current = read();
-      if (current.status === GOVERNANCE_SIMULATION_STATUS.PENDING_ADMIN) return { ok: false, reason: "request-pending" };
+      const current2 = read();
+      if (current2.status === GOVERNANCE_SIMULATION_STATUS.PENDING_ADMIN) return { ok: false, reason: "request-pending" };
       if (!clean(evidenceId) || !clean(evidenceLabel)) return { ok: false, reason: "evidence-required" };
       if (!clean(reason)) return { ok: false, reason: "reason-required" };
       if (exportOffered !== true) return { ok: false, reason: "export-required" };
       const request = { id: `simulation-${Date.now()}`, evidenceId: clean(evidenceId), evidenceLabel: clean(evidenceLabel), reason: clean(reason), exportOffered: true };
-      const state = { version: 1, status: GOVERNANCE_SIMULATION_STATUS.PENDING_ADMIN, request, audit: [...current.audit, event("REQUEST_SUBMITTED", "Teacher requested administrator review; export was offered.")] };
+      const state = { version: 1, status: GOVERNANCE_SIMULATION_STATUS.PENDING_ADMIN, request, audit: [...current2.audit, event("REQUEST_SUBMITTED", "Teacher requested administrator review; export was offered.")] };
       if (!persist(state)) return { ok: false, reason: "storage-unavailable" };
       return { ok: true, value: read() };
     },
     decide({ decision, reviewer, note } = {}) {
-      const current = read();
-      if (current.status !== GOVERNANCE_SIMULATION_STATUS.PENDING_ADMIN) return { ok: false, reason: "no-pending-request" };
+      const current2 = read();
+      if (current2.status !== GOVERNANCE_SIMULATION_STATUS.PENDING_ADMIN) return { ok: false, reason: "no-pending-request" };
       if (!clean(reviewer)) return { ok: false, reason: "reviewer-required" };
       if (!clean(note)) return { ok: false, reason: "note-required" };
       if (!["approve", "reject"].includes(decision)) return { ok: false, reason: "decision-required" };
       const approved = decision === "approve";
       const state = {
-        ...current,
+        ...current2,
         status: approved ? GOVERNANCE_SIMULATION_STATUS.APPROVED_FOR_TRASH : GOVERNANCE_SIMULATION_STATUS.REJECTED,
-        request: { ...current.request, reviewer: clean(reviewer, 80), reviewNote: clean(note) },
-        audit: [...current.audit, event(approved ? "ADMIN_APPROVED" : "ADMIN_REJECTED", approved ? "Approved for a recoverable-trash simulation only." : "Request rejected; evidence remains unchanged.")]
+        request: { ...current2.request, reviewer: clean(reviewer, 80), reviewNote: clean(note) },
+        audit: [...current2.audit, event(approved ? "ADMIN_APPROVED" : "ADMIN_REJECTED", approved ? "Approved for a recoverable-trash simulation only." : "Request rejected; evidence remains unchanged.")]
       };
       if (!persist(state)) return { ok: false, reason: "storage-unavailable" };
       return { ok: true, value: read() };
     },
     cancel() {
-      const current = read();
-      if (current.status !== GOVERNANCE_SIMULATION_STATUS.PENDING_ADMIN) return { ok: false, reason: "no-pending-request" };
-      const state = { ...current, status: GOVERNANCE_SIMULATION_STATUS.CANCELED, audit: [...current.audit, event("REQUEST_CANCELED", "Teacher canceled the request; evidence remains unchanged.")] };
+      const current2 = read();
+      if (current2.status !== GOVERNANCE_SIMULATION_STATUS.PENDING_ADMIN) return { ok: false, reason: "no-pending-request" };
+      const state = { ...current2, status: GOVERNANCE_SIMULATION_STATUS.CANCELED, audit: [...current2.audit, event("REQUEST_CANCELED", "Teacher canceled the request; evidence remains unchanged.")] };
       if (!persist(state)) return { ok: false, reason: "storage-unavailable" };
       return { ok: true, value: read() };
     },
     reset() {
-      const current = read();
-      if (!FINAL_STATUSES.has(current.status)) return { ok: false, reason: "simulation-not-finished" };
-      const state = { ...emptyState3(), audit: [...current.audit, event("SIMULATION_RESET", "Ready for another fictional governance request.")] };
+      const current2 = read();
+      if (!FINAL_STATUSES.has(current2.status)) return { ok: false, reason: "simulation-not-finished" };
+      const state = { ...emptyState3(), audit: [...current2.audit, event("SIMULATION_RESET", "Ready for another fictional governance request.")] };
       if (!persist(state)) return { ok: false, reason: "storage-unavailable" };
       return { ok: true, value: read() };
     }
@@ -3682,9 +3933,9 @@ async function requestJson2(fetchImpl, url, options = {}) {
   return { ok: true, status: response.status, ...payload };
 }
 function createClassroomLessonClient({ serviceOrigin = "", fetchImpl = fetch } = {}) {
-  const endpoint = `${String(serviceOrigin).replace(/\/$/, "")}/api/classrooms/v1/lesson-steps`;
-  const workspace = endpoint.replace(/lesson-steps$/, "mission-workspace");
-  const media = endpoint.replace(/lesson-steps$/, "evidence-media");
+  const endpoint2 = `${String(serviceOrigin).replace(/\/$/, "")}/api/classrooms/v1/lesson-steps`;
+  const workspace = endpoint2.replace(/lesson-steps$/, "mission-workspace");
+  const media = endpoint2.replace(/lesson-steps$/, "evidence-media");
   return Object.freeze({
     evidenceMediaUrl(id, scope = {}) {
       return `${media}?${new URLSearchParams({ id, ...scope })}`;
@@ -3700,8 +3951,8 @@ function createClassroomLessonClient({ serviceOrigin = "", fetchImpl = fetch } =
       return requestJson2(fetchImpl, `${workspace}?${new URLSearchParams(query)}`).catch(() => ({ ok: false }));
     },
     saveWorkspace(value) {
-      const endpoint2 = value.kind === "whiteboard-assignments" ? `${workspace}?kind=whiteboard-assignments` : workspace;
-      return requestJson2(fetchImpl, endpoint2, {
+      const endpoint3 = value.kind === "whiteboard-assignments" ? `${workspace}?kind=whiteboard-assignments` : workspace;
+      return requestJson2(fetchImpl, endpoint3, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(value),
@@ -3709,17 +3960,17 @@ function createClassroomLessonClient({ serviceOrigin = "", fetchImpl = fetch } =
       }).catch(() => ({ ok: false }));
     },
     saveStep({ classId, step: step2 }) {
-      return requestJson2(fetchImpl, endpoint, {
+      return requestJson2(fetchImpl, endpoint2, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ classId, step: step2 })
       });
     },
     teacherSteps(classId) {
-      return requestJson2(fetchImpl, `${endpoint}?classId=${encodeURIComponent(classId)}`);
+      return requestJson2(fetchImpl, `${endpoint2}?classId=${encodeURIComponent(classId)}`);
     },
     studentSteps() {
-      return requestJson2(fetchImpl, endpoint);
+      return requestJson2(fetchImpl, endpoint2);
     }
   });
 }
@@ -4021,8 +4272,8 @@ function createClassSetupProfiles({ storage, classIds = [] } = {}) {
       if (!source) return state;
       const profiles = { ...state.profiles };
       targetIds.filter((id) => allowed2.has(id) && id !== sourceId).forEach((id) => {
-        const current = profiles[id] ?? {};
-        profiles[id] = { ...current, ...components.timer ? { schedule: source.schedule } : {}, ...components.memo ? { memo: source.memo } : {} };
+        const current2 = profiles[id] ?? {};
+        profiles[id] = { ...current2, ...components.timer ? { schedule: source.schedule } : {}, ...components.memo ? { memo: source.memo } : {} };
       });
       return write({ ...state, profiles });
     }
@@ -4095,8 +4346,8 @@ function createClassResourceSharing({ storage, now = () => Date.now() }) {
   const prepare = (classId, input) => {
     const resource = { ...normalizeResource(input), id: String(input?.id || `resource-${now()}`) };
     if (!classId || !resource.title || !resource.url || !safeUrl(resource.url)) return { ok: false, reason: "missing-resource" };
-    const current = classState(classId);
-    const saved = [resource, ...current.saved.filter((item) => item.id !== resource.id)].slice(0, 12);
+    const current2 = classState(classId);
+    const saved = [resource, ...current2.saved.filter((item) => item.id !== resource.id)].slice(0, 12);
     update(classId, { prepared: resource, saved });
     return { ok: true, resource };
   };
@@ -4105,10 +4356,10 @@ function createClassResourceSharing({ storage, now = () => Date.now() }) {
     return update(classId, { ...extra, audienceRows, slotCount: primary.slotCount, activeResources: primary.resources, active: primary.resources[0] ?? null });
   };
   const pushResource = (classId, resource, slot = "auto", rowId = "whole-class") => {
-    const current = classState(classId);
+    const current2 = classState(classId);
     if (!resource) return { ok: false, reason: "missing-resource" };
-    const rowIndex = Math.max(0, current.audienceRows.findIndex((row2) => row2.id === rowId));
-    const row = current.audienceRows[rowIndex];
+    const rowIndex = Math.max(0, current2.audienceRows.findIndex((row2) => row2.id === rowId));
+    const row = current2.audienceRows[rowIndex];
     const activeResources = [...row.resources];
     let index = slot === "auto" ? activeResources.length : Number(slot);
     if (!Number.isInteger(index) || index < 0 || index >= row.slotCount) index = activeResources.length;
@@ -4116,8 +4367,8 @@ function createClassResourceSharing({ storage, now = () => Date.now() }) {
     const active = { ...resource, sharedAt: now() };
     activeResources[index] = active;
     const compact = activeResources.filter(Boolean);
-    const audienceRows = current.audienceRows.map((item, itemIndex) => itemIndex === rowIndex ? { ...item, resources: compact } : item);
-    updateAudienceRows(classId, audienceRows, { history: [active, ...current.history].slice(0, 20) });
+    const audienceRows = current2.audienceRows.map((item, itemIndex) => itemIndex === rowIndex ? { ...item, resources: compact } : item);
+    updateAudienceRows(classId, audienceRows, { history: [active, ...current2.history].slice(0, 20) });
     return { ok: true, resource: active };
   };
   const push = (classId, slot = "auto", rowId = "whole-class") => pushResource(classId, classState(classId).prepared, slot, rowId);
@@ -4125,72 +4376,72 @@ function createClassResourceSharing({ storage, now = () => Date.now() }) {
   const replaceActive = (classId, resources = []) => {
     const normalized = resources.map((resource, index) => ({ ...normalizeResource(resource), id: String(resource?.id || `resource-${now()}-${index}`), sharedAt: resource?.sharedAt || now() }));
     if (!classId || normalized.some((resource) => !resource.title || !safeUrl(resource.url))) return { ok: false, reason: "missing-resource" };
-    const current = classState(classId);
-    const audienceRows = current.audienceRows.map((row, index) => index === 0 ? { ...row, slotCount: Math.max(row.slotCount, normalized.length), resources: normalized } : row);
-    updateAudienceRows(classId, audienceRows, { history: [...normalized, ...current.history].slice(0, 20) });
+    const current2 = classState(classId);
+    const audienceRows = current2.audienceRows.map((row, index) => index === 0 ? { ...row, slotCount: Math.max(row.slotCount, normalized.length), resources: normalized } : row);
+    updateAudienceRows(classId, audienceRows, { history: [...normalized, ...current2.history].slice(0, 20) });
     return { ok: true, resources: normalized };
   };
   const addSlot = (classId, rowId = "whole-class") => {
     if (!classId) return { ok: false, reason: "missing-class" };
-    const current = classState(classId);
-    const rowIndex = Math.max(0, current.audienceRows.findIndex((row) => row.id === rowId));
-    const slotCount = current.audienceRows[rowIndex].slotCount + 1;
-    const audienceRows = current.audienceRows.map((row, index) => index === rowIndex ? { ...row, slotCount } : row);
+    const current2 = classState(classId);
+    const rowIndex = Math.max(0, current2.audienceRows.findIndex((row) => row.id === rowId));
+    const slotCount = current2.audienceRows[rowIndex].slotCount + 1;
+    const audienceRows = current2.audienceRows.map((row, index) => index === rowIndex ? { ...row, slotCount } : row);
     updateAudienceRows(classId, audienceRows);
     return { ok: true, slotCount };
   };
   const removeSlot = (classId, rowId = "whole-class") => {
     if (!classId) return { ok: false, reason: "missing-class" };
-    const current = classState(classId);
-    const rowIndex = Math.max(0, current.audienceRows.findIndex((row2) => row2.id === rowId));
-    const row = current.audienceRows[rowIndex];
+    const current2 = classState(classId);
+    const rowIndex = Math.max(0, current2.audienceRows.findIndex((row2) => row2.id === rowId));
+    const row = current2.audienceRows[rowIndex];
     if (row.slotCount <= 1) return { ok: false, reason: "last-slot" };
     if (row.resources.length >= row.slotCount) return { ok: false, reason: "slot-in-use" };
     const slotCount = row.slotCount - 1;
-    const audienceRows = current.audienceRows.map((item, index) => index === rowIndex ? { ...item, slotCount } : item);
+    const audienceRows = current2.audienceRows.map((item, index) => index === rowIndex ? { ...item, slotCount } : item);
     updateAudienceRows(classId, audienceRows);
     return { ok: true, slotCount };
   };
   const stop = (classId, index = null, rowId = "whole-class") => {
-    const current = classState(classId);
-    const rowIndex = Math.max(0, current.audienceRows.findIndex((row) => row.id === rowId));
-    const resources = index === null ? [] : current.audienceRows[rowIndex].resources.filter((_, itemIndex) => itemIndex !== Number(index));
-    const audienceRows = current.audienceRows.map((row, itemIndex) => itemIndex === rowIndex ? { ...row, resources } : row);
+    const current2 = classState(classId);
+    const rowIndex = Math.max(0, current2.audienceRows.findIndex((row) => row.id === rowId));
+    const resources = index === null ? [] : current2.audienceRows[rowIndex].resources.filter((_, itemIndex) => itemIndex !== Number(index));
+    const audienceRows = current2.audienceRows.map((row, itemIndex) => itemIndex === rowIndex ? { ...row, resources } : row);
     return updateAudienceRows(classId, audienceRows);
   };
   const addAudienceRow = (classId) => {
-    const current = classState(classId);
-    const row = normalizeAudienceRow({ id: `audience-${now()}`, audienceType: "students", audienceLabel: "Select students" }, [], 4, current.audienceRows.length);
-    updateAudienceRows(classId, [...current.audienceRows, row]);
+    const current2 = classState(classId);
+    const row = normalizeAudienceRow({ id: `audience-${now()}`, audienceType: "students", audienceLabel: "Select students" }, [], 4, current2.audienceRows.length);
+    updateAudienceRows(classId, [...current2.audienceRows, row]);
     return row;
   };
   const removeAudienceRow = (classId, rowId) => {
-    const current = classState(classId);
+    const current2 = classState(classId);
     if (rowId === "whole-class") return { ok: false, reason: "whole-class" };
-    return updateAudienceRows(classId, current.audienceRows.filter((row) => row.id !== rowId));
+    return updateAudienceRows(classId, current2.audienceRows.filter((row) => row.id !== rowId));
   };
   const updateAudience = (classId, rowId, patch = {}) => {
-    const current = classState(classId);
-    const audienceRows = current.audienceRows.map((row) => row.id === rowId ? normalizeAudienceRow({ ...row, ...patch }, [], row.slotCount) : row);
+    const current2 = classState(classId);
+    const audienceRows = current2.audienceRows.map((row) => row.id === rowId ? normalizeAudienceRow({ ...row, ...patch }, [], row.slotCount) : row);
     return updateAudienceRows(classId, audienceRows);
   };
   const configureAssignment = (classId, assignmentMode, exceptionsEnabled = false) => {
     const allowed2 = ["whole-class", "students", "teacher-group", "random-group"];
     const mode = allowed2.includes(assignmentMode) ? assignmentMode : "whole-class";
-    const current = classState(classId);
+    const current2 = classState(classId);
     const primary = normalizeAudienceRow({
-      ...current.audienceRows[0],
+      ...current2.audienceRows[0],
       id: "whole-class",
       audienceType: mode,
-      audienceIds: mode === "whole-class" ? [] : current.assignmentMode === mode ? current.audienceRows[0].audienceIds : [],
+      audienceIds: mode === "whole-class" ? [] : current2.assignmentMode === mode ? current2.audienceRows[0].audienceIds : [],
       audienceLabel: mode === "whole-class" ? "Whole class" : mode === "students" ? "Selected students" : mode === "teacher-group" ? "Group 1" : "Random Group 1"
-    }, current.audienceRows[0]?.resources || [], current.audienceRows[0]?.slotCount || 4, 0);
-    const exceptionRows = exceptionsEnabled ? current.audienceRows.slice(1) : [];
+    }, current2.audienceRows[0]?.resources || [], current2.audienceRows[0]?.slotCount || 4, 0);
+    const exceptionRows = exceptionsEnabled ? current2.audienceRows.slice(1) : [];
     return updateAudienceRows(classId, [primary, ...exceptionRows], { assignmentMode: mode, exceptionsEnabled: Boolean(exceptionsEnabled) });
   };
   const setGroupRows = (classId, groups2 = [], audienceType = "teacher-group") => {
-    const current = classState(classId);
-    const nonGroups = current.audienceRows.filter((row) => !["teacher-group", "random-group"].includes(row.audienceType));
+    const current2 = classState(classId);
+    const nonGroups = current2.audienceRows.filter((row) => !["teacher-group", "random-group"].includes(row.audienceType));
     const rows = groups2.map((group, index) => normalizeAudienceRow({
       id: group.id || `group-${now()}-${index}`,
       audienceType,
@@ -4202,19 +4453,19 @@ function createClassResourceSharing({ storage, now = () => Date.now() }) {
     return updateAudienceRows(classId, [...nonGroups, ...rows]);
   };
   const saveGroupSet = (classId, name) => {
-    const current = classState(classId);
+    const current2 = classState(classId);
     const cleanName2 = String(name || "").trim().slice(0, 60);
     if (!cleanName2) return { ok: false, reason: "missing-name" };
-    const groups2 = current.audienceRows.filter((row) => ["teacher-group", "random-group"].includes(row.audienceType)).map((row) => ({ name: row.audienceLabel, audienceIds: [...row.audienceIds] }));
+    const groups2 = current2.audienceRows.filter((row) => ["teacher-group", "random-group"].includes(row.audienceType)).map((row) => ({ name: row.audienceLabel, audienceIds: [...row.audienceIds] }));
     if (!groups2.length) return { ok: false, reason: "missing-groups" };
     const preset = { id: `group-set-${now()}`, name: cleanName2, groups: groups2 };
-    const savedGroupSets = [preset, ...current.savedGroupSets.filter((item) => item.name !== cleanName2)].slice(0, 20);
+    const savedGroupSets = [preset, ...current2.savedGroupSets.filter((item) => item.name !== cleanName2)].slice(0, 20);
     update(classId, { savedGroupSets });
     return { ok: true, preset };
   };
   const applyGroupSet = (classId, presetId) => {
-    const current = classState(classId);
-    const preset = current.savedGroupSets.find((item) => item.id === presetId);
+    const current2 = classState(classId);
+    const preset = current2.savedGroupSets.find((item) => item.id === presetId);
     if (!preset) return { ok: false, reason: "missing-preset" };
     setGroupRows(classId, preset.groups, "teacher-group");
     return { ok: true, preset };
@@ -4225,12 +4476,12 @@ function createClassResourceSharing({ storage, now = () => Date.now() }) {
     return updateAudienceRows(targetClassId, structuredClone(source.audienceRows));
   };
   const removeSaved = (classId, resourceId) => {
-    const current = classState(classId);
-    return update(classId, { saved: current.saved.filter((item) => item.id !== resourceId), prepared: current.prepared?.id === resourceId ? null : current.prepared });
+    const current2 = classState(classId);
+    return update(classId, { saved: current2.saved.filter((item) => item.id !== resourceId), prepared: current2.prepared?.id === resourceId ? null : current2.prepared });
   };
   const release = (classId, trigger) => {
-    const current = classState(classId);
-    if (!current.prepared || current.activeResources.some((item) => item.id === current.prepared.id) || current.prepared.release !== trigger) return { ok: false, reason: "not-due" };
+    const current2 = classState(classId);
+    if (!current2.prepared || current2.activeResources.some((item) => item.id === current2.prepared.id) || current2.prepared.release !== trigger) return { ok: false, reason: "not-due" };
     return push(classId);
   };
   return { read: classState, prepare, push, pushSaved, replaceActive, addSlot, removeSlot, stop, removeSaved, release, addAudienceRow, removeAudienceRow, updateAudience, configureAssignment, setGroupRows, saveGroupSet, applyGroupSet, resourcesForStudent, copyPlan };
@@ -4292,46 +4543,46 @@ function createActivityDirections({ storage, now = () => Date.now() }) {
   const setTitle = (classId, title2) => write(classId, { ...read(classId), title: title2 });
   const replaceCards = (classId, cards) => write(classId, { ...read(classId), cards: Array.isArray(cards) ? cards : [] });
   const saveCard = (classId, input = {}) => {
-    const current = read(classId);
+    const current2 = read(classId);
     const card = normalizeCard({ ...input, id: input.id || `direction-${now()}`, createdAt: input.createdAt || now(), updatedAt: now() });
     if (!classId || !card.title || !card.directions) return { ok: false, reason: "missing-directions" };
     if (card.resources.some((item) => !safeUrl2(item.url))) return { ok: false, reason: "missing-media" };
-    const index = current.cards.findIndex((item) => item.id === card.id);
-    const cards = [...current.cards];
+    const index = current2.cards.findIndex((item) => item.id === card.id);
+    const cards = [...current2.cards];
     if (index >= 0) cards[index] = { ...cards[index], ...card, status: cards[index].status, releasedAt: cards[index].releasedAt };
     else cards.push(card);
-    write(classId, { ...current, cards });
+    write(classId, { ...current2, cards });
     return { ok: true, card };
   };
   const changeStatus = (classId, cardId, status2) => {
-    const current = read(classId), index = current.cards.findIndex((item) => item.id === cardId);
+    const current2 = read(classId), index = current2.cards.findIndex((item) => item.id === cardId);
     if (index < 0) return { ok: false, reason: "missing-card" };
-    const cards = current.cards.map((item, itemIndex) => itemIndex === index ? { ...item, status: status2, updatedAt: now(), releasedAt: status2 === "released" ? now() : null } : item);
-    write(classId, { ...current, cards });
+    const cards = current2.cards.map((item, itemIndex) => itemIndex === index ? { ...item, status: status2, updatedAt: now(), releasedAt: status2 === "released" ? now() : null } : item);
+    write(classId, { ...current2, cards });
     return { ok: true, card: cards[index] };
   };
   const release = (classId, cardId) => changeStatus(classId, cardId, "released");
   const withdraw = (classId, cardId) => changeStatus(classId, cardId, "draft");
   const duplicate = (classId, cardId) => {
-    const current = read(classId), index = current.cards.findIndex((item) => item.id === cardId);
+    const current2 = read(classId), index = current2.cards.findIndex((item) => item.id === cardId);
     if (index < 0) return { ok: false, reason: "missing-card" };
-    const source = current.cards[index], copy = { ...source, id: `direction-${now()}`, title: `${source.title} copy`.slice(0, 100), status: "draft", createdAt: now(), updatedAt: now(), releasedAt: null };
-    const cards = [...current.cards];
+    const source = current2.cards[index], copy = { ...source, id: `direction-${now()}`, title: `${source.title} copy`.slice(0, 100), status: "draft", createdAt: now(), updatedAt: now(), releasedAt: null };
+    const cards = [...current2.cards];
     cards.splice(index + 1, 0, copy);
-    write(classId, { ...current, cards });
+    write(classId, { ...current2, cards });
     return { ok: true, card: copy };
   };
   const move = (classId, cardId, offset) => {
-    const current = read(classId), index = current.cards.findIndex((item) => item.id === cardId), target = index + Number(offset);
-    if (index < 0 || target < 0 || target >= current.cards.length) return { ok: false, reason: "edge" };
-    const cards = [...current.cards];
+    const current2 = read(classId), index = current2.cards.findIndex((item) => item.id === cardId), target = index + Number(offset);
+    if (index < 0 || target < 0 || target >= current2.cards.length) return { ok: false, reason: "edge" };
+    const cards = [...current2.cards];
     [cards[index], cards[target]] = [cards[target], cards[index]];
-    write(classId, { ...current, cards });
+    write(classId, { ...current2, cards });
     return { ok: true };
   };
   const remove = (classId, cardId) => {
-    const current = read(classId);
-    write(classId, { ...current, cards: current.cards.filter((item) => item.id !== cardId) });
+    const current2 = read(classId);
+    write(classId, { ...current2, cards: current2.cards.filter((item) => item.id !== cardId) });
     return { ok: true };
   };
   const releasedForStudents = (classId) => read(classId).cards.filter((item) => item.status === "released");
@@ -4592,9 +4843,9 @@ function createWeeklyReflections({ storage, now = () => /* @__PURE__ */ new Date
     const cleanTitle = String(title2 ?? "").trim().slice(0, 120);
     if (!classId || !cleanTitle) return { ok: false };
     const all = readAll();
-    const current = all.activities?.[classId] ?? [];
+    const current2 = all.activities?.[classId] ?? [];
     const entry = { title: cleanTitle, sharedAt: new Date(now()).getTime() };
-    all.activities = { ...all.activities ?? {}, [classId]: [entry, ...current].slice(0, 100) };
+    all.activities = { ...all.activities ?? {}, [classId]: [entry, ...current2].slice(0, 100) };
     write(all);
     return { ok: true, activity: entry };
   };
@@ -4612,8 +4863,8 @@ function createWeeklyReflections({ storage, now = () => /* @__PURE__ */ new Date
   };
   const submit = (classId, studentId, value) => {
     const response = normalizeResponse(value);
-    const current = status2(classId, studentId);
-    if (!classId || !studentId || !response || current.remaining === 0) return { ok: false };
+    const current2 = status2(classId, studentId);
+    if (!classId || !studentId || !response || current2.remaining === 0) return { ok: false };
     const all = readAll();
     const key2 = `${classWeek(classId)}|${studentId}`;
     const list = all.responses?.[key2] ?? [];
@@ -4823,9 +5074,9 @@ function teacherPictureMarkup(student) {
 }
 function studentPictureChoicesMarkup(picture = []) {
   return groups.map((group, category) => {
-    const current = group.options.find((option, index) => (category === 0 ? option[1] : index) === picture[category]);
+    const current2 = group.options.find((option, index) => (category === 0 ? option[1] : index) === picture[category]);
     return `<details class="platform-picture-category"${category === 0 ? " open" : ""}>
-    <summary>${category + 1}. ${group.title}<span data-picture-selected>${current ? ` \xB7 ${current[0]}` : ""}</span></summary>
+    <summary>${category + 1}. ${group.title}<span data-picture-selected>${current2 ? ` \xB7 ${current2[0]}` : ""}</span></summary>
     <div class="platform-picture-options">${group.options.map((option, index) => `<label><input type="radio" name="picture-${category}" value="${category === 0 ? option[1] : index}" data-picture-label="${option[0]}"${(category === 0 ? option[1] : index) === picture[category] ? " checked" : ""}>${optionArt(category, option, index)}<span>${option[0]}</span></label>`).join("")}</div>
   </details>`;
   }).join("");
@@ -5116,12 +5367,12 @@ function missionSettings(classId) {
 async function saveMissionSettings(classId, patch) {
   if (!classId) return false;
   const state = session.read();
-  const current = missionSettings(classId);
+  const current2 = missionSettings(classId);
   const settings = {
-    ...current,
+    ...current2,
     ...patch,
-    plans: { ...current.plans, ...patch.plans },
-    classroomTools: { ...current.classroomTools, ...patch.classroomTools }
+    plans: { ...current2.plans, ...patch.plans },
+    classroomTools: { ...current2.classroomTools, ...patch.classroomTools }
   };
   if (!productionIdentityConfig.enabled || state.teacherId === "teacher-preview-1") {
     window.localStorage.setItem(`thinkamigbob.mission-settings.${classId}`, JSON.stringify(settings));
@@ -5697,11 +5948,11 @@ function applyUnlockedBobPose(bobs, requestedPose = null) {
   const pose = requestedPose ?? nextUnlockedBobPose(), sheet = Math.floor(pose / 25) + 1, cell = pose % 25;
   const column = cell % 5, row = Math.floor(cell / 5);
   const imageUrl = new URL(`../../assets/images/characters/bob-unlocks-${String(sheet).padStart(2, "0")}.webp?v=232`, import.meta.url).href;
-  bobs.forEach((bob) => {
-    bob.classList.add("is-unlocked-pose");
-    bob.style.setProperty("--bob-pose-sheet", `url("${imageUrl}")`);
-    bob.style.setProperty("--bob-pose-x", `${column * 25}%`);
-    bob.style.setProperty("--bob-pose-y", `${row * 25}%`);
+  bobs.forEach((bob2) => {
+    bob2.classList.add("is-unlocked-pose");
+    bob2.style.setProperty("--bob-pose-sheet", `url("${imageUrl}")`);
+    bob2.style.setProperty("--bob-pose-x", `${column * 25}%`);
+    bob2.style.setProperty("--bob-pose-y", `${row * 25}%`);
   });
 }
 function updateBobUnlockProgress(meterState) {
@@ -5710,17 +5961,17 @@ function updateBobUnlockProgress(meterState) {
     floatingBobGreenSince = now;
     return;
   }
-  const setting = readClassroomBobDisplay(), current = readClassroomBobUnlocks(), progress = readClassroomBobDailyProgress(), dailyLimit = Math.min(10, Math.max(1, Number(setting.dailyUnlockLimit) || 6)), required = Math.max(1, Number(setting.earnMinutes) || 5) * 6e4;
+  const setting = readClassroomBobDisplay(), current2 = readClassroomBobUnlocks(), progress = readClassroomBobDailyProgress(), dailyLimit = Math.min(10, Math.max(1, Number(setting.dailyUnlockLimit) || 6)), required = Math.max(1, Number(setting.earnMinutes) || 5) * 6e4;
   if (progress.earned >= dailyLimit) {
     floatingBobGreenSince = now;
     return;
   }
-  if (current >= BOB_POSE_COUNT || now - floatingBobGreenSince < required) return;
-  writeClassroomBobUnlocks(current + 1);
+  if (current2 >= BOB_POSE_COUNT || now - floatingBobGreenSince < required) return;
+  writeClassroomBobUnlocks(current2 + 1);
   writeClassroomBobDailyProgress({ earned: progress.earned + 1 });
   floatingBobGreenSince = now;
-  floatingBobPoseBag.push(current);
-  floatingBobUnlockMessage = progress.earned + 1 >= dailyLimit ? `New Bob pose unlocked! Today\u2019s goal is complete: ${dailyLimit} of ${dailyLimit}.` : `New Bob pose unlocked! ${current + 1} of ${BOB_POSE_COUNT}.`;
+  floatingBobPoseBag.push(current2);
+  floatingBobUnlockMessage = progress.earned + 1 >= dailyLimit ? `New Bob pose unlocked! Today\u2019s goal is complete: ${dailyLimit} of ${dailyLimit}.` : `New Bob pose unlocked! ${current2 + 1} of ${BOB_POSE_COUNT}.`;
   floatingBobUnlockMessageUntil = now + 6e3;
   updateBobRewardOutputs();
 }
@@ -5753,10 +6004,10 @@ function applyClassroomBobDisplay() {
   for (const documentRef of [document, classroomPresentationWindow?.document].filter(Boolean)) {
     const screen2 = documentRef === document && !standaloneClassroomDisplayRequested() ? "teacher" : "classroom";
     const visible = classroomBobVisibleOn(screen2, daily);
-    documentRef.querySelectorAll(".platform-floating-voice-bob").forEach((bob) => {
-      bob.hidden = !visible;
-      bob.dataset.corner = corners[floatingBobCornerIndex];
-      if (visible && bob.dataset.meterState === "green") activeBobs.push(bob);
+    documentRef.querySelectorAll(".platform-floating-voice-bob").forEach((bob2) => {
+      bob2.hidden = !visible;
+      bob2.dataset.corner = corners[floatingBobCornerIndex];
+      if (visible && bob2.dataset.meterState === "green") activeBobs.push(bob2);
     });
     documentRef.querySelectorAll("[data-bob-screen]").forEach((button) => {
       button.textContent = classroomBobVisibleOn(button.dataset.bobScreen, daily) ? "Hide Bob" : "Show Bob";
@@ -6011,14 +6262,14 @@ function currentClassPlanEditorMarkup(category, classId, teacherId) {
   return `<p>The meter estimates classroom sound patterns only. It cannot identify a speaker and never records audio.</p>${voiceActivitySummary(history2, classId)}<div class="platform-current-plan-editor-list">${classHistory.length ? classHistory.map((item) => `<p><strong>${new Date(item.usedAt).toLocaleDateString()}</strong><br>${escapeHtml2(VOICE_METER_ACTIVITIES.find((activity) => activity.key === item.activityMode)?.label || "Classroom sound session")} \xB7 ${Math.ceil(item.durationSeconds / 60)} min \xB7 ${(soundGoalPercentage([item]) ?? 0) >= readVoiceMeterStarGoal() ? "\u{1F642} Goal achieved" : "Louder than expected"}</p>`).join("") : `<p>No voice-meter sessions have been saved yet.</p>`}</div><label>Compare with another class<select data-class-plan-comparison><option value="">Choose a class</option>${classes2.filter((item) => item.id !== classId).map((item) => `<option value="${escapeHtml2(item.id)}">${escapeHtml2(item.periodLabel)} \u2014 ${escapeHtml2(item.displayName)}</option>`).join("")}</select></label>`;
 }
 function refreshCurrentClassPlan() {
-  const current = document.querySelector(".platform-current-class-plan-stack");
+  const current2 = document.querySelector(".platform-current-class-plan-stack");
   const state = session.read();
   const classId = currentTeacherClass(state.teacherId)?.id;
-  const wasHidden = current?.hidden;
-  if (current && classId) current.outerHTML = currentClassPlanMarkup(classId, state.teacherId, {
-    detailsOpen: current.querySelector(".platform-current-plan-details").open
+  const wasHidden = current2?.hidden;
+  if (current2 && classId) current2.outerHTML = currentClassPlanMarkup(classId, state.teacherId, {
+    detailsOpen: current2.querySelector(".platform-current-plan-details").open
   });
-  if (current && classId) document.getElementById("teacher-live-lesson-dashboard").hidden = wasHidden;
+  if (current2 && classId) document.getElementById("teacher-live-lesson-dashboard").hidden = wasHidden;
 }
 function closeCurrentClassPlanEditor() {
   const modal = document.querySelector("[data-current-plan-modal]");
@@ -6411,8 +6662,8 @@ function currentTeacherClass(teacherId) {
 }
 function preserveCurrentClassSetup(classId) {
   if (!classId) return;
-  const current = classSetupProfiles.profile(classId) ?? {};
-  classSetupProfiles.save(classId, { ...current, schedule: classTimerSchedule.read(), memo: teacherMemo.read(), mission: todaysMission.read() });
+  const current2 = classSetupProfiles.profile(classId) ?? {};
+  classSetupProfiles.save(classId, { ...current2, schedule: classTimerSchedule.read(), memo: teacherMemo.read(), mission: todaysMission.read() });
 }
 function classReadiness(classId) {
   return { mission: "previous", timer: "saved", safeguards: "saved", ...classSetupProfiles.profile(classId)?.readiness ?? {} };
@@ -6489,14 +6740,14 @@ var TEACHER_WEBPAGE_CATALOG = Object.freeze([
 ]);
 function classSetupSharingMarkup(teacherId, location2) {
   const classes2 = teacherClassOptions(teacherId);
-  const current = currentTeacherClass(teacherId);
+  const current2 = currentTeacherClass(teacherId);
   return `<section class="platform-class-setup-sharing${location2 === "manage" ? " platform-manage-step" : ""}" data-class-sharing-location="${location2}"${location2 === "manage" ? ' data-manage-step="3"' : ""} aria-labelledby="class-sharing-${location2}">
     ${location2 === "manage" ? `<div class="platform-manage-step-heading"><span aria-hidden="true">3</span><div>` : ""}<p class="platform-command-label">Reuse classroom settings</p>
     <h3 id="class-sharing-${location2}">Share Classroom Setup</h3>
     ${location2 === "manage" ? `<p>Save time by copying only the settings you choose.</p></div></div>` : ""}
     ${location2 === "manage" ? `<label><input type="checkbox" data-class-sharing-default${window.localStorage.getItem(classSharingPreference(teacherId)) === "true" ? " checked" : ""}> Preselect all other classes when sharing activities on this browser</label>` : ""}
     <label>Current class${teacherClassSelectMarkup(teacherId)}</label>
-    <fieldset><legend>Apply to</legend>${classes2.filter((item) => item.id !== current?.id).map((item) => `<label><input type="checkbox" data-class-setup-target value="${escapeHtml2(item.id)}"> ${escapeHtml2(teacherClassLabel(item))}</label>`).join("")}<label><input type="checkbox" data-class-setup-all> All other classes</label></fieldset>
+    <fieldset><legend>Apply to</legend>${classes2.filter((item) => item.id !== current2?.id).map((item) => `<label><input type="checkbox" data-class-setup-target value="${escapeHtml2(item.id)}"> ${escapeHtml2(teacherClassLabel(item))}</label>`).join("")}<label><input type="checkbox" data-class-setup-all> All other classes</label></fieldset>
     <fieldset><legend>Copy only</legend><label><input type="checkbox" data-class-setup-component="timer" checked> Timer schedule, Pomodoro phases, and sounds</label><label><input type="checkbox" data-class-setup-component="memo" checked> Teacher Memo and presentation formatting</label><label><input type="checkbox" data-class-setup-component="resources" checked> Today\u2019s resource slots and audiences</label><label><input type="checkbox" data-class-setup-component="reflection" checked> What I Learned Today Requirement</label></fieldset>
     <button type="button" data-action="apply-class-setup">Apply Selected Setup</button>
     <p data-class-setup-status role="status" aria-live="polite">Nothing is copied until you confirm.</p>
@@ -6876,7 +7127,7 @@ function writeStudentNameplate(studentId, preferences) {
 }
 function studentNameplateMarkup(studentId, studentName, className, rawStudentName) {
   const preferences = readStudentNameplate(studentId);
-  const selected = (value, current) => value === current ? " selected" : "";
+  const selected = (value, current2) => value === current2 ? " selected" : "";
   const classLabels = productionStudentClassLabels.length ? productionStudentClassLabels : [];
   const rosterIndex = classLabels.findIndex((label) => label === rawStudentName);
   const limerick = generateStudentNameBobLimerick(rawStudentName, rosterIndex >= 0 ? rosterIndex : null);
@@ -7150,8 +7401,8 @@ function evidenceLogEntries(state, preview, expanded, demoItems) {
   const archive = preview ? null : evidenceArchive.get(evidenceAccountKey(state));
   const groups2 = evidenceWeekFolders(items);
   const open = (key2, fallback = false) => (expanded ? expanded.has(key2) : fallback) ? " open" : "";
-  const weeksMarkup = (weeks, current) => weeks.map(({ monday, label, items: items2 }, index) => `
-    <details class="platform-evidence-folder" data-evidence-folder="${monday}"${open(String(monday), current && index === 0)}>
+  const weeksMarkup = (weeks, current2) => weeks.map(({ monday, label, items: items2 }, index) => `
+    <details class="platform-evidence-folder" data-evidence-folder="${monday}"${open(String(monday), current2 && index === 0)}>
       <summary class="platform-panel-summary-subtitle">${escapeHtml2(label)}</summary>
       <ol>${items2.map((item) => {
     const title2 = escapeHtml2(item.title);
@@ -7950,8 +8201,8 @@ function saveQuickClassTimerSchedule(form) {
 function applyScheduledClassTimer(classId = "class-preview-1") {
   const occurrence = classTimerSchedule.activeOccurrence();
   if (!occurrence.active || classTimerSchedule.wasApplied(occurrence.occurrence)) return occurrence;
-  const current = lessonTimer.read();
-  if (current.status === LESSON_TIMER_STATES.RUNNING || current.status === LESSON_TIMER_STATES.PAUSED) {
+  const current2 = lessonTimer.read();
+  if (current2.status === LESSON_TIMER_STATES.RUNNING || current2.status === LESSON_TIMER_STATES.PAUSED) {
     classTimerSchedule.markApplied(occurrence.occurrence);
     return { ...occurrence, active: false, reason: "manual-timer-active" };
   }
@@ -8179,8 +8430,8 @@ function teacherMissionRouteMarkup(classId) {
     <div class="platform-student-quest-map-heading"><h2 id="teacher-mission-route-title">Mission Route</h2></div>
     <nav class="platform-student-quest-path" aria-label="Mission steps in order">
       ${MISSION_STEPS.map(({ id, icon, title: title2 }, index) => {
-    const current = id === selectedTeacherMissionStep;
-    return `<button type="button" class="platform-student-quest-stop${current ? " is-current" : ""}" data-mission-stop="${icon}" data-action="jump-to-teacher-mission-step" data-step-id="${id}"${current ? ' aria-current="step"' : ""}>
+    const current2 = id === selectedTeacherMissionStep;
+    return `<button type="button" class="platform-student-quest-stop${current2 ? " is-current" : ""}" data-mission-stop="${icon}" data-action="jump-to-teacher-mission-step" data-step-id="${id}"${current2 ? ' aria-current="step"' : ""}>
           <span class="platform-student-quest-number">${index + 1}</span>
           <img class="platform-student-quest-icon" src="./assets/images/student-path/${icon}-brass-badge.png" alt="">
           <strong>${title2}</strong><small>${escapeHtml2(summaries[index])}</small>
@@ -8770,6 +9021,7 @@ function teacherDashboardView(state) {
     <div class="platform-command-layout platform-command-layout-no-sidebar platform-teacher-mission-layout">
       ${classroomDemoModeIsEnabled() ? `<aside class="platform-classroom-demo-banner"><div><p class="platform-command-label">Populated mock view</p><strong>Fictional classroom-use data is active</strong><span>Explore the dashboard as if this class has been using the platform.</span></div><a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_TEACHER}">Return to Regular Preview</a></aside>` : ""}
       <section class="platform-today-board" aria-label="Today">
+        ${productionIdentityConfig.enabled && state.teacherId && !state.teacherId.startsWith("teacher-preview") ? "<bob-inbox></bob-inbox>" : ""}
 
         <section class="platform-teacher-overview platform-visual-zone platform-zone-today" aria-labelledby="teacher-overview-title">
           <div data-my-tools${classRecord ? "" : " data-no-class"}>
@@ -10374,22 +10626,22 @@ async function handleSubmit(event) {
   }
   if (form.dataset.form === "classroom-tools") {
     const state = session.read();
-    const current = currentTeacherClass(state.teacherId);
-    if (!current || form.dataset.saving) return;
+    const current2 = currentTeacherClass(state.teacherId);
+    if (!current2 || form.dataset.saving) return;
     form.dataset.saving = "true";
     const status2 = form.querySelector("[data-classroom-tools-status]");
     const buttons = form.querySelectorAll('button[type="submit"]');
     buttons.forEach((button) => {
       button.disabled = true;
     });
-    const previous = activeClassroomTools(current.id);
+    const previous = activeClassroomTools(current2.id);
     const tools2 = { ...previous, ...Object.fromEntries(CLASSROOM_TOOLS.map(([key2]) => [key2, data.getAll("tool").includes(key2)])) };
     const delta = changes(previous, tools2);
     const date = classroomToolsDate();
     const useDefault = event.submitter?.value === "defaults";
     const classroomTools = useDefault ? { defaults: tools2, today: { date, tools: tools2 } } : { today: { date, tools: tools2 } };
     const allowed2 = new Set(teacherClassOptions(state.teacherId).map(({ id }) => id));
-    const targets = [.../* @__PURE__ */ new Set([current.id, ...data.getAll("targetClass")])].filter((id) => allowed2.has(id));
+    const targets = [.../* @__PURE__ */ new Set([current2.id, ...data.getAll("targetClass")])].filter((id) => allowed2.has(id));
     const results = await Promise.all(targets.map((id) => saveMissionSettings(id, { classroomTools }).catch(() => false)));
     if (!form.isConnected) return;
     if (results[0]) {
@@ -10401,7 +10653,7 @@ async function handleSubmit(event) {
       if (targets.length === 1) {
         const keys = Object.keys(delta);
         const labels = CLASSROOM_TOOLS.filter(([key2]) => keys.includes(key2)).map(([key2, label]) => (delta[key2] ? "On \xB7 " : "Off \xB7 ") + label);
-        offerActivitySharing(current.id, labels.join(", ") || "Classroom tool selections", async (target) => {
+        offerActivitySharing(current2.id, labels.join(", ") || "Classroom tool selections", async (target) => {
           const settings = await targetSettings(target);
           const next = keys.length ? { ...activeClassroomTools(target), ...delta } : tools2;
           const defaults = keys.length ? { ...normalizeClassroomTools(settings.classroomTools?.defaults ?? next), ...delta } : tools2;
@@ -10920,18 +11172,18 @@ async function handleSubmit(event) {
       return;
     }
     const { roster, issued, assignedBobNames } = result.value;
-    const current = productionTeacherClasses.find((item) => item.id === roster.classId);
-    if (current) {
-      current.name = roster.name;
-      current.displayName = roster.name;
-      current.pictureLoginEnabled = roster.pictureLoginEnabled;
-      current.classCode = roster.classCode;
+    const current2 = productionTeacherClasses.find((item) => item.id === roster.classId);
+    if (current2) {
+      current2.name = roster.name;
+      current2.displayName = roster.name;
+      current2.pictureLoginEnabled = roster.pictureLoginEnabled;
+      current2.classCode = roster.classCode;
       document.querySelectorAll("[data-current-class-code]").forEach((element) => {
-        element.outerHTML = currentClassCodeMarkup(current);
+        element.outerHTML = currentClassCodeMarkup(current2);
       });
-      current.studentLabels = roster.students.filter((student) => student.active).map((student) => roster.signInName === "bob" ? student.bobName || student.name : student.name);
+      current2.studentLabels = roster.students.filter((student) => student.active).map((student) => roster.signInName === "bob" ? student.bobName || student.name : student.name);
       document.querySelectorAll("[data-current-teacher-class] option").forEach((option) => {
-        if (option.value === roster.classId) option.textContent = teacherClassLabel(current);
+        if (option.value === roster.classId) option.textContent = teacherClassLabel(current2);
       });
     }
     const message = operation === "assign-class-bob-names" ? assignedBobNames ? `Assigned ${assignedBobNames} Bob ${assignedBobNames === 1 ? "Name" : "Names"}.` : "No students needed a Bob Name." : operation === "move-student" ? "Student moved to the selected class." : operation === "offer-sign-in-choice-in-all-classes" ? "Students in all your active classes can now choose a code or picture." : "Classroom changes saved.";
@@ -10943,9 +11195,9 @@ async function handleSubmit(event) {
       }
       if (form.elements.switchBobEnabled.checked !== form.elements.switchBobEnabled.defaultChecked) delta.switchBobEnabled = roster.switchBobEnabled;
       if (Object.keys(delta).length) offerActivitySharing(roster.classId, "Class sign-in settings", async (target) => {
-        const current2 = await productionIdentity.classRoster(target);
-        if (!current2.ok) return false;
-        const { name, signInName, pictureLoginEnabled, pictureRequired } = current2.value.roster;
+        const current3 = await productionIdentity.classRoster(target);
+        if (!current3.ok) return false;
+        const { name, signInName, pictureLoginEnabled, pictureRequired } = current3.value.roster;
         return (await productionIdentity.updateClassRoster(target, { operation: "settings", name, signInName, pictureLoginEnabled, pictureRequired, ...delta })).ok;
       }, { removal: true });
     }
@@ -11169,10 +11421,10 @@ async function handleSubmit(event) {
       return;
     }
     const active = classTimerSchedule.activeOccurrence();
-    const current = lessonTimer.read();
+    const current2 = lessonTimer.read();
     if (active.active) lessonTimer.startScheduled(active.durationMinutes, active.remainingSeconds);
-    else if (current.status === LESSON_TIMER_STATES.RUNNING || current.status === LESSON_TIMER_STATES.PAUSED) {
-      const elapsed = current.durationSeconds - current.remainingSeconds;
+    else if (current2.status === LESSON_TIMER_STATES.RUNNING || current2.status === LESSON_TIMER_STATES.PAUSED) {
+      const elapsed = current2.durationSeconds - current2.remainingSeconds;
       lessonTimer.startScheduled(durationMinutes, Math.max(1, durationMinutes * 60 - elapsed));
     } else lessonTimer.setDuration(durationMinutes);
     render();
@@ -11713,11 +11965,11 @@ function updateVoiceMeterPresentation(value) {
   document.querySelectorAll("[data-voice-bob-message]").forEach((label) => {
     label.textContent = voiceBobState === "green" && now < floatingBobUnlockMessageUntil ? floatingBobUnlockMessage : bobMessages[voiceBobState];
   });
-  document.querySelectorAll("[data-voice-bob]").forEach((bob) => {
-    bob.dataset.meterState = voiceBobState;
-    bob.dataset.poseUnlocked = String(voiceBobState === "green" && now < floatingBobUnlockMessageUntil);
-    bob.setAttribute("aria-label", bobMessages[voiceBobState]);
-    if (voiceBobState !== "green") bob.classList.remove("is-walking-out", "is-walking-in", "is-unlocked-pose");
+  document.querySelectorAll("[data-voice-bob]").forEach((bob2) => {
+    bob2.dataset.meterState = voiceBobState;
+    bob2.dataset.poseUnlocked = String(voiceBobState === "green" && now < floatingBobUnlockMessageUntil);
+    bob2.setAttribute("aria-label", bobMessages[voiceBobState]);
+    if (voiceBobState !== "green") bob2.classList.remove("is-walking-out", "is-walking-in", "is-unlocked-pose");
   });
   if (previousBobState !== voiceBobState && voiceBobState === "green") applyUnlockedBobPose([...document.querySelectorAll(".platform-floating-voice-bob")], Math.max(0, floatingBobLastPose));
   if (voiceBobState === "green") delete document.body.dataset.voiceFrame;
@@ -11731,25 +11983,25 @@ function relocateFloatingBob() {
   const setting = readClassroomBobDisplay();
   const corners = classroomBobCorners(setting.placement);
   const bobs = [document, classroomPresentationWindow?.document].filter(Boolean).flatMap((documentRef) => [...documentRef.querySelectorAll(".platform-floating-voice-bob")]);
-  const visibleBobs = bobs.filter((bob) => !bob.hidden);
-  if (!visibleBobs.length || visibleBobs.some((bob) => bob.dataset.meterState !== "green" || bob.classList.contains("is-walking-out") || bob.classList.contains("is-walking-in"))) return;
-  visibleBobs.forEach((bob) => {
-    bob.classList.remove("is-unlocked-pose");
-    bob.classList.add("is-walking-out");
+  const visibleBobs = bobs.filter((bob2) => !bob2.hidden);
+  if (!visibleBobs.length || visibleBobs.some((bob2) => bob2.dataset.meterState !== "green" || bob2.classList.contains("is-walking-out") || bob2.classList.contains("is-walking-in"))) return;
+  visibleBobs.forEach((bob2) => {
+    bob2.classList.remove("is-unlocked-pose");
+    bob2.classList.add("is-walking-out");
   });
   window.setTimeout(() => {
-    const connectedBobs = visibleBobs.filter((bob) => bob.isConnected && bob.dataset.meterState === "green");
+    const connectedBobs = visibleBobs.filter((bob2) => bob2.isConnected && bob2.dataset.meterState === "green");
     if (!connectedBobs.length) return;
     floatingBobCornerIndex = (floatingBobCornerIndex + 1) % corners.length;
     floatingBobIdleSet = floatingBobIdleSet % 4 + 1;
-    connectedBobs.forEach((bob) => {
-      bob.dataset.corner = corners[floatingBobCornerIndex];
-      bob.dataset.idleSet = String(floatingBobIdleSet);
-      bob.classList.remove("is-walking-out");
-      bob.classList.add("is-walking-in");
+    connectedBobs.forEach((bob2) => {
+      bob2.dataset.corner = corners[floatingBobCornerIndex];
+      bob2.dataset.idleSet = String(floatingBobIdleSet);
+      bob2.classList.remove("is-walking-out");
+      bob2.classList.add("is-walking-in");
     });
     window.setTimeout(() => {
-      connectedBobs.forEach((bob) => bob.classList.remove("is-walking-in"));
+      connectedBobs.forEach((bob2) => bob2.classList.remove("is-walking-in"));
       applyUnlockedBobPose(connectedBobs);
     }, 2800);
   }, 2800);
@@ -15002,9 +15254,9 @@ function connectedWhiteboardObjectIds(seed) {
     return a.x <= b.x + b.width + padding && a.x + a.width + padding >= b.x && a.y <= b.y + b.height + padding && a.y + a.height + padding >= b.y;
   };
   while (queue.length) {
-    const current = queue.shift();
+    const current2 = queue.shift();
     editable.forEach((candidate) => {
-      if (!connected.has(candidate.id) && touches(current, candidate)) {
+      if (!connected.has(candidate.id) && touches(current2, candidate)) {
         connected.add(candidate.id);
         queue.push(candidate);
       }
@@ -15660,13 +15912,13 @@ function renderWhiteboardObjects(canvas = whiteboardCanvas()) {
   if (selection.length === 1 && !selection[0].locked) drawWhiteboardSelectionFrame(context, selection[0]);
   else if (selection.length) drawWhiteboardGroupFrame(context, selection);
   if (whiteboardDrawing?.marquee && whiteboardDrawing.current) {
-    const { start, current } = whiteboardDrawing;
+    const { start, current: current2 } = whiteboardDrawing;
     context.save();
     context.fillStyle = "#087ba022";
     context.strokeStyle = "#087ba0";
     context.setLineDash([6, 4]);
-    context.fillRect(start.x, start.y, current.x - start.x, current.y - start.y);
-    context.strokeRect(start.x, start.y, current.x - start.x, current.y - start.y);
+    context.fillRect(start.x, start.y, current2.x - start.x, current2.y - start.y);
+    context.strokeRect(start.x, start.y, current2.x - start.x, current2.y - start.y);
     context.restore();
   }
   drawWhiteboardLaserPreview(context);
@@ -16264,8 +16516,8 @@ function mountWhiteboard() {
     if (tool === "select") {
       if (selected && event.shiftKey) {
         const clicked = new Set(expandWhiteboardSelection(whiteboardObjects, [selected.id]).map(({ id }) => id));
-        const current = selection.map(({ id }) => id);
-        const ids = current.includes(selected.id) ? current.filter((id) => !clicked.has(id)) : [...current, ...clicked];
+        const current2 = selection.map(({ id }) => id);
+        const ids = current2.includes(selected.id) ? current2.filter((id) => !clicked.has(id)) : [...current2, ...clicked];
         setWhiteboardObjectSelection(ids);
       } else if (selected) {
         if (!selection.includes(selected)) setWhiteboardObjectSelection([selected.id]);
@@ -16477,13 +16729,13 @@ function mountWhiteboard() {
   });
   canvas.addEventListener("contextmenu", (event) => {
     const point = whiteboardPoint(event, canvas), selected = hitTestObjects(whiteboardObjects.filter((object) => object.strokeStyle !== "eraser"), point);
-    const current = selectedWhiteboardObjects();
-    const bounds = current.length > 1 ? whiteboardSelectionBounds(current) : null;
+    const current2 = selectedWhiteboardObjects();
+    const bounds = current2.length > 1 ? whiteboardSelectionBounds(current2) : null;
     const insideSelection = bounds && point.x >= bounds.x && point.x <= bounds.x + bounds.width && point.y >= bounds.y && point.y <= bounds.y + bounds.height;
     if (!selected && !insideSelection && !whiteboardClipboard) return;
     event.preventDefault();
     whiteboardContextPoint = point;
-    if (selected && !current.includes(selected)) setWhiteboardObjectSelection([selected.id]);
+    if (selected && !current2.includes(selected)) setWhiteboardObjectSelection([selected.id]);
     if (!selected && !insideSelection) setWhiteboardObjectSelection();
     syncWhiteboardDimensionCompareControl();
     renderWhiteboardObjects(canvas);
@@ -16724,9 +16976,9 @@ async function handleClick(event) {
     selectedTeacherMissionStep = section.id;
     section.hidden = false;
     route.querySelectorAll("[data-step-id]").forEach((button) => {
-      const current = button === action;
-      button.classList.toggle("is-current", current);
-      if (current) button.setAttribute("aria-current", "step");
+      const current2 = button === action;
+      button.classList.toggle("is-current", current2);
+      if (current2) button.setAttribute("aria-current", "step");
       else button.removeAttribute("aria-current");
     });
     section.tabIndex = -1;
@@ -18032,9 +18284,9 @@ async function handleClick(event) {
     }
     const items = new Map(result.assignments.filter(({ status: status3 }) => !status3 || status3 === "active").map(({ id, title: title2 }) => [type === "google" ? title2 : id, title2]));
     const card = activityDirections.read(classId).cards.find(({ id }) => id === panel2.closest("[data-direction-card-id]").dataset.directionCardId);
-    const current = card?.resources.map(({ url }) => lessonAssignmentReference(url)).find((ref) => ref?.type === type);
+    const current2 = card?.resources.map(({ url }) => lessonAssignmentReference(url)).find((ref) => ref?.type === type);
     picker.replaceChildren(new Option("Choose an assigned activity", ""), ...Array.from(items, ([key2, title2]) => new Option(title2, key2)));
-    if (current && items.has(current.key)) picker.value = current.key;
+    if (current2 && items.has(current2.key)) picker.value = current2.key;
     status2.textContent = items.size ? "" : "No activities of this type have been assigned to this class yet.";
     return;
   }
@@ -19334,7 +19586,8 @@ ${title2}`)) return;
   }
   if (action.dataset.action === "sign-out") {
     const switching = switchBobEnabled && session.read().role === PLATFORM_ROLES.STUDENT;
-    if (switching) {
+    const studentHub = productionIdentityConfig.enabled && !!root.querySelector("student-bob-studio");
+    if (switching || studentHub) {
       action.disabled = true;
       const result = await productionIdentity.signOut();
       if (!result.ok) {
@@ -19356,6 +19609,10 @@ ${title2}`)) return;
     teacherMemo.clear();
     todaysMission.clear();
     studentDisplayMode.clear();
+    if (studentHub) {
+      location.replace("https://bobiscool.thinkamigbob.com/");
+      return;
+    }
     navigate(switching ? ROUTES.STUDENT_ENTRY : ROUTES.WELCOME, { replace: true });
     if (studentTimerPopout && !studentTimerPopout.closed) studentTimerPopout.close();
     studentTimerPopout = null;
@@ -19689,6 +19946,14 @@ function render() {
   }
   document.querySelector(".class-copy-offer")?.remove();
   root.innerHTML = viewForRoute(allowedRoute, state);
+  mountHub(root, allowedRoute === ROUTES.STUDENT_DASHBOARD ? state : null, productionIdentity, () => {
+    if (evidenceCamera?.recorder?.state === "recording") {
+      window.alert("Finish your recording before returning to Bobiscool.");
+      return false;
+    }
+    releaseEvidenceCamera();
+    return true;
+  });
   if (allowedRoute === ROUTES.STUDENT_ENTRY && productionIdentityConfig.studentEnabled) showEntry(root);
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
     mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, () => setTeacherStudentWorkView("google"), offerActivitySharing);
@@ -20172,8 +20437,8 @@ root.addEventListener("drop", (event) => {
   const classId = currentTeacherClass(sessionState.teacherId)?.id;
   const region = dropzone.closest("[data-class-resource-teacher]");
   if (!classId || !region) return;
-  const current = classResourceSharing.read(classId);
-  current.audienceRows.filter((row) => ["teacher-group", "random-group"].includes(row.audienceType)).forEach((row) => {
+  const current2 = classResourceSharing.read(classId);
+  current2.audienceRows.filter((row) => ["teacher-group", "random-group"].includes(row.audienceType)).forEach((row) => {
     const audienceIds = row.audienceIds.filter((id) => id !== studentId);
     if (dropzone.dataset.groupDropRowId === row.id) audienceIds.push(studentId);
     classResourceSharing.updateAudience(classId, row.id, { audienceIds: [...new Set(audienceIds)] });
@@ -20413,9 +20678,9 @@ root.addEventListener("change", async (event) => {
     const classId = currentTeacherClass(state.teacherId)?.id;
     const region = planMode.closest("[data-class-resource-teacher]");
     if (!classId || !region) return;
-    const current = classResourceSharing.read(classId);
+    const current2 = classResourceSharing.read(classId);
     const mode = planMode.value;
-    classResourceSharing.configureAssignment(classId, mode, current.exceptionsEnabled);
+    classResourceSharing.configureAssignment(classId, mode, current2.exceptionsEnabled);
     offerActivitySharing(classId, "Change resource audience to " + planMode.selectedOptions[0].textContent, (target) => {
       const other = classResourceSharing.read(target);
       if (other.activeResources.length && other.assignmentMode !== mode) throw new Error("Review active resources in this class first.");
@@ -20430,9 +20695,9 @@ root.addEventListener("change", async (event) => {
     const classId = currentTeacherClass(state.teacherId)?.id;
     const region = exceptionsEnabled.closest("[data-class-resource-teacher]");
     if (!classId || !region) return;
-    const current = classResourceSharing.read(classId);
+    const current2 = classResourceSharing.read(classId);
     const enabled = exceptionsEnabled.value === "yes";
-    classResourceSharing.configureAssignment(classId, current.assignmentMode, enabled);
+    classResourceSharing.configureAssignment(classId, current2.assignmentMode, enabled);
     offerActivitySharing(classId, enabled ? "Allow resource exceptions" : "Turn off resource exceptions and remove exception rows", (target) => classResourceSharing.configureAssignment(target, classResourceSharing.read(target).assignmentMode, enabled), { removal: !enabled });
     region.outerHTML = classResourceTeacherMarkup(classId);
     return;
