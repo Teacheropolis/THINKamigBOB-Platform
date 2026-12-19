@@ -1,8 +1,8 @@
 // platform/scripts/bob-studio.mjs
 var castle = "https://bobiscool.thinkamigbob.com";
 var launched = new URL(location.href).searchParams.get("app") === castle;
-function forward(look) {
-  if (launched && window.opener && !window.opener.closed) window.opener.postMessage({ type: "thinkamigbob:outfit", look }, castle);
+function forward(look, ticket) {
+  if (launched && window.opener && !window.opener.closed) window.opener.postMessage({ type: "thinkamigbob:outfit", look, ticket }, castle);
 }
 var initial = { grade: 3, gear: [], body: "Original", trim: "Original", glitter: "Off", mood: -1, attitude: 1, paused: false };
 var base = "/bob-studio/index.html";
@@ -24,13 +24,14 @@ var BobStudio = class extends HTMLElement {
    <iframe title="Customize Bob" style="display:block;width:100%;height:80dvh;border:0"></iframe></dialog>`;
     const [badge, editor] = this.querySelectorAll("iframe"), [open, close] = this.querySelectorAll("button");
     const note = this.querySelector("[role=status]"), dialog = this.querySelector("dialog");
-    let current, busy = false;
+    let current, ticket, busy = false;
     const post = (frame, data) => frame.contentWindow?.postMessage(data, location.origin);
     function update() {
       if (!badge.hasAttribute("src")) badge.src = base + "?badge";
       badge.hidden = false;
       post(badge, { type: "look", look: current.look });
-      forward(current.look);
+      ticket = crypto.randomUUID();
+      forward(current.look, ticket);
     }
     async function load() {
       open.disabled = true;
@@ -55,6 +56,7 @@ var BobStudio = class extends HTMLElement {
       }
     }
     open.onclick = () => {
+      if (busy) return;
       if (!current) return load();
       editor.src = base;
       dialog.showModal();
@@ -70,17 +72,29 @@ var BobStudio = class extends HTMLElement {
       post(badge, { type: "aim", clientX: e.clientX - r.left, clientY: e.clientY - r.top });
     }, { signal });
     window.addEventListener("message", async (e) => {
-      if (e.origin !== location.origin || !current) return;
-      const frame = e.source === badge.contentWindow ? badge : e.source === editor.contentWindow ? editor : null;
-      if (!frame) return;
-      if (e.data?.type === "ready") post(frame, { type: "look", look: current.look });
-      if (frame !== editor || !dialog.open || busy || e.data?.type !== "save") return;
+      const remote = launched && e.origin === castle && window.opener && e.source === window.opener && e.data?.type === "thinkamigbob:save";
+      if (!current) return;
+      const fail = (message) => {
+        if (remote) e.source.postMessage({ type: "thinkamigbob:saveResult", request: e.data.request, message }, castle);
+        else post(editor, { type: "error", message });
+      };
+      if (remote) {
+        if (!ticket || ticket !== e.data.ticket) return fail("Bob changed. Close and reopen Bob Studio.");
+        if (busy || dialog.open) return fail("Finish editing on your dashboard first.");
+      } else {
+        if (e.origin !== location.origin) return;
+        const frame = e.source === badge.contentWindow ? badge : e.source === editor.contentWindow ? editor : null;
+        if (!frame) return;
+        if (e.data?.type === "ready") post(frame, { type: "look", look: current.look });
+        if (frame !== editor || !dialog.open || busy || e.data?.type !== "save") return;
+      }
       busy = close.disabled = true;
       try {
         const look = e.data.look;
         const r = await fetch("/api/bob-studio", { method: "PUT", headers, signal, body: JSON.stringify({ look, rev: current.rev }) });
         if (signal.aborted) return;
         if ([401, 403, 409].includes(r.status)) {
+          fail(r.status === 409 ? "Bob changed. Close and reopen Bob Studio." : "Please sign in again.");
           dialog.close();
           await load();
           note.textContent = r.status === 409 ? "Bob changed in another tab. Reopen to edit." : "Please sign in again.";
@@ -91,10 +105,11 @@ var BobStudio = class extends HTMLElement {
         if (signal.aborted) return;
         current = { look, rev };
         update();
-        dialog.close();
+        if (remote) e.source.postMessage({ type: "thinkamigbob:saveResult", request: e.data.request }, castle);
+        else dialog.close();
         note.textContent = "Your Bob is saved!";
       } catch {
-        post(editor, { type: "error", message: "Couldn\u2019t save. Try again." });
+        fail("Couldn\u2019t save. Try again.");
       } finally {
         busy = close.disabled = false;
       }
