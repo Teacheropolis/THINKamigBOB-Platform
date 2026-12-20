@@ -498,3 +498,185 @@ test("only the owning teacher can delete the exact lesson step in the requested 
     assert.equal((await repository.listReleasedLessonSteps({ classId: room.classId })).length, 0);
   } finally { sql.close(); }
 });
+
+test("teacher-created classroom codes normalize consistently, reserve globally, and can safely transfer from an archived class", async () => {
+  const { sql, request, repository } = setup();
+  try {
+    const owner = await repository.createSession({ role: "teacher", userId: "owner" });
+    const other = await repository.createSession({ role: "teacher", userId: "other" });
+    const cookie = session => `__Host-thinkamigbob_session=${session.token}`;
+    const create = (session, options) => request("/api/classrooms/v1", {
+      method: "POST", cookie: cookie(session), body: { name: "STEM", studentLabels: ["Ava M"], ...options },
+    });
+    const change = (session, classId, operation, extra = {}) => request("/api/classrooms/v1/roster", {
+      method: "PATCH", cookie: cookie(session), body: { classId, change: { operation, ...extra } },
+    });
+    assert.equal((await create(owner, { classCode: "notapprovedword42" })).status, 400);
+    const created = await create(owner, { classCode: "Happy Robot 42" });
+    assert.equal(created.status, 201);
+    const { classroom: first } = await created.json();
+    assert.equal(first.classCode, "happyrobot42");
+    assert.equal((await create(other, { classCode: "happy-robot-42" })).status, 409);
+    assert.equal((await create(owner, { classCode: "HAPPYrobot42" })).status, 409);
+    for (const classCode of ["happyrobot42", "HAPPY ROBOT 42", "happy-robot-42"]) {
+      const res = await request("/api/auth/v1/student-roster", { body: { classCode } });
+      assert.equal(res.status, 200);
+      assert.equal((await res.json()).roster.students[0].id, first.students[0].studentId);
+    }
+    const student = first.students[0];
+    const studentSession = await repository.createSession({ role: "student", userId: student.studentId, classId: first.classId });
+    assert.equal((await change(owner, first.classId, "archive-class")).status, 200);
+    assert.equal(await repository.findSession(studentSession.token), null);
+    assert.equal(await repository.studentSignInRoster({ classCode: first.classCode }), null);
+    assert.equal((await create(other, { classCode: first.classCode })).status, 409);
+    assert.equal((await create(other, { reuseClassId: first.classId })).status, 409);
+    assert.equal((await change(other, first.classId, "release-archived-class-code")).status, 409);
+    const transfer = await create(owner, { reuseClassId: first.classId, studentLabels: ["Jordan P"] });
+    assert.equal(transfer.status, 201);
+    const { classroom: second } = await transfer.json();
+    assert.equal(second.classCode, first.classCode);
+    assert.notEqual(second.classId, first.classId);
+    assert.notEqual(second.students[0].studentId, student.studentId);
+    assert.equal((await create(owner, { reuseClassId: first.classId })).status, 409);
+    assert.equal(await repository.findStudentEntry({ classCode: second.classCode, studentId: student.studentId, studentCode: student.studentCode }), null);
+    assert.equal((await repository.studentSignInRoster({ classCode: second.classCode })).students[0].id, second.students[0].studentId);
+    const archived = (await repository.listTeacherClassrooms({ teacherId: "owner" })).find(row => row.id === first.classId);
+    assert.equal(archived.codeReleased, true);
+    assert.equal(archived.classCode, null);
+    assert.equal(sql.prepare("SELECT class_id FROM platform_student_entries WHERE student_id=?").get(student.studentId).class_id, first.classId);
+    assert.equal((await change(owner, first.classId, "restore-class")).status, 200);
+    const restored = (await repository.readClassRoster({ teacherId: "owner", classId: first.classId }));
+    assert.notEqual(restored.classCode, second.classCode);
+    assert.equal(restored.students[0].id, student.studentId);
+    assert.equal(restored.students[0].studentCode, student.studentCode);
+    assert.equal((await repository.findStudentEntry({ classCode: restored.classCode, studentCode: student.studentCode, studentId: student.studentId })).classId, first.classId);
+    assert.equal((await change(owner, second.classId, "set-custom-class-code", { classCode: "quietly walk 18" })).status, 200);
+    assert.equal((await repository.readClassRoster({ teacherId: "owner", classId: second.classId })).classCode, "quietlywalk18");
+    assert.equal(await repository.studentSignInRoster({ classCode: second.classCode }), null);
+    assert.equal((await change(owner, second.classId, "archive-class")).status, 200);
+    assert.equal((await change(owner, second.classId, "release-archived-class-code")).status, 200);
+    assert.equal((await create(other, { classCode: "quietlywalk18" })).status, 201);
+    assert.equal((await change(owner, second.classId, "restore-class")).status, 200);
+    assert.notEqual((await repository.readClassRoster({teacherId: "owner", classId: second.classId})).classCode, "quietlywalk18");
+  } finally { sql.close(); }
+});
+
+test("new classroom codes always use approved word pairs; legacy word-number formats keep their lookup hash", async () => {
+  const { makeClassroomCode, validateCustomClassroomCode, normalizeClassroomCode } = await import("../../platform/integrations/cloudflare/classroom-code-words.mjs");
+  const { randomBytes } = await import("node:crypto");
+  for (let index = 0; index < 1000; index++) {
+    const code = makeClassroomCode(randomBytes);
+    assert.equal(validateCustomClassroomCode(code), code);
+    assert.match(code, /^[a-z]+\d{2}$/);
+  }
+  for (const code of ["apple42", "APPLE-42", "Apple 42"]) assert.equal(normalizeClassroomCode(code), "APPLE-42");
+  assert.equal(normalizeClassroomCode("APPLE BIRD CAT DOG"), "APPLE-BIRD-CAT-DOG");
+  assert.equal(validateCustomClassroomCode("apple42"), null);
+  assert.equal(validateCustomClassroomCode("robot happy42"), null);
+  assert.equal(validateCustomClassroomCode("happy robot 2"), null);
+  assert.equal(validateCustomClassroomCode("funny-dragon-00"), null);
+});
+
+test("school-wide student accounts keep numbers and pictures across verified teachers without moving classroom records", async () => {
+  const { sql, request, repository } = setup();
+  try {
+    sql.exec(`INSERT INTO platform_schools VALUES ('school-one','School One',1),('school-two','School Two',1);
+      INSERT INTO platform_school_teachers VALUES ('teacher-a','school-one','active'),('teacher-b','school-one','active'),('teacher-c','school-two','active');`);
+    const teacher = {};
+    for (const id of ["teacher-a","teacher-b","teacher-c","teacher-outside"]) teacher[id] = await repository.createSession({role:"teacher",userId:id});
+    const cookie = session => `__Host-thinkamigbob_session=${session.token}`;
+    const create = async (id, name, labels=["Avery S"]) => {
+      const response=await request("/api/classrooms/v1",{cookie:cookie(teacher[id]),body:{name,studentLabels:labels,signInMethod:"choice"}});
+      assert.equal(response.status,201,await response.clone().text());
+      return (await response.json()).classroom;
+    };
+    const change = (id, classroom, change) => request("/api/classrooms/v1/roster",{method:"PATCH",cookie:cookie(teacher[id]),body:{classId:classroom.classId,change}});
+    const sign = (classroom, student, code=student.studentCode) => request("/api/auth/v1/student",{body:{classCode:classroom.classCode,studentId:student.studentId,studentCode:code}});
+    const pic = (classroom, student, picture) => request("/api/auth/v1/student-picture",{body:{mode:"sign-in",classCode:classroom.classCode,studentId:student.studentId,picture}});
+    const old=await create("teacher-a","Original class"), next=await create("teacher-b","Next class"), other=await create("teacher-c","Other school"), outsider=await create("teacher-outside","No school");
+    const a=old.students[0], b=next.students[0], c=other.students[0];
+    assert.notEqual(a.studentCode,b.studentCode); // scoped uniqueness even across teachers
+    assert.equal((await change("teacher-b",next,{operation:"set-code",studentId:b.studentId,studentCode:a.studentCode})).status,409);
+    assert.equal((await change("teacher-c",other,{operation:"set-code",studentId:c.studentId,studentCode:a.studentCode})).status,200);
+    assert.equal((await change("teacher-outside",outsider,{operation:"enable-school-accounts"})).status,403);
+    assert.equal((await change("teacher-b",old,{operation:"issue-school-link",studentId:a.studentId})).status,403);
+    const entry=await sign(old,a);
+    assert.equal(entry.status,201,await entry.clone().text());
+    const studentCookie=entry.headers.get("set-cookie").split(";")[0];
+    assert.deepEqual((await (await request("/api/auth/v1/student-picture",{method:"GET",cookie:studentCookie})).json()).picture,{enabled:true,configured:false});
+    const picture=[0,2,3];
+    assert.equal((await request("/api/auth/v1/student-picture",{method:"PATCH",cookie:studentCookie,body:{picture},requestOrigin:"https://other.example"})).status,403);
+    assert.equal((await request("/api/auth/v1/student-picture",{method:"PATCH",cookie:studentCookie,body:{picture}})).status,200);
+    assert.equal((await request("/api/auth/v1/student-picture",{method:"PATCH",cookie:studentCookie,body:{picture:[1,1,1]}})).status,409);
+    assert.equal((await pic(old,a,picture)).status,201);
+    const transfer=await change("teacher-a",old,{operation:"issue-school-link",studentId:a.studentId});
+    assert.equal(transfer.status,200,await transfer.clone().text());
+    const token=(await transfer.json()).issued.linkToken;
+    assert.match(token,/^[A-Za-z0-9_-]{32}$/);
+    assert.equal((await change("teacher-c",other,{operation:"link-school-student",studentId:c.studentId,linkToken:token})).status,409);
+    const linked=await change("teacher-b",next,{operation:"link-school-student",studentId:b.studentId,linkToken:token});
+    assert.equal(linked.status,200,await linked.clone().text());
+    const roster=(await linked.json()).roster;
+    assert.equal(roster.students[0].studentCode,a.studentCode);
+    assert.deepEqual(roster.students[0].picture,picture);
+    assert.notEqual(a.studentId,b.studentId);
+    const rows=sql.prepare("SELECT student_id,class_id,school_student_id FROM platform_student_entries WHERE student_id IN (?,?)").all(a.studentId,b.studentId);
+    assert.equal(new Set(rows.map(row=>row.school_student_id)).size,1);
+    assert.equal(new Set(rows.map(row=>row.class_id)).size,2);
+    const reuse=await create("teacher-b","Another class");
+    assert.equal((await change("teacher-b",reuse,{operation:"link-school-student",studentId:reuse.students[0].studentId,linkToken:token})).status,409);
+    assert.equal((await sign(next,b,a.studentCode)).status,201);
+    assert.equal((await pic(next,b,picture)).status,201);
+    assert.equal((await change("teacher-a",old,{operation:"archive-class"})).status,200);
+    const archivedRoster = await change("teacher-a",old,{operation:"list-archived-school-students"});
+    assert.equal(archivedRoster.status,200);
+    assert.deepEqual((await archivedRoster.json()).students,[{id:a.studentId,name:"Avery S"}]);
+    assert.equal((await change("teacher-c",old,{operation:"list-archived-school-students"})).status,403);
+    const archivedToken = await change("teacher-a",old,{operation:"issue-archived-school-link",studentId:a.studentId});
+    assert.equal(archivedToken.status,200);
+    const archivedLink = (await archivedToken.json()).issued.linkToken;
+    assert.equal((await change("teacher-b",reuse,{operation:"link-school-student",studentId:reuse.students[0].studentId,linkToken:archivedLink})).status,200);
+    assert.equal((await sign(old,a)).status,401);
+    assert.equal((await pic(next,b,picture)).status,201);
+    const newCode="0123"; // 4-digit codes and leading zeros are preserved
+    assert.equal((await change("teacher-b",next,{operation:"set-code",studentId:b.studentId,studentCode:newCode})).status,200);
+    assert.equal((await sign(next,b,newCode)).status,201);
+    assert.equal((await pic(next,b,picture)).status,201);
+    assert.equal((await change("teacher-a",old,{operation:"restore-class"})).status,200);
+    assert.equal((await sign(old,a,newCode)).status,201);
+    assert.equal((await pic(old,a,picture)).status,201);
+    // Shared lockout does not reset on another classroom's class code.
+    for(let i=0;i<5;i++) assert.equal((await sign(i%2?old:next,i%2?a:b,"99999")).status,401);
+    for(let i=0;i<5;i++) assert.equal((await sign(i%2?old:next,i%2?a:b,"9999")).status,401);
+    assert.equal((await sign(old,a,newCode)).status,401);
+    assert.equal((await pic(old,a,picture)).status,201); // independent methods
+    assert.equal((await change("teacher-b",next,{operation:"reset-code",studentId:b.studentId})).status,200);
+    assert.equal((await pic(old,a,picture)).status,201); // code reset preserves pictures
+  } finally { sql.close(); }
+});
+
+test("school adoption explicitly preserves legacy classroom IDs, codes, pictures and rejects duplicate school credentials", async () => {
+  const {sql, repository}=setup();
+  try {
+    const old=await repository.createClassroom({teacherId:"owner",name:"Legacy",studentLabels:["Avery S"],signInMethod:"choice"});
+    const other=await repository.createClassroom({teacherId:"owner",name:"Other legacy",studentLabels:["Jamie T"],signInMethod:"choice"});
+    const a=old.students[0], b=other.students[0];
+    await repository.updateClassRoster({teacherId:"owner",classId:other.classId,change:{operation:"set-code",studentId:b.studentId,studentCode:a.studentCode}});
+    const picture=[0,2,3];
+    await repository.setStudentPicture({classId:old.classId,studentId:a.studentId,picture,teacherId:"owner"});
+    sql.exec("INSERT INTO platform_schools VALUES ('school-one','School One',1); INSERT INTO platform_school_teachers VALUES ('owner','school-one','active')");
+    const adopted=await repository.updateClassRoster({teacherId:"owner",classId:old.classId,change:{operation:"enable-school-accounts"}});
+    assert.equal(adopted.roster.schoolAccount,true);
+    assert.equal(adopted.roster.students[0].studentCode,a.studentCode);
+    assert.equal(adopted.roster.students[0].id,a.studentId);
+    assert.equal((await repository.findStudentEntry({classCode:old.classCode,studentId:a.studentId,studentCode:a.studentCode})).classId,old.classId);
+    assert.equal((await repository.findStudentPictureEntry({classCode:old.classCode,studentId:a.studentId,picture})).classId,old.classId);
+    await assert.rejects(repository.updateClassRoster({teacherId:"owner",classId:other.classId,change:{operation:"enable-school-accounts"}}),/duplicate-school-private-code/);
+    assert.equal((await repository.readClassRoster({teacherId:"owner",classId:other.classId})).schoolAccount,false);
+    assert.equal((await repository.findStudentEntry({classCode:other.classCode,studentId:b.studentId,studentCode:a.studentCode})).classId,other.classId);
+    const added=await repository.updateClassRoster({teacherId:"owner",classId:old.classId,change:{operation:"add",name:"New Student"}});
+    assert.equal(added.roster.students.length,2);
+    assert.ok(added.roster.students.every(student=>student.schoolAccount));
+    assert.notEqual(added.issued.code,a.studentCode);
+  } finally { sql.close(); }
+});
