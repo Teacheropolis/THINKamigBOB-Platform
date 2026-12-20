@@ -110,6 +110,15 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
           return json(201, { token: issued.token, expiresAt: issued.expiresAt });
         }
 
+        if (path === STUDENT_PICTURE_PATH && ["GET", "PATCH"].includes(request.method)) {
+          if (session?.role !== "student") return json(401, { error: "authenticated-student-required" });
+          const member = { studentId: session.id, classId: session.classId };
+          if (request.method === "GET") return json(200, { picture: await repository.studentPictureStatus(member) });
+          const input = await body(request);
+          if (!await repository.setStudentPicture({ ...member, picture: input.picture, initialOnly: true })) return json(409, { error: "picture-already-set-or-unavailable" });
+          return json(200, { picture: { enabled: true, configured: true } });
+        }
+
         if (path === STUDENT_PICTURE_PATH && request.method === "POST") {
           const input = await body(request);
           let student;
@@ -138,7 +147,7 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
         if (path === CLASSROOMS_PATH && request.method === "POST") {
           if (session?.role !== "teacher") return json(401, { error: "authenticated-teacher-required" });
           const input = await body(request);
-          return json(201, { classroom: await repository.createClassroom({ teacherId: session.id, name: input.name, studentLabels: input.studentLabels, bobNames: input.bobNames, signInMethod: input.signInMethod }) });
+          return json(201, { classroom: await repository.createClassroom({ teacherId: session.id, name: input.name, studentLabels: input.studentLabels, bobNames: input.bobNames, signInMethod: input.signInMethod, classCode: input.classCode, reuseClassId: input.reuseClassId }) });
         }
 
         if (path === CLASSROOMS_PATH && request.method === "GET") {

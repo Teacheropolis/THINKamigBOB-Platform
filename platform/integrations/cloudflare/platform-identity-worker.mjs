@@ -124,6 +124,17 @@ export function createPlatformIdentityWorker({ verifierFactory = (options) => cr
           return json(result.status, result.value);
         }
 
+        if (url.pathname === STUDENT_PICTURE_PATH && ["GET", "PATCH"].includes(request.method)) {
+          if (env.STUDENT_ACCESS_ENABLED !== "true") return json(503, { status: "student-access-not-open" });
+          let input = {};
+          if (request.method === "PATCH") {
+            if (request.headers.get("origin") !== origin) return json(403, { error: "same-origin-request-required" });
+            try { input = JSON.parse(await boundedText(request)); } catch { return json(400, { error: "invalid-json" }); }
+          }
+          const result = await internal(env.PLATFORM_AUTH, PLATFORM_IDENTITY_INTERNAL_PATHS.studentPicture, { picture: input.picture }, request, request.method);
+          return json(result.status, result.value);
+        }
+
         if ([STUDENT_PATH, STUDENT_PICTURE_PATH].includes(url.pathname) && request.method === "POST") {
           if (env.STUDENT_ACCESS_ENABLED !== "true") return json(503, { status: "student-access-not-open" });
           if (request.headers.get("origin") !== origin) return json(403, { error: "same-origin-request-required" });
@@ -153,7 +164,7 @@ export function createPlatformIdentityWorker({ verifierFactory = (options) => cr
           if (request.headers.get("origin") !== origin) return json(403, { error: "same-origin-request-required" });
           let input;
           try { input = JSON.parse(await boundedText(request)); } catch { return json(400, { error: "invalid-json" }); }
-          const result = await internal(env.PLATFORM_AUTH, PLATFORM_IDENTITY_INTERNAL_PATHS.classrooms, { name: input.name, studentLabels: input.studentLabels, bobNames: input.bobNames, signInMethod: input.signInMethod }, request);
+          const result = await internal(env.PLATFORM_AUTH, PLATFORM_IDENTITY_INTERNAL_PATHS.classrooms, { name: input.name, studentLabels: input.studentLabels, bobNames: input.bobNames, signInMethod: input.signInMethod, classCode: input.classCode, reuseClassId: input.reuseClassId }, request);
           if (!result.ok) return json(result.status, result.value);
           return json(201, result.value);
         }
