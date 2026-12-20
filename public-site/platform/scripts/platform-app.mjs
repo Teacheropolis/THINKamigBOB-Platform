@@ -13,7 +13,7 @@ import { importWhiteboardPdf } from "./whiteboard-pdf-import.mjs";
 import { closeGoogleAssignmentPreview, openGoogleAssignmentPreview } from "./google-assignment-previews.mjs";
 import { driveAssignmentPasteText, matchDriveAssignmentPaste, matchGoogleAssignmentImport } from "./google-assignment-import.mjs";
 import { demoClassCode, demoStudentCode, demoStudentName, mountStudentSignInDemo, updateStudentEntryMode } from "./student-signin-demo.mjs";
-import { mountStudentEvidenceDemo, startCameraPreview, captureCameraPhoto, cameraFrameReady } from "./student-evidence-demo.mjs";
+import { mountStudentEvidenceDemo, mountPracticePhotoCamera, startCameraPreview, captureCameraPhoto, cameraFrameReady } from "./student-evidence-demo.mjs";
 import { STUDENT_RECOVERY_QUESTIONS, validRecoveryAnswers } from "./student-recovery.mjs";
 import { CLASSROOM_TOOLS, PINNABLE_CLASSROOM_TOOLS, normalizeClassroomTools, resolveClassroomTools } from "./classroom-tools.mjs";
 import {
@@ -2427,8 +2427,7 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
           <p>${draft.type === EVIDENCE_TYPES.LINK ? "Use the link to your saved Docs, Sheets, Drawings, Canva, Pixilart, Piskel, or other project. " : ""}${demo ? "Files created in Google stay in Google Drive." : "Give your teacher access in the project’s sharing settings before saving the link."}</p>
         </div>` : `<label for="evidence-reflection">What did you try, notice, or change?</label><textarea id="evidence-reflection" data-evidence-reflection maxlength="600" rows="4">${escapeHtml(draft.detail || "")}</textarea>`}
         ${isCameraEvidence(draft.type) && !draft.hasSelection ? `<div data-evidence-camera>
-          <video data-evidence-camera-preview${draft.type === EVIDENCE_TYPES.PHOTO ? ' class="platform-photo-camera-source" aria-hidden="true" tabindex="-1"' : ' aria-label="Live video preview"'} autoplay muted playsinline disablepictureinpicture disableremoteplayback hidden></video>
-          ${draft.type === EVIDENCE_TYPES.PHOTO ? '<canvas data-evidence-photo-viewfinder role="img" aria-label="Live photo viewfinder" hidden></canvas>' : ''}
+          <video data-evidence-camera-preview${draft.type === EVIDENCE_TYPES.PHOTO ? ' class="platform-photo-camera-live" aria-label="Live photo viewfinder"' : ' aria-label="Live video preview"'} autoplay muted playsinline disablepictureinpicture disableremoteplayback hidden></video>
           <p data-evidence-camera-status role="status"></p>
           <button type="button" data-action="evidence-camera-capture" hidden>${draft.type === EVIDENCE_TYPES.PHOTO ? "Take Photo" : "Start Recording"}</button>
           <button type="button" data-action="evidence-camera-open">Open Camera</button>
@@ -3721,6 +3720,17 @@ function classroomStudentPreviewMarkup() {
         </div>
       </div>
       <iframe title="Bobiscool practice student" data-preview-castle hidden credentialless sandbox="allow-scripts allow-same-origin" referrerpolicy="origin"></iframe>
+      <section class="platform-practice-photo-camera" data-preview-photo-camera aria-labelledby="practice-photo-title" hidden>
+        <div class="platform-actions platform-practice-photo-header"><h3 id="practice-photo-title" tabindex="-1">Take a Photo</h3><button type="button" class="platform-button platform-button-secondary" data-practice-photo-cancel>Cancel</button></div>
+        <label data-practice-photo-device-label hidden>Camera <select data-practice-photo-devices></select></label>
+        <video data-practice-photo-live autoplay muted playsinline disablepictureinpicture disableremoteplayback aria-label="Live photo viewfinder" hidden></video>
+        <p data-practice-photo-status role="status">Opening camera…</p>
+        <div class="platform-actions">
+          <button type="button" class="platform-button platform-button-primary" data-practice-photo-shutter disabled>Take Photo</button>
+          <button type="button" class="platform-button platform-button-secondary" data-practice-photo-retry hidden>Try Camera Again</button>
+        </div>
+        <p>After you take a photo, review it in the Evidence Vault. Nothing is saved until you choose Save Evidence.</p>
+      </section>
       <iframe title="Interactive student dashboard demo" data-preview-demo sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
     </dialog>`;
 }
@@ -3854,6 +3864,7 @@ function showTodaysStudentPreview() {
       document: page, types: EVIDENCE_TYPES, projectUrl: evidenceProjectUrl,
       renderMarkup: (demo) => evidenceCaptureMarkup(state, true, demo),
       isActive: timer.check,
+      photoCamera: mountPracticePhotoCamera(dialog.querySelector("[data-preview-photo-camera]"), frame),
     });
     mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices });
     unmountCastle = mountStudentCastlePreview(dialog, frame, page, timer.check, () => unmount?.pauseCamera?.());
@@ -6740,7 +6751,7 @@ async function openEvidenceCamera() {
       retry.disabled = false;
       return;
     }
-    const videoSettings = { facingMode: { ideal: "environment" } };
+    const videoSettings = recording ? { facingMode: { ideal: "environment" } } : true;
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: videoSettings, audio: recording });

@@ -1,5 +1,5 @@
-// A live camera is a video stream internally. Photo mode displays its pixels
-// on a canvas, never a media player, and waits for an actual decoded frame.
+// A live camera is a video stream internally. Wait for an actual decoded
+// frame before enabling the still-photo shutter.
 export function cameraFrameReady(video) {
   return video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
 }
@@ -101,7 +101,147 @@ export async function captureCameraPhoto(video, page) {
   });
 }
 
-export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, isActive }) {
+// The standalone camera check verified that a visible top-level native video
+// receives the physical camera feed. Keep photo capture outside the sandboxed
+// practice iframe; hand back only the JPEG selected by the teacher.
+export function mountPracticePhotoCamera(panel, frame, {
+  getMedia = (constraints) => navigator.mediaDevices.getUserMedia(constraints),
+  startPreview = startCameraPreview,
+  takePhoto = captureCameraPhoto,
+} = {}) {
+  const control = new AbortController();
+  const options = { signal: control.signal };
+  const video = panel.querySelector("[data-practice-photo-live]");
+  const status = panel.querySelector("[data-practice-photo-status]");
+  const shutter = panel.querySelector("[data-practice-photo-shutter]");
+  const retry = panel.querySelector("[data-practice-photo-retry]");
+  const cancel = panel.querySelector("[data-practice-photo-cancel]");
+  const selector = panel.querySelector("[data-practice-photo-devices]");
+  const selectorLabel = panel.querySelector("[data-practice-photo-device-label]");
+  let generation = 0;
+  let request;
+  let stream;
+  let stop;
+
+  function release() {
+    generation++;
+    stop?.();
+    stop = null;
+    stream?.getTracks().forEach(track => track.stop());
+    stream = null;
+    video.hidden = true;
+    shutter.disabled = true;
+    retry.disabled = false;
+    if (selectorLabel) selectorLabel.hidden = true;
+  }
+
+  function close() {
+    const wasOpen = !panel.hidden;
+    release();
+    request = null;
+    panel.hidden = true;
+    if (wasOpen && frame.isConnected) frame.hidden = false;
+  }
+
+  function current(id, activeRequest) {
+    return !control.signal.aborted && generation === id && request === activeRequest
+      && !panel.hidden && activeRequest.isActive();
+  }
+
+  async function connect(deviceId) {
+    if (!request || !request.isActive() || panel.hidden) return;
+    release();
+    const activeRequest = request;
+    const id = generation;
+    status.textContent = "Opening camera…";
+    retry.hidden = true;
+    retry.disabled = true;
+    let next;
+    try {
+      // Use the same default camera selection as the working standalone check.
+      next = await getMedia({ video: deviceId ? { deviceId: { exact: deviceId } } : true, audio: false });
+      if (!current(id, activeRequest)) { next.getTracks().forEach(track => track.stop()); return; }
+      stream = next;
+      const stopVideo = await startPreview(video, null, next, () => current(id, activeRequest));
+      if (!current(id, activeRequest)) { stopVideo(); next.getTracks().forEach(track => track.stop()); return; }
+      stop = stopVideo;
+      status.textContent = "Aim your camera. If you see your picture, select Take Photo.";
+      shutter.disabled = false;
+      retry.hidden = true;
+      // Allow choosing another physical camera on flip-screen Chromebooks.
+      if (selector && selectorLabel && typeof navigator !== "undefined" && navigator.mediaDevices?.enumerateDevices) {
+        void navigator.mediaDevices.enumerateDevices().then(devices => {
+          if (!current(id, activeRequest)) return;
+          const cameras = devices.filter(device => device.kind === "videoinput");
+          if (cameras.length < 2) return;
+          const selected = next.getVideoTracks()[0]?.getSettings().deviceId;
+          selector.replaceChildren(...cameras.map((device, index) => {
+            const option = panel.ownerDocument.createElement("option");
+            option.value = device.deviceId;
+            option.textContent = device.label || "Camera " + (index + 1);
+            option.selected = device.deviceId === selected;
+            return option;
+          }));
+          selectorLabel.hidden = false;
+        }).catch(() => {});
+      }
+    } catch (error) {
+      next?.getTracks().forEach(track => track.stop());
+      if (!current(id, activeRequest)) return;
+      release();
+      retry.hidden = false;
+      status.textContent = error.name === "NotAllowedError"
+        ? "Camera access was blocked. Allow access and try again, or choose a photo file."
+        : "The camera did not start. Try again or choose a photo file.";
+    } finally {
+      if (request === activeRequest) retry.disabled = false;
+    }
+  }
+
+  async function open(activeRequest) {
+    close();
+    request = activeRequest;
+    if (!request.isActive()) { close(); return; }
+    panel.hidden = false;
+    frame.hidden = true;
+    panel.querySelector("h3")?.focus();
+    await connect();
+  }
+
+  async function capture() {
+    const activeRequest = request;
+    const id = generation;
+    if (!activeRequest || shutter.disabled || !current(id, activeRequest) || !cameraFrameReady(video)) return;
+    shutter.disabled = true;
+    try {
+      const blob = await takePhoto(video, panel.ownerDocument);
+      if (!current(id, activeRequest)) return;
+      close();
+      activeRequest.onPhoto(new File([blob], "Photo-" + Date.now() + ".jpg", { type: "image/jpeg" }));
+    } catch {
+      if (!current(id, activeRequest)) return;
+      status.textContent = "No photo was captured. Try Take Photo again.";
+      shutter.disabled = false;
+    }
+  }
+
+  function cancelCapture() {
+    const activeRequest = request;
+    close();
+    activeRequest?.onCancel();
+  }
+
+  shutter.addEventListener("click", capture, options);
+  retry.addEventListener("click", () => void connect(), options);
+  cancel.addEventListener("click", cancelCapture, options);
+  selector?.addEventListener("change", () => void connect(selector.value), options);
+  panel.ownerDocument.addEventListener("visibilitychange", () => {
+    if (panel.ownerDocument.hidden && request) cancelCapture();
+  }, options);
+  return { open, close, capture, dispose() { close(); control.abort(); } };
+}
+
+export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, isActive, photoCamera }) {
   const region = page.querySelector("[data-evidence-foundation]");
   const events = new AbortController();
   const demo = { draft: null, items: [], logOpen: false, notice: "" };
@@ -109,15 +249,13 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
   let recorder;
   let stopPreview;
   let cameraVideo;
-  let parentVideo;
   let opening = false;
   let capturing = false;
 
   function stopCamera() {
     stopPreview?.();
     stopPreview = null;
-    parentVideo?.remove();
-    parentVideo = null;
+    photoCamera?.close();
     cameraVideo = null;
     opening = false;
     capturing = false;
@@ -143,6 +281,7 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
       if (entry.demoFileUrl) URL.revokeObjectURL(entry.demoFileUrl);
     });
     demo.items.length = 0;
+    photoCamera?.dispose();
   }
 
   function checkTime() {
@@ -198,17 +337,17 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
     const capture = find('[data-action="evidence-camera-capture"]');
     const retry = find('[data-action="evidence-camera-open"]');
     if (!draft || !output || !embeddedVideo || !capture || !retry || stream || opening) return;
-    opening = true;
-    // Photo capture belongs to the top-level browser document. Avoid passing a
-    // MediaStream to the teacher-preview iframe's sandboxed video player.
-    const video = viewfinder ? document.createElement("video") : embeddedVideo;
-    if (viewfinder) {
-      video.setAttribute("aria-hidden", "true");
-      video.tabIndex = -1;
-      video.style.cssText = "position:fixed;left:0;top:0;width:320px;height:240px;opacity:0;pointer-events:none;z-index:-1";
-      document.body.append(video);
-      parentVideo = video;
+    if (draft.type === types.PHOTO && photoCamera) {
+      const active = () => checkTime() && draft === demo.draft && output.isConnected;
+      await photoCamera.open({
+        isActive: active,
+        onPhoto: (file) => { if (active()) stage(file, types.PHOTO); },
+        onCancel: () => { if (active()) { output.textContent = "Camera closed. Open Camera or choose a photo file."; retry.hidden = false; } },
+      });
+      return;
     }
+    opening = true;
+    const video = embeddedVideo;
     cameraVideo = video;
     retry.disabled = true;
     capture.hidden = true;
@@ -235,7 +374,6 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
       next?.getTracks().forEach((track) => track.stop());
       if (active()) {
         if (stream === next) stream = null;
-        if (parentVideo === video) { parentVideo.remove(); parentVideo = null; }
         cameraVideo = null;
         retry.hidden = false;
         capture.hidden = true;
