@@ -110,3 +110,26 @@ Passport, the teacher-enabled Class Timer, and grouped My Bob Settings
 (including nameplate, Customize Bob, Bob Name, and recovery). Related
 workshop and evidence resources remain inside those existing sections.
 The individual internal task IDs and assignment/reflection gates are retained.
+
+### Student-first Bobiscool test branch
+
+The platform now renders the student's castle home directly, using the original
+owner-provided public castle artwork recovered from bobiscool.thinkamigbob.com.
+The student sign-in uses the Bobiscool brand; account, lesson, timer, evidence,
+and workshop routes continue to use the existing platform state and identity.
+The castle no longer loads an externally hosted student home. Its emblem uses
+only the existing local Bob Studio renderer with same-origin messages containing
+visual preferences only. The native check-ins and teacher messages use the
+existing same-origin student-scoped notes API; practice interactions are local
+and fictional. The compact tool routes continue to honor assignment gates.
+The original independently hosted castle's seasonal/weather animations are not
+part of this migration yet. The original site is left untouched.
+
+Before any production DNS changes, test a real student account on the preview
+with the appropriate service bindings, confirm saved Bob looks, private replies,
+and evidence; verify that the new student hostname has working identity/API
+bindings and origin checks, and sign-in establishes its own correctly scoped
+session. Keep teacher and app URLs on THINKamigBOB; do not share session cookies
+across unrelated domains. Preserve legacy sign-in links until rollout is tested.
+
+Focused tests: 21 passed; generated Pages build completed.

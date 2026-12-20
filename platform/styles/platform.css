@@ -5075,3 +5075,64 @@ button[data-activity-launch].platform-school-start-launch-link { text-align:inhe
  .platform-class-tools-row>button { margin-left:auto; }
  .platform-class-tools-nav button { font-size:.82rem; }
 }
+
+/* Bobiscool is the student home itself, not another website inside one.
+   Original castle art is layered locally; only the same-origin emblem renderer
+   is a frame. Primary class controls sit on top of the castle's lower panel. */
+.bobiscool-native-home { min-height:100%; color:#fef6dc; font-family:Lexend,system-ui,sans-serif; background:linear-gradient(#0b2443,#09172d); overflow:hidden; position:relative; }
+.bobiscool-native-home[hidden], .bobiscool-native-home [hidden], [data-preview-native-bobiscool][hidden] { display:none!important; }
+.bobiscool-native-hero { position:relative; height:clamp(296px,33vw,560px); overflow:hidden; background:#153957; }
+.bobiscool-native-art { position:absolute; top:0; left:50%; transform:translateX(-50%); width:max(100%,680px); aspect-ratio:1536/1024; pointer-events:none; }
+.bobiscool-layer { position:absolute; object-fit:contain; }
+.bobiscool-layer.base { inset:0; width:100%; height:100%; }
+.bobiscool-layer.clouds-far { left:0; top:0; width:100%; opacity:.36; }
+.bobiscool-layer.clouds-near { left:0; top:-1%; width:100%; opacity:.24; }
+.bobiscool-layer.airship { left:11%; top:14%; width:14%; }
+.bobiscool-layer.banner-left { left:22.3%; top:32.4%; width:8.6%; }
+.bobiscool-layer.banner-right { left:70.6%; top:32.4%; width:8.8%; }
+.bobiscool-layer.flag-left { left:27%; top:2.9%; width:5.2%; }
+.bobiscool-layer.flag-right { left:74.4%; top:2.5%; width:5.3%; }
+.bobiscool-layer.flag-far { left:8.4%; top:24.1%; width:3.5%; }
+.bobiscool-layer.lantern-left { left:5.2%; top:54.5%; width:7.5%; }
+.bobiscool-layer.lantern-right { left:88.5%; top:54.5%; width:7.6%; }
+.bobiscool-emblem { position:absolute; left:39.35%; top:9.8%; width:21.4%; height:33.2%; filter:drop-shadow(0 2px 4px #28140590); }
+.bobiscool-emblem>img,.bobiscool-emblem>iframe { border:0; display:block; width:100%; height:100%; object-fit:contain; background:transparent; }
+.bobiscool-native-banner { position:absolute; left:50%; top:42%; transform:translateX(-50%); color:#122546; font-weight:900; font-size:clamp(21px,3.2vw,55px); white-space:nowrap; padding:.12em .8em .17em; border:2px solid #8c632f; border-radius:50% 50% 9% 9% / 18% 18% 9% 9%; background:linear-gradient(#fff3c9,#e6b76a); box-shadow:0 3px 12px #0b142aaa; text-shadow:0 1px #fff3ba; }
+.bobiscool-native-hero::after { content:""; position:absolute; inset:auto 0 0; height:20%; background:linear-gradient(transparent,#091e38); pointer-events:none; }
+.bobiscool-native-header { position:absolute; top:0; left:0; right:0; display:flex; align-items:center; justify-content:flex-end; gap:10px; padding:10px clamp(10px,2vw,26px); z-index:2; background:linear-gradient(#08172b66,transparent); }
+.bobiscool-native-header h1 { color:white; margin:0 auto 0 0; font-size:clamp(24px,3.25vw,48px); letter-spacing:-.07em; line-height:1.1; font-weight:900; text-shadow:0 3px 7px #020a12; }
+.bobiscool-native-header h1 span { color:#ffda75; }
+.bobiscool-native-header button,.bobiscool-notes button { border:1px solid #be8e42; color:#112a48; background:linear-gradient(#ffedb8,#ffca65); padding:8px 14px; border-radius:10px; font:700 14px Lexend,system-ui,sans-serif; min-height:39px; cursor:pointer; }
+.bobiscool-native-panel { position:relative; margin:-8px auto 28px; max-width:1000px; width:min(92%,1000px); padding:12px; border:3px solid #bd904a; border-radius:20px; outline:1px solid #f6d48b; background:#0c2648; box-shadow:0 6px 22px #030e20; }
+.bobiscool-native-contact { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+.bobiscool-native-contact button { background:linear-gradient(#20788a,#104356); color:white; font:800 clamp(14px,1.7vw,20px) Lexend,system-ui,sans-serif; padding:12px 10px; min-height:58px; border:2px solid #d8bd79; border-radius:12px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:10px; }
+.bobiscool-native-contact button:last-child { background:linear-gradient(#234b78,#102f56); }
+.bobiscool-native-contact button span { font-size:26px; color:#fff0bb; }
+.bobiscool-native-panel .platform-class-tools-nav { margin-top:12px; border:1px solid #96723d; border-radius:12px; background:#162e4b; }
+.bobiscool-native-panel .platform-class-tools-row { flex-wrap:wrap; }
+.bobiscool-native-panel .platform-class-tools-main { display:grid; flex-basis:100%; order:3; grid-template-columns:repeat(2,minmax(0,1fr)); overflow:visible; }
+.bobiscool-native-panel .platform-class-tools-row>button { margin-left:auto; }
+.bobiscool-native-panel .platform-class-tools-main button { font-size:clamp(14px,1.6vw,18px); min-height:58px; border:2px solid #ba944d; white-space:normal; background:linear-gradient(#fff1d0,#dfc38c); }
+.bobiscool-native-panel .platform-home-activity-dock { margin-top:10px; border:1px solid #96723d; border-radius:12px; flex-wrap:wrap; }
+.bobiscool-native-panel .platform-home-activity-list { flex-basis:100%; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); overflow:visible; }
+.bobiscool-native-panel .platform-home-activity-list button { max-width:none; white-space:normal; min-height:47px; }
+.bobiscool-native-home button:focus-visible { outline:3px solid #fff; outline-offset:3px; }
+.bobiscool-notes { width:min(94vw,590px); max-height:90dvh; overflow:auto; padding:18px; border:2px solid #c59b51; border-radius:15px; background:#fff4d9; color:#102f45; z-index:2147483601; }
+.bobiscool-notes::backdrop { background:#06172ebd; }
+.bobiscool-notes header { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.bobiscool-notes h2 { color:#122f4c; font-size:22px; margin:0; }
+.bobiscool-note-form { display:grid; gap:10px; }
+.bobiscool-note-form label:not(.bobiscool-note-check) { display:grid; gap:5px; font-size:15px; font-weight:700; }
+.bobiscool-note-form textarea,.bobiscool-note-form select { border:1px solid #6d8296; padding:9px; border-radius:8px; font:inherit; color:#102f45; background:#fff; width:100%; }
+.bobiscool-note-check { display:flex; align-items:center; gap:8px; font-size:15px; }
+.bobiscool-note-check input { width:20px; height:20px; }
+.bobiscool-notes [data-note-status] { font-size:14px; margin:0; }
+.bobiscool-notes article { background:white; border:1px solid #d0bc92; padding:10px; margin:8px 0; border-radius:8px; overflow-wrap:anywhere; }
+.bobiscool-notes article small { display:block; margin-top:5px; color:#4a5e70; }
+.platform-todays-student-preview [data-preview-native-bobiscool] { min-height:0; overflow:auto; background:#091e38; flex:1; }
+@media(max-width:580px) { .bobiscool-native-panel { width:94%; padding:8px; } .bobiscool-native-contact { grid-template-columns:1fr; } .bobiscool-native-contact button { min-height:49px; } .bobiscool-native-panel .platform-class-tools-main button { min-height:48px; } .bobiscool-native-header button { font-size:12px; padding:7px 10px; } }
+
+/* Entry pages keep the same classroom sign-in and roster workflows. */
+html[data-bobiscool-entry] body { background:linear-gradient(#081b33a6,#0a1d38e0),url('../assets/images/bobiscool-castle/castle-base.webp') center top / cover fixed no-repeat; }
+html[data-bobiscool-entry] .platform-header { background:#102c4b; border-bottom:2px solid #d5ad60; }
+html[data-bobiscool-entry] .platform-brand-copy :is(strong,small), html[data-bobiscool-entry] .platform-page-heading :is(h1,p) { color:#fff2d0; }

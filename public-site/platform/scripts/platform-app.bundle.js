@@ -1,98 +1,190 @@
-// platform/scripts/shared-signin.mjs
-var allowed = /* @__PURE__ */ new Set([
-  "https://bobiscool.thinkamigbob.com",
-  "https://bobs-challenge-test.jennifer-willi486100.chatgpt.site",
-  "https://thinkamigbob-sphero-mini-croquet.jennifer-willi486100.chatgpt.site",
-  "https://change-the-world-arcade.jennifer-willi486100.chatgpt.site",
-  "https://builder.thinkamigbob.com",
-  "https://thinkamigbob-morning-meetings.jennifer-willi486100.chatgpt.site",
-  "https://bob-3d-pen-coach.almond-knoll-9343.chatgpt.site",
-  "https://zap.thinkamigbob.com",
-  "https://dance.thinkamigbob.com",
-  "https://clipstudio-classroom.jennifer-willi486100.chatgpt.site",
-  "https://earth.thinkamigbob.com",
-  "https://games.thinkamigbob.com",
-  "https://thinkamigbob-classroom-test.pages.dev",
-  "https://thinkamigbob-builder-voxel-world.pages.dev"
-]);
-var home = "https://bobiscool.thinkamigbob.com/";
-var help = "https://docs.google.com/document/d/1_ukTaJ9y5k_fUz5TT1-wrFj_KfFh71dec84N9o05pzw/edit?tab=t.ifysvu9e4nn3";
-var app = new URL(location.href).searchParams.get("app");
-var launched = allowed.has(app);
-function notify(event) {
-  if (launched && window.opener && !window.opener.closed) {
-    window.opener.postMessage({ type: "thinkamigbob:" + event }, app);
-  }
+// platform/scripts/native-bobiscool.mjs
+var defaultBobLook = Object.freeze({ grade: 3, gear: [], body: "Original", trim: "Original", glitter: "Off", mood: -1, attitude: 1, paused: false });
+function studentNotePayload(view, action, data = {}) {
+  if (!view?.studentId || !view?.classId) throw Error("Sign in to your classroom first.");
+  return { ...data, action, staff: false, classroom: view.classId, expected: view.studentId };
 }
-var castleOrigin = new URL(home).origin;
-var castles = /* @__PURE__ */ new Set();
-function sendCastle(data) {
-  for (const tab of castles) {
-    if (tab.closed) castles.delete(tab);
-    else tab.postMessage(data, castleOrigin);
-  }
-}
-var stopWatching = () => {
-};
-function studentExit() {
-  stopWatching();
-  sendCastle({ type: "thinkamigbob:exit" });
-  castles.clear();
-  notify("exit");
-}
-function studentRedirect(redirect) {
-  const url = new URL(redirect, location.href);
-  if (url.origin !== location.origin) return;
-  if (launched) url.searchParams.set("app", app);
-  url.searchParams.set("signedIn", "1");
-  location.replace(url.href);
-}
-function popup(container, title2, content) {
+function createNotes(root2, { practice, state, signal }) {
   const dialog = document.createElement("dialog");
-  dialog.setAttribute("aria-label", title2);
-  dialog.style.cssText = "margin:auto;inset:0;width:min(94vw,640px);max-height:90dvh;overflow:auto;background:white;color:#132e47;border:none;border-radius:18px;padding:0;box-shadow:0 20px 80px #00193466";
-  dialog.innerHTML = '<style>dialog[aria-label]::backdrop{background:#071f35bf}.bob-options{display:flex;gap:12px;flex-wrap:wrap}.bob-options button{flex:auto;min-height:48px;border:2px solid #11334d;border-radius:12px;background:#ffd064;color:#11334d;font:bold 17px system-ui;cursor:pointer}.bob-options button:first-child{background:#0c5070;color:white}</style><h2 style="background:#102f45;color:white;padding:18px 22px;margin:0;border-bottom:4px solid #e3ac28;font:bold 25px system-ui">' + title2 + '</h2><div style="padding:20px">' + content + "</div>";
-  container.append(dialog);
-  return dialog;
-}
-function showEntry(root2) {
-  const form = root2.querySelector("[data-production-student-signin]");
-  if (!form) return;
-  const footer = document.createElement("div");
-  footer.innerHTML = '<a target="_blank" rel="noopener noreferrer" href="' + help + '" style="display:flex;align-items:center;justify-content:flex-end;gap:10px;color:#11334d;margin:18px 0 3px;font:bold 16px system-ui">need help signing in? <span aria-hidden="true" style="display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:linear-gradient(#ffe67d,#ffb800);border:2px solid #173554;box-shadow:0 2px 0 #173554;font:900 26px system-ui">?</span></a>';
-  if (!launched) {
-    form.after(footer);
-    return;
-  }
-  const dialog = popup(root2, "Student Entry", "");
-  const slot = dialog.lastElementChild;
-  const parent = form.parentElement;
-  slot.append(form, footer);
-  dialog.onclose = () => {
-    if (parent.isConnected) parent.prepend(form, footer);
-    dialog.remove();
+  dialog.className = "bobiscool-notes";
+  dialog.setAttribute("aria-labelledby", "bobiscool-notes-title");
+  dialog.innerHTML = `<form class="bobiscool-note-form"><header><h2 id="bobiscool-notes-title">Message my teacher</h2><button type="button" data-note-close aria-label="Close">Close</button></header>
+    <label data-note-mood>How do you feel?<select name="mood"><option value="">Choose a feeling</option><option>Excited</option><option>Happy</option><option>Okay</option><option>Worried</option><option>Sad</option><option>Angry</option></select></label>
+    <label>Message<textarea name="text" maxlength="400" rows="3" placeholder="Tell your teacher what you need or want to share"></textarea></label>
+    <label class="bobiscool-note-check"><input type="checkbox" name="urgent"> I need help right now</label>
+    <label class="bobiscool-note-check"><input type="checkbox" name="personal"> I would like a private reply</label>
+    <button type="submit" data-note-send>Send to my teacher</button>
+    <p data-note-status role="status"></p></form><section data-note-history aria-label="My messages"></section>`;
+  root2.append(dialog);
+  const form = dialog.querySelector("form"), status2 = dialog.querySelector("[data-note-status]"), history2 = dialog.querySelector("[data-note-history]"), send = form.querySelector("[data-note-send]");
+  let sample = [], viewer = null, openToken = 0, busy = false;
+  const request = async (action, data = {}) => {
+    if (practice) {
+      if (action === "list") return { viewer: "sample", items: sample, now: Date.now() };
+      if (action === "send") {
+        sample.unshift({ id: crypto.randomUUID(), at: Date.now(), mood: data.mood, text: data.text, replies: [] });
+        return { ok: true };
+      }
+      return { ok: true };
+    }
+    const payload = studentNotePayload(state, action, data);
+    const response = await fetch("/api/bob-notes", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal });
+    if (!response.ok) throw Error(response.status === 401 || response.status === 409 ? "Please sign in again." : "Messages are unavailable. Please try again.");
+    return response.json();
   };
-  dialog.showModal();
-  notify("entry");
-}
-function destination(identity, student) {
-  const url = new URL(location.href);
-  if (!launched && url.searchParams.get("signedIn") !== "1") return;
-  url.searchParams.delete("app");
-  url.searchParams.delete("signedIn");
-  history.replaceState(history.state, "", url);
-  notify("ready");
-  if (launched && window.opener && !window.opener.closed && app !== castleOrigin) {
-    const dialog = popup(document.body, "You\u2019re signed in", `<p>Bobiscool is ready. You can also return to your activity.</p><div class="bob-options"><button>Return to my app</button><button>Open Bobiscool</button></div>`);
-    const [back, stay] = dialog.querySelectorAll("button");
-    back.onclick = () => {
-      window.opener?.focus();
-      dialog.querySelector("p").textContent = "Select the activity tab to continue.";
-    };
-    stay.onclick = () => dialog.close();
-    dialog.onclose = () => dialog.remove();
+  const refresh = async (token) => {
+    const result = await request("list");
+    if (signal.aborted || token !== openToken || !dialog.open) return;
+    if (!practice && result.viewer !== state.studentId) throw Error("Your sign-in changed. Reopen your messages.");
+    viewer = result.viewer;
+    history2.replaceChildren();
+    const heading = document.createElement("h3");
+    heading.textContent = "My messages";
+    history2.append(heading);
+    if (!result.items?.length) {
+      const p = document.createElement("p");
+      p.textContent = "No messages yet.";
+      history2.append(p);
+    }
+    for (const item of result.items || []) {
+      const article = document.createElement("article");
+      const add = (tag, value) => {
+        const e = document.createElement(tag);
+        e.textContent = value;
+        article.append(e);
+      };
+      add("strong", [item.mood, item.text].filter(Boolean).join(" \xB7 "));
+      if (item.at) add("small", new Date(item.at).toLocaleString());
+      for (const reply of item.replies || []) add("p", (reply.bob ? "Bob: " : "Teacher: ") + reply.text);
+      history2.append(article);
+    }
+    if (!practice && Number.isSafeInteger(result.now)) void request("seen", { viewer, until: result.now }).catch(() => {
+    });
+  };
+  const close = () => dialog.close();
+  dialog.querySelector("[data-note-close]").addEventListener("click", close, { signal });
+  dialog.addEventListener("close", () => {
+    openToken++;
+    viewer = null;
+    form.reset();
+    status2.textContent = "";
+    history2.replaceChildren();
+  }, { signal });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (busy || !dialog.open) return;
+    const token = openToken;
+    const mood = form.elements.mood.value, text = form.elements.text.value.trim();
+    if (!mood && !text) {
+      status2.textContent = "Choose a feeling or write a message.";
+      return;
+    }
+    if (!viewer) {
+      status2.textContent = "Waiting to connect. Try again in a moment.";
+      return;
+    }
+    busy = true;
+    send.disabled = true;
+    status2.textContent = "Sending\u2026";
+    try {
+      await request("send", { viewer, mood, text, urgent: form.elements.urgent.checked, personal: form.elements.personal.checked });
+      if (signal.aborted || token !== openToken || !dialog.open) return;
+      form.reset();
+      status2.textContent = practice ? "Practice message saved here. Nothing was sent to a teacher." : "Sent to your teacher.";
+      try {
+        await refresh(token);
+      } catch {
+        status2.textContent = practice ? "Practice message saved." : "Message sent. Could not refresh your message list.";
+      }
+    } catch (error) {
+      if (!signal.aborted && token === openToken) status2.textContent = error.message || "Could not send. Please try again.";
+    } finally {
+      busy = false;
+      send.disabled = false;
+    }
+  }, { signal });
+  return { open(kind) {
+    if (dialog.open) return;
+    const token = ++openToken;
+    viewer = null;
+    form.reset();
+    history2.replaceChildren();
+    dialog.querySelector("h2").textContent = kind === "checkin" ? "Check in with Bob" : "Message my teacher";
+    dialog.querySelector("[data-note-mood]").hidden = kind !== "checkin";
+    status2.textContent = practice ? "Practice only. No real messages are sent." : "Connecting\u2026";
+    send.textContent = practice ? "Save practice message" : "Send to my teacher";
     dialog.showModal();
-  }
+    refresh(token).then(() => {
+      if (!signal.aborted && token === openToken && !practice) status2.textContent = "";
+    }).catch((error) => {
+      if (!signal.aborted && token === openToken) status2.textContent = error.message;
+    });
+  }, dispose() {
+    if (dialog.open) dialog.close();
+    sample = [];
+    dialog.remove();
+  } };
+}
+function installNativeBobiscool({ mount, practice = false, state, getStudio, onSettings, onSignOut }) {
+  const control = new AbortController(), { signal } = control;
+  const home2 = document.createElement("section");
+  home2.className = "bobiscool-native-home";
+  home2.setAttribute("aria-label", "Bobiscool classroom home");
+  const asset = (name) => new URL("../assets/images/bobiscool-castle/" + name, import.meta.url).href;
+  const layers = [["clouds-far.png", "clouds-far"], ["clouds-near.png", "clouds-near"], ["airship.webp", "airship"], ["banner-left.png", "banner-left"], ["banner-right.png", "banner-right"], ["flag-left.png", "flag-left"], ["flag-right.png", "flag-right"], ["flag-far.png", "flag-far"], ["lantern-left.png", "lantern-left"], ["lantern-right.png", "lantern-right"]];
+  home2.innerHTML = `<div class="bobiscool-native-hero">
+    <div class="bobiscool-native-art" aria-hidden="true"><img class="bobiscool-layer base" src="${asset("castle-base.webp")}" alt="">
+      ${layers.map(([file, style]) => `<img class="bobiscool-layer ${style}" alt="" src="${asset(file)}">`).join("")}
+      <div class="bobiscool-emblem"><img class="bobiscool-default-emblem" src="${asset("gold-crest.png")}" alt="">
+       <iframe title="My Bob emblem" hidden tabindex="-1" sandbox="allow-scripts allow-same-origin"></iframe></div>
+      <div class="bobiscool-native-banner">THINKamigBOB</div>
+    </div>
+    <header class="bobiscool-native-header"><h1>bob<span>is</span>cool</h1><button type="button" data-bob-settings>My Bob</button>${onSignOut ? `<button type="button" data-bob-exit>${practice ? "Practice sign-in" : "Sign out"}</button>` : ""}</header>
+  </div>
+  <div class="bobiscool-native-panel">
+    <div class="bobiscool-native-contact"><button type="button" data-bob-checkin><span aria-hidden="true">\u263A</span> Check in, how do you feel?</button>
+      <button type="button" data-bob-message><span aria-hidden="true">\u2709</span> Message my teacher</button></div>
+    <div data-native-class-tools></div>
+    <div data-native-website-tools></div>
+  </div>`;
+  mount.append(home2);
+  const frame = home2.querySelector("iframe"), fallback = home2.querySelector(".bobiscool-default-emblem");
+  let ready = false, lastLook;
+  const look = () => getStudio?.()?.currentLook || defaultBobLook;
+  const updateLook = () => {
+    if (!ready) return;
+    const current2 = look();
+    if (current2 === lastLook) return;
+    lastLook = current2;
+    frame.contentWindow?.postMessage({ type: "look", look: current2 }, location.origin);
+  };
+  window.addEventListener("message", (event) => {
+    if (event.origin !== location.origin || event.source !== frame.contentWindow || event.data?.type !== "ready") return;
+    ready = true;
+    lastLook = null;
+    frame.hidden = false;
+    fallback.hidden = true;
+    updateLook();
+  }, { signal });
+  window.addEventListener("bob-native-look-changed", updateLook, { signal });
+  frame.src = new URL("../bob-studio/index.html?badge", location.href).href;
+  home2.querySelector("[data-bob-settings]").onclick = onSettings;
+  if (onSignOut) home2.querySelector("[data-bob-exit]").onclick = onSignOut;
+  const notes = createNotes(home2, { practice, state, signal });
+  home2.querySelector("[data-bob-checkin]").onclick = () => notes.open("checkin");
+  home2.querySelector("[data-bob-message]").onclick = () => notes.open("message");
+  return { home: home2, classTools: home2.querySelector("[data-native-class-tools]"), websiteTools: home2.querySelector("[data-native-website-tools]"), refresh() {
+    updateLook();
+  }, show(visible2) {
+    home2.hidden = !visible2;
+    if (!visible2) home2.querySelector("dialog[open]")?.close();
+  }, focus() {
+    home2.querySelector("[data-bob-settings]").focus({ preventScroll: true });
+  }, dispose() {
+    control.abort();
+    notes.dispose();
+    home2.remove();
+  } };
 }
 
 // platform/scripts/activity-player.mjs
@@ -414,9 +506,6 @@ function resolveStudentHubTask(tasks, id) {
   const reflection = tasks.get("captains-log");
   return reflection && !reflection.locked ? reflection : null;
 }
-function castleTaskList(tasks) {
-  return [...tasks.values()].filter(({ id }) => castleTaskIds.has(id)).map(({ id, locked }) => ({ id, locked: Boolean(locked) })).concat([{ id: "more", locked: false }]);
-}
 function focusStudentHubTool(root2, target, { hiddenClass, focusClass, keepSelector }) {
   const home2 = root2.querySelector(".platform-student-home");
   if (!home2 || !target) return;
@@ -511,7 +600,6 @@ function installStudentHubMenu({ mount, getTasks, onOpen, onSignOut }) {
 }
 
 // platform/scripts/class-hub.mjs
-var castle = "https://bobiscool.thinkamigbob.com";
 var current;
 function openHubTask(id) {
   if (!current) return false;
@@ -533,8 +621,7 @@ function mountHub(root2, state, identity, leave, launchActivity) {
   const view = document.createElement("div");
   view.innerHTML = `<style>
  #classCastleShell{position:fixed;inset:0;z-index:2147483600;display:flex;flex-direction:column;background:#102f45}
- #classCastleStage{position:relative;display:flex;flex:1;min-height:0;flex-direction:column}
- #classCastle{display:block;flex:1;min-height:0;width:100%;border:0;background:#102f45}
+ #classCastleStage{position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:#091e38}
  #hubBar{position:fixed;inset:0 0 auto;display:flex;align-items:center;gap:16px;padding:8px 14px;min-height:60px;background:#0d2846;color:#fff7d4;font:800 18px system-ui;border-bottom:3px solid #e8b64c;z-index:9999;box-sizing:border-box}
  #hubBar button{cursor:pointer;background:#ffdc74;color:#0c2846;font:800 16px system-ui;border-radius:24px;padding:10px 16px;border:0}
  #hubBar[hidden]{display:none!important}
@@ -546,30 +633,29 @@ function mountHub(root2, state, identity, leave, launchActivity) {
  html.in-tool :is(.platform-page-heading,.platform-header,.platform-student-quest-map,.platform-student-trail-arrow,.platform-footer){display:none!important}
  html.in-tool .platform-student-home>.hub-away{display:none!important}
  html.in-tool .platform-student-home>.hub-focus{width:100%!important;max-width:1080px!important;margin:0 auto!important;grid-column:1/-1!important}
- #hubWait{position:absolute;inset:0;z-index:2147483601;display:grid;place-content:center;text-align:center;background:#0d2846;color:#ffdf83;font:700 22px system-ui}
- #hubWait[hidden]{display:none}
- #hubWait button{background:#ffe28a;color:#0d2846;padding:14px;border:0;border-radius:24px;font:700 17px system-ui;cursor:pointer}
  @media(max-width:520px){#hubBar{font-size:15px;gap:8px}#hubBar button{font-size:14px;padding:10px}}
  </style>
  <div id="hubBar" hidden><button type="button">\u2190 Back to Bobiscool</button><span></span></div>
- <div id="classCastleShell"><div data-home-tools-mount></div><div data-home-activity-mount></div><div id="classCastleStage"><div id="hubWait"><p>Opening Bobiscool\u2026</p><div hidden><button type="button">Try again</button> <button type="button">Sign out</button></div></div><iframe id="classCastle" title="Bobiscool class home" src="${castle}/?classroom=1"></iframe></div></div>`;
-  const shell2 = view.querySelector("#classCastleShell");
-  const dock = installHomeActivityDock({ root: root2, mount: view.querySelector("[data-home-activity-mount]"), launch: launchActivity });
-  const frame = view.querySelector("iframe"), bar = view.querySelector("#hubBar"), wait = view.querySelector("#hubWait");
-  let active = "", activeTargets = [], peer, ready = false, checking = false, previous = "";
+ <div id="classCastleShell"><div id="classCastleStage"></div></div>`;
+  const shell2 = view.querySelector("#classCastleShell"), bar = view.querySelector("#hubBar");
   const control = new AbortController(), { signal } = control;
-  const send = (data) => peer?.postMessage(data, castle);
+  let active = "", activeTargets = [], checking = false;
+  const signOut = () => root2.querySelector('[data-action="sign-out"]')?.click();
+  const native = installNativeBobiscool({
+    mount: view.querySelector("#classCastleStage"),
+    state,
+    getStudio: () => root2.querySelector("student-bob-studio"),
+    onSettings: () => navigate2("my-bob"),
+    onSignOut: signOut
+  });
+  const dock = installHomeActivityDock({ root: root2, mount: native.websiteTools, launch: launchActivity });
   function tasks() {
     return collectStudentHubTasks(root2);
   }
-  const menu = installStudentHubMenu({ mount: view.querySelector("[data-home-tools-mount]"), getTasks: tasks, onOpen: navigate2, onSignOut: () => root2.querySelector('[data-action="sign-out"]')?.click() });
+  const menu = installStudentHubMenu({ mount: native.classTools, getTasks: tasks, onOpen: navigate2 });
   function update() {
     menu.refresh();
-    if (!ready) return;
-    const list = castleTaskList(tasks());
-    if (JSON.stringify(list) === previous) return;
-    previous = JSON.stringify(list);
-    send({ type: "hub:tasks", tasks: list });
+    native.refresh();
   }
   function navigate2(id) {
     if (!leave()) return;
@@ -593,11 +679,14 @@ function mountHub(root2, state, identity, leave, launchActivity) {
     root2.inert = home2;
     bar.hidden = home2;
     shell2.inert = !home2;
-    wait.hidden = ready || !home2;
+    native.show(home2);
     menu.show(home2);
     dock.show(home2);
     if (home2) {
-      if (ready && reset) frame.focus();
+      if (reset) {
+        shell2.querySelector("#classCastleStage").scrollTop = 0;
+        native.focus();
+      }
       return;
     }
     bar.querySelector("span").textContent = task.label;
@@ -628,14 +717,6 @@ function mountHub(root2, state, identity, leave, launchActivity) {
       checking = false;
     }
   }
-  const delayed = setTimeout(() => {
-    if (!ready) {
-      wait.querySelector("p").textContent = "The castle is taking a while.";
-      wait.querySelector("div").hidden = false;
-    }
-  }, 6500);
-  wait.querySelector("button").onclick = () => location.reload();
-  wait.querySelector("button:last-child").onclick = () => root2.querySelector('[data-action="sign-out"]')?.click();
   bar.querySelector("button").onclick = () => navigate2("");
   root2.addEventListener("click", (e) => {
     if (e.target.closest('[data-action="start-due-captains-log"]')) navigate2("captains-log");
@@ -643,31 +724,6 @@ function mountHub(root2, state, identity, leave, launchActivity) {
       e.preventDefault();
       if (tasks().has("inventors-workshop")) navigate2("inventors-workshop");
     }
-  }, { signal });
-  window.addEventListener("message", (e) => {
-    if (e.origin !== castle || e.source !== frame.contentWindow) return;
-    if (e.data?.type === "hub:ready") {
-      peer = frame.contentWindow;
-      castles.add(peer);
-      ready = true;
-      previous = "";
-      send({ type: "thinkamigbob:ready" });
-      update();
-      wait.hidden = true;
-      identity.studentBobNameOptions().then((r) => {
-        const alias = r.ok && r.value.profile?.bobName;
-        if (!signal.aborted && typeof alias === "string" && alias.trim()) send({ type: "thinkamigbob:profile", bobName: alias.trim().slice(0, 40) });
-      }).catch(() => {
-      });
-      window.dispatchEvent(new Event("bob-castle-connected"));
-    }
-    if (!ready || e.data?.type !== "hub:open") return;
-    const id = e.data.task;
-    if (id === "exit") {
-      root2.querySelector('[data-action="sign-out"]')?.click();
-      return;
-    }
-    if (id === "more" || tasks().has(id)) navigate2(id);
   }, { signal });
   const observer = new MutationObserver(() => {
     update();
@@ -683,12 +739,11 @@ function mountHub(root2, state, identity, leave, launchActivity) {
   document.addEventListener("visibilitychange", verify, { signal });
   function dispose() {
     clearInterval(poll);
-    clearTimeout(delayed);
     observer.disconnect();
     control.abort();
-    castles.delete(peer);
     dock.dispose();
     menu.dispose();
+    native.dispose();
     root2.inert = false;
     view.remove();
     current = null;
@@ -703,20 +758,20 @@ function mountHub(root2, state, identity, leave, launchActivity) {
   show("");
 }
 function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActivity) {
-  const previewFrame = dialog.querySelector("[data-preview-castle]");
+  const nativeMount = dialog.querySelector("[data-preview-native-bobiscool]");
   const toolbar = dialog.querySelector("[data-preview-castle-toolbar]");
   const status2 = toolbar.querySelector("[data-castle-status]");
   const fallback = toolbar.querySelector("[data-castle-fallback]");
   const dashboard = page.querySelector("[data-demo-student-dashboard]");
-  const dock = installHomeActivityDock({ root: dashboard, mount: toolbar, launch: launchActivity });
   const entry = page.querySelector("[data-demo-student-entry]");
   const control = new AbortController(), { signal } = control;
-  let ready = false, home2 = true, failed = false, timeout;
-  const send = (data) => previewFrame.contentWindow?.postMessage(data, castle);
+  let home2 = true;
   const lookbookSummary = dashboard.querySelector(".platform-student-later>summary");
   if (lookbookSummary) lookbookSummary.textContent = "My Lookbook";
   const tasks = () => collectStudentHubTasks(dashboard);
-  const menu = installStudentHubMenu({ mount: fallback, getTasks: tasks, onOpen: showTool });
+  const native = installNativeBobiscool({ mount: nativeMount, practice: true, onSettings: () => showTool("my-bob"), onSignOut: showEntry2 });
+  const dock = installHomeActivityDock({ root: dashboard, mount: native.websiteTools, launch: launchActivity });
+  const menu = installStudentHubMenu({ mount: native.classTools, getTasks: tasks, onOpen: showTool });
   function resetTool() {
     page.documentElement.removeAttribute("data-preview-tool");
     dashboard.querySelectorAll(".preview-tool-hidden,.preview-tool-focus").forEach((el) => el.classList.remove("preview-tool-hidden", "preview-tool-focus"));
@@ -729,11 +784,13 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
     entry.hidden = true;
     dashboard.hidden = false;
     demoFrame.hidden = true;
-    previewFrame.hidden = !supportsSafeFrame;
-    status2.textContent = ready ? "Sample Student \xB7 Practice only" : !supportsSafeFrame ? "Interactive castle preview is unavailable in this browser. Practice the tools below." : previewDeployment ? "The preview deployment cannot connect to the live castle. Practice the student tools below." : failed ? "The castle has not connected. You can still practice the student tools below." : "Opening Bobiscool\u2026";
-    fallback.hidden = false;
+    nativeMount.hidden = false;
+    native.show(true);
+    status2.textContent = "Sample Student \xB7 Practice only";
+    fallback.hidden = true;
     menu.show(true);
     menu.refresh();
+    nativeMount.scrollTop = 0;
   }
   function showTool(id) {
     if (!isActive()) return;
@@ -750,7 +807,8 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
     entry.hidden = true;
     dashboard.hidden = false;
     demoFrame.hidden = false;
-    previewFrame.hidden = true;
+    nativeMount.hidden = true;
+    native.show(false);
     page.documentElement.setAttribute("data-preview-tool", "");
     focusStudentHubTool(dashboard, task.targets || task.target, {
       hiddenClass: "preview-tool-hidden",
@@ -768,14 +826,13 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
     home2 = false;
     dock.show(false);
     resetTool();
-    previewFrame.hidden = true;
+    nativeMount.hidden = true;
+    native.show(false);
     demoFrame.hidden = false;
     page.querySelector('[data-action="demo-first-sign-in"]').click();
     status2.textContent = "Practice sign-in \xB7 Sample Student only";
     fallback.hidden = true;
   }
-  const supportsSafeFrame = "credentialless" in previewFrame;
-  const previewDeployment = location.origin !== "https://thinkamigbob-platform.pages.dev";
   const observe = new MutationObserver(() => {
     if (entry.hidden && !dashboard.hidden && !home2 && !page.documentElement.hasAttribute("data-preview-tool")) showHome();
   });
@@ -820,53 +877,117 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
       }
     }, { signal });
   }
-  window.addEventListener("message", (event) => {
-    if (!isActive() || event.origin !== castle || event.source !== previewFrame.contentWindow) return;
-    const data = event.data;
-    if (data?.type === "hub:ready") {
-      ready = true;
-      clearTimeout(timeout);
-      send({ type: "thinkamigbob:ready" });
-      send({ type: "thinkamigbob:profile", bobName: "Sample Bob" });
-      send({ type: "hub:tasks", tasks: castleTaskList(tasks()) });
-      if (home2) {
-        fallback.hidden = false;
-        status2.textContent = "Sample Student \xB7 Practice only";
-      }
-    } else if (ready && home2 && data?.type === "hub:open") {
-      if (data.task === "exit") showEntry2();
-      else if (typeof data.task === "string") showTool(data.task);
-    } else if (ready && data?.kind === "bob-note") {
-      send({ kind: "bob-result", key: data.key, result: { error: "Messages are disabled in this practice preview." } });
-    } else if (ready && data?.type === "thinkamigbob:save") {
-      send({ type: "thinkamigbob:saveResult", request: data.request, message: "Outfit saving is disabled in this practice preview." });
-    }
-  }, { signal });
   toolbar.hidden = false;
   showHome();
-  if (supportsSafeFrame) {
-    previewFrame.src = castle + "/?classroom=1";
-    timeout = setTimeout(() => {
-      failed = !ready;
-      if (failed && home2 && isActive() && !previewDeployment) {
-        status2.textContent = "The castle has not connected. You can still practice the student tools below.";
-        fallback.hidden = false;
-      }
-    }, 6500);
-  }
   const dispose = () => {
     control.abort();
     observe.disconnect();
-    clearTimeout(timeout);
     dock.dispose();
     menu.dispose();
-    previewFrame.hidden = true;
-    previewFrame.removeAttribute("src");
+    native.dispose();
+    nativeMount.hidden = true;
     toolbar.hidden = true;
     fallback.replaceChildren();
     resetTool();
   };
   return Object.assign(dispose, { showTool });
+}
+
+// platform/scripts/shared-signin.mjs
+var allowed = /* @__PURE__ */ new Set([
+  "https://bobiscool.thinkamigbob.com",
+  "https://bobs-challenge-test.jennifer-willi486100.chatgpt.site",
+  "https://thinkamigbob-sphero-mini-croquet.jennifer-willi486100.chatgpt.site",
+  "https://change-the-world-arcade.jennifer-willi486100.chatgpt.site",
+  "https://builder.thinkamigbob.com",
+  "https://thinkamigbob-morning-meetings.jennifer-willi486100.chatgpt.site",
+  "https://bob-3d-pen-coach.almond-knoll-9343.chatgpt.site",
+  "https://zap.thinkamigbob.com",
+  "https://dance.thinkamigbob.com",
+  "https://clipstudio-classroom.jennifer-willi486100.chatgpt.site",
+  "https://earth.thinkamigbob.com",
+  "https://games.thinkamigbob.com",
+  "https://thinkamigbob-classroom-test.pages.dev",
+  "https://thinkamigbob-builder-voxel-world.pages.dev"
+]);
+var home = "https://bobiscool.thinkamigbob.com/";
+var help = "https://docs.google.com/document/d/1_ukTaJ9y5k_fUz5TT1-wrFj_KfFh71dec84N9o05pzw/edit?tab=t.ifysvu9e4nn3";
+var app = new URL(location.href).searchParams.get("app");
+var launched = allowed.has(app);
+function notify(event) {
+  if (launched && window.opener && !window.opener.closed) {
+    window.opener.postMessage({ type: "thinkamigbob:" + event }, app);
+  }
+}
+var castleOrigin = new URL(home).origin;
+var castles = /* @__PURE__ */ new Set();
+function sendCastle(data) {
+  for (const tab of castles) {
+    if (tab.closed) castles.delete(tab);
+    else tab.postMessage(data, castleOrigin);
+  }
+}
+var stopWatching = () => {
+};
+function studentExit() {
+  stopWatching();
+  sendCastle({ type: "thinkamigbob:exit" });
+  castles.clear();
+  notify("exit");
+}
+function studentRedirect(redirect) {
+  const url = new URL(redirect, location.href);
+  if (url.origin !== location.origin) return;
+  if (launched) url.searchParams.set("app", app);
+  url.searchParams.set("signedIn", "1");
+  location.replace(url.href);
+}
+function popup(container, title2, content) {
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("aria-label", title2);
+  dialog.style.cssText = "margin:auto;inset:0;width:min(94vw,640px);max-height:90dvh;overflow:auto;background:white;color:#132e47;border:none;border-radius:18px;padding:0;box-shadow:0 20px 80px #00193466";
+  dialog.innerHTML = '<style>dialog[aria-label]::backdrop{background:#071f35bf}.bob-options{display:flex;gap:12px;flex-wrap:wrap}.bob-options button{flex:auto;min-height:48px;border:2px solid #11334d;border-radius:12px;background:#ffd064;color:#11334d;font:bold 17px system-ui;cursor:pointer}.bob-options button:first-child{background:#0c5070;color:white}</style><h2 style="background:#102f45;color:white;padding:18px 22px;margin:0;border-bottom:4px solid #e3ac28;font:bold 25px system-ui">' + title2 + '</h2><div style="padding:20px">' + content + "</div>";
+  container.append(dialog);
+  return dialog;
+}
+function showEntry(root2) {
+  const form = root2.querySelector("[data-production-student-signin]");
+  if (!form) return;
+  const footer = document.createElement("div");
+  footer.innerHTML = '<a target="_blank" rel="noopener noreferrer" href="' + help + '" style="display:flex;align-items:center;justify-content:flex-end;gap:10px;color:#11334d;margin:18px 0 3px;font:bold 16px system-ui">need help signing in? <span aria-hidden="true" style="display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:linear-gradient(#ffe67d,#ffb800);border:2px solid #173554;box-shadow:0 2px 0 #173554;font:900 26px system-ui">?</span></a>';
+  if (!launched) {
+    form.after(footer);
+    return;
+  }
+  const dialog = popup(root2, "Student Entry", "");
+  const slot = dialog.lastElementChild;
+  const parent = form.parentElement;
+  slot.append(form, footer);
+  dialog.onclose = () => {
+    if (parent.isConnected) parent.prepend(form, footer);
+    dialog.remove();
+  };
+  dialog.showModal();
+  notify("entry");
+}
+function destination(identity, student) {
+  const url = new URL(location.href);
+  if (!launched && url.searchParams.get("signedIn") !== "1") return;
+  url.searchParams.delete("app");
+  url.searchParams.delete("signedIn");
+  history.replaceState(history.state, "", url);
+  notify("ready");
+  if (launched && window.opener && !window.opener.closed && app !== castleOrigin) {
+    const dialog = popup(document.body, "You\u2019re signed in", `<p>Bobiscool is ready. You can also return to your activity.</p><div class="bob-options"><button>Return to my app</button><button>Open Bobiscool</button></div>`);
+    const [back, stay] = dialog.querySelectorAll("button");
+    back.onclick = () => {
+      window.opener?.focus();
+      dialog.querySelector("p").textContent = "Select the activity tab to continue.";
+    };
+    stay.onclick = () => dialog.close();
+    dialog.onclose = () => dialog.remove();
+    dialog.showModal();
+  }
 }
 
 // platform/scripts/bob-inbox.mjs
@@ -1005,15 +1126,18 @@ var BobInbox = class extends HTMLElement {
 if (!customElements.get("bob-inbox")) customElements.define("bob-inbox", BobInbox);
 
 // platform/scripts/bob-studio.mjs
-var castle2 = "https://bobiscool.thinkamigbob.com";
+var castle = "https://bobiscool.thinkamigbob.com";
 function forward(look, ticket) {
-  for (const tab of castles) if (!tab.closed) tab.postMessage({ type: "thinkamigbob:outfit", look, ticket }, castle2);
+  for (const tab of castles) if (!tab.closed) tab.postMessage({ type: "thinkamigbob:outfit", look, ticket }, castle);
 }
 var initial = { grade: 3, gear: [], body: "Original", trim: "Original", glitter: "Off", mood: -1, attitude: 1, paused: false };
-var base = castle2 + "/bob-studio/index.html";
+var base = new URL("../bob-studio/index.html", location.href).href;
+var studioOrigin = new URL(base).origin;
 var BobStudio = class extends HTMLElement {
   disconnectedCallback() {
     this.abort?.abort();
+    this.currentLook = null;
+    window.dispatchEvent(new Event("bob-native-look-changed"));
   }
   connectedCallback() {
     const controller = this.abort = new AbortController(), { signal } = controller;
@@ -1030,13 +1154,15 @@ var BobStudio = class extends HTMLElement {
     const [badge, editor] = this.querySelectorAll("iframe"), [open, close] = this.querySelectorAll("button");
     const note = this.querySelector("[role=status]"), dialog = this.querySelector("dialog");
     let current2, ticket, busy = false;
-    const post = (frame, data) => frame.contentWindow?.postMessage(data, castle2);
+    const post = (frame, data) => frame.contentWindow?.postMessage(data, studioOrigin);
     function update() {
       if (!badge.hasAttribute("src")) badge.src = base + "?badge";
       badge.hidden = false;
       post(badge, { type: "look", look: current2.look });
       ticket = crypto.randomUUID();
       forward(current2.look, ticket);
+      this.currentLook = current2.look;
+      window.dispatchEvent(new Event("bob-native-look-changed"));
     }
     window.addEventListener("bob-castle-connected", () => {
       if (current2) forward(current2.look, ticket);
@@ -1054,6 +1180,8 @@ var BobStudio = class extends HTMLElement {
         note.textContent = result.rev ? "My Bob" : "Choose a look for Bob.";
       } catch {
         current2 = null;
+        this.currentLook = null;
+        window.dispatchEvent(new Event("bob-native-look-changed"));
         badge.hidden = true;
         forward(null);
         dialog.close();
@@ -1071,8 +1199,7 @@ var BobStudio = class extends HTMLElement {
     };
     let ready = false;
     function finish() {
-      if (!ready) return dialog.close();
-      post(editor, { type: "finish" });
+      if (!busy) dialog.close();
     }
     close.onclick = finish;
     dialog.oncancel = (e) => {
@@ -1089,17 +1216,17 @@ var BobStudio = class extends HTMLElement {
       post(badge, { type: "aim", clientX: e.clientX - r.left, clientY: e.clientY - r.top });
     }, { signal });
     window.addEventListener("message", async (e) => {
-      const remote = e.origin === castle2 && castles.has(e.source) && e.data?.type === "thinkamigbob:save";
+      const remote = e.origin === castle && castles.has(e.source) && e.data?.type === "thinkamigbob:save";
       if (!current2) return;
       const fail = (message) => {
-        if (remote) e.source.postMessage({ type: "thinkamigbob:saveResult", request: e.data.request, message }, castle2);
+        if (remote) e.source.postMessage({ type: "thinkamigbob:saveResult", request: e.data.request, message }, castle);
         else post(editor, { type: "error", message });
       };
       if (remote) {
         if (!ticket || ticket !== e.data.ticket) return fail("Bob changed. Close and reopen Bob Studio.");
         if (busy || dialog.open) return fail("Finish editing on your dashboard first.");
       } else {
-        if (e.origin !== castle2) return;
+        if (e.origin !== studioOrigin) return;
         const frame = e.source === badge.contentWindow ? badge : e.source === editor.contentWindow ? editor : null;
         if (!frame) return;
         if (e.data?.type === "ready") {
@@ -1126,7 +1253,7 @@ var BobStudio = class extends HTMLElement {
         if (signal.aborted) return;
         current2 = { look, rev };
         update();
-        if (remote) e.source.postMessage({ type: "thinkamigbob:saveResult", request: e.data.request }, castle2);
+        if (remote) e.source.postMessage({ type: "thinkamigbob:saveResult", request: e.data.request }, castle);
         else if (e.data.automatic) post(editor, { type: "saved" });
         else dialog.close();
         note.textContent = "Your Bob is saved!";
@@ -8292,15 +8419,16 @@ function currentClassCodeMarkup(classroom) {
   return classroom?.classCode ? `<strong data-current-class-code>${escapeHtml2(classroom.classCode)}</strong>` : "<span data-current-class-code>Open Roster to set up</span>";
 }
 function shell(content, { title: title2, eyebrow = "Platform Foundation", subtitle = "", headingAction = "", signedIn = false, teacherContext = null, preview = false } = {}) {
-  if (!preview) document.title = `${title2} | THINKamigBOB`;
   const activeTeacherRoute = currentRoute();
+  const studentEntryRoute = [ROUTES.STUDENT_ENTRY, ROUTES.STUDENT_ROSTER, ROUTES.STUDENT_IDENTIFIER].includes(activeTeacherRoute);
+  if (!preview) document.title = `${title2} | ${studentEntryRoute ? "Bobiscool" : "THINKamigBOB"}`;
   return `
     <header class="platform-header">
-      <a class="platform-brand" href="#${ROUTES.WELCOME}" aria-label="THINKamigBOB Platform home">
+      <a class="platform-brand" href="#${studentEntryRoute ? ROUTES.STUDENT_ENTRY : ROUTES.WELCOME}" aria-label="${studentEntryRoute ? "Bobiscool Student Classroom" : "THINKamigBOB Platform home"}">
         <span class="platform-brand-mark" aria-hidden="true">BOB</span>
         <span class="platform-brand-copy">
-          <strong>THINKamigBOB</strong>
-          <small>STEM Learning Platform</small>
+          <strong>${studentEntryRoute ? "Bobiscool" : "THINKamigBOB"}</strong>
+          <small>${studentEntryRoute ? "THINKamigBOB Student Classroom" : "STEM Learning Platform"}</small>
           ${teacherContext ? `<span class="platform-amig-meaning" aria-label="AMIG means Ask, Make, Improve, Grow"><b>AMIG</b><span>Ask <i aria-hidden="true">\u2022</i> Make <i aria-hidden="true">\u2022</i> Improve <i aria-hidden="true">\u2022</i> Grow</span></span>` : ""}
         </span>
       </a>
@@ -8504,7 +8632,7 @@ function studentEntryView() {
       `}
       ${productionIdentityConfig.studentEnabled ? "" : fixtureNotice(access)}
     </div>
-  `, { title: "Student Entry", eyebrow: "THINKamigBOB" });
+  `, { title: "Sign in to Bobiscool", eyebrow: "THINKamigBOB Student Classroom" });
 }
 function classRosterPanelMarkup(classroom) {
   if (!productionIdentityConfig.enabled || !classroom || !productionTeacherClasses.some((item) => item.id === classroom.id)) return "";
@@ -9327,7 +9455,7 @@ function classroomStudentPreviewMarkup() {
         </div>
         <div class="platform-actions" data-castle-fallback hidden></div>
       </div>
-      <iframe title="Bobiscool practice student" data-preview-castle hidden credentialless sandbox="allow-scripts allow-same-origin" referrerpolicy="origin"></iframe>
+      <div data-preview-native-bobiscool hidden></div>
       <iframe title="Interactive student dashboard demo" data-preview-demo sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
     </dialog>`;
 }
@@ -20348,7 +20476,7 @@ ${title2}`)) return;
     todaysMission.clear();
     studentDisplayMode.clear();
     if (studentHub) {
-      location.replace("https://bobiscool.thinkamigbob.com/");
+      navigate(ROUTES.STUDENT_ENTRY, { replace: true });
       return;
     }
     navigate(switching ? ROUTES.STUDENT_ENTRY : ROUTES.WELCOME, { replace: true });
@@ -20679,6 +20807,7 @@ function render() {
   const state = session.read();
   const allowedRoute = guardRoute(requestedRoute, state);
   if (allowedRoute !== requestedRoute) return navigate(allowedRoute, { replace: true });
+  document.documentElement.toggleAttribute("data-bobiscool-entry", [ROUTES.STUDENT_ENTRY, ROUTES.STUDENT_ROSTER, ROUTES.STUDENT_IDENTIFIER].includes(allowedRoute));
   clearStudentDashboardDemo?.();
   closeGoogleAssignmentPreview();
   if (studentWhiteboard) {

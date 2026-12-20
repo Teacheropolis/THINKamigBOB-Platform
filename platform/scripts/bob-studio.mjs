@@ -4,9 +4,10 @@ function forward(look, ticket){
  for(const tab of castles)if(!tab.closed)tab.postMessage({type:'thinkamigbob:outfit',look,ticket},castle);
 }
 const initial={grade:3,gear:[],body:'Original',trim:'Original',glitter:'Off',mood:-1,attitude:1,paused:false};
-const base=castle+'/bob-studio/index.html';
+const base=new URL('../bob-studio/index.html',location.href).href;
+const studioOrigin=new URL(base).origin;
 class BobStudio extends HTMLElement{
- disconnectedCallback(){this.abort?.abort()}
+ disconnectedCallback(){this.abort?.abort();this.currentLook=null;window.dispatchEvent(new Event('bob-native-look-changed'))}
  connectedCallback(){
   const controller=this.abort=new AbortController(),{signal}=controller;
   const viewer=encodeURIComponent(JSON.stringify([this.dataset.room,this.dataset.student]));
@@ -22,13 +23,14 @@ class BobStudio extends HTMLElement{
   const [badge,editor]=this.querySelectorAll('iframe'),[open,close]=this.querySelectorAll('button');
   const note=this.querySelector('[role=status]'),dialog=this.querySelector('dialog');
   let current,ticket,busy=false;
-  const post=(frame,data)=>frame.contentWindow?.postMessage(data,castle);
+  const post=(frame,data)=>frame.contentWindow?.postMessage(data,studioOrigin);
   function update(){
    if(!badge.hasAttribute('src'))badge.src=base+'?badge';
    badge.hidden=false;
    post(badge,{type:'look',look:current.look});
    ticket=crypto.randomUUID();
    forward(current.look,ticket);
+   this.currentLook=current.look;window.dispatchEvent(new Event('bob-native-look-changed'));
   }
   window.addEventListener('bob-castle-connected',()=>{if(current)forward(current.look,ticket)},{signal});
   async function load(){
@@ -41,15 +43,14 @@ class BobStudio extends HTMLElement{
     current={look:result.look||{...initial,grade:result.grade,attitude:result.grade-2},rev:result.rev};
     update();open.textContent='Customize Bob';note.textContent=result.rev?'My Bob':'Choose a look for Bob.';
    }catch{
-    current=null;badge.hidden=true;forward(null);dialog.close();
+    current=null;this.currentLook=null;window.dispatchEvent(new Event('bob-native-look-changed'));badge.hidden=true;forward(null);dialog.close();
     open.textContent='Try again';note.textContent='Bob couldn’t load. Check your sign-in.';
    }finally{open.disabled=false}
   }
   open.onclick=()=>{if(busy)return;if(!current)return load();editor.src=base;dialog.showModal()};
   let ready=false;
   function finish(){
-   if(!ready)return dialog.close();
-   post(editor,{type:'finish'});
+   if(!busy)dialog.close();
   }
   close.onclick=finish;
   dialog.oncancel=e=>{e.preventDefault();finish()};
@@ -70,7 +71,7 @@ class BobStudio extends HTMLElement{
     if(!ticket||ticket!==e.data.ticket)return fail('Bob changed. Close and reopen Bob Studio.');
     if(busy||dialog.open)return fail('Finish editing on your dashboard first.');
    }else{
-    if(e.origin!==castle)return;
+    if(e.origin!==studioOrigin)return;
     const frame=e.source===badge.contentWindow?badge:e.source===editor.contentWindow?editor:null;
     if(!frame)return;
     if(e.data?.type==='ready'){

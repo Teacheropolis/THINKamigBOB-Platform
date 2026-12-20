@@ -2590,15 +2590,16 @@ function currentClassCodeMarkup(classroom) {
 }
 
 function shell(content, { title, eyebrow = "Platform Foundation", subtitle = "", headingAction = "", signedIn = false, teacherContext = null, preview = false } = {}) {
-  if (!preview) document.title = `${title} | THINKamigBOB`;
   const activeTeacherRoute = currentRoute();
+  const studentEntryRoute = [ROUTES.STUDENT_ENTRY, ROUTES.STUDENT_ROSTER, ROUTES.STUDENT_IDENTIFIER].includes(activeTeacherRoute);
+  if (!preview) document.title = `${title} | ${studentEntryRoute ? "Bobiscool" : "THINKamigBOB"}`;
   return `
     <header class="platform-header">
-      <a class="platform-brand" href="#${ROUTES.WELCOME}" aria-label="THINKamigBOB Platform home">
+      <a class="platform-brand" href="#${studentEntryRoute ? ROUTES.STUDENT_ENTRY : ROUTES.WELCOME}" aria-label="${studentEntryRoute ? "Bobiscool Student Classroom" : "THINKamigBOB Platform home"}">
         <span class="platform-brand-mark" aria-hidden="true">BOB</span>
         <span class="platform-brand-copy">
-          <strong>THINKamigBOB</strong>
-          <small>STEM Learning Platform</small>
+          <strong>${studentEntryRoute ? "Bobiscool" : "THINKamigBOB"}</strong>
+          <small>${studentEntryRoute ? "THINKamigBOB Student Classroom" : "STEM Learning Platform"}</small>
           ${teacherContext ? `<span class="platform-amig-meaning" aria-label="AMIG means Ask, Make, Improve, Grow"><b>AMIG</b><span>Ask <i aria-hidden="true">•</i> Make <i aria-hidden="true">•</i> Improve <i aria-hidden="true">•</i> Grow</span></span>` : ""}
         </span>
       </a>
@@ -2810,7 +2811,7 @@ function studentEntryView() {
       `}
       ${productionIdentityConfig.studentEnabled ? "" : fixtureNotice(access)}
     </div>
-  `, { title: "Student Entry", eyebrow: "THINKamigBOB" });
+  `, { title: "Sign in to Bobiscool", eyebrow: "THINKamigBOB Student Classroom" });
 }
 
 function classRosterPanelMarkup(classroom) {
@@ -3666,7 +3667,7 @@ function classroomStudentPreviewMarkup() {
         </div>
         <div class="platform-actions" data-castle-fallback hidden></div>
       </div>
-      <iframe title="Bobiscool practice student" data-preview-castle hidden credentialless sandbox="allow-scripts allow-same-origin" referrerpolicy="origin"></iframe>
+      <div data-preview-native-bobiscool hidden></div>
       <iframe title="Interactive student dashboard demo" data-preview-demo sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
     </dialog>`;
 }
@@ -12610,7 +12611,7 @@ async function handleClick(event) {
     teacherMemo.clear();
     todaysMission.clear();
     studentDisplayMode.clear();
-    if(studentHub){location.replace('https://bobiscool.thinkamigbob.com/');return}
+    if(studentHub){navigate(ROUTES.STUDENT_ENTRY,{replace:true});return}
     navigate(switching ? ROUTES.STUDENT_ENTRY : ROUTES.WELCOME, { replace: true });
     if (studentTimerPopout && !studentTimerPopout.closed) studentTimerPopout.close();
     studentTimerPopout = null;
@@ -12929,6 +12930,7 @@ function render() {
   const state = session.read();
   const allowedRoute = guardRoute(requestedRoute, state);
   if (allowedRoute !== requestedRoute) return navigate(allowedRoute, { replace: true });
+  document.documentElement.toggleAttribute("data-bobiscool-entry", [ROUTES.STUDENT_ENTRY, ROUTES.STUDENT_ROSTER, ROUTES.STUDENT_IDENTIFIER].includes(allowedRoute));
   clearStudentDashboardDemo?.();
   closeGoogleAssignmentPreview();
   if (studentWhiteboard) {

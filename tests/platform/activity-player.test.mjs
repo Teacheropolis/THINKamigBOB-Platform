@@ -182,8 +182,8 @@ test("home dock only lists available, assigned embedded activities and deduplica
 test("both Bobiscool castle and practice home mount a direct website dock",()=>{
   const hub=readFileSync(new URL("../../platform/scripts/class-hub.mjs",import.meta.url),"utf8");
   const app=readFileSync(new URL("../../platform/scripts/platform-app.mjs",import.meta.url),"utf8");
-  assert.match(hub,/installHomeActivityDock\(\{root,mount:view.querySelector/);
-  assert.match(hub,/installHomeActivityDock\(\{root:dashboard,mount:toolbar/);
+  assert.match(hub,/installHomeActivityDock\(\{root,mount:native\.websiteTools/);
+  assert.match(hub,/installHomeActivityDock\(\{root:dashboard,mount:native\.websiteTools/);
   assert.match(hub,/home=true;dock.show\(true\)/);
   assert.match(hub,/dock.dispose\(\)/);
   assert.match(app,/activityPlayer.launchAssigned\(source, button\)/);
