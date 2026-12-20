@@ -2096,7 +2096,7 @@ function mountStudentSignInDemo(page, { recoveryAnswers: recoveryAnswers2, valid
         return;
       }
       if (mode === "sign-in" && (!picture || picture.some((value, index) => value !== selected[index]))) {
-        report(form, picture ? "Those pictures didn\u2019t match. Try the same three you saved before, or use Student Code." : "You haven\u2019t saved Secret Pictures yet. Choose Set Up My Pictures, then use the practice Student Code 123 once.");
+        report(form, picture ? "Those pictures didn\u2019t match. Try the same three you saved before, or use Student Code." : "First time? Choose Student Code and sign in with 123 to make your Secret Pictures.");
         return;
       }
       if (mode === "setup") picture = selected;
@@ -2117,7 +2117,6 @@ function mountStudentSignInDemo(page, { recoveryAnswers: recoveryAnswers2, valid
         const source = roster.querySelector("[data-entry-picture-choices]");
         panel2.innerHTML = "<form><h2>Make Your Secret Pictures</h2><p>You\u2019re signed in! Pick three pictures for next time.</p>" + source.innerHTML + '<p role="status"></p><div class="platform-actions"><button type="submit" class="platform-button platform-button-primary">Save My Secret Pictures</button><button type="button" data-later class="platform-button platform-button-secondary">Later</button></div></form>';
         entry.append(panel2);
-        panel2.querySelector(".platform-picture-first-time")?.remove();
         const finish = () => {
           panel2.remove();
           showDashboard();
@@ -2150,11 +2149,6 @@ function mountStudentSignInDemo(page, { recoveryAnswers: recoveryAnswers2, valid
       case "choose-student-entry-mode":
         updateStudentEntryMode(roster, button);
         break;
-      case "start-picture-enrollment": {
-        const code = roster.querySelector('[data-entry-mode="code"]');
-        if (code) updateStudentEntryMode(roster, code);
-        break;
-      }
       case "demo-first-sign-in":
         entry.querySelector("[data-demo-picture-enrollment]")?.remove();
         roster.hidden = true;
@@ -8389,7 +8383,6 @@ function studentSignInRosterMarkup(roster, classCode) {
       </div>` : ""}
       <label data-picture-private-code${roster.pictureLoginEnabled ? " hidden" : ""}>Student code<input name="studentCode" type="password" inputmode="numeric" autocomplete="off" maxlength="32"></label>
       ${roster.pictureLoginEnabled ? `<div data-entry-picture-choices${roster.pictureRequired ? "" : " hidden"}>
-        ${!roster.pictureRequired ? '<div class="platform-picture-first-time"><p>First time? Save your pictures once after signing in with your Student Code.</p><button type="button" data-action="start-picture-enrollment" class="platform-button platform-button-secondary">Set Up My Pictures</button></div>' : ""}
         ${studentPictureChoicesMarkup()}</div>
         ${roster.pictureRequired ? '<details data-picture-setup><summary>First time or forgot your picture?</summary><label class="entry-option"><input type="checkbox" data-setup-picture> Set up Secret Pictures</label></details><strong data-entry-title>Choose your Secret Pictures</strong>' : ""}
       ` : ""}
@@ -12209,7 +12202,7 @@ async function submitStudentPicture(form, data) {
     studentRedirect(result.value.redirect);
     return;
   }
-  const message = result.status === 429 ? "Too many attempts. Wait a minute and try again." : result.status === 401 ? mode === "setup" ? "Picture setup did not work. Check your code and ask whether your teacher turned it on." : "Those pictures didn\u2019t match. Try the same three you saved before, or use Student Code. If you haven\u2019t saved pictures yet, choose Set Up My Pictures." : "Picture sign-in is unavailable. You can still use your private code.";
+  const message = result.status === 429 ? "Too many attempts. Wait a minute and try again." : result.status === 401 ? mode === "setup" ? "Picture setup did not work. Check your code and ask whether your teacher turned it on." : "Those pictures didn\u2019t match. Try the same three you saved before, or use Student Code. First time? Sign in with your Student Code to make your pictures." : "Picture sign-in is unavailable. You can still use your private code.";
   showFormError(form, message);
 }
 function rosterPasteError(result) {
@@ -17673,10 +17666,9 @@ async function handleClick(event) {
     }
   }
   if (!action) return;
-  if (action.dataset.action === "choose-student-entry-mode" || action.dataset.action === "start-picture-enrollment") {
+  if (action.dataset.action === "choose-student-entry-mode") {
     const form = action.closest('[data-form="production-student-entry"]');
-    const method = action.dataset.action === "start-picture-enrollment" ? form?.querySelector('[data-entry-mode="code"]') : action;
-    if (form && method) updateStudentEntryMode(form, method);
+    if (form) updateStudentEntryMode(form, action);
     return;
   }
   if (action.dataset.action === "open-school-picture-setup") {
