@@ -590,7 +590,8 @@ summary:focus-visible {
 .platform-evidence-drop label { display: block; margin-top: 0.45rem; }
 .platform-evidence-drop input { display: block; max-width: 100%; }
 .platform-evidence-capture [data-evidence-camera-preview]:not([hidden]), .platform-evidence-capture [data-evidence-photo-viewfinder]:not([hidden]) { display: block; width: 100%; max-height: 20rem; object-fit: contain; border-radius: 0.45rem; background: #102f45; }
-.platform-evidence-capture [data-evidence-camera-preview].platform-photo-camera-source:not([hidden]) { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.platform-evidence-capture [data-evidence-camera-preview].platform-photo-camera-live:not([hidden]), .platform-practice-photo-camera video { pointer-events:none; }
+.platform-evidence-capture .platform-photo-camera-live::-webkit-media-controls, .platform-practice-photo-camera video::-webkit-media-controls { display:none!important; }
 .platform-evidence-capture [data-action="evidence-camera-capture"]:not([hidden]) { min-height: 44px; margin: .5rem 0; }
 .platform-evidence-capture { padding: 1rem; border: 2px solid var(--platform-blue); border-radius: 0.75rem; background: #fff; }
 .platform-evidence-capture textarea, .platform-evidence-file { display: block; width: 100%; margin-top: 0.45rem; }
@@ -5039,3 +5040,11 @@ label.entry-option input[type="checkbox"] { width: 1.25rem; height: 1.25rem; min
 .platform-castle-practice-wordmark { position:absolute; top:.5rem; font-size:clamp(1.4rem,3.2vw,2.5rem); color:white; text-shadow:0 2px 8px #12253d; }
 .platform-castle-practice-emblem { width:clamp(145px,20%,235px); aspect-ratio:328/340; height:auto; max-height:none; object-fit:contain; margin-top:1rem; filter:drop-shadow(0 3px 6px #10213d77); }
 .platform-castle-practice-art h2 { max-width:90%; margin:.35rem 0 0; color:#192e45; background:linear-gradient(#fff0ac,#dba153); border:3px solid #885921; box-shadow:0 4px 8px #17283a80; padding:.5rem 1.6rem; border-radius:.5rem; font-size:clamp(1.3rem,3vw,2.4rem); text-align:center; }
+
+/* Native, top-level camera viewfinder for practice photos; no video controls. */
+.platform-practice-photo-camera:not([hidden]) { overflow:auto; flex:1; min-height:0; padding:1rem; background:#fff; }
+.platform-practice-photo-header { justify-content:space-between; align-items:center; margin-bottom:.8rem; }
+.platform-practice-photo-header h3 { margin:0; }
+.platform-practice-photo-camera video:not([hidden]) { display:block; width:min(100%,760px); height:auto; max-height:42vh; object-fit:contain; background:#102f45; border-radius:.6rem; margin:.5rem auto; }
+.platform-practice-photo-camera [data-practice-photo-status] { margin:.8rem 0; font-weight:650; }
+.platform-practice-photo-camera [data-practice-photo-shutter] { min-height:48px; }
