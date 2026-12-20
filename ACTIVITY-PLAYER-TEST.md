@@ -93,11 +93,16 @@ then Preview activity. Chrome is asked for a large, minimal popup window;
 the website retains its real origin, its normal browser accounts, district
 filtering and standard browser permission prompts. The address/title controls
 and window placement are decided by Chrome. The external site cannot access
-the platform opener and no referrer or platform identity is sent. When the
-window closes, return to the platform launcher and choose Back to activities
-or Evidence Vault. If it does not appear, use Open Activity Window to retry or
-Open in Browser Tab. Since noopener conceals the window handle, the platform
-cannot reliably detect blocked windows, close them, or observe work inside.
+the platform opener and no referrer or platform identity is sent. A blank
+window is opened synchronously, its opener is detached before the external
+navigation, and only a parent-side focus handle is retained. The Return to
+Activity Window button focuses the existing window without assigning a URL.
+Back and Evidence Vault preserve the current activity for Resume. If a site
+severs the handle using Cross-Origin-Opener-Policy or Chrome ignores focus, use
+the Chrome/ChromeOS window switcher. No new copy is opened automatically in
+that case. If the popup was blocked initially, Open Activity Window can retry.
+If the original window was actually closed, finish the activity before
+starting again. The platform never reads the outside site's content.
 The embedded sandbox still remains unchanged; embedded-only sites cannot be
 bypassed by embedding through a proxy. Test on a managed student Chromebook.
 The lesson-resource worker must also be deployed before production release to
@@ -119,9 +124,23 @@ by a close event or background recording. The stream is stopped immediately
 after drawing one frame and any late permission result is discarded if the
 activity ends. The captured PNG is staged in the existing Evidence Vault for
 review and Save Evidence; it is not silently uploaded. The original embedded
-iframe can be resumed. The external window remains open until the student
-closes it. If screen capture is blocked, use ChromeOS screen capture and
+iframe or outside window can be resumed without reloading. The outside window
+remains open until the student closes it. If screen capture is blocked, use ChromeOS screen capture and
 paste the image into the toolbar. Screenshots respect the existing Captain's
 Log/unsaved-evidence gates. Direct teacher resource previews show layout only;
 test screenshot saving with Preview Student View. The screen chooser is a
 browser-controlled permission prompt. Do not select unrelated tabs or windows.
+
+## Returning to an existing Activity Window
+
+1. In Preview Student View launch a website in Activity Window mode. Make a
+   visible change or advance in the activity without closing it.
+2. Click the platform toolbar, then Return to Activity Window several times.
+   Confirm the original window is brought forward without reload or duplicate.
+3. Capture evidence, review/save it, and select Resume or the original activity
+   shortcut. Confirm the same work is still visible.
+4. With the original window closed (or a site that isolates its window from
+   the launcher), confirm Return does not open a duplicate. The status tells
+   students how to switch windows or deliberately finish and restart.
+5. Verify that session/class changes and withdrawn assignments remove the
+   launcher/resume controls. No outside page is inspected or silently captured.
