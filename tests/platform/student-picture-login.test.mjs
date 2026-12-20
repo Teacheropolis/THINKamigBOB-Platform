@@ -479,6 +479,17 @@ test("Switch Bob is opt-in, class-specific and controlled by the teacher", async
   } finally { sql.close(); }
 });
 
+test("released lesson keeps an Activity Window preference in the authenticated repository", async () => {
+  const { sql, repository } = setup();
+  try {
+    const room = await repository.createClassroom({teacherId:"owner",name:"STEM",studentLabels:["Ada"]});
+    const step=await repository.saveLessonStep({teacherId:"owner",classId:room.classId,step:{title:"Website",directions:"Open the assigned activity.",status:"released",resources:[{type:"link",label:"Activity",url:"https://example.test/game",launchMode:"window"}]}});
+    assert.equal(step.resources[0].launchMode,"window");
+    const [released]=await repository.listReleasedLessonSteps({classId:room.classId});
+    assert.equal(released.resources[0].launchMode,"window");
+  } finally { sql.close(); }
+});
+
 test("only the owning teacher can delete the exact lesson step in the requested class", async () => {
   const { sql, request, repository } = setup();
   try {

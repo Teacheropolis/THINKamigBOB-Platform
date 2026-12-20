@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { activityUrl, activitySandbox, launchModeFor, launchModeOptions, activityLaunchMarkup, homeActivityEntries } from "../../platform/scripts/activity-player.mjs";
+import { activityUrl, activitySandbox, launchModeFor, launchModeOptions, activityLaunchMarkup, homeActivityEntries, requestActivityWindow } from "../../platform/scripts/activity-player.mjs";
 import { createClassResourceSharing } from "../../platform/scripts/class-resource-sharing.mjs";
 import { createActivityDirections } from "../../platform/scripts/activity-directions.mjs";
 const base = "https://thinkamigbob-platform.pages.dev/platform/";
@@ -13,6 +13,16 @@ test("embedded launches only permit secure valid activity URLs",()=>{
   for(const url of ["javascript:alert(1)","data:text/html,evil","blob:https://example.com/id","//evil.example","https://user:pass@example.com","https://example.com/a\\b","http://example.com/game","https://","https://example.com/a\nb"]) assert.equal(activityUrl(url,base),null,url);
   assert.equal(activityUrl("http://example.com/game",base,"external"),"http://example.com/game");
   assert.equal(activityUrl("./game","http://localhost:8123/preview/"),"http://localhost:8123/preview/game");
+});
+
+test("Activity Window requests minimal Chrome controls with no opener or referrer",()=>{
+  const calls=[];
+  const options={base,screenInfo:{availWidth:1366,availHeight:768},open:(...args)=>{calls.push(args);return null}};
+  assert.equal(requestActivityWindow("https://example.com/game",options),true);
+  assert.deepEqual(calls,[["https://example.com/game","_blank","popup=yes,noopener,noreferrer,width=1257,height=691"]]);
+  for(const url of ["javascript:alert(1)","https://user:pass@example.com","http://example.com","//example.com"]) assert.equal(requestActivityWindow(url,options),false);
+  assert.equal(calls.length,1);
+  assert.equal(requestActivityWindow("https://example.com",{...options,open:()=>{throw Error("blocked")}}),false);
 });
 
 test("third-party websites have no top navigation, popup or same-origin privileges",()=>{
@@ -29,6 +39,8 @@ test("website resources default embedded and explicit teacher choice overrides i
   assert.equal(launchModeFor({url:"https://docs.google.com/presentation/d/abc"}),"external");
   assert.equal(launchModeFor({url:"https://docs.google.com/presentation/d/abc",launchMode:"embedded"}),"embedded");
   assert.match(launchModeOptions({launchMode:"external"}),/value="external" selected/);
+  assert.equal(launchModeFor({url:"https://example.com/game",launchMode:"window"}),"window");
+  assert.match(launchModeOptions({launchMode:"window"}),/value="window" selected/);
   globalThis.window={location:{href:base}};
   const embedded=activityLaunchMarkup({url:"https://example.com/game",title:'<img onerror="x">'}, "Start");
   assert.match(embedded,/<button/);
@@ -36,6 +48,8 @@ test("website resources default embedded and explicit teacher choice overrides i
   assert.doesNotMatch(activityLaunchMarkup({url:"https://example.com/game"}, "Tool", {home:false}), /data-home-activity/);
   assert.doesNotMatch(embedded,/target="_blank"|<img/);
   assert.match(activityLaunchMarkup({url:"https://example.com",launchMode:"external"}, "Start"),/target="_blank" rel="noopener noreferrer"/);
+  assert.match(activityLaunchMarkup({url:"https://example.com",launchMode:"window"}, "Start"),/<button.*data-activity-mode="window"/);
+  assert.doesNotMatch(activityLaunchMarkup({url:"http://example.com",launchMode:"window"}, "Start"),/data-activity-launch/);
   assert.doesNotMatch(activityLaunchMarkup({url:"javascript:alert(1)"}, "Start"),/data-activity-launch|href=/);
   delete globalThis.window;
 });
@@ -50,6 +64,10 @@ test("launch preference persists through class assignments and copies",()=>{
   assert.equal(store.read("class-b").activeResources[0].launchMode,"external");
   store.replaceActive("class-a",[{...item,launchMode:"embedded"}]);
   assert.equal(store.read("class-a").activeResources[0].launchMode,"embedded");
+  assert.equal(store.prepare("class-c",{...item,launchMode:"window"}).ok,true);
+  assert.equal(store.push("class-c").resource.launchMode,"window");
+  store.copyPlan("class-c","class-d");
+  assert.equal(store.resourcesForStudent("class-d","learner-a")[0].launchMode,"window");
 });
 
 test("lesson steps retain teacher choice on release and reload",()=>{
@@ -57,6 +75,10 @@ test("lesson steps retain teacher choice on release and reload",()=>{
   const {card}=store.saveCard("a",{title:"Game",directions:"Play the game",resources:[{title:"Game",mediaType:"webpage",url:"https://example.com",launchMode:"external"}]});
   store.release("a",card.id);
   assert.equal(createActivityDirections({storage:s}).releasedForStudents("a")[0].resources[0].launchMode,"external");
+  const alternate=store.saveCard("b",{title:"Game",directions:"",resources:[{title:"Game",mediaType:"webpage",url:"https://example.com",launchMode:"window"}]});
+  assert.equal(alternate.ok,true);
+  store.release("b",alternate.card.id);
+  assert.equal(createActivityDirections({storage:s}).releasedForStudents("b")[0].resources[0].launchMode,"window");
 });
 
 test("student integration uses the launcher and the frame policy permits HTTPS only",()=>{
@@ -92,8 +114,9 @@ test("production player keeps the same iframe on Back/Resume and destroys it on 
   const root=new Element("root");
   root.contains=button=>root.buttons?.includes(button);
   let role="student", key="a", validations;
+  const windows=[];
   globalThis.document={body,createElement:tag=>new Element(tag)};
-  globalThis.window={location:{href:base},addEventListener(){},alert(){},confirm:()=>true};
+  globalThis.window={location:{href:base},screen:{availWidth:1280,availHeight:800},addEventListener(){},alert(){},confirm:()=>true,open:(...args)=>{windows.push(args);return null}};
   globalThis.location={href:base};
   globalThis.MutationObserver=class{constructor(fn){validations=fn}observe(){}disconnect(){}};
   let player;
@@ -128,6 +151,38 @@ test("production player keeps the same iframe on Back/Resume and destroys it on 
     const withdrawn=dialog.querySelector("[data-player-frame]").child;
     root.buttons=[];validations();assert.equal(withdrawn.removed,true);
 
+    // The same released activity can use a popup instead of an iframe.
+    button.dataset.activityMode="window"; root.buttons=[button];
+    player.launchAssigned(button,outsideButton);
+    assert.equal(windows.length,1);
+    assert.match(windows[0][2],/popup=yes,noopener,noreferrer/);
+    assert.equal(dialog.querySelector("[data-player-frame]").hidden,true);
+    assert.equal(dialog.querySelector("[data-player-window]").hidden,false);
+    assert.equal(dialog.querySelector("[data-player-fallback]").attrs.href,button.dataset.activityUrl);
+    dialog.querySelector("[data-player-reopen]").onclick();
+    assert.equal(windows.length,2);
+    dialog.querySelector("[data-player-back]").onclick();
+    assert.equal(dialog.open,false);assert.equal(resume.hidden,true);
+    player.launchAssigned(button,outsideButton);
+    root.buttons=[];validations();
+    assert.equal(dialog.open,false);
+    dialog.querySelector("[data-player-reopen]").onclick();
+    assert.equal(windows.length,3);
+    let prevented=false;
+    dialog.querySelector("[data-player-fallback]").onclick({preventDefault(){prevented=true;}});
+    assert.equal(prevented,true);
+    // Preview obeys the teacher's current mode selection.
+    role="teacher"; root.buttons=[button];
+    const preview=new Element("button");
+    preview.dataset={activityUrl:button.dataset.activityUrl,activityTitle:"Teacher test"};
+    preview.hasAttribute=name=>name==="data-activity-preview";
+    // The unsaved lesson resource row uses resourceLaunchMode.
+    preview.closest=selector=>selector===".platform-direction-resource-row"?{querySelector:selector=>selector.includes("resourceLaunchMode")?{value:"window"}:null}:null;
+    root.listeners.click({target:{closest:()=>preview},preventDefault(){},stopPropagation(){}});
+    assert.equal(windows.length,4);
+    assert.equal(dialog.querySelector("[data-player-window-practice]").hidden,false);
+    player.finish();
+    button.dataset.activityMode="embedded";
     const practiceMount=new Element("dialog");practiceMount.append=(...items)=>{practiceMount.children=items};
     const practiceRoot=new Element("student-preview");practiceRoot.buttons=[button];
     const practice=installActivityPlayer({root:practiceRoot,mount:practiceMount,practice:true,getContext:()=>({role:"student",key:"practice"}),getTimer:()=>"08:00"});
@@ -159,7 +214,7 @@ test("student practice preview keeps its original script-free iframe and mounts 
   assert.match(player,/frame\.credentialless = true/);
 });
 
-test("home dock only lists available, assigned embedded activities and deduplicates",()=>{
+test("home dock only lists available, assigned website activities and deduplicates",()=>{
   globalThis.location={href:base};
   const make=(url,title,blocked=false,disabled=false)=>({dataset:{activityUrl:url,activityTitle:title},disabled,closest:()=>blocked?{}:null});
   const available=make("https://example.com/play","Bridge");
