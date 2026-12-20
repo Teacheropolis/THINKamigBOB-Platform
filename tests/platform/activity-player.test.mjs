@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { activityUrl, activitySandbox, launchModeFor, launchModeOptions, activityLaunchMarkup, homeActivityEntries, requestActivityWindow, activityWindowGeometry, captureActivityScreenshot } from "../../platform/scripts/activity-player.mjs";
+import { activityUrl, activitySandbox, launchModeFor, launchModeOptions, activityLaunchMarkup, homeActivityEntries, requestActivityWindow, activityWindowGeometry, focusActivityWindow, captureActivityScreenshot } from "../../platform/scripts/activity-player.mjs";
 import { createClassResourceSharing } from "../../platform/scripts/class-resource-sharing.mjs";
 import { createActivityDirections } from "../../platform/scripts/activity-directions.mjs";
 const base = "https://thinkamigbob-platform.pages.dev/platform/";
@@ -15,14 +15,48 @@ test("embedded launches only permit secure valid activity URLs",()=>{
   assert.equal(activityUrl("./game","http://localhost:8123/preview/"),"http://localhost:8123/preview/game");
 });
 
-test("Activity Window requests minimal Chrome controls with no opener or referrer",()=>{
-  const calls=[];
-  const options={base,screenInfo:{availWidth:1366,availHeight:768},parent:{},open:(...args)=>{calls.push(args);return null}};
-  assert.equal(requestActivityWindow("https://example.com/game",options),true);
-  assert.deepEqual(calls,[["https://example.com/game","_blank","popup=yes,noopener,noreferrer,width=1284,height=503,left=41,top=8"]]);
-  for(const url of ["javascript:alert(1)","https://user:pass@example.com","http://example.com","//example.com"]) assert.equal(requestActivityWindow(url,options),false);
+function fakePopup() {
+  const popup = {
+    opener: {}, closed: false, focusCount: 0, navigations: [],
+    close() { this.closed = true; },
+    focus() { this.focusCount++; },
+  };
+  popup.document = {
+    createElement(tag) {
+      assert.equal(tag,"a");
+      return {click() {
+        assert.equal(popup.opener,null,"outside site must never receive the opener");
+        assert.equal(this.target,"_self");
+        assert.equal(this.referrerPolicy,"no-referrer");
+        assert.match(this.rel,/noreferrer/);
+        popup.navigations.push(this.href);
+      }};
+    },
+    body: {append() {}},
+  };
+  return popup;
+}
+test("Activity Window retains a focus handle but detaches its opener before the no-referrer navigation",()=>{
+  const calls=[], popup=fakePopup();
+  const options={base,screenInfo:{availWidth:1366,availHeight:768},parent:{},open:(...args)=>{calls.push(args);return popup}};
+  assert.equal(requestActivityWindow("https://example.com/game",options),popup);
+  assert.deepEqual(calls,[["about:blank","_blank","popup=yes,width=1284,height=503,left=41,top=8"]]);
+  assert.deepEqual(popup.navigations,["https://example.com/game"]);
+  for(const url of ["javascript:alert(1)","https://user:pass@example.com","http://example.com","//example.com"]) assert.equal(requestActivityWindow(url,options),null);
   assert.equal(calls.length,1);
-  assert.equal(requestActivityWindow("https://example.com",{...options,open:()=>{throw Error("blocked")}}),false);
+  assert.equal(requestActivityWindow("https://example.com",{...options,open:()=>null}),null);
+  assert.equal(requestActivityWindow("https://example.com",{...options,open:()=>{throw Error("blocked")}}),null);
+  const locked=fakePopup();
+  Object.defineProperty(locked,"opener",{get:()=>({}),set:()=>{}});
+  assert.equal(requestActivityWindow("https://example.com",{...options,open:()=>locked}),null);
+  assert.deepEqual(locked.navigations,[]);
+  assert.equal(locked.closed,true);
+  assert.equal(focusActivityWindow(popup),true);
+  assert.equal(popup.focusCount,1);
+  assert.deepEqual(popup.navigations,["https://example.com/game"]);
+  popup.closed=true;
+  assert.equal(focusActivityWindow(popup),false);
+  assert.equal(focusActivityWindow(null),false);
 });
 
 test("popup placement reserves space below the window for the evidence toolbar",()=>{
@@ -166,7 +200,7 @@ test("production player keeps the same iframe on Back/Resume and destroys it on 
   const windows=[], screenshots=[];
   let evidenceAllowed=true, evidenceOpen=0;
   globalThis.document={body,createElement:tag=>new Element(tag)};
-  globalThis.window={location:{href:base},screen:{availWidth:1280,availHeight:800},addEventListener(){},alert(){},confirm:()=>true,open:(...args)=>{windows.push(args);return null}};
+  globalThis.window={location:{href:base},screen:{availWidth:1280,availHeight:800},addEventListener(){},alert(){},confirm:()=>true,open:(...args)=>{const popup=fakePopup();windows.push({args,popup});return popup}};
   globalThis.location={href:base};
   globalThis.MutationObserver=class{constructor(fn){validations=fn}observe(){}disconnect(){}};
   let player;
@@ -214,24 +248,37 @@ test("production player keeps the same iframe on Back/Resume and destroys it on 
     button.dataset.activityMode="window"; root.buttons=[button];
     player.launchAssigned(button,outsideButton);
     assert.equal(windows.length,1);
-    assert.match(windows[0][2],/popup=yes,noopener,noreferrer/);
+    assert.match(windows[0].args[2],/popup=yes/);
+    assert.equal(windows[0].popup.opener,null);
     assert.equal(dialog.querySelector("[data-player-frame]").hidden,true);
     assert.equal(dialog.querySelector("[data-player-window]").hidden,false);
     assert.equal(dialog.querySelector("[data-player-fallback]").attrs.href,button.dataset.activityUrl);
+    assert.equal(dialog.querySelector("[data-player-fallback]").hidden,true);
+    assert.equal(dialog.querySelector("[data-player-reopen]").textContent,"Return to Activity Window");
+    // Multiple presses must focus, not duplicate or navigate the activity.
+    dialog.querySelector("[data-player-reopen]").onclick();
+    dialog.querySelector("[data-player-reopen]").onclick();
+    assert.equal(windows.length,1);
+    assert.equal(windows[0].popup.focusCount,2);
+    assert.deepEqual(windows[0].popup.navigations,[button.dataset.activityUrl]);
     await dialog.querySelector("[data-player-capture]").onclick();
     assert.equal(screenshots[1].name,"window.png");assert.equal(evidenceOpen,2);
-    assert.equal(dialog.open,false);
-    player.launchAssigned(button,outsideButton);
-    assert.equal(windows.length,2);
-    dialog.querySelector("[data-player-reopen]").onclick();
-    assert.equal(windows.length,3);
+    assert.equal(dialog.open,false);assert.equal(resume.hidden,false);
+    resume.onclick();
+    assert.equal(windows.length,1);assert.equal(windows[0].popup.focusCount,3);
     dialog.querySelector("[data-player-back]").onclick();
-    assert.equal(dialog.open,false);assert.equal(resume.hidden,true);
+    assert.equal(dialog.open,false);assert.equal(resume.hidden,false);
     player.launchAssigned(button,outsideButton);
-    root.buttons=[];validations();
-    assert.equal(dialog.open,false);
+    assert.equal(windows.length,1);assert.equal(windows[0].popup.focusCount,4);
+    // A COOP-isolated or actually closed window cannot safely be distinguished.
+    // Return must never create a new one without deliberately ending the activity.
+    windows[0].popup.closed=true;
     dialog.querySelector("[data-player-reopen]").onclick();
-    assert.equal(windows.length,4);
+    assert.equal(windows.length,1);
+    assert.match(dialog.querySelector("[data-player-status]").textContent,/window switcher/);
+    root.buttons=[];validations();assert.equal(dialog.open,false);assert.equal(resume.hidden,true);
+    dialog.querySelector("[data-player-reopen]").onclick();
+    assert.equal(windows.length,1);
     let prevented=false;
     dialog.querySelector("[data-player-fallback]").onclick({preventDefault(){prevented=true;}});
     assert.equal(prevented,true);
@@ -243,7 +290,7 @@ test("production player keeps the same iframe on Back/Resume and destroys it on 
     // The unsaved lesson resource row uses resourceLaunchMode.
     preview.closest=selector=>selector===".platform-direction-resource-row"?{querySelector:selector=>selector.includes("resourceLaunchMode")?{value:"window"}:null}:null;
     root.listeners.click({target:{closest:()=>preview},preventDefault(){},stopPropagation(){}});
-    assert.equal(windows.length,5);
+    assert.equal(windows.length,2);
     assert.equal(dialog.querySelector("[data-player-window-practice]").hidden,false);
     await dialog.querySelector("[data-player-capture]").onclick();
     assert.equal(screenshots.length,2);
