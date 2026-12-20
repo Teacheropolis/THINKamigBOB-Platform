@@ -350,15 +350,9 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
     return button;
   }));
   const observe = new MutationObserver(() => {
-    if (!entry.hidden || dashboard.hidden || home2 || page.documentElement.hasAttribute("data-preview-tool")) return;
-    if (page.querySelector("dialog.platform-school-picture-dialog")) {
-      status2.textContent = "Practice Secret Pictures \xB7 Sample Student only";
-      return;
-    }
-    showHome();
+    if (entry.hidden && !dashboard.hidden && !home2 && !page.documentElement.hasAttribute("data-preview-tool")) showHome();
   });
   observe.observe(entry, { attributes: true, attributeFilter: ["hidden"] });
-  observe.observe(page.body, { childList: true, subtree: true });
   toolbar.querySelector("[data-castle-home]").addEventListener("click", showHome, { signal });
   toolbar.querySelector("[data-castle-practice]").addEventListener("click", showEntry2, { signal });
   page.addEventListener("click", (event) => {
@@ -2037,8 +2031,10 @@ function mountStudentSignInDemo(page, { recoveryAnswers: recoveryAnswers2, valid
     entry.hidden = true;
     dashboard.hidden = false;
     const heading = dashboard.querySelector("#student-orientation-title");
-    heading.tabIndex = -1;
-    heading.focus();
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus();
+    }
   }
   page.addEventListener("change", (event) => {
     const input = event.target;
@@ -2099,28 +2095,32 @@ function mountStudentSignInDemo(page, { recoveryAnswers: recoveryAnswers2, valid
       credentials.hidden = true;
       updateStudentEntryMode(roster);
       signIn.disabled = true;
-      showDashboard();
       if (mode === "code" && !picture) {
-        const dialog = page.createElement("dialog");
-        dialog.className = "platform-school-picture-dialog";
+        roster.hidden = true;
+        classForm.hidden = true;
+        const panel2 = page.createElement("section");
+        panel2.className = "platform-panel platform-class-entry-roster";
+        panel2.dataset.demoPictureEnrollment = "";
         const source = roster.querySelector("[data-entry-picture-choices]");
-        dialog.innerHTML = "<form><h2>Make Your Secret Pictures</h2><p>You\u2019re signed in! Pick three pictures for next time.</p>" + source.innerHTML + '<p role="status"></p><button type="submit">Save My Secret Pictures</button> <button type="button" data-later>Later</button></form>';
-        page.body.append(dialog);
-        dialog.querySelector(".platform-picture-first-time")?.remove();
-        dialog.addEventListener("close", () => dialog.remove(), { once: true });
-        dialog.querySelector("[data-later]").onclick = () => dialog.close();
-        dialog.querySelector("form").onsubmit = (e) => {
+        panel2.innerHTML = "<form><h2>Make Your Secret Pictures</h2><p>You\u2019re signed in! Pick three pictures for next time.</p>" + source.innerHTML + '<p role="status"></p><div class="platform-actions"><button type="submit" class="platform-button platform-button-primary">Save My Secret Pictures</button><button type="button" data-later class="platform-button platform-button-secondary">Later</button></div></form>';
+        entry.append(panel2);
+        panel2.querySelector(".platform-picture-first-time")?.remove();
+        const finish = () => {
+          panel2.remove();
+          showDashboard();
+        };
+        panel2.querySelector("[data-later]").addEventListener("click", finish);
+        panel2.querySelector("form").addEventListener("submit", (e) => {
           e.preventDefault();
           const data2 = new FormData(e.target), choices = [0, 1, 2].map((i) => data2.get("picture-" + i));
           if (choices.some((value) => value === null)) {
-            dialog.querySelector('[role="status"]').textContent = "Pick one of each.";
+            panel2.querySelector('[role="status"]').textContent = "Pick one of each.";
             return;
           }
           picture = choices;
-          dialog.close();
-        };
-        dialog.showModal();
-      }
+          finish();
+        });
+      } else showDashboard();
       return;
     }
     const selection = recoveryAnswers2(data);
@@ -2138,6 +2138,7 @@ function mountStudentSignInDemo(page, { recoveryAnswers: recoveryAnswers2, valid
         updateStudentEntryMode(roster, button);
         break;
       case "demo-first-sign-in":
+        entry.querySelector("[data-demo-picture-enrollment]")?.remove();
         roster.hidden = true;
         classForm.hidden = false;
         showEntry2();

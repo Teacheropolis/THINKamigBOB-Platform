@@ -69,8 +69,7 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
     entry.hidden = true;
     dashboard.hidden = false;
     const heading = dashboard.querySelector("#student-orientation-title");
-    heading.tabIndex = -1;
-    heading.focus();
+    if (heading) { heading.tabIndex = -1; heading.focus(); }
   }
 
   page.addEventListener("change", (event) => {
@@ -132,24 +131,27 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
       credentials.hidden = true;
       updateStudentEntryMode(roster);
       signIn.disabled = true;
-      showDashboard();
       if (mode === "code" && !picture) {
-        const dialog=page.createElement("dialog");
-        dialog.className="platform-school-picture-dialog";
+        // Authentication succeeded in this fictional preview. Keep the entry
+        // frame visible while the optional, separate picture setup runs.
+        roster.hidden = true;
+        classForm.hidden = true;
+        const panel=page.createElement("section");
+        panel.className="platform-panel platform-class-entry-roster";
+        panel.dataset.demoPictureEnrollment="";
         const source=roster.querySelector("[data-entry-picture-choices]");
-        dialog.innerHTML='<form><h2>Make Your Secret Pictures</h2><p>You’re signed in! Pick three pictures for next time.</p>'+source.innerHTML+'<p role="status"></p><button type="submit">Save My Secret Pictures</button> <button type="button" data-later>Later</button></form>';
-        page.body.append(dialog);
-        dialog.querySelector(".platform-picture-first-time")?.remove();
-        dialog.addEventListener("close",()=>dialog.remove(),{once:true});
-        dialog.querySelector("[data-later]").onclick=()=>dialog.close();
-        dialog.querySelector("form").onsubmit=e=>{
+        panel.innerHTML='<form><h2>Make Your Secret Pictures</h2><p>You’re signed in! Pick three pictures for next time.</p>'+source.innerHTML+'<p role="status"></p><div class="platform-actions"><button type="submit" class="platform-button platform-button-primary">Save My Secret Pictures</button><button type="button" data-later class="platform-button platform-button-secondary">Later</button></div></form>';
+        entry.append(panel);
+        panel.querySelector(".platform-picture-first-time")?.remove();
+        const finish=()=>{ panel.remove(); showDashboard(); };
+        panel.querySelector("[data-later]").addEventListener("click",finish);
+        panel.querySelector("form").addEventListener("submit",e=>{
           e.preventDefault();
           const data=new FormData(e.target), choices=[0,1,2].map(i=>data.get("picture-"+i));
-          if(choices.some(value=>value===null)){dialog.querySelector('[role="status"]').textContent="Pick one of each.";return}
-          picture=choices;dialog.close();
-        };
-        dialog.showModal();
-      }
+          if(choices.some(value=>value===null)){panel.querySelector('[role="status"]').textContent="Pick one of each.";return}
+          picture=choices;finish();
+        });
+      } else showDashboard();
       return;
     }
 
@@ -164,6 +166,7 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
     switch (button?.dataset.action) {
       case "choose-student-entry-mode": updateStudentEntryMode(roster, button); break;
       case "demo-first-sign-in":
+        entry.querySelector("[data-demo-picture-enrollment]")?.remove();
         roster.hidden = true;
         classForm.hidden = false;
         showEntry();
