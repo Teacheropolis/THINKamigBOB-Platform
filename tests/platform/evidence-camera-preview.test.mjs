@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { startCameraPreview, captureCameraPhoto, cameraFrameReady } from "../../platform/scripts/student-evidence-demo.mjs";
+import { startCameraPreview, captureCameraPhoto, cameraFrameReady, cameraViewfinderHasPixels } from "../../platform/scripts/student-evidence-demo.mjs";
 
 function videoFixture() {
   return {
@@ -19,7 +19,7 @@ test("photo viewfinder waits for a real frame, displays canvas instead of contro
   let draws = 0;
   const viewfinder = {
     hidden: true, width: 0, height: 0,
-    getContext: () => ({ drawImage(source, x, y) { assert.equal(source, video); assert.equal(x, 0); assert.equal(y, 0); draws++; } }),
+    getContext: () => ({ getImageData: () => ({data:[20,30,40,255]}), drawImage(source, x, y) { assert.equal(source, video); assert.equal(x, 0); assert.equal(y, 0); draws++; } }),
   };
   const started = startCameraPreview(video, viewfinder, stream, () => true, {
     requestFrame(callback) { pendingFrames.set(++frameId, callback); return frameId; },
@@ -60,7 +60,7 @@ test("Take Photo produces a still JPEG at the frame resolution, not a recording"
   let drawCount = 0;
   const photo = {
     width: 0, height: 0,
-    getContext: () => ({ drawImage(source, x, y) { assert.equal(source, video); assert.equal(x, 0); assert.equal(y, 0); drawCount++; } }),
+    getContext: () => ({ getImageData: () => ({data:[20,30,40,255]}), drawImage(source, x, y) { assert.equal(source, video); assert.equal(x, 0); assert.equal(y, 0); drawCount++; } }),
     toBlob(callback, type, quality) { assert.equal(type, "image/jpeg"); assert.equal(quality, 0.9); callback(new Blob(["synthetic test frame"], {type})); },
   };
   const result = await captureCameraPhoto(video, {createElement(tag) { assert.equal(tag, "canvas"); return photo; }});
@@ -69,4 +69,10 @@ test("Take Photo produces a still JPEG at the frame resolution, not a recording"
   assert.equal(photo.height, 720);
   assert.equal(drawCount, 1);
   await assert.rejects(captureCameraPhoto(videoFixture(), {}), /not ready/);
+});
+
+test("transparent camera pixels are not reported as a visible feed", () => {
+  const canvas = {width: 640, height: 480};
+  assert.equal(cameraViewfinderHasPixels(canvas, {getImageData: () => ({data:[0,0,0,0]})}), false);
+  assert.equal(cameraViewfinderHasPixels(canvas, {getImageData: () => ({data:[0,0,0,255]})}), true);
 });
