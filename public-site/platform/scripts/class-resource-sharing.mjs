@@ -9,6 +9,7 @@ function normalizeResource(value = {}) {
     type: value.type === "Activity" ? "Mission Activity" : RESOURCE_TYPES.includes(value.type) ? value.type : "Mission Activity",
     url: String(value.url ?? "").trim().slice(0, 1000),
     release: RESOURCE_RELEASES.includes(value.release) ? value.release : "manual",
+    ...(value.launchMode === "embedded" || value.launchMode === "external" ? {launchMode: value.launchMode} : {}),
   };
 }
 function safeUrl(value) {

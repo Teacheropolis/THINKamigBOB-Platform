@@ -1,4 +1,5 @@
-import { mountHub, mountStudentCastlePreview } from './class-hub.mjs';
+import { mountHub, mountStudentCastlePreview, openHubTask } from './class-hub.mjs';
+import { activityLaunchMarkup, activityUrl, installActivityPlayer, launchModeFor, launchModeOptions } from './activity-player.mjs';
 import './bob-inbox.mjs';
 import "./bob-studio.mjs";
 import { studentRedirect, showEntry, destination, studentExit } from "./shared-signin.mjs";
@@ -196,13 +197,13 @@ function lessonResourceForService(resource = {}, fallbackTitle = "Lesson resourc
   const type = mediaType === "image" ? "image" : mediaType === "youtube" ? "video" : "link";
   let url = String(resource.url || "").trim();
   try { url = new URL(url, window.location.href).href; } catch {}
-  return { type, label: String(resource.title || fallbackTitle).trim().slice(0, 100), url, ...(mediaType === "side-path" ? { mediaType } : {}) };
+  return { type, label: String(resource.title || fallbackTitle).trim().slice(0, 100), url, ...(mediaType === "side-path" ? { mediaType } : {}), ...(type === "link" ? { launchMode: launchModeFor(resource) } : {}) };
 }
 
 function lessonResourceFromService(resource = {}) {
   const url = String(resource.url || "");
   const mediaType = resource.mediaType === "side-path" ? "side-path" : resource.type === "image" ? "image" : resource.type === "video" && /(?:youtube\.com|youtu\.be)/i.test(url) ? "youtube" : "webpage";
-  return { mediaType, title: String(resource.label || ""), url };
+  return { mediaType, title: String(resource.label || ""), url, ...(resource.launchMode ? { launchMode: resource.launchMode } : {}) };
 }
 
 function lessonStepForService(card, order = 0) {
@@ -1674,7 +1675,7 @@ function classResourceTeacherMarkup(classId) {
             <label>Page group<select data-webpage-category><option value="all">All page groups</option>${[...new Set(TEACHER_WEBPAGE_CATALOG.map((page) => page.category))].map((category) => `<option value="${escapeHtml(category.toLowerCase())}">${escapeHtml(category)}</option>`).join("")}</select></label>
           </div>
           <div class="platform-resource-webpage-list">
-            ${TEACHER_WEBPAGE_CATALOG.map((page, index) => `<article data-webpage-catalog-item data-webpage-category-value="${escapeHtml(page.category.toLowerCase())}" data-webpage-search-value="${escapeHtml(`${page.title} ${page.category} ${page.detail}`.toLowerCase())}"><label><input type="checkbox" data-webpage-selection value="${index}"${state.activeResources.some((resource) => resource.type === "Webpage" && resource.url === page.url) ? " checked" : ""}><span><small>${escapeHtml(page.category)}</small><strong>${escapeHtml(page.title)}</strong><span>${escapeHtml(page.detail)}</span></span></label></article>`).join("")}
+            ${TEACHER_WEBPAGE_CATALOG.map((page, index) => `<article data-webpage-catalog-item data-webpage-category-value="${escapeHtml(page.category.toLowerCase())}" data-webpage-search-value="${escapeHtml(`${page.title} ${page.category} ${page.detail}`.toLowerCase())}"><label><input type="checkbox" data-webpage-selection value="${index}"${state.activeResources.some((resource) => resource.type === "Webpage" && resource.url === page.url) ? " checked" : ""}><span><small>${escapeHtml(page.category)}</small><strong>${escapeHtml(page.title)}</strong><span>${escapeHtml(page.detail)}</span></span></label><button type="button" data-activity-preview data-activity-url="${escapeHtml(page.url)}" data-activity-title="${escapeHtml(page.title)}">Preview activity</button></article>`).join("")}
           </div>
           <p data-webpage-empty hidden>No pages match that search. You can add the page address below.</p>
           <div class="platform-resource-webpage-actions"><button type="button" data-action="show-selected-webpages">Show Selected Pages to Students</button><button type="button" data-action="use-custom-webpage">Add Another Webpage</button></div>
@@ -1686,7 +1687,8 @@ function classResourceTeacherMarkup(classId) {
         <label>Resource address<input name="url" type="url" value="${escapeHtml(prepared.url)}" placeholder="https://… or platform path"></label>
         <p>The address is needed only for a custom page. Catalog pages already have their addresses saved.</p>
       </details>
-      <label>Release<select name="release">${RESOURCE_RELEASES.map((release) => `<option value="${release}"${prepared.release === release ? " selected" : ""}>${releaseLabels[release]}</option>`).join("")}</select></label>
+      <label>How students open this activity<select name="launchMode">${launchModeOptions(prepared)}</select></label><p>Preview the website before assigning it. Some sites do not allow embedded play.</p><button type="button" data-activity-preview>Preview activity</button>
+       <label>Release<select name="release">${RESOURCE_RELEASES.map((release) => `<option value="${release}"${prepared.release === release ? " selected" : ""}>${releaseLabels[release]}</option>`).join("")}</select></label>
       <div class="platform-class-resource-actions"><button type="button" data-action="prepare-class-resource">Save for Later</button><button type="button" data-action="push-class-resource">Show on Student Page</button></div>
       <p data-class-resource-status role="status">${state.audienceRows.some((row) => row.resources.length) ? "Resource assignments are ready. Click any slot to add or change its resource." : state.prepared ? `Ready: ${escapeHtml(prepared.title)} · ${escapeHtml(releaseLabels[prepared.release])}` : "Click a slot above to begin."}</p>
     </form>
@@ -1701,7 +1703,7 @@ function classResourceStudentMarkup(classId, studentId) {
   return `<section id="student-lesson-resources" class="platform-student-shared-resource" aria-labelledby="student-shared-resource-title" data-class-resource-student>
     <p class="platform-student-section-label">Activities and resources</p>
     <h3 id="student-shared-resource-title">Lesson Resources</h3>
-    ${activeResources.length ? `<div class="platform-student-activity-tray">${activeResources.map((active) => { const automaticVisual = matchAutomaticVisual({ title: active.title, type: active.type }); return `<article><img class="platform-automatic-resource-visual" src="${escapeHtml(automaticVisual.src)}" alt="${escapeHtml(automaticVisual.alt)}"><p><strong>${escapeHtml(active.title)}</strong><small>${escapeHtml(active.type)}</small></p><a class="platform-button platform-button-primary" href="${escapeHtml(active.url)}" target="_blank" rel="noopener noreferrer"><span class="platform-rainbow-button-text">Open ${escapeHtml(active.title)}</span></a></article>`; }).join("")}</div><p>Choose the activity your teacher directed you to open.</p>` : `<p class="platform-student-empty-state">Your teacher has not shared an activity yet.</p><p>Keep Student Home open; activities pushed from a teacher tab on this same platform address will appear automatically.</p>`}
+    ${activeResources.length ? `<div class="platform-student-activity-tray">${activeResources.map((active) => { const automaticVisual = matchAutomaticVisual({ title: active.title, type: active.type }); return `<article><img class="platform-automatic-resource-visual" src="${escapeHtml(automaticVisual.src)}" alt="${escapeHtml(automaticVisual.alt)}"><p><strong>${escapeHtml(active.title)}</strong><small>${escapeHtml(active.type)}</small></p>${activityLaunchMarkup(active, "Open " + active.title, { className: "platform-button platform-button-primary", html: `<span class="platform-rainbow-button-text">Open ${escapeHtml(active.title)}</span>` })}</article>`; }).join("")}</div><p>Choose the activity your teacher directed you to open.</p>` : `<p class="platform-student-empty-state">Your teacher has not shared an activity yet.</p><p>Keep Student Home open; activities pushed from a teacher tab on this same platform address will appear automatically.</p>`}
   </section>`;
 }
 
@@ -1757,7 +1759,8 @@ function directionResourceMarkup(resource, title, student = false) {
     if (match) return `<iframe class="platform-direction-embed" src="https://www.youtube-nocookie.com/embed/${escapeHtml(match[1])}" title="${escapeHtml(title)} video" loading="lazy" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`;
   }
   const fallbackLabels = { pdf: "PDF", youtube: "video", builder: "Builder", "mission-activity": "mission activity", "side-path": "Side Path", webpage: "webpage" };
-  return `<a class="platform-button platform-button-secondary" href="${escapeHtml(resource.url)}" target="_blank" rel="noopener noreferrer">Open ${escapeHtml(resource.title || fallbackLabels[resource.mediaType] || "resource")}</a>`;
+  const label = "Open " + (resource.title || fallbackLabels[resource.mediaType] || "resource");
+  return student ? activityLaunchMarkup(resource, label) : `<button type="button" data-activity-preview data-activity-url="${escapeHtml(resource.url)}" data-activity-title="${escapeHtml(resource.title || title)}">Preview activity</button>`;
 }
 function directionMediaMarkup(card, student = false) {
   const resources = card.resources?.length ? card.resources : card.url && card.mediaType !== "none" ? [{ mediaType: card.mediaType, url: card.url }] : [];
@@ -1773,7 +1776,7 @@ const BLANK_GOOGLE_PROJECTS = {
 
 function directionResourceEditorRow(resource = { mediaType: "image", url: "" }) {
   const labels = { image: "Image", "google-slides": "Google Slides", youtube: "YouTube video", pdf: "PDF", webpage: "Webpage", builder: "STEM Builder", "mission-activity": "Mission Activity", "side-path": "Side Path" };
-  return `<div class="platform-direction-resource-row"><label>Type<select name="resourceType">${Object.entries(labels).map(([value, label]) => `<option value="${value}"${resource.mediaType === value ? " selected" : ""}>${label}</option>`).join("")}</select></label><label>Student-facing title<input name="resourceTitle" maxlength="100" placeholder="Example: Bridge design slides" value="${escapeHtml(resource.title || "")}"></label><label>Link or platform address<input name="resourceUrl" type="text" placeholder="https://… or ../index.html" value="${escapeHtml(resource.url || "")}"></label><div class="platform-direction-actions"><button type="button" data-action="move-direction-resource" data-offset="-1" aria-label="Move resource up">↑</button><button type="button" data-action="move-direction-resource" data-offset="1" aria-label="Move resource down">↓</button><button type="button" data-action="remove-direction-resource">Remove</button></div></div>`;
+  return `<div class="platform-direction-resource-row"><label>Type<select name="resourceType">${Object.entries(labels).map(([value, label]) => `<option value="${value}"${resource.mediaType === value ? " selected" : ""}>${label}</option>`).join("")}</select></label><label>Student-facing title<input name="resourceTitle" maxlength="100" placeholder="Example: Bridge design slides" value="${escapeHtml(resource.title || "")}"></label><label>Link or platform address<input name="resourceUrl" type="text" placeholder="https://… or ../index.html" value="${escapeHtml(resource.url || "")}"></label><label>Website launch<select name="resourceLaunchMode">${launchModeOptions(resource)}</select></label><button type="button" data-activity-preview>Preview activity</button><div class="platform-direction-actions"><button type="button" data-action="move-direction-resource" data-offset="-1" aria-label="Move resource up">↑</button><button type="button" data-action="move-direction-resource" data-offset="1" aria-label="Move resource down">↓</button><button type="button" data-action="remove-direction-resource">Remove</button></div></div>`;
 }
 
 const WORKSHOP_START_OPTIONS = {
@@ -2030,7 +2033,7 @@ const STUDENT_WORKSHOP_TOOLS = [
   { name: "THINKamigBOB Challenge Creator Studio", theme: "studio", url: "https://thinkamigbob-classroom-test.pages.dev/", description: "Build and test levels in Level-Up Studio or Full Studio." },
 ];
 
-function sidePathActivityPreview(path, activity) {
+function sidePathActivityPreview(path, activity, student = false) {
   const [, title, slide, directions, tool] = activity;
   const deckUrl = `https://drive.google.com/file/d/${path.deck}/view`;
   return `<div class="platform-side-path-activity-preview">
@@ -2041,7 +2044,7 @@ function sidePathActivityPreview(path, activity) {
     </div>
     <div class="platform-actions">
       <a class="platform-button platform-button-secondary" href="${deckUrl}" target="_blank" rel="noopener noreferrer">Open slides · Slide ${slide}</a>
-      ${tool ? `<a class="platform-button platform-button-secondary" href="${escapeHtml(tool)}" target="_blank" rel="noopener noreferrer">Open activity tool</a>` : ""}
+      ${tool ? student ? activityLaunchMarkup({url: tool, title}, "Open activity tool") : `<button type="button" data-activity-preview data-activity-url="${escapeHtml(tool)}" data-activity-title="${escapeHtml(title)}">Preview activity tool</button>` : ""}
     </div>
   </div>`;
 }
@@ -2051,7 +2054,7 @@ function studentCatalogSidePathsMarkup(classId) {
     `<details class="platform-side-path-group"><summary class="platform-panel-summary"><strong>${escapeHtml(path.name)} Side Path</strong> <span class="platform-panel-summary-context">· ${path.activities.length} available</span></summary>
       <div data-side-path-navigation>${path.activities.map((activity) =>
         `<details class="platform-side-path-student-activity" data-side-path-activity><summary class="platform-panel-summary-subtitle">${escapeHtml(activity[1])}</summary>
-          ${sidePathActivityPreview(path, activity)}</details>`).join("")}</div>
+          ${sidePathActivityPreview(path, activity, true)}</details>`).join("")}</div>
     </details>`).join("");
 }
 
@@ -2130,19 +2133,18 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked,
     if (!sidePathsByUrl.has(resource.url)) sidePathsByUrl.set(resource.url, resource);
   }
   const catalogSidePaths = studentCatalogSidePathsMarkup(classId);
-  const sidePathLaunches = [...sidePathsByUrl.values()].map(({ url, title }) =>
-    `<a class="platform-school-start-launch-link platform-school-start-launch-link-side-path" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml(title || "Side Path")}</strong></a>`).join("");
+  const sidePathLaunches = [...sidePathsByUrl.values()].map(resource => activityLaunchMarkup(resource, resource.title || "Side Path", {className: "platform-school-start-launch-link platform-school-start-launch-link-side-path", html: `<strong>${escapeHtml(resource.title || "Side Path")}</strong>`})).join("");
   const selectedTools = missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
   const toolLaunches = STUDENT_WORKSHOP_TOOLS.filter(({ theme }) => selectedTools.includes(theme)).map(({ name, url, description, theme, artwork = `${theme}-art` }) =>
-    `<a class="platform-school-start-launch-link platform-workshop-program platform-workshop-program-${theme}" href="${url}" target="_blank" rel="noopener noreferrer">
+    activityLaunchMarkup({url, title: name, launchMode: "embedded"}, name, {className: `platform-school-start-launch-link platform-workshop-program platform-workshop-program-${theme}`, html: `
       <img class="platform-workshop-program-title" src="./assets/images/workshop-launcher/${theme}-title.webp" alt="${name}" loading="lazy">
       ${theme === "builder" ? '<span class="platform-builder-card-stage">' : ""}
       <img class="platform-workshop-program-art" src="./assets/images/workshop-launcher/${artwork}.webp" alt="" loading="lazy">
       ${theme === "builder" ? "</span>" : ""}
       <small>${description}</small>
-    </a>`).join("");
+    ` })).join("");
   const researchMarkup = assignedResearch.topic || assignedResearch.links.length ? `<section class="platform-assigned-research platform-assigned-research-student" aria-labelledby="assigned-research-student-title"><p class="platform-student-section-label">Teacher links</p><h3 id="assigned-research-student-title">Research</h3>${assignedResearch.topic ? `<p>${escapeHtml(assignedResearch.topic)}</p>` : ""}${assignedResearch.links.length ? `<div class="platform-assigned-research-links">${assignedResearch.links.map((link) => `<button type="button" data-action="open-assigned-research" data-research-url="${escapeHtml(link.url)}">${escapeHtml(link.title)}</button>`).join("")}</div>` : ""}</section>` : "";
-  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? " aria-disabled=\"true\"" : ""}>${locked ? `<p class="platform-student-prompt-gate">🔒 Finish the Captain’s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step ${stepNumber}</p><h2 id="student-todays-lesson-title">Inventor’s Workshop</h2></div></div>${tools.directions ? activityDirectionsStudentMarkup(classId) : ""}<section${tools.extras || sidePathLaunches ? "" : " hidden"} class="platform-school-start-launcher platform-school-start-launcher-inline" aria-label="Extra activities"><div${tools.extras ? "" : " hidden"}><h3 id="school-start-launcher-title">Auxiliary Machines</h3><p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).machinesStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>${toolLaunches ? `<div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>` : "<p>Your teacher hasn’t opened any machines.</p>"}</div>
+  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? " aria-disabled=\"true\"" : ""}>${locked ? `<p class="platform-student-prompt-gate">🔒 Finish the Captain’s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step ${stepNumber}</p><h2 id="student-todays-lesson-title">Inventor’s Workshop</h2></div></div>${tools.directions ? activityDirectionsStudentMarkup(classId) : ""}${classResourceStudentMarkup(classId, studentId)}<section${tools.extras || sidePathLaunches ? "" : " hidden"} class="platform-school-start-launcher platform-school-start-launcher-inline" aria-label="Extra activities"><div${tools.extras ? "" : " hidden"}><h3 id="school-start-launcher-title">Auxiliary Machines</h3><p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).machinesStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>${toolLaunches ? `<div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>` : "<p>Your teacher hasn’t opened any machines.</p>"}</div>
     <section aria-labelledby="student-side-paths-title">
       <h4 id="student-side-paths-title">Side Paths</h4>
       <p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).sidePathsStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>
@@ -4686,7 +4688,7 @@ function studentDashboardView(state, { previewClass } = {}) {
   const reflectionStatus = weeklyReflections.status(state.classId, state.studentId);
   const captainLogObligations = weeklyReflections.captainLogObligations(state.classId, state.studentId);
   const classroomTools = activeClassroomTools(state.classId);
-  const showWorkshop = classroomTools.directions || classroomTools.extras;
+  const showWorkshop = classroomTools.directions || classroomTools.extras || classResourceSharing.resourcesForStudent(state.classId, state.studentId).length > 0;
   const promptGate = !previewClass && classroomTools.reflection && captainLogObligations.due;
   const backupActive = classroomTools.backup && isUsingBackupAssignment(state) && backupAssignments.get(state.classId)?.status === "released";
   const evidencePromptGate = promptGate && !backupActive;
@@ -10929,6 +10931,7 @@ async function handleClick(event) {
     form.elements.type.value = action.dataset.resourceType;
     form.elements.title.value = action.dataset.resourceTitle;
     form.elements.url.value = action.dataset.resourceUrl;
+    form.elements.launchMode.value = launchModeFor({url: action.dataset.resourceUrl});
     const status = form.querySelector("[data-class-resource-status]");
     if (status) status.textContent = `Selected: ${action.dataset.resourceTitle}. Choose Save for Later or Show on Student Page.`;
     form.elements.title.focus();
@@ -10938,6 +10941,7 @@ async function handleClick(event) {
     const form = action.closest('[data-form="class-resource"]');
     if (!form) return;
     form.elements.type.value = "Webpage";
+    form.elements.launchMode.value = "embedded";
     form.elements.title.value = "";
     form.elements.url.value = "";
     const customFields = form.querySelector("[data-custom-resource-fields]");
@@ -10976,6 +10980,14 @@ async function handleClick(event) {
     if (!editor || !form) return;
     form.elements.rowId.value = action.dataset.resourceRowId;
     form.elements.slot.value = action.dataset.resourceSlotIndex;
+    const selected = classResourceSharing.read(currentTeacherClass(session.read().teacherId)?.id).audienceRows.find(row => row.id === action.dataset.resourceRowId)?.resources[Number(action.dataset.resourceSlotIndex)];
+    if (selected) {
+      for (const key of ["type", "title", "url", "release"]) form.elements[key].value = selected[key];
+      form.elements.launchMode.value = launchModeFor(selected);
+      form.querySelector("[data-custom-resource-fields]").open = true;
+    } else {
+      form.elements.launchMode.value = "embedded";
+    }
     editor.open = true;
     return;
   }
@@ -11080,7 +11092,7 @@ async function handleClick(event) {
     const retained = classResourceSharing.read(classId).activeResources.filter((resource) => resource.type !== "Webpage" || !catalogUrls.has(resource.url));
     const selectedPages = selected.map((input, selectionIndex) => {
       const page = TEACHER_WEBPAGE_CATALOG[Number(input.value)];
-      return page ? { id: `webpage-${Date.now()}-${selectionIndex}`, type: "Webpage", title: page.title, url: page.url, release: form.elements.release.value } : null;
+      return page ? { id: `webpage-${Date.now()}-${selectionIndex}`, type: "Webpage", title: page.title, url: page.url, release: form.elements.release.value, launchMode: form.elements.launchMode.value } : null;
     }).filter(Boolean);
     classResourceSharing.replaceActive(classId, [...retained, ...selectedPages]);
     offerActivitySharing(classId, selectedPages.length ? "Replace catalog webpages" : "Remove catalog webpages", target => {
@@ -12085,7 +12097,12 @@ async function handleClick(event) {
     if (!classId || !region || !form) return;
     const id = action.dataset.directionId;
     if (["save-direction-card", "save-release-direction-card"].includes(action.dataset.action)) {
-      const resources = [...form.querySelectorAll("[data-direction-resource-list] .platform-direction-resource-row")].map((row) => ({ mediaType: row.querySelector('[name="resourceType"]').value, title: row.querySelector('[name="resourceTitle"]').value.trim(), url: row.querySelector('[name="resourceUrl"]').value.trim() })).filter((item) => item.url);
+      const resources = [...form.querySelectorAll("[data-direction-resource-list] .platform-direction-resource-row")].map((row) => ({ mediaType: row.querySelector('[name="resourceType"]').value, title: row.querySelector('[name="resourceTitle"]').value.trim(), url: row.querySelector('[name="resourceUrl"]').value.trim(), launchMode: row.querySelector('[name="resourceLaunchMode"]').value })).filter((item) => item.url);
+      if (resources.some(item => ["webpage","builder","mission-activity","side-path","pdf"].includes(item.mediaType) && !activityUrl(item.url, location.href, item.launchMode))) {
+        const status = form.querySelector("[data-activity-direction-status]");
+        if (status) status.textContent = "Use a valid HTTPS website address for embedded play.";
+        return;
+      }
       const result = activityDirections.saveCard(classId, { id: form.elements.id.value, title: form.elements.title.value, directions: form.elements.directions.value, resources });
       if (!result.ok) { const output = form.querySelector("[data-activity-direction-status]"); if (output) output.textContent = result.reason === "missing-media" ? "Add a secure https link for the selected media." : "Add both a card title and student directions."; return; }
       const visibility = form.elements.visibility?.value || (action.dataset.action === "save-release-direction-card" ? "released" : "draft");
@@ -12165,7 +12182,12 @@ async function handleClick(event) {
     if (!classId || !region || !form) return;
     let result = { ok: true };
     if (["prepare-class-resource", "push-class-resource"].includes(action.dataset.action)) {
-      result = classResourceSharing.prepare(classId, { type: form.elements.type.value, title: form.elements.title.value, url: form.elements.url.value, release: form.elements.release.value });
+      if (!activityUrl(form.elements.url.value, location.href, form.elements.launchMode.value)) {
+        const status = region.querySelector("[data-class-resource-status]");
+        if (status) status.textContent = "Use a valid HTTPS activity link for embedded play, or select a separate tab for an approved HTTP activity.";
+        return;
+      }
+      result = classResourceSharing.prepare(classId, { type: form.elements.type.value, title: form.elements.title.value, url: form.elements.url.value, release: form.elements.release.value, launchMode: form.elements.launchMode.value });
       if (!result.ok) {
         const status = region.querySelector("[data-class-resource-status]");
         if (status) status.textContent = "Add a title and a safe http(s) or platform resource address.";
@@ -13919,14 +13941,16 @@ root.addEventListener("change", async (event) => {
   const resourceType = event.target.closest("[data-class-resource-type]");
   if (resourceType) {
     const form = resourceType.closest('[data-form="class-resource"]');
+    if (form && resourceType.value === "Webpage") form.elements.launchMode.value = "embedded";
     const defaults = resourceType.value === "Builder"
-      ? { title: "STEM Builder", url: "../index.html" }
+      ? { title: "STEM Builder", url: "https://builder.thinkamigbob.com/" }
       : resourceType.value === "Workshop"
         ? { title: "STEM Workshop", url: "http://192.168.1.252:8000" }
         : null;
     if (defaults && form) {
       form.elements.title.value = defaults.title;
       form.elements.url.value = defaults.url;
+      form.elements.launchMode.value = launchModeFor(defaults);
     }
     const picker = form?.querySelector("[data-resource-picker]");
     const missionPicker = picker?.querySelector("[data-resource-picker-mission]");
@@ -14443,6 +14467,27 @@ async function refreshStudentMissionWorkspace() {
 
 window.addEventListener("focus", refreshStudentMissionWorkspace);
 window.addEventListener("online", refreshStudentMissionWorkspace);
+installActivityPlayer({
+  root,
+  getContext: () => {
+    const state = session.read(), route = currentRoute();
+    if (route === ROUTES.STUDENT_DASHBOARD && state.role === PLATFORM_ROLES.STUDENT) return {role: state.role, key: JSON.stringify([state.classId, state.studentId])};
+    if (route === ROUTES.TEACHER_DASHBOARD && state.role === PLATFORM_ROLES.TEACHER) return {role: state.role, key: JSON.stringify([state.teacherId, currentTeacherClass(state.teacherId)?.id])};
+    return null;
+  },
+  getTimer: () => {
+    const panel = root.querySelector("[data-student-pomodoro-status]:not([hidden])");
+    return panel?.querySelector("[data-student-pomodoro-time]")?.textContent;
+  },
+  onEvidence: () => {
+    const link = root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]');
+    if (!link) return window.alert("Finish your required Captain’s Log before adding evidence.");
+    if (!openHubTask(link.dataset.missionStop)) link.click();
+  },
+  onHelp: () => {
+    if (!openHubTask("")) window.alert("Ask your teacher for help. Your activity will be ready to resume.");
+  },
+});
 void startPlatform();
 function captainLogEditorWeek(classId) {
   try { return Math.max(1, Math.min(7, Number(JSON.parse(window.localStorage.getItem(CAPTAINS_LOG_EDITOR_WEEK_KEY) || "{}")[classId] ?? weeklyReflections.activeCaptainLogWeek(classId)))); }

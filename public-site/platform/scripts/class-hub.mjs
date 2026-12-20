@@ -1,6 +1,7 @@
 import {castles} from './shared-signin.mjs';
 const castle='https://bobiscool.thinkamigbob.com';
 let current;
+export function openHubTask(id) { if (!current) return false; current.show(id); return true; }
 export function mountHub(root,state,identity,leave){
  const student=root.querySelector('.platform-student-home student-bob-studio');
  if(!student||!state?.studentId){current?.dispose();return}
@@ -123,7 +124,7 @@ export function mountHub(root,state,identity,leave){
   castles.delete(peer);root.inert=false;view.remove();current=null;
   document.documentElement.classList.remove('in-castle','in-tool');
  }
- current={key,dispose,refresh(){update();show(active,false)}};
+ current={key,dispose,show,refresh(){update();show(active,false)}};
  document.body.append(view);show('');
 }
 

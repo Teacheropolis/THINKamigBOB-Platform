@@ -1,0 +1,122 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { activityUrl, activitySandbox, launchModeFor, launchModeOptions, activityLaunchMarkup } from "../../platform/scripts/activity-player.mjs";
+import { createClassResourceSharing } from "../../platform/scripts/class-resource-sharing.mjs";
+import { createActivityDirections } from "../../platform/scripts/activity-directions.mjs";
+const base = "https://thinkamigbob-platform.pages.dev/platform/";
+const storage = () => {const m=new Map();return {getItem:k=>m.get(k),setItem:(k,v)=>m.set(k,v)};};
+
+test("embedded launches only permit secure valid activity URLs",()=>{
+  assert.equal(activityUrl("https://example.com/game",base),"https://example.com/game");
+  assert.equal(activityUrl("./game/index.html",base),base+"game/index.html");
+  for(const url of ["javascript:alert(1)","data:text/html,evil","blob:https://example.com/id","//evil.example","https://user:pass@example.com","https://example.com/a\\b","http://example.com/game","https://","https://example.com/a\nb"]) assert.equal(activityUrl(url,base),null,url);
+  assert.equal(activityUrl("http://example.com/game",base,"external"),"http://example.com/game");
+  assert.equal(activityUrl("./game","http://localhost:8123/preview/"),"http://localhost:8123/preview/game");
+});
+
+test("third-party websites have no top navigation, popup or same-origin privileges",()=>{
+  assert.equal(activitySandbox("https://example.com/game",base),"allow-scripts allow-forms");
+  assert.equal(activitySandbox("https://builder.thinkamigbob.com/",base),"allow-scripts allow-forms allow-same-origin");
+  assert.equal(activitySandbox(base+"game",base),"allow-scripts allow-forms");
+  assert.equal(activitySandbox("https://builder.thinkamigbob.com.evil.example/",base),"allow-scripts allow-forms");
+  assert.equal(activitySandbox("https://builder.thinkamigbob.com/","https://builder.thinkamigbob.com/"),"allow-scripts allow-forms");
+});
+
+test("website resources default embedded and explicit teacher choice overrides it",()=>{
+  assert.equal(launchModeFor({url:"https://example.com/game"}),"embedded");
+  assert.equal(launchModeFor({url:"https://example.com/game",launchMode:"external"}),"external");
+  assert.equal(launchModeFor({url:"https://docs.google.com/presentation/d/abc"}),"external");
+  assert.equal(launchModeFor({url:"https://docs.google.com/presentation/d/abc",launchMode:"embedded"}),"embedded");
+  assert.match(launchModeOptions({launchMode:"external"}),/value="external" selected/);
+  globalThis.window={location:{href:base}};
+  const embedded=activityLaunchMarkup({url:"https://example.com/game",title:'<img onerror="x">'}, "Start");
+  assert.match(embedded,/<button/);
+  assert.doesNotMatch(embedded,/target="_blank"|<img/);
+  assert.match(activityLaunchMarkup({url:"https://example.com",launchMode:"external"}, "Start"),/target="_blank" rel="noopener noreferrer"/);
+  assert.doesNotMatch(activityLaunchMarkup({url:"javascript:alert(1)"}, "Start"),/data-activity-launch|href=/);
+  delete globalThis.window;
+});
+
+test("launch preference persists through class assignments and copies",()=>{
+  const store=createClassResourceSharing({storage:storage(),now:()=>42});
+  const item={title:"Game",url:"https://example.com",type:"Webpage",launchMode:"external"};
+  assert.equal(store.prepare("class-a",item).ok,true);
+  assert.equal(store.push("class-a").resource.launchMode,"external");
+  assert.equal(store.resourcesForStudent("class-a","learner-a")[0].launchMode,"external");
+  store.copyPlan("class-a","class-b");
+  assert.equal(store.read("class-b").activeResources[0].launchMode,"external");
+  store.replaceActive("class-a",[{...item,launchMode:"embedded"}]);
+  assert.equal(store.read("class-a").activeResources[0].launchMode,"embedded");
+});
+
+test("lesson steps retain teacher choice on release and reload",()=>{
+  const s=storage(), store=createActivityDirections({storage:s,now:()=>42});
+  const {card}=store.saveCard("a",{title:"Game",directions:"Play the game",resources:[{title:"Game",mediaType:"webpage",url:"https://example.com",launchMode:"external"}]});
+  store.release("a",card.id);
+  assert.equal(createActivityDirections({storage:s}).releasedForStudents("a")[0].resources[0].launchMode,"external");
+});
+
+test("student integration uses the launcher and the frame policy permits HTTPS only",()=>{
+  const app=readFileSync(new URL("../../platform/scripts/platform-app.mjs",import.meta.url),"utf8");
+  const player=readFileSync(new URL("../../platform/scripts/activity-player.mjs",import.meta.url),"utf8");
+  const headers=readFileSync(new URL("../../public-site/_headers",import.meta.url),"utf8");
+  assert.match(app,/activityLaunchMarkup\(active/);
+  assert.match(app,/classResourceStudentMarkup\(classId, studentId\)/);
+  assert.match(app,/launchMode: row\.querySelector/);
+  assert.match(player,/frame\.referrerPolicy = "no-referrer"/);
+  assert.match(player,/frame\?\.remove\(\)/);
+  assert.match(player,/context\?\.key !== current\.key/);
+  assert.match(headers,/frame-src 'self' https:;/);
+  assert.match(headers,/frame-ancestors 'none'/);
+  assert.match(headers,/camera=\(self\)/);
+});
+
+test("production player keeps the same iframe on Back/Resume and destroys it on session change", async()=>{
+  const {installActivityPlayer}=await import("../../platform/scripts/activity-player.mjs");
+  class Element {
+    constructor(tag){this.tag=tag;this.attrs={};this.nodes=new Map();this.listeners={};this.hidden=false;this.open=false;this.isConnected=true;this.classList={toggle:()=>true};}
+    setAttribute(k,v){this.attrs[k]=v}
+    querySelector(k){if(!this.nodes.has(k))this.nodes.set(k,new Element(k));return this.nodes.get(k)}
+    querySelectorAll(){return this.buttons||[]}
+    addEventListener(k,v){this.listeners[k]=v}
+    replaceChildren(x){this.child=x}
+    remove(){this.removed=true;this.isConnected=false}
+    focus(){this.focused=true}
+    showModal(){this.open=true}
+    close(){this.open=false}
+  }
+  const body=new Element("body");body.append=(...items)=>{body.children=items};
+  const root=new Element("root");
+  let role="student", key="a", validations;
+  globalThis.document={body,createElement:tag=>new Element(tag)};
+  globalThis.window={location:{href:base},addEventListener(){},alert(){},confirm:()=>true};
+  globalThis.location={href:base};
+  globalThis.MutationObserver=class{constructor(fn){validations=fn}observe(){}};
+  let player;
+  try {
+    player=installActivityPlayer({root,getContext:()=>({role,key}),getTimer:()=>"12:00"});
+    const [dialog,resume]=body.children;
+    const button=new Element("button");
+    button.dataset={activityUrl:"https://example.com/game",activityTitle:"Test game"};
+    button.closest=()=>null;button.hasAttribute=()=>false;root.buttons=[button];
+    const click=()=>root.listeners.click({target:{closest:()=>button},preventDefault(){},stopPropagation(){}});
+    click();
+    assert.equal(dialog.open,true);
+    const frame=dialog.querySelector("[data-player-frame]").child;
+    assert.equal(frame.src,button.dataset.activityUrl);
+    assert.equal(frame.attrs.sandbox,"allow-scripts allow-forms");
+    assert.equal(frame.referrerPolicy,"no-referrer");
+    dialog.querySelector("[data-player-back]").onclick();
+    assert.equal(dialog.open,false);assert.equal(resume.hidden,false);assert.notEqual(frame.removed,true);
+    resume.onclick();assert.equal(dialog.open,true);assert.equal(dialog.querySelector("[data-player-frame]").child,frame);
+    key="another-student";validations();
+    assert.equal(frame.removed,true);assert.equal(resume.hidden,true);assert.equal(dialog.open,false);
+    click();
+    const withdrawn=dialog.querySelector("[data-player-frame]").child;
+    root.buttons=[];validations();assert.equal(withdrawn.removed,true);
+  }finally{
+    player?.finish();
+    for(const k of ["window","document","location","MutationObserver"])delete globalThis[k];
+  }
+});

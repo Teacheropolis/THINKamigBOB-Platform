@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>THINKamigBOB · Activity Player preview</title>
+<link rel="stylesheet" href="../platform/styles/platform.css">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1e9d8;color:#19364a;font:16px/1.45 system-ui}header.demo-head{background:#102f45;color:#fcf1d2;border-bottom:4px solid #b98a43;padding:20px 6vw;display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap}.demo-head h1{margin:0;font:700 26px Georgia,serif}.demo-head p{margin:3px 0;font-size:13px;color:#ebcf9b}.demo-head button,.demo-card button{padding:10px 14px;border:1px solid #9b7039;border-radius:8px;background:#f5da9f;color:#173347;font:700 14px system-ui;cursor:pointer}.demo-head button[aria-pressed="true"]{background:#a26a35;color:white;border-color:#e1be7f}.demo-content{max-width:950px;margin:28px auto;padding:0 18px}.demo-card{padding:22px;background:#fffaf0;border:1px solid #d6c397;border-radius:14px;box-shadow:0 6px 18px #4b35241c}.demo-card h2{font:700 26px Georgia,serif;margin:0 0 12px}.demo-card label{display:grid;gap:5px;margin:14px 0;font-weight:700}.demo-card input,.demo-card select{font:inherit;min-width:0;border:1px solid #b69b75;border-radius:8px;padding:10px;background:#fff}.demo-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.demo-tray{display:grid;grid-template-columns:1fr auto;align-items:center;gap:20px;padding:18px;background:#e8dcc1;border-radius:10px}.demo-tray h3{margin:0}.demo-tray p{margin:2px 0;color:#365164}.demo-note{font-size:14px;color:#52616c}.demo-card [hidden]{display:none!important}
+</style></head>
+<body><header class="demo-head"><div><h1>THINKamigBOB</h1><p>Activity Player · Interactive test with sample data</p></div><div><button type="button" id="teacher" aria-pressed="false">Teacher view</button> <button type="button" id="student" aria-pressed="true">Student view</button></div></header>
+<main id="demo" class="demo-content"></main>
+<script type="module">
+import {activityLaunchMarkup,installActivityPlayer,launchModeOptions} from '../platform/scripts/activity-player.mjs';
+const root=document.querySelector("#demo"), teachers=document.querySelector("#teacher"), students=document.querySelector("#student");
+let role="student", assigned={title:"Bridge Beam Challenge",url:new URL("./bridge-lab.html",location.href).href,launchMode:"embedded"};
+const escape=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+function render(){
+ teachers.setAttribute("aria-pressed",String(role==="teacher"));students.setAttribute("aria-pressed",String(role==="student"));
+ if(role==="student")root.innerHTML=' <section class="demo-card"><h2>Lesson Resources</h2><p>Choose your activity and return to THINKamigBOB when you are ready.</p><div class="demo-tray"><div><h3>'+escape(assigned.title)+'</h3><p>Assigned website activity</p></div>'+activityLaunchMarkup(assigned,"Start activity")+'</div><p class="demo-note">Sample student · no live classroom data. Try the activity, go back, and resume.</p><p data-demo-status role="status"></p></section>';
+ else {root.innerHTML='<section class="demo-card"><h2>Assign a website activity</h2><form><label>Activity title<input name="title" value="'+escape(assigned.title)+'" required></label><label>Website address<input name="url" value="'+escape(assigned.url)+'" required></label><label>How students open it<select name="launchMode">'+launchModeOptions(assigned)+'</select></label><div class="demo-actions"><button type="button" data-activity-preview>Preview activity</button><button type="submit">Assign to sample student</button></div><p class="demo-note">Use the preview to check whether the website displays. Sites that prohibit embedding cannot be forced to open inside the platform.</p><p role="status" data-demo-status></p></form></section>';
+ root.querySelector("form").onsubmit=e=>{e.preventDefault();const f=e.currentTarget.elements;assigned={title:f.title.value,url:f.url.value,launchMode:f.launchMode.value};role="student";player.finish();render()};}
+}
+const player=installActivityPlayer({root,getContext:()=>({role,key:role}),getTimer:()=>"23:14",onEvidence:()=>{root.querySelector("[data-demo-status]").textContent="Sample Evidence Vault: Take a Chromebook screenshot of your work and paste it into your class evidence capture. This preview does not upload anything.";},onHelp:()=>{root.querySelector("[data-demo-status]").textContent="Sample help: Ask your teacher for assistance; resume the activity when ready.";}});
+teachers.onclick=()=>{if(role!=="teacher"){player.finish();role="teacher";render()}};
+students.onclick=()=>{if(role!=="student"){player.finish();role="student";render()}};
+render();
+</script></body></html>

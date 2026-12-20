@@ -5015,3 +5015,25 @@ label.entry-option input[type="checkbox"] { width: 1.25rem; height: 1.25rem; min
   cursor: pointer;
 }
 .screenshot-paste:focus { outline: 3px solid #12629c; outline-offset: 2px; }
+
+/* In-platform website activities. Keep the student navigation outside third-party frames. */
+.platform-activity-player { box-sizing:border-box; width:min(96vw, 1420px); height:94dvh; max-width:none; max-height:none; margin:auto; padding:0; border:3px solid #bc8a40; border-radius:16px; background:#f6edda; color:#173347; overflow:hidden; box-shadow:0 20px 70px #081b2c90; }
+.platform-activity-player[open] { display:flex; flex-direction:column; }
+.platform-activity-player::backdrop { background:#071c31c9; }
+.platform-activity-player.is-expanded { width:100vw; height:100dvh; border-radius:0; }
+.activity-player-bar { display:flex; align-items:center; gap:10px; background:#102f45; padding:12px; color:#fff2d3; border-bottom:3px solid #bc8a40; flex-wrap:wrap; }
+.activity-player-heading { flex:1 1 170px; min-width:0; }
+.activity-player-heading h2 { font-size:1.15rem; margin:2px 0 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:inherit; }
+.activity-player-heading small { color:#f3cc80; font-size:.76rem; }
+.activity-player-bar button,.platform-activity-resume { font:inherit; font-weight:700; font-size:.86rem; color:#173347; background:#f9df9e; border:1px solid #d0a359; border-radius:8px; padding:10px 12px; cursor:pointer; }
+.activity-player-bar button[data-player-close] { background:#f0e7d8; }
+.activity-player-bar output { font-size:.85rem; font-variant-numeric:tabular-nums; }
+.activity-player-info { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 15px; border-bottom:1px solid #dac5a3; }
+.activity-player-info p { margin:0; font-size:.83rem; line-height:1.35; }
+.activity-player-info button { flex-shrink:0; border:0; text-decoration:underline; color:#194f6c; background:transparent; font:inherit; font-size:.83rem; cursor:pointer; }
+.activity-player-frame { flex:1; min-height:0; background:#fff; }
+.activity-player-frame iframe { display:block; width:100%; height:100%; border:0; }
+.platform-activity-resume { position:fixed; z-index:2147483602; bottom:16px; right:16px; max-width:calc(100vw - 32px); box-shadow:0 4px 18px #101c3290; border:2px solid #b68940; }
+.platform-activity-resume[hidden],.platform-activity-player [hidden] { display:none!important; }
+button[data-activity-launch].platform-school-start-launch-link { text-align:inherit; font:inherit; cursor:pointer; }
+@media(max-width:650px) { .platform-activity-player { width:100vw; height:100dvh; border-radius:0; } .activity-player-bar { gap:6px; padding:8px; } .activity-player-bar button { padding:8px; font-size:.75rem; } .activity-player-heading { flex:1 1 110px; } }
