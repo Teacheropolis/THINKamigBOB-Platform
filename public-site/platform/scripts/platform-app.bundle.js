@@ -195,8 +195,8 @@ function installHomeActivityDock({ root: root2, mount, launch }) {
   });
   refresh();
   return {
-    show(visible) {
-      dock.hidden = !visible;
+    show(visible2) {
+      dock.hidden = !visible2;
     },
     refresh,
     dispose() {
@@ -351,12 +351,161 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   return { finish, validate, dispose, launchAssigned };
 }
 
+// platform/scripts/student-hub-tools.mjs
+var primaryStops = [
+  ["mission-briefing", "Mission Briefing", "#current-goal-title"],
+  ["inventors-workshop", "Inventor\u2019s Workshop", "#student-todays-activities"],
+  ["evidence-vault", "Evidence Vault", "#evidence-connections-title"],
+  ["captains-log", "Captain\u2019s Log", "#reflection-check-title"]
+];
+var castleTaskIds = /* @__PURE__ */ new Set([...primaryStops.map(([id]) => id), "lookbook", "board", "backup", "more"]);
+function visible(target) {
+  return target && !target.closest("[hidden]");
+}
+function collectStudentHubTasks(root2) {
+  const tasks = /* @__PURE__ */ new Map();
+  const add = (id, label, target, extra = {}) => {
+    if (!visible(target)) return;
+    const locked = Boolean(extra.locked || target.closest('[aria-disabled="true"],.is-captains-log-locked'));
+    tasks.set(id, { id, label, target, ...extra, locked });
+  };
+  for (const [id, label, selector] of primaryStops) {
+    const route = root2.querySelector(`.platform-student-quest-map a[data-mission-stop="${id}"]`);
+    if (visible(route)) add(id, label, root2.querySelector(selector), { primary: true, locked: route.dataset.promptLocked === "true" });
+  }
+  add("board", "Assigned Whiteboard", root2.querySelector("[data-student-whiteboard-launch]"));
+  add("backup", "Backup Activity", root2.querySelector("[data-student-backup]"));
+  add("lookbook", "My Lookbook", root2.querySelector(".platform-student-later"));
+  add("calendar", "Mission Ledger", root2.querySelector(".platform-student-calendar"));
+  add("stem-work", "My STEM Work", root2.querySelector(".platform-stem-work"));
+  add("skill-passport", "Skill Passport", root2.querySelector("[data-skill-passport]"));
+  add("timer", "Class Timer", root2.querySelector("[data-student-pomodoro-status]"));
+  add("bob-studio", "Customize Bob", root2.querySelector("student-bob-studio"));
+  add("nameplate", "My Nameplate", root2.querySelector(".platform-student-nameplate-customizer"));
+  add("bob-name", "My Bob Name", root2.querySelector("[data-student-bob-name]"));
+  add("recovery", "Sign-In Recovery", root2.querySelector("[data-student-recovery-setup]"));
+  add("limerick", "Our Class Limerick", root2.querySelector(".platform-student-class-limerick"));
+  const workshop = tasks.get("inventors-workshop");
+  if (workshop) {
+    const locked = workshop.locked;
+    const machines = root2.querySelector("#school-start-launcher-title");
+    if (machines?.parentElement?.querySelector(".platform-workshop-program")) add("machines", "Auxiliary Machines", machines.parentElement, { locked });
+    const paths = root2.querySelector('[aria-labelledby="student-side-paths-title"]');
+    if (paths?.querySelector("[data-student-side-paths]")) add("side-paths", "Side Paths", paths, { locked });
+    add("research", "Approved Research", root2.querySelector('[aria-labelledby="assigned-research-student-title"]'), { locked });
+    const resources = root2.querySelector("#student-lesson-resources");
+    if (resources?.querySelector(".platform-student-activity-tray")) add("lesson-resources", "Lesson Resources", resources, { locked });
+  }
+  const evidence = tasks.get("evidence-vault");
+  if (evidence) add("google-files", "My Assigned Google Files", root2.querySelector("[data-student-google-assignments]"), { locked: evidence.locked });
+  return tasks;
+}
+function resolveStudentHubTask(tasks, id) {
+  const requested = tasks.get(id);
+  if (!requested) return null;
+  if (!requested.locked) return requested;
+  const reflection = tasks.get("captains-log");
+  return reflection && !reflection.locked ? reflection : null;
+}
+function castleTaskList(tasks) {
+  return [...tasks.values()].filter(({ id }) => castleTaskIds.has(id)).map(({ id, locked }) => ({ id, locked: Boolean(locked) })).concat([{ id: "more", locked: false }]);
+}
+function focusStudentHubTool(root2, target, { hiddenClass, focusClass, keepSelector }) {
+  const home2 = root2.querySelector(".platform-student-home");
+  if (!home2 || !target) return;
+  for (const node of home2.children) {
+    const focus = node.contains(target);
+    node.classList.toggle(hiddenClass, !focus && !node.matches(keepSelector));
+    node.classList.toggle(focusClass, focus);
+  }
+  for (let el = target; el && el !== home2; el = el.parentElement) {
+    if (el.tagName === "DETAILS") el.open = true;
+  }
+}
+function installStudentHubMenu({ mount, getTasks, onOpen, onSignOut }) {
+  const nav = document.createElement("nav");
+  nav.className = "platform-class-tools-nav";
+  nav.setAttribute("aria-label", "Bobiscool class tools");
+  const row = document.createElement("div");
+  row.className = "platform-class-tools-row";
+  const label = document.createElement("strong");
+  label.textContent = "Class Tools";
+  const primary = document.createElement("div");
+  primary.className = "platform-class-tools-main";
+  const more = document.createElement("button");
+  more.type = "button";
+  more.textContent = "More Tools \u25BE";
+  more.setAttribute("aria-expanded", "false");
+  const panel2 = document.createElement("div");
+  panel2.className = "platform-class-tools-more";
+  panel2.hidden = true;
+  row.append(label, primary, more);
+  nav.append(row, panel2);
+  mount.append(nav);
+  const control = new AbortController();
+  let signature;
+  function showMore(open) {
+    panel2.hidden = !open;
+    more.setAttribute("aria-expanded", String(open));
+    more.textContent = open ? "More Tools \u25B4" : "More Tools \u25BE";
+  }
+  more.addEventListener("click", () => showMore(panel2.hidden), { signal: control.signal });
+  function makeButton(task) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = task.label + (task.locked ? " \u{1F512}" : "");
+    if (task.locked) button.title = "Complete Captain\u2019s Log first";
+    button.addEventListener("click", () => {
+      if (!getTasks().has(task.id)) {
+        refresh();
+        return;
+      }
+      showMore(false);
+      onOpen(task.id);
+    }, { signal: control.signal });
+    return button;
+  }
+  function refresh() {
+    const tasks = [...getTasks().values()];
+    const next = JSON.stringify(tasks.map(({ id, label: label2, locked, primary: primary2 }) => [id, label2, locked, primary2]));
+    if (signature === next) return;
+    signature = next;
+    primary.replaceChildren(...tasks.filter((task) => task.primary).map(makeButton));
+    const extras = tasks.filter((task) => !task.primary).map(makeButton);
+    if (onSignOut) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Sign Out / Switch Bob";
+      button.addEventListener("click", () => {
+        showMore(false);
+        onSignOut();
+      }, { signal: control.signal });
+      extras.push(button);
+    }
+    panel2.replaceChildren(...extras);
+    more.hidden = !extras.length;
+    if (more.hidden) showMore(false);
+  }
+  refresh();
+  return { refresh, show(visible2) {
+    nav.hidden = !visible2;
+    if (!visible2) showMore(false);
+  }, openMore() {
+    refresh();
+    showMore(true);
+    more.focus();
+  }, dispose() {
+    control.abort();
+    nav.remove();
+  } };
+}
+
 // platform/scripts/class-hub.mjs
 var castle = "https://bobiscool.thinkamigbob.com";
 var current;
 function openHubTask(id) {
   if (!current) return false;
-  current.show(id);
+  current.navigate(id);
   return true;
 }
 function mountHub(root2, state, identity, leave, launchActivity) {
@@ -374,6 +523,7 @@ function mountHub(root2, state, identity, leave, launchActivity) {
   const view = document.createElement("div");
   view.innerHTML = `<style>
  #classCastleShell{position:fixed;inset:0;z-index:2147483600;display:flex;flex-direction:column;background:#102f45}
+ #classCastleStage{position:relative;display:flex;flex:1;min-height:0;flex-direction:column}
  #classCastle{display:block;flex:1;min-height:0;width:100%;border:0;background:#102f45}
  #hubBar{position:fixed;inset:0 0 auto;display:flex;align-items:center;gap:16px;padding:8px 14px;min-height:60px;background:#0d2846;color:#fff7d4;font:800 18px system-ui;border-bottom:3px solid #e8b64c;z-index:9999;box-sizing:border-box}
  #hubBar button{cursor:pointer;background:#ffdc74;color:#0c2846;font:800 16px system-ui;border-radius:24px;padding:10px 16px;border:0}
@@ -386,46 +536,47 @@ function mountHub(root2, state, identity, leave, launchActivity) {
  html.in-tool :is(.platform-page-heading,.platform-header,.platform-student-quest-map,.platform-student-trail-arrow,.platform-footer){display:none!important}
  html.in-tool .platform-student-home>.hub-away{display:none!important}
  html.in-tool .platform-student-home>.hub-focus{width:100%!important;max-width:1080px!important;margin:0 auto!important;grid-column:1/-1!important}
- #hubWait{position:fixed;inset:0;z-index:2147483601;display:grid;place-content:center;text-align:center;background:#0d2846;color:#ffdf83;font:700 22px system-ui}
+ #hubWait{position:absolute;inset:0;z-index:2147483601;display:grid;place-content:center;text-align:center;background:#0d2846;color:#ffdf83;font:700 22px system-ui}
  #hubWait[hidden]{display:none}
  #hubWait button{background:#ffe28a;color:#0d2846;padding:14px;border:0;border-radius:24px;font:700 17px system-ui;cursor:pointer}
  @media(max-width:520px){#hubBar{font-size:15px;gap:8px}#hubBar button{font-size:14px;padding:10px}}
- </style><div id="hubWait"><p>Opening Bobiscool\u2026</p><div hidden><button type="button">Try again</button> <button type="button">Sign out</button></div></div>
+ </style>
  <div id="hubBar" hidden><button type="button">\u2190 Back to Bobiscool</button><span></span></div>
- <div id="classCastleShell"><div data-home-activity-mount></div><iframe id="classCastle" title="Bobiscool class home" src="${castle}/?classroom=1"></iframe></div>`;
+ <div id="classCastleShell"><div data-home-tools-mount></div><div data-home-activity-mount></div><div id="classCastleStage"><div id="hubWait"><p>Opening Bobiscool\u2026</p><div hidden><button type="button">Try again</button> <button type="button">Sign out</button></div></div><iframe id="classCastle" title="Bobiscool class home" src="${castle}/?classroom=1"></iframe></div></div>`;
   const shell2 = view.querySelector("#classCastleShell");
   const dock = installHomeActivityDock({ root: root2, mount: view.querySelector("[data-home-activity-mount]"), launch: launchActivity });
   const frame = view.querySelector("iframe"), bar = view.querySelector("#hubBar"), wait = view.querySelector("#hubWait");
-  let active = "", peer, ready = false, checking = false, previous = "";
+  let active = "", activeTarget = null, peer, ready = false, checking = false, previous = "";
   const control = new AbortController(), { signal } = control;
   const send = (data) => peer?.postMessage(data, castle);
   function tasks() {
-    const items = /* @__PURE__ */ new Map();
-    for (const el of root2.querySelectorAll(".platform-student-quest-map a[data-mission-stop]")) {
-      const id = el.dataset.missionStop, locked = el.dataset.promptLocked === "true";
-      items.set(id, { label: locked ? "Reflection" : el.querySelector("strong").textContent, locked, target: root2.querySelector(el.getAttribute("href")) });
-    }
-    items.set("lookbook", { label: "My Lookbook", target: root2.querySelector(".platform-student-later") });
-    const board = root2.querySelector("[data-student-whiteboard-launch]:not([hidden])");
-    if (board) items.set("board", { label: "Whiteboard", target: board });
-    const backup = root2.querySelector("[data-student-backup]");
-    if (backup) items.set("backup", { label: "Backup activity", target: backup });
-    items.set("more", { label: "More tools" });
-    return items;
+    return collectStudentHubTasks(root2);
   }
+  const menu = installStudentHubMenu({ mount: view.querySelector("[data-home-tools-mount]"), getTasks: tasks, onOpen: navigate2, onSignOut: () => root2.querySelector('[data-action="sign-out"]')?.click() });
   function update() {
+    menu.refresh();
     if (!ready) return;
-    const list = [...tasks()].map(([id, t]) => ({ id, locked: !!t.locked }));
+    const list = castleTaskList(tasks());
     if (JSON.stringify(list) === previous) return;
     previous = JSON.stringify(list);
     send({ type: "hub:tasks", tasks: list });
   }
+  function navigate2(id) {
+    if (!leave()) return;
+    if (id === "more") {
+      show("");
+      menu.openMore();
+      return;
+    }
+    show(id);
+  }
   function show(id, reset = true) {
-    const task = tasks().get(id);
-    active = task ? id : "";
+    const task = resolveStudentHubTask(tasks(), id);
+    active = task?.id || "";
+    activeTarget = task?.target || null;
     const home2 = !active;
     const summary = root2.querySelector(".platform-student-later>summary");
-    if (summary) summary.textContent = "My Lookbook";
+    if (summary && summary.textContent !== "My Lookbook") summary.textContent = "My Lookbook";
     document.documentElement.classList.toggle("in-castle", home2);
     document.documentElement.classList.toggle("in-tool", !home2);
     document.title = home2 ? "Bobiscool \xB7 THINKamigBOB" : task.label + " \xB7 Bobiscool";
@@ -433,24 +584,22 @@ function mountHub(root2, state, identity, leave, launchActivity) {
     bar.hidden = home2;
     shell2.inert = !home2;
     wait.hidden = ready || !home2;
+    menu.show(home2);
+    dock.show(home2);
     if (home2) {
       if (ready && reset) frame.focus();
       return;
     }
     bar.querySelector("span").textContent = task.label;
-    const target = task.target;
-    if (target?.tagName === "DETAILS") target.open = true;
-    for (const node of root2.querySelectorAll(".platform-student-home > *")) {
-      const focus = target ? node.contains(target) : node.matches(
-        "[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]"
-      );
-      const keep = node.matches("dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]");
-      node.classList.toggle("hub-away", !focus && !keep);
-      node.classList.toggle("hub-focus", focus);
-    }
+    focusStudentHubTool(root2, task.target, {
+      hiddenClass: "hub-away",
+      focusClass: "hub-focus",
+      keepSelector: "dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]"
+    });
     if (reset) {
       window.scrollTo(0, 0);
       bar.querySelector("button").focus({ preventScroll: true });
+      if (!task.primary) task.target.scrollIntoView({ block: "start" });
     }
   }
   async function verify() {
@@ -477,12 +626,13 @@ function mountHub(root2, state, identity, leave, launchActivity) {
   }, 6500);
   wait.querySelector("button").onclick = () => location.reload();
   wait.querySelector("button:last-child").onclick = () => root2.querySelector('[data-action="sign-out"]')?.click();
-  bar.querySelector("button").onclick = () => {
-    if (!leave()) return;
-    show("");
-  };
+  bar.querySelector("button").onclick = () => navigate2("");
   root2.addEventListener("click", (e) => {
-    if (e.target.closest('[data-action="start-due-captains-log"]')) show("captains-log");
+    if (e.target.closest('[data-action="start-due-captains-log"]')) navigate2("captains-log");
+    if (active && e.target.closest('[data-student-calendar-activity-link][href="#student-todays-activities"]')) {
+      e.preventDefault();
+      if (tasks().has("inventors-workshop")) navigate2("inventors-workshop");
+    }
   }, { signal });
   window.addEventListener("message", (e) => {
     if (e.origin !== castle || e.source !== frame.contentWindow) return;
@@ -507,10 +657,13 @@ function mountHub(root2, state, identity, leave, launchActivity) {
       root2.querySelector('[data-action="sign-out"]')?.click();
       return;
     }
-    if (tasks().has(id)) show(id);
+    if (id === "more" || tasks().has(id)) navigate2(id);
   }, { signal });
-  const observer = new MutationObserver(update);
-  observer.observe(root2, { subtree: true, attributeFilter: ["hidden", "data-prompt-locked"] });
+  const observer = new MutationObserver(() => {
+    update();
+    if (active && resolveStudentHubTask(tasks(), active)?.target !== activeTarget) show(active, false);
+  });
+  observer.observe(root2, { subtree: true, childList: true, attributeFilter: ["hidden", "data-prompt-locked", "aria-disabled"] });
   const poll = setInterval(verify, 6e4);
   window.addEventListener("focus", verify, { signal });
   document.addEventListener("visibilitychange", verify, { signal });
@@ -521,12 +674,13 @@ function mountHub(root2, state, identity, leave, launchActivity) {
     control.abort();
     castles.delete(peer);
     dock.dispose();
+    menu.dispose();
     root2.inert = false;
     view.remove();
     current = null;
     document.documentElement.classList.remove("in-castle", "in-tool");
   }
-  current = { key: key2, dispose, show, refresh() {
+  current = { key: key2, dispose, navigate: navigate2, refresh() {
     update();
     dock.refresh();
     show(active, false);
@@ -545,21 +699,10 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
   const control = new AbortController(), { signal } = control;
   let ready = false, home2 = true, failed = false, timeout;
   const send = (data) => previewFrame.contentWindow?.postMessage(data, castle);
-  const tasks = /* @__PURE__ */ new Map();
-  for (const el of dashboard.querySelectorAll(".platform-student-quest-map a[data-mission-stop]")) {
-    const id = el.dataset.missionStop;
-    const target = page.getElementById(el.getAttribute("href").split("#").at(-1));
-    if (target) tasks.set(id, { label: el.querySelector("strong").textContent, locked: el.dataset.promptLocked === "true", target });
-  }
-  const lookbook = dashboard.querySelector(".platform-student-later");
-  if (lookbook) {
-    lookbook.querySelector("summary").textContent = "My Lookbook";
-    tasks.set("lookbook", { label: "My Lookbook", target: lookbook });
-  }
-  const backup = dashboard.querySelector("[data-student-backup]");
-  if (backup) tasks.set("backup", { label: "Backup activity", target: backup });
-  tasks.set("more", { label: "More tools" });
-  const taskList = [...tasks].map(([id, task]) => ({ id, locked: !!task.locked }));
+  const lookbookSummary = dashboard.querySelector(".platform-student-later>summary");
+  if (lookbookSummary) lookbookSummary.textContent = "My Lookbook";
+  const tasks = () => collectStudentHubTasks(dashboard);
+  const menu = installStudentHubMenu({ mount: fallback, getTasks: tasks, onOpen: showTool });
   function resetTool() {
     page.documentElement.removeAttribute("data-preview-tool");
     dashboard.querySelectorAll(".preview-tool-hidden,.preview-tool-focus").forEach((el) => el.classList.remove("preview-tool-hidden", "preview-tool-focus"));
@@ -574,11 +717,19 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
     demoFrame.hidden = true;
     previewFrame.hidden = !supportsSafeFrame;
     status2.textContent = ready ? "Sample Student \xB7 Practice only" : !supportsSafeFrame ? "Interactive castle preview is unavailable in this browser. Practice the tools below." : previewDeployment ? "The preview deployment cannot connect to the live castle. Practice the student tools below." : failed ? "The castle has not connected. You can still practice the student tools below." : "Opening Bobiscool\u2026";
-    fallback.hidden = ready || !failed && supportsSafeFrame && !previewDeployment;
+    fallback.hidden = false;
+    menu.show(true);
+    menu.refresh();
   }
   function showTool(id) {
-    if (!isActive() || !tasks.has(id)) return;
-    const task = tasks.get(id);
+    if (!isActive()) return;
+    if (id === "more") {
+      showHome();
+      menu.openMore();
+      return;
+    }
+    const task = resolveStudentHubTask(tasks(), id);
+    if (!task) return;
     home2 = false;
     dock.show(false);
     resetTool();
@@ -587,16 +738,16 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
     demoFrame.hidden = false;
     previewFrame.hidden = true;
     page.documentElement.setAttribute("data-preview-tool", "");
-    for (const node of dashboard.querySelectorAll(".platform-student-home > *")) {
-      const focus = task.target ? node.contains(task.target) : node.matches("[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]");
-      if (!node.matches("dialog,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]"))
-        node.classList.toggle("preview-tool-hidden", !focus);
-      node.classList.toggle("preview-tool-focus", focus);
-    }
-    if (task.target?.tagName === "DETAILS") task.target.open = true;
+    focusStudentHubTool(dashboard, task.target, {
+      hiddenClass: "preview-tool-hidden",
+      focusClass: "preview-tool-focus",
+      keepSelector: "dialog,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]"
+    });
     status2.textContent = task.label + " \xB7 Practice only";
     fallback.hidden = true;
+    menu.show(false);
     demoFrame.contentWindow.scrollTo(0, 0);
+    if (!task.primary) task.target.scrollIntoView({ block: "start" });
   }
   function showEntry2() {
     if (!isActive()) return;
@@ -611,14 +762,6 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
   }
   const supportsSafeFrame = "credentialless" in previewFrame;
   const previewDeployment = location.origin !== "https://thinkamigbob-platform.pages.dev";
-  fallback.replaceChildren(...[...tasks].map(([id, task]) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "platform-button platform-button-secondary";
-    button.textContent = task.label;
-    button.addEventListener("click", () => showTool(id), { signal });
-    return button;
-  }));
   const observe = new MutationObserver(() => {
     if (entry.hidden && !dashboard.hidden && !home2 && !page.documentElement.hasAttribute("data-preview-tool")) showHome();
   });
@@ -629,7 +772,40 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
     const action = event.target.closest("button[data-action]")?.dataset.action;
     if (action === "demo-return-dashboard") showHome();
     if (action === "start-due-captains-log") showTool("captains-log");
+    if (event.target.closest("[data-student-calendar-activity-link]")) {
+      event.preventDefault();
+      showTool("inventors-workshop");
+    }
+    if (action === "open-student-calendar-day") {
+      const button = event.target.closest("button[data-action]");
+      const detail = button.closest(".platform-student-calendar")?.querySelector("[data-student-calendar-detail]");
+      if (detail) {
+        const { calendarToday, calendarWork, calendarDate, calendarActivity } = button.dataset;
+        const symbol = calendarToday === "true" ? "TODAY" : calendarWork === "true" ? "SAVED" : "\u2014";
+        detail.querySelector("strong").textContent = symbol + " " + calendarDate;
+        detail.querySelector("span").textContent = calendarWork === "true" ? "Main activity: " + calendarActivity : "No saved work";
+        detail.querySelector("[data-student-calendar-activity-link]").hidden = calendarWork !== "true" || !tasks().has("inventors-workshop");
+        button.closest(".platform-student-calendar-days")?.querySelectorAll(".is-selected").forEach((day) => day.classList.remove("is-selected"));
+        button.classList.add("is-selected");
+      }
+    }
   }, { signal });
+  const nameplate = dashboard.querySelector("[data-student-nameplate]");
+  if (nameplate) {
+    nameplate.querySelector(".platform-student-nameplate-customizer > p").textContent = "Practice changes stay in this preview.";
+    nameplate.addEventListener("change", (event) => {
+      const control2 = event.target;
+      const key2 = control2.dataset.studentNameplateControl;
+      const values = key2 === "font" ? ["slab", "classic", "cursive", "playful"] : key2 === "background" ? ["cream", "brass", "blue", "green", "parchment"] : null;
+      if (values?.includes(control2.value)) {
+        const prefix = "platform-student-nameplate-" + (key2 === "font" ? "font-" : "bg-");
+        nameplate.classList.remove(...values.map((value) => prefix + value));
+        nameplate.classList.add(prefix + control2.value);
+      } else if (key2 === "color" && /^#[0-9a-f]{6}$/i.test(control2.value)) {
+        nameplate.style.setProperty("--student-name-color", control2.value);
+      }
+    }, { signal });
+  }
   window.addEventListener("message", (event) => {
     if (!isActive() || event.origin !== castle || event.source !== previewFrame.contentWindow) return;
     const data = event.data;
@@ -638,9 +814,9 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
       clearTimeout(timeout);
       send({ type: "thinkamigbob:ready" });
       send({ type: "thinkamigbob:profile", bobName: "Sample Bob" });
-      send({ type: "hub:tasks", tasks: taskList });
+      send({ type: "hub:tasks", tasks: castleTaskList(tasks()) });
       if (home2) {
-        fallback.hidden = true;
+        fallback.hidden = false;
         status2.textContent = "Sample Student \xB7 Practice only";
       }
     } else if (ready && home2 && data?.type === "hub:open") {
@@ -669,6 +845,7 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
     observe.disconnect();
     clearTimeout(timeout);
     dock.dispose();
+    menu.dispose();
     previewFrame.hidden = true;
     previewFrame.removeAttribute("src");
     toolbar.hidden = true;
@@ -6431,11 +6608,11 @@ function applyClassroomBobDisplay() {
   const daily = readClassroomBobDailyMenu();
   for (const documentRef of [document, classroomPresentationWindow?.document].filter(Boolean)) {
     const screen2 = documentRef === document && !standaloneClassroomDisplayRequested() ? "teacher" : "classroom";
-    const visible = classroomBobVisibleOn(screen2, daily);
+    const visible2 = classroomBobVisibleOn(screen2, daily);
     documentRef.querySelectorAll(".platform-floating-voice-bob").forEach((bob2) => {
-      bob2.hidden = !visible;
+      bob2.hidden = !visible2;
       bob2.dataset.corner = corners[floatingBobCornerIndex];
-      if (visible && bob2.dataset.meterState === "green") activeBobs.push(bob2);
+      if (visible2 && bob2.dataset.meterState === "green") activeBobs.push(bob2);
     });
     documentRef.querySelectorAll("[data-bob-screen]").forEach((button) => {
       button.textContent = classroomBobVisibleOn(button.dataset.bobScreen, daily) ? "Hide Bob" : "Show Bob";
@@ -7980,7 +8157,7 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
     </div>`;
 }
 function teacherEvidenceReviewMarkup() {
-  const visible = teacherEvidenceFilter === "All" ? PILOT_TEACHER_EVIDENCE : PILOT_TEACHER_EVIDENCE.filter((item) => item.type === teacherEvidenceFilter);
+  const visible2 = teacherEvidenceFilter === "All" ? PILOT_TEACHER_EVIDENCE : PILOT_TEACHER_EVIDENCE.filter((item) => item.type === teacherEvidenceFilter);
   const selected = PILOT_TEACHER_EVIDENCE.find((item) => item.id === teacherEvidenceSelection);
   return `
     <div class="platform-teacher-evidence-review" data-teacher-evidence-review>
@@ -7995,7 +8172,7 @@ function teacherEvidenceReviewMarkup() {
       <p>Browse sample evidence without assigning grades, leaving comments, or recording whether a teacher viewed it.</p>
       <div class="platform-teacher-evidence-layout">
         <ul class="platform-teacher-evidence-list" aria-label="Fictional student evidence">
-          ${visible.length ? visible.map((item) => `<li><button type="button" data-action="teacher-evidence-open" data-evidence-id="${item.id}" aria-pressed="${item.id === teacherEvidenceSelection}"><span>${escapeHtml2(item.student)} \xB7 ${escapeHtml2(item.type)}</span><strong>${escapeHtml2(item.title)}</strong><small>${escapeHtml2(item.time)}</small></button></li>`).join("") : "<li><p>No fictional evidence matches this filter.</p></li>"}
+          ${visible2.length ? visible2.map((item) => `<li><button type="button" data-action="teacher-evidence-open" data-evidence-id="${item.id}" aria-pressed="${item.id === teacherEvidenceSelection}"><span>${escapeHtml2(item.student)} \xB7 ${escapeHtml2(item.type)}</span><strong>${escapeHtml2(item.title)}</strong><small>${escapeHtml2(item.time)}</small></button></li>`).join("") : "<li><p>No fictional evidence matches this filter.</p></li>"}
         </ul>
         <section class="platform-teacher-evidence-detail" aria-labelledby="teacher-evidence-detail-title" tabindex="-1">
           ${selected ? `<p class="platform-evidence-type">${escapeHtml2(selected.type)}</p><h4 id="teacher-evidence-detail-title">${escapeHtml2(selected.title)}</h4><p><strong>${escapeHtml2(selected.student)}</strong> \xB7 ${escapeHtml2(selected.activity)}</p><div class="platform-teacher-evidence-artifact" aria-label="Fictional evidence preview">${escapeHtml2(selected.detail)}</div><small>${escapeHtml2(selected.time)}</small>` : `<h4 id="teacher-evidence-detail-title">Choose fictional evidence</h4><p>Select an item to preview it.</p>`}
@@ -8006,8 +8183,8 @@ function teacherEvidenceReviewMarkup() {
 }
 function teacherLiveEvidenceMarkup() {
   const choices = (field) => ["All", ...new Set(teacherLiveEvidence.map((item) => item[field]).filter(Boolean))];
-  const visible = teacherLiveEvidence.filter((item) => Object.entries(teacherLiveEvidenceFilters).every(([field, value]) => value === "All" || item[field] === value));
-  const selected = visible.find((item) => item.id === teacherLiveEvidenceSelection);
+  const visible2 = teacherLiveEvidence.filter((item) => Object.entries(teacherLiveEvidenceFilters).every(([field, value]) => value === "All" || item[field] === value));
+  const selected = visible2.find((item) => item.id === teacherLiveEvidenceSelection);
   const displayType = (item) => item.evidenceType || "Photo";
   const savedLabel = (item) => item.savedAt ? new Date(item.savedAt).toLocaleString() : "Saved in pilot Drive";
   return `<div class="platform-live-evidence" data-live-evidence-inbox>
@@ -8016,7 +8193,7 @@ function teacherLiveEvidenceMarkup() {
     ${teacherLiveEvidence.length ? `<div class="platform-live-evidence-filters" aria-label="Filter persistent fictional evidence">
       ${[["studentId", "Student"], ["activity", "Activity"], ["evidenceType", "Evidence type"]].map(([field, label]) => `<label>${label}<select data-live-evidence-filter="${field}">${choices(field).map((value) => `<option value="${escapeHtml2(value)}"${teacherLiveEvidenceFilters[field] === value ? " selected" : ""}>${escapeHtml2(value)}</option>`).join("")}</select></label>`).join("")}
     </div><div class="platform-teacher-evidence-layout"><ul class="platform-teacher-evidence-list" aria-label="Persistent fictional evidence">
-      ${visible.length ? visible.map((item) => `<li><button type="button" data-action="evidence-teacher-live-open" data-evidence-id="${escapeHtml2(item.id)}" aria-pressed="${item.id === teacherLiveEvidenceSelection}"><span>${escapeHtml2(item.studentId)} \xB7 ${escapeHtml2(displayType(item))}</span><strong>${escapeHtml2(displayType(item))} evidence</strong><small>${escapeHtml2(item.activity)} \xB7 ${escapeHtml2(savedLabel(item))}</small></button></li>`).join("") : "<li>No evidence matches these filters.</li>"}
+      ${visible2.length ? visible2.map((item) => `<li><button type="button" data-action="evidence-teacher-live-open" data-evidence-id="${escapeHtml2(item.id)}" aria-pressed="${item.id === teacherLiveEvidenceSelection}"><span>${escapeHtml2(item.studentId)} \xB7 ${escapeHtml2(displayType(item))}</span><strong>${escapeHtml2(displayType(item))} evidence</strong><small>${escapeHtml2(item.activity)} \xB7 ${escapeHtml2(savedLabel(item))}</small></button></li>`).join("") : "<li>No evidence matches these filters.</li>"}
     </ul><section class="platform-teacher-evidence-detail" aria-label="Live fictional evidence preview">
       ${selected ? `<p class="platform-evidence-type">Live Drive pilot</p><h4>${escapeHtml2(displayType(selected))} evidence</h4><p>${escapeHtml2(selected.studentId)} \xB7 ${escapeHtml2(selected.activity)} \xB7 ${escapeHtml2(savedLabel(selected))}</p><small class="platform-live-evidence-filename">Drive file: ${escapeHtml2(selected.name)}</small>${teacherLiveEvidencePreviewUrl ? `<img class="platform-live-evidence-preview" src="${teacherLiveEvidencePreviewUrl}" alt="Fictional student visual evidence preview" tabindex="-1">` : `<p>Choose this item to load its protected visual preview.</p>`}` : `<p>Select a live submission to preview it.</p>`}
     </section></div>` : ""}
@@ -9185,7 +9362,7 @@ function showTodaysStudentPreview() {
     resource.after(link);
   });
   preview.content.querySelectorAll("button").forEach((button) => {
-    const supported = button.closest("[data-evidence-foundation], [data-student-bob-name]") || button.matches('[data-action="start-due-captains-log"], [data-action="toggle-backup-assignment"], [data-action="open-assigned-research"]') || button.matches("[data-activity-launch]") && button.closest(activities) || button.type === "submit" && button.closest('[data-form="weekly-reflection"], [data-form="save-student-recovery"]');
+    const supported = button.closest("[data-evidence-foundation], [data-student-bob-name]") || button.matches('[data-action="start-due-captains-log"], [data-action="toggle-backup-assignment"], [data-action="open-assigned-research"], [data-action="open-student-calendar-day"]') || button.matches("[data-activity-launch]") && button.closest(activities) || button.type === "submit" && button.closest('[data-form="weekly-reflection"], [data-form="save-student-recovery"]');
     if (!supported) button.disabled = true;
   });
   if (teacherId === "teacher-preview-1" && !Array.from(preview.content.querySelectorAll("[data-home-activity]")).some((button) => !button.disabled && !button.closest("[hidden]"))) {
@@ -10201,7 +10378,7 @@ function studentDashboardView(state, { previewClass } = {}) {
     { visible: showWorkshop, target: "student-todays-activities", description: "Open activities and tools", locked: promptGate },
     { visible: true, target: "evidence-connections-title", description: "Add photos, videos, and other evidence", locked: evidencePromptGate },
     { visible: classroomTools.reflection, target: "reflection-check-title", description: "Answer your reflection prompt" }
-  ].map((stop, index) => ({ ...MISSION_STEPS[index], ...stop })).filter(({ visible }) => visible);
+  ].map((stop, index) => ({ ...MISSION_STEPS[index], ...stop })).filter(({ visible: visible2 }) => visible2);
   const stepNumber = (target) => routeStops.findIndex((stop) => stop.target === target) + 1;
   const logStepNumber = stepNumber("reflection-check-title");
   const timerState = currentScheduledLessonTimerState();
@@ -12791,7 +12968,7 @@ function showWhiteboardClassReview(panel2, assignmentId, { title: title2, pages,
     pageIndex
   });
   const pageButton = (row, column) => review.querySelector(`[data-review-row="${row}"][data-review-column="${column}"]`);
-  const visible = /* @__PURE__ */ new Set();
+  const visible2 = /* @__PURE__ */ new Set();
   const loaded = /* @__PURE__ */ new WeakMap();
   const loading = /* @__PURE__ */ new WeakSet();
   const fingerprints = (roster) => new Map(roster.flatMap(({ id, saves }) => saves.map(({ pageIndex, revision, savedAt }) => [JSON.stringify([id, pageIndex]), `${revision}:${savedAt}`])));
@@ -12804,16 +12981,16 @@ function showWhiteboardClassReview(panel2, assignmentId, { title: title2, pages,
   const observer = new IntersectionObserver((entries) => {
     for (const { target, isIntersecting } of entries) {
       if (isIntersecting) {
-        visible.add(target);
+        visible2.add(target);
         void loadThumbnail(target);
-      } else visible.delete(target);
+      } else visible2.delete(target);
     }
   });
   function disconnect() {
     disposed = true;
     window.clearInterval(timer);
     observer.disconnect();
-    visible.clear();
+    visible2.clear();
   }
   async function loadThumbnail(button) {
     if (!active() || loading.has(button)) return;
@@ -12841,7 +13018,7 @@ function showWhiteboardClassReview(panel2, assignmentId, { title: title2, pages,
       if (!loaded.has(button)) canvas.hidden = true;
     } finally {
       loading.delete(button);
-      if (active() && visible.has(button) && versions.get(key2) !== version) void loadThumbnail(button);
+      if (active() && visible2.has(button) && versions.get(key2) !== version) void loadThumbnail(button);
     }
   }
   async function refreshThumbnails(manual = false) {
@@ -12861,7 +13038,7 @@ function showWhiteboardClassReview(panel2, assignmentId, { title: title2, pages,
         return;
       }
       versions = fingerprints(result.students);
-      await Promise.all([...visible].map(loadThumbnail));
+      await Promise.all([...visible2].map(loadThumbnail));
       if (active()) refreshMessage.textContent = manual ? "Thumbnails checked." : "";
     } finally {
       refreshing = false;
@@ -16493,14 +16670,14 @@ function syncWhiteboardBackgroundFields(type, background = null) {
   if (!selector) return;
   selector.value = type;
   const panel2 = selector.closest("[data-whiteboard-menu]") ?? selector.closest(".platform-whiteboard-background-panel");
-  for (const [field, visible] of [
+  for (const [field, visible2] of [
     ["color-1", type === "solid" || type === "gradient"],
     ["color-2", type === "gradient"],
     ["image", type === "image"]
   ]) {
     const input = panel2.querySelector(`[data-whiteboard-background-${field}]`);
     const label = input?.closest("label");
-    if (label) label.hidden = !visible;
+    if (label) label.hidden = !visible2;
     if (background && input && field !== "image") input.value = field === "color-1" ? background.color1 : background.color2;
   }
 }
@@ -21790,8 +21967,8 @@ root.addEventListener("change", async (event) => {
   const liveEvidenceFilter = event.target.closest("[data-live-evidence-filter]");
   if (liveEvidenceFilter) {
     teacherLiveEvidenceFilters = { ...teacherLiveEvidenceFilters, [liveEvidenceFilter.dataset.liveEvidenceFilter]: liveEvidenceFilter.value };
-    const visible = teacherLiveEvidence.filter((item) => Object.entries(teacherLiveEvidenceFilters).every(([field, value]) => value === "All" || item[field] === value));
-    teacherLiveEvidenceSelection = visible[0]?.id || "";
+    const visible2 = teacherLiveEvidence.filter((item) => Object.entries(teacherLiveEvidenceFilters).every(([field, value]) => value === "All" || item[field] === value));
+    teacherLiveEvidenceSelection = visible2[0]?.id || "";
     if (teacherLiveEvidencePreviewUrl) URL.revokeObjectURL(teacherLiveEvidencePreviewUrl);
     teacherLiveEvidencePreviewUrl = "";
     renderTeacherLiveEvidence();
@@ -21800,8 +21977,8 @@ root.addEventListener("change", async (event) => {
   const teacherFilter = event.target.closest("[data-teacher-evidence-filter]");
   if (teacherFilter) {
     teacherEvidenceFilter = teacherFilter.value;
-    const visible = teacherEvidenceFilter === "All" ? PILOT_TEACHER_EVIDENCE : PILOT_TEACHER_EVIDENCE.filter((item) => item.type === teacherEvidenceFilter);
-    teacherEvidenceSelection = visible[0]?.id ?? "";
+    const visible2 = teacherEvidenceFilter === "All" ? PILOT_TEACHER_EVIDENCE : PILOT_TEACHER_EVIDENCE.filter((item) => item.type === teacherEvidenceFilter);
+    teacherEvidenceSelection = visible2[0]?.id ?? "";
     renderTeacherEvidenceReview();
     return;
   }
@@ -21892,14 +22069,14 @@ root.addEventListener("input", (event) => {
     const picker = webpageSearch.closest("[data-resource-picker-webpage]");
     const category = picker?.querySelector("[data-webpage-category]")?.value ?? "all";
     const query = webpageSearch.value.trim().toLowerCase();
-    let visible = 0;
+    let visible2 = 0;
     picker?.querySelectorAll("[data-webpage-catalog-item]").forEach((item) => {
       const matches = (!query || item.dataset.webpageSearchValue.includes(query)) && (category === "all" || item.dataset.webpageCategoryValue === category);
       item.hidden = !matches;
-      if (matches) visible += 1;
+      if (matches) visible2 += 1;
     });
     const empty3 = picker?.querySelector("[data-webpage-empty]");
-    if (empty3) empty3.hidden = visible > 0;
+    if (empty3) empty3.hidden = visible2 > 0;
     return;
   }
   const whiteboardTitle = event.target.closest("[data-whiteboard-title]");

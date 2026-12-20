@@ -5054,3 +5054,24 @@ button[data-activity-launch].platform-school-start-launch-link { text-align:inhe
 .platform-direction-save-hint { margin:0; color:#385665; font-size:.9rem; }
 [data-activity-direction-status][data-save-state="error"] { padding:.6rem .8rem; background:#ffeddf; border:1px solid #b55b39; border-radius:.5rem; color:#812d1e; font-weight:700; }
 [data-lesson-priority-status][data-save-state="success"] { padding:.55rem .75rem; border-radius:.5rem; background:#e4f5e7; color:#20542b; font-weight:700; }
+
+/* Shared Bobiscool classroom navigation. The castle remains independently hosted. */
+.platform-class-tools-nav { box-sizing:border-box; width:100%; color:#fff2d3; background:#102f45; border-bottom:2px solid #bc8a40; font:700 15px system-ui,sans-serif; }
+.platform-class-tools-nav[hidden],.platform-class-tools-nav [hidden] { display:none!important; }
+.platform-class-tools-row { display:flex; align-items:center; gap:9px; min-width:0; padding:7px 14px; }
+.platform-class-tools-row>strong { color:#ffdf95; flex-shrink:0; font-size:16px; }
+.platform-class-tools-main { flex:1; min-width:0; display:flex; gap:7px; overflow-x:auto; padding:3px; }
+.platform-class-tools-nav button { min-height:37px; flex-shrink:0; background:#f3e4c4; border:1px solid #bc8a40; border-radius:8px; color:#102f45; padding:7px 12px; font:inherit; cursor:pointer; }
+.platform-class-tools-row>button { background:#ffdc74; }
+.platform-class-tools-nav button:hover { background:#ffebba; }
+.platform-class-tools-nav button:focus-visible { outline:3px solid white; outline-offset:1px; }
+.platform-class-tools-more { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:7px; max-height:min(28vh,220px); overflow-y:auto; padding:8px 14px 12px; border-top:1px solid #bc8a40; }
+.platform-class-tools-more button { text-align:left; }
+[data-preview-castle-toolbar] [data-castle-fallback] { display:block; width:100%; margin-top:8px; }
+[data-preview-castle-toolbar] .platform-class-tools-nav { border-radius:8px; }
+@media(max-width:700px) {
+ .platform-class-tools-row { flex-wrap:wrap; padding:6px 9px; gap:4px; }
+ .platform-class-tools-main { order:3; flex-basis:100%; }
+ .platform-class-tools-row>button { margin-left:auto; }
+ .platform-class-tools-nav button { font-size:.82rem; }
+}

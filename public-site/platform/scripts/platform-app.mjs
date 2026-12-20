@@ -3713,7 +3713,7 @@ function showTodaysStudentPreview() {
   });
   preview.content.querySelectorAll("button").forEach((button) => {
     const supported = button.closest("[data-evidence-foundation], [data-student-bob-name]") ||
-      button.matches('[data-action="start-due-captains-log"], [data-action="toggle-backup-assignment"], [data-action="open-assigned-research"]') ||
+      button.matches('[data-action="start-due-captains-log"], [data-action="toggle-backup-assignment"], [data-action="open-assigned-research"], [data-action="open-student-calendar-day"]') ||
       (button.matches("[data-activity-launch]") && button.closest(activities)) ||
       (button.type === "submit" && button.closest('[data-form="weekly-reflection"], [data-form="save-student-recovery"]'));
     if (!supported) button.disabled = true;

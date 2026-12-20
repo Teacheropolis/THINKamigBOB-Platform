@@ -1,8 +1,9 @@
 import {castles} from './shared-signin.mjs';
 import {installHomeActivityDock} from './activity-player.mjs';
+import {collectStudentHubTasks,resolveStudentHubTask,castleTaskList,focusStudentHubTool,installStudentHubMenu} from './student-hub-tools.mjs';
 const castle='https://bobiscool.thinkamigbob.com';
 let current;
-export function openHubTask(id) { if (!current) return false; current.show(id); return true; }
+export function openHubTask(id) { if (!current) return false; current.navigate(id); return true; }
 export function mountHub(root,state,identity,leave,launchActivity){
  const student=root.querySelector('.platform-student-home student-bob-studio');
  if(!student||!state?.studentId){current?.dispose();return}
@@ -12,6 +13,7 @@ export function mountHub(root,state,identity,leave,launchActivity){
  const view=document.createElement('div');
  view.innerHTML=`<style>
  #classCastleShell{position:fixed;inset:0;z-index:2147483600;display:flex;flex-direction:column;background:#102f45}
+ #classCastleStage{position:relative;display:flex;flex:1;min-height:0;flex-direction:column}
  #classCastle{display:block;flex:1;min-height:0;width:100%;border:0;background:#102f45}
  #hubBar{position:fixed;inset:0 0 auto;display:flex;align-items:center;gap:16px;padding:8px 14px;min-height:60px;background:#0d2846;color:#fff7d4;font:800 18px system-ui;border-bottom:3px solid #e8b64c;z-index:9999;box-sizing:border-box}
  #hubBar button{cursor:pointer;background:#ffdc74;color:#0c2846;font:800 16px system-ui;border-radius:24px;padding:10px 16px;border:0}
@@ -24,64 +26,53 @@ export function mountHub(root,state,identity,leave,launchActivity){
  html.in-tool :is(.platform-page-heading,.platform-header,.platform-student-quest-map,.platform-student-trail-arrow,.platform-footer){display:none!important}
  html.in-tool .platform-student-home>.hub-away{display:none!important}
  html.in-tool .platform-student-home>.hub-focus{width:100%!important;max-width:1080px!important;margin:0 auto!important;grid-column:1/-1!important}
- #hubWait{position:fixed;inset:0;z-index:2147483601;display:grid;place-content:center;text-align:center;background:#0d2846;color:#ffdf83;font:700 22px system-ui}
+ #hubWait{position:absolute;inset:0;z-index:2147483601;display:grid;place-content:center;text-align:center;background:#0d2846;color:#ffdf83;font:700 22px system-ui}
  #hubWait[hidden]{display:none}
  #hubWait button{background:#ffe28a;color:#0d2846;padding:14px;border:0;border-radius:24px;font:700 17px system-ui;cursor:pointer}
  @media(max-width:520px){#hubBar{font-size:15px;gap:8px}#hubBar button{font-size:14px;padding:10px}}
- </style><div id="hubWait"><p>Opening Bobiscool…</p><div hidden><button type="button">Try again</button> <button type="button">Sign out</button></div></div>
+ </style>
  <div id="hubBar" hidden><button type="button">← Back to Bobiscool</button><span></span></div>
- <div id="classCastleShell"><div data-home-activity-mount></div><iframe id="classCastle" title="Bobiscool class home" src="${castle}/?classroom=1"></iframe></div>`;
+ <div id="classCastleShell"><div data-home-tools-mount></div><div data-home-activity-mount></div><div id="classCastleStage"><div id="hubWait"><p>Opening Bobiscool…</p><div hidden><button type="button">Try again</button> <button type="button">Sign out</button></div></div><iframe id="classCastle" title="Bobiscool class home" src="${castle}/?classroom=1"></iframe></div></div>`;
  const shell=view.querySelector('#classCastleShell');
  const dock=installHomeActivityDock({root,mount:view.querySelector('[data-home-activity-mount]'),launch:launchActivity});
  const frame=view.querySelector('iframe'),bar=view.querySelector('#hubBar'),wait=view.querySelector('#hubWait');
- let active='',peer,ready=false,checking=false,previous='';
+ let active='',activeTarget=null,peer,ready=false,checking=false,previous='';
  const control=new AbortController(),{signal}=control;
  const send=data=>peer?.postMessage(data,castle);
- function tasks(){
-  const items=new Map();
-  for(const el of root.querySelectorAll('.platform-student-quest-map a[data-mission-stop]')){
-   const id=el.dataset.missionStop,locked=el.dataset.promptLocked==='true';
-   items.set(id,{label:locked?'Reflection':el.querySelector('strong').textContent,locked,target:root.querySelector(el.getAttribute('href'))});
-  }
-  items.set('lookbook',{label:'My Lookbook',target:root.querySelector('.platform-student-later')});
-  const board=root.querySelector('[data-student-whiteboard-launch]:not([hidden])');
-  if(board)items.set('board',{label:'Whiteboard',target:board});
-  const backup=root.querySelector('[data-student-backup]');
-  if(backup)items.set('backup',{label:'Backup activity',target:backup});
-  items.set('more',{label:'More tools'});
-  return items;
- }
+ function tasks(){return collectStudentHubTasks(root)}
+ const menu=installStudentHubMenu({mount:view.querySelector('[data-home-tools-mount]'),getTasks:tasks,onOpen:navigate,onSignOut:()=>root.querySelector('[data-action="sign-out"]')?.click()});
  function update(){
+  menu.refresh();
   if(!ready)return;
-  const list=[...tasks()].map(([id,t])=>({id,locked:!!t.locked}));
+  const list=castleTaskList(tasks());
   if(JSON.stringify(list)===previous)return;
   previous=JSON.stringify(list);
   send({type:'hub:tasks',tasks:list});
  }
+ function navigate(id){
+  if(!leave())return;
+  if(id==='more'){show('');menu.openMore();return}
+  show(id);
+ }
  function show(id,reset=true){
-  const task=tasks().get(id);
-  active=task?id:'';
+  const task=resolveStudentHubTask(tasks(),id);
+  active=task?.id||'';activeTarget=task?.target||null;
   const home=!active;
   const summary=root.querySelector('.platform-student-later>summary');
-  if(summary)summary.textContent='My Lookbook';
+  if(summary&&summary.textContent!=='My Lookbook')summary.textContent='My Lookbook';
   document.documentElement.classList.toggle('in-castle',home);
   document.documentElement.classList.toggle('in-tool',!home);
   document.title=home?'Bobiscool · THINKamigBOB':task.label+' · Bobiscool';
   root.inert=home;bar.hidden=home;shell.inert=!home;
   wait.hidden=ready||!home;
+  menu.show(home);dock.show(home);
   if(home){if(ready&&reset)frame.focus();return}
   bar.querySelector('span').textContent=task.label;
-  const target=task.target;
-  if(target?.tagName==='DETAILS')target.open=true;
-  for(const node of root.querySelectorAll('.platform-student-home > *')){
-   const focus=target ? node.contains(target) : node.matches(
-    '[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]'
-   );
-   const keep=node.matches('dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]');
-   node.classList.toggle('hub-away',!focus&&!keep);
-   node.classList.toggle('hub-focus',focus);
-  }
-  if(reset){window.scrollTo(0,0);bar.querySelector('button').focus({preventScroll:true})}
+  focusStudentHubTool(root,task.target,{
+   hiddenClass:'hub-away',focusClass:'hub-focus',
+   keepSelector:'dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]'
+  });
+  if(reset){window.scrollTo(0,0);bar.querySelector('button').focus({preventScroll:true});if(!task.primary)task.target.scrollIntoView({block:'start'})}
  }
  async function verify(){
   if(checking||document.hidden)return;
@@ -98,9 +89,10 @@ export function mountHub(root,state,identity,leave,launchActivity){
  const delayed=setTimeout(()=>{if(!ready){wait.querySelector('p').textContent='The castle is taking a while.';wait.querySelector('div').hidden=false}},6500);
  wait.querySelector('button').onclick=()=>location.reload();
  wait.querySelector('button:last-child').onclick=()=>root.querySelector('[data-action="sign-out"]')?.click();
- bar.querySelector('button').onclick=()=>{if(!leave())return;show('')};
+ bar.querySelector('button').onclick=()=>navigate('');
  root.addEventListener('click',e=>{
-  if(e.target.closest('[data-action="start-due-captains-log"]'))show('captains-log');
+  if(e.target.closest('[data-action="start-due-captains-log"]'))navigate('captains-log');
+  if(active&&e.target.closest('[data-student-calendar-activity-link][href="#student-todays-activities"]')){e.preventDefault();if(tasks().has('inventors-workshop'))navigate('inventors-workshop')}
  },{signal});
  window.addEventListener('message',e=>{
   if(e.origin!==castle||e.source!==frame.contentWindow)return;
@@ -116,19 +108,19 @@ export function mountHub(root,state,identity,leave,launchActivity){
   if(!ready||e.data?.type!=='hub:open')return;
   const id=e.data.task;
   if(id==='exit'){root.querySelector('[data-action="sign-out"]')?.click();return}
-  if(tasks().has(id))show(id);
+  if(id==='more'||tasks().has(id))navigate(id);
  },{signal});
- const observer=new MutationObserver(update);
- observer.observe(root,{subtree:true,attributeFilter:['hidden','data-prompt-locked']});
+ const observer=new MutationObserver(()=>{update();if(active&&resolveStudentHubTask(tasks(),active)?.target!==activeTarget)show(active,false)});
+ observer.observe(root,{subtree:true,childList:true,attributeFilter:['hidden','data-prompt-locked','aria-disabled']});
  const poll=setInterval(verify,60000);
  window.addEventListener('focus',verify,{signal});
  document.addEventListener('visibilitychange',verify,{signal});
  function dispose(){
   clearInterval(poll);clearTimeout(delayed);observer.disconnect();control.abort();
-  castles.delete(peer);dock.dispose();root.inert=false;view.remove();current=null;
+  castles.delete(peer);dock.dispose();menu.dispose();root.inert=false;view.remove();current=null;
   document.documentElement.classList.remove('in-castle','in-tool');
  }
- current={key,dispose,show,refresh(){update();dock.refresh();show(active,false)}};
+ current={key,dispose,navigate,refresh(){update();dock.refresh();show(active,false)}};
  document.body.append(view);show('');
 }
 
@@ -145,18 +137,10 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, lau
  const control=new AbortController(), {signal}=control;
  let ready=false,home=true,failed=false,timeout;
  const send=data=>previewFrame.contentWindow?.postMessage(data,castle);
- const tasks=new Map();
- for(const el of dashboard.querySelectorAll('.platform-student-quest-map a[data-mission-stop]')){
-  const id=el.dataset.missionStop;
-  const target=page.getElementById(el.getAttribute('href').split('#').at(-1));
-  if(target)tasks.set(id,{label:el.querySelector('strong').textContent,locked:el.dataset.promptLocked==='true',target});
- }
- const lookbook=dashboard.querySelector('.platform-student-later');
- if(lookbook){lookbook.querySelector('summary').textContent='My Lookbook';tasks.set('lookbook',{label:'My Lookbook',target:lookbook})}
- const backup=dashboard.querySelector('[data-student-backup]');
- if(backup)tasks.set('backup',{label:'Backup activity',target:backup});
- tasks.set('more',{label:'More tools'});
- const taskList=[...tasks].map(([id,task])=>({id,locked:!!task.locked}));
+ const lookbookSummary=dashboard.querySelector('.platform-student-later>summary');
+ if(lookbookSummary)lookbookSummary.textContent='My Lookbook';
+ const tasks=()=>collectStudentHubTasks(dashboard);
+ const menu=installStudentHubMenu({mount:fallback,getTasks:tasks,onOpen:showTool});
  function resetTool(){
   page.documentElement.removeAttribute('data-preview-tool');
   dashboard.querySelectorAll('.preview-tool-hidden,.preview-tool-focus').forEach(el=>el.classList.remove('preview-tool-hidden','preview-tool-focus'));
@@ -167,24 +151,24 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, lau
   entry.hidden=true;dashboard.hidden=false;demoFrame.hidden=true;
   previewFrame.hidden=!supportsSafeFrame;
   status.textContent=ready?'Sample Student · Practice only':!supportsSafeFrame?'Interactive castle preview is unavailable in this browser. Practice the tools below.':previewDeployment?'The preview deployment cannot connect to the live castle. Practice the student tools below.':failed?'The castle has not connected. You can still practice the student tools below.':'Opening Bobiscool…';
-  fallback.hidden=ready||(!failed&&supportsSafeFrame&&!previewDeployment);
+  fallback.hidden=false;menu.show(true);menu.refresh();
  }
  function showTool(id){
-  if(!isActive()||!tasks.has(id))return;
-  const task=tasks.get(id);
+  if(!isActive())return;
+  if(id==='more'){showHome();menu.openMore();return}
+  const task=resolveStudentHubTask(tasks(),id);
+  if(!task)return;
   home=false;dock.show(false);resetTool();entry.hidden=true;dashboard.hidden=false;
   demoFrame.hidden=false;previewFrame.hidden=true;
   page.documentElement.setAttribute('data-preview-tool','');
-  for(const node of dashboard.querySelectorAll('.platform-student-home > *')){
-   const focus=task.target?node.contains(task.target):node.matches('[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]');
-   if(!node.matches('dialog,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]'))
-    node.classList.toggle('preview-tool-hidden',!focus);
-   node.classList.toggle('preview-tool-focus',focus);
-  }
-  if(task.target?.tagName==='DETAILS')task.target.open=true;
+  focusStudentHubTool(dashboard,task.target,{
+   hiddenClass:'preview-tool-hidden',focusClass:'preview-tool-focus',
+   keepSelector:'dialog,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]'
+  });
   status.textContent=task.label+' · Practice only';
-  fallback.hidden=true;
+  fallback.hidden=true;menu.show(false);
   demoFrame.contentWindow.scrollTo(0,0);
+  if(!task.primary)task.target.scrollIntoView({block:'start'});
  }
  function showEntry(){
   if(!isActive())return;
@@ -195,13 +179,6 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, lau
  }
  const supportsSafeFrame='credentialless' in previewFrame;
  const previewDeployment=location.origin!=='https://thinkamigbob-platform.pages.dev';
- fallback.replaceChildren(...[...tasks].map(([id,task])=>{
-  const button=document.createElement('button');
-  button.type='button';button.className='platform-button platform-button-secondary';
-  button.textContent=task.label;
-  button.addEventListener('click',()=>showTool(id),{signal});
-  return button;
- }));
  const observe=new MutationObserver(()=>{
   if(entry.hidden&&!dashboard.hidden&&!home&&!page.documentElement.hasAttribute('data-preview-tool'))showHome();
  });
@@ -212,7 +189,38 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, lau
   const action=event.target.closest('button[data-action]')?.dataset.action;
   if(action==='demo-return-dashboard')showHome();
   if(action==='start-due-captains-log')showTool('captains-log');
+  if(event.target.closest('[data-student-calendar-activity-link]')){event.preventDefault();showTool('inventors-workshop')}
+  if(action==='open-student-calendar-day'){
+   const button=event.target.closest('button[data-action]');
+   const detail=button.closest('.platform-student-calendar')?.querySelector('[data-student-calendar-detail]');
+   if(detail){
+    const {calendarToday,calendarWork,calendarDate,calendarActivity}=button.dataset;
+    const symbol=calendarToday==='true'?'TODAY':calendarWork==='true'?'SAVED':'—';
+    detail.querySelector('strong').textContent=symbol+' '+calendarDate;
+    detail.querySelector('span').textContent=calendarWork==='true'?'Main activity: '+calendarActivity:'No saved work';
+    detail.querySelector('[data-student-calendar-activity-link]').hidden=calendarWork!=='true'||!tasks().has('inventors-workshop');
+    button.closest('.platform-student-calendar-days')?.querySelectorAll('.is-selected').forEach(day=>day.classList.remove('is-selected'));
+    button.classList.add('is-selected');
+   }
+  }
  },{signal});
+ // Practice-only styles; do not persist changes to any student record.
+ const nameplate=dashboard.querySelector('[data-student-nameplate]');
+ if(nameplate){
+  nameplate.querySelector('.platform-student-nameplate-customizer > p').textContent='Practice changes stay in this preview.';
+  nameplate.addEventListener('change',event=>{
+   const control=event.target;
+   const key=control.dataset.studentNameplateControl;
+   const values=key==='font'?['slab','classic','cursive','playful']:key==='background'?['cream','brass','blue','green','parchment']:null;
+   if(values?.includes(control.value)){
+    const prefix='platform-student-nameplate-'+(key==='font'?'font-':'bg-');
+    nameplate.classList.remove(...values.map(value=>prefix+value));
+    nameplate.classList.add(prefix+control.value);
+   }else if(key==='color'&&/^#[0-9a-f]{6}$/i.test(control.value)){
+    nameplate.style.setProperty('--student-name-color',control.value);
+   }
+  },{signal});
+ }
  window.addEventListener('message',event=>{
   if(!isActive()||event.origin!==castle||event.source!==previewFrame.contentWindow)return;
   const data=event.data;
@@ -220,8 +228,8 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, lau
    ready=true;clearTimeout(timeout);
    send({type:'thinkamigbob:ready'});
    send({type:'thinkamigbob:profile',bobName:'Sample Bob'});
-   send({type:'hub:tasks',tasks:taskList});
-   if(home){fallback.hidden=true;status.textContent='Sample Student · Practice only'}
+   send({type:'hub:tasks',tasks:castleTaskList(tasks())});
+   if(home){fallback.hidden=false;status.textContent='Sample Student · Practice only'}
   }else if(ready&&home&&data?.type==='hub:open'){
    if(data.task==='exit')showEntry();
    else if(typeof data.task==='string')showTool(data.task);
@@ -245,7 +253,7 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, lau
   },6500);
  }
  const dispose=()=>{
-  control.abort();observe.disconnect();clearTimeout(timeout);dock.dispose();
+  control.abort();observe.disconnect();clearTimeout(timeout);dock.dispose();menu.dispose();
   previewFrame.hidden=true;previewFrame.removeAttribute('src');
   toolbar.hidden=true;fallback.replaceChildren();resetTool();
  };

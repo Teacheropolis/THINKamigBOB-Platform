@@ -84,3 +84,19 @@ npm run build:cloudflare
 35 targeted tests passed (7 new). Entire platform suite: 417 passed, 59
 failed, compared with 410 passed, 59 failed in the baseline. Failure names
 matched the baseline. Production front-end build and syntax checks passed.
+
+## Bobiscool Class Tools
+
+The live student shell and script-free practice dashboard share a Class Tools
+navigation bar. Its shortcuts use the same dashboard DOM and existing session,
+teacher feature switches, assignment visibility, and Captain’s Log gate.
+More Tools includes the student's personal tools and assigned extras. The
+independent castle still receives only its established task identifiers; the
+newer shortcuts are rendered by the platform shell, not by the castle.
+Practice nameplate changes are ephemeral; live whiteboards, Google assignments,
+and Bob Studio remain available only with the corresponding live account and
+service. The Website Activities dock continues to work independently.
+
+```sh
+node --test tests/platform/student-hub-tools.test.mjs tests/platform/activity-player.test.mjs tests/platform/student-preview-timer.test.mjs
+```
