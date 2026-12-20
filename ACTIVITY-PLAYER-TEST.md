@@ -102,3 +102,26 @@ The embedded sandbox still remains unchanged; embedded-only sites cannot be
 bypassed by embedding through a proxy. Test on a managed student Chromebook.
 The lesson-resource worker must also be deployed before production release to
 preserve the new launch mode across authenticated assignment round trips.
+
+## Capture Evidence toolbar
+
+Activity Window requests a window near the top of the parent with 265px of
+vertical space reserved for browser chrome and the bottom evidence controls.
+Window position and stacking are requests, not guarantees. If Chrome covers
+the toolbar on a managed Chromebook, move/resize the outside window, capture
+a Chromebook screenshot and return to the toolbar to paste it, or use the
+embedded launch mode where supported.
+
+In Preview Student View or an authenticated student session, Capture Evidence
+requests one tab/window via Chrome's screen chooser (never a whole display;
+no audio). Choose the actual activity. Capture is explicit, not triggered
+by a close event or background recording. The stream is stopped immediately
+after drawing one frame and any late permission result is discarded if the
+activity ends. The captured PNG is staged in the existing Evidence Vault for
+review and Save Evidence; it is not silently uploaded. The original embedded
+iframe can be resumed. The external window remains open until the student
+closes it. If screen capture is blocked, use ChromeOS screen capture and
+paste the image into the toolbar. Screenshots respect the existing Captain's
+Log/unsaved-evidence gates. Direct teacher resource previews show layout only;
+test screenshot saving with Preview Student View. The screen chooser is a
+browser-controlled permission prompt. Do not select unrelated tabs or windows.
