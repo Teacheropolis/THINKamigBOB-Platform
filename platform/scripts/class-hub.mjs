@@ -197,9 +197,17 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
   return button;
  }));
  const observe=new MutationObserver(()=>{
-  if(entry.hidden&&!dashboard.hidden&&!home&&!page.documentElement.hasAttribute('data-preview-tool'))showHome();
+  if(!entry.hidden||dashboard.hidden||home||page.documentElement.hasAttribute('data-preview-tool'))return;
+  // The picture enrollment dialog belongs to the practice frame. Keep that
+  // frame visible after the number sign-in until the student saves or skips it.
+  if(page.querySelector('dialog.platform-school-picture-dialog')){
+   status.textContent='Practice Secret Pictures · Sample Student only';
+   return;
+  }
+  showHome();
  });
  observe.observe(entry,{attributes:true,attributeFilter:['hidden']});
+ observe.observe(page.body,{childList:true,subtree:true});
  toolbar.querySelector('[data-castle-home]').addEventListener('click',showHome,{signal});
  toolbar.querySelector('[data-castle-practice]').addEventListener('click',showEntry,{signal});
  page.addEventListener('click',event=>{
