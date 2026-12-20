@@ -72,7 +72,7 @@ function lessonResources(value) {
     let parsed;
     try { parsed = new URL(url); } catch { throw new Error("valid-lesson-resource-url-required"); }
     if (!["https:", "http:"].includes(parsed.protocol)) throw new Error("valid-lesson-resource-url-required");
-    return Object.freeze({ type, label, url: parsed.toString(), ...(type === "link" && item.mediaType === "side-path" ? { mediaType: "side-path" } : {}), ...(type === "link" && ["embedded", "external"].includes(item.launchMode) ? {launchMode: item.launchMode} : {}) });
+    return Object.freeze({ type, label, url: parsed.toString(), ...(type === "link" && item.mediaType === "side-path" ? { mediaType: "side-path" } : {}), ...(type === "link" && ["embedded", "window", "external"].includes(item.launchMode) ? {launchMode: item.launchMode} : {}) });
   });
 }
 
