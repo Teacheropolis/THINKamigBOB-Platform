@@ -5049,3 +5049,8 @@ button[data-activity-launch].platform-school-start-launch-link { text-align:inhe
 .platform-home-activity-list>span { font-weight:500; color:#fff2d3; }
 [data-preview-castle-toolbar]>.platform-home-activity-dock { margin-top:8px; border-radius:8px; }
 @media(max-width:520px) { .platform-home-activity-dock { flex-wrap:wrap; gap:5px; padding:7px 10px; } .platform-home-activity-list { flex-basis:100%; } }
+
+/* Save feedback remains visible in the lesson list when the editor closes. */
+.platform-direction-save-hint { margin:0; color:#385665; font-size:.9rem; }
+[data-activity-direction-status][data-save-state="error"] { padding:.6rem .8rem; background:#ffeddf; border:1px solid #b55b39; border-radius:.5rem; color:#812d1e; font-weight:700; }
+[data-lesson-priority-status][data-save-state="success"] { padding:.55rem .75rem; border-radius:.5rem; background:#e4f5e7; color:#20542b; font-weight:700; }

@@ -4916,6 +4916,15 @@ function normalizeResource2(value = {}) {
   const mediaType = DIRECTION_MEDIA_TYPES.includes(value.mediaType) && value.mediaType !== "none" ? value.mediaType : "webpage";
   return { title: cleanText2(value.title, 100), mediaType, url: cleanText2(value.url, 1500), ...value.launchMode === "embedded" || value.launchMode === "external" ? { launchMode: value.launchMode } : {} };
 }
+var WEBSITE_ACTIVITY_TYPES = /* @__PURE__ */ new Set(["webpage", "builder", "mission-activity", "side-path"]);
+function websiteActivityTitle(resource) {
+  if (resource.title) return resource.title;
+  try {
+    return cleanText2(new URL(resource.url).hostname.replace(/^www\./i, ""), 100) || "Website activity";
+  } catch {
+    return "Website activity";
+  }
+}
 function normalizeCard(value = {}) {
   const mediaType = DIRECTION_MEDIA_TYPES.includes(value.mediaType) ? value.mediaType : "none";
   const legacyResources = mediaType !== "none" && value.url ? [{ mediaType, url: value.url }] : [];
@@ -4957,8 +4966,15 @@ function createActivityDirections({ storage, now = () => Date.now() }) {
   const saveCard = (classId, input = {}) => {
     const current2 = read(classId);
     const card = normalizeCard({ ...input, id: input.id || `direction-${now()}`, createdAt: input.createdAt || now(), updatedAt: now() });
-    if (!classId || !card.title || !card.directions) return { ok: false, reason: "missing-directions" };
+    if (!classId) return { ok: false, reason: "missing-class" };
     if (card.resources.some((item) => !safeUrl2(item.url))) return { ok: false, reason: "missing-media" };
+    const websites = card.resources.filter((item) => WEBSITE_ACTIVITY_TYPES.has(item.mediaType));
+    if (websites.length) {
+      if (!card.title) card.title = websiteActivityTitle(websites[0]);
+      if (!card.directions) card.directions = card.resources.length === 1 ? "Open the assigned activity." : "Open the assigned activities.";
+      for (const website of websites) if (!website.title) website.title = websites.length === 1 ? card.title : websiteActivityTitle(website);
+    }
+    if (!card.title || !card.directions) return { ok: false, reason: "missing-directions" };
     const index = current2.cards.findIndex((item) => item.id === card.id);
     const cards = [...current2.cards];
     if (index >= 0) cards[index] = { ...cards[index], ...card, status: cards[index].status, releasedAt: cards[index].releasedAt };
@@ -6610,6 +6626,15 @@ function currentClassPlanSummary(classId) {
   };
 }
 function updateCurrentClassPlanSummary(classId = currentTeacherClass(session.read().teacherId)?.id) {
+  if (classId && currentTeacherClass(session.read().teacherId)?.id === classId) {
+    const lessonSummary = document.querySelector("[data-todays-lesson-summary]");
+    if (lessonSummary) {
+      const { cards } = activityDirections.read(classId);
+      const resources = cards.reduce((total, card) => total + (card.resources?.length || 0), 0);
+      const researchCount = readTeacherAssignedResearch(classId).links.length;
+      lessonSummary.textContent = `${cards.length} lesson step${cards.length === 1 ? "" : "s"} \xB7 ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} \xB7 ${researchCount} approved research link${researchCount === 1 ? "" : "s"}`;
+    }
+  }
   const dashboard = document.getElementById("teacher-live-lesson-dashboard");
   if (!classId || dashboard?.dataset.classId !== classId) return;
   for (const [key2, value] of Object.entries(currentClassPlanSummary(classId))) {
@@ -7436,8 +7461,9 @@ function activityDirectionsTeacherMarkup(classId) {
     <div class="platform-direction-list">${cards || `<p class="platform-student-empty-state">Start with a lesson step. Students only see steps you release.</p>`}</div>
     <details class="platform-direction-editor"><summary>Add or Edit a Lesson Step</summary>
       <form data-form="activity-direction" novalidate><input type="hidden" name="id">
-        <label>Card title<input name="title" maxlength="100" placeholder="Example: Step 1 \u2014 Investigate" required></label>
-        <label>Directions<textarea name="directions" maxlength="2000" rows="4" placeholder="Tell students exactly what to do next." required></textarea></label>
+        <label>Card title<input name="title" maxlength="100" placeholder="Example: Step 1 \u2014 Investigate"></label>
+        <label>Directions<textarea name="directions" maxlength="2000" rows="4" placeholder="Tell students exactly what to do next."></textarea></label>
+        <p class="platform-direction-save-hint">Adding a website? You can leave the card title and directions blank; we\u2019ll use its activity name and a short instruction.</p>
         <fieldset class="platform-direction-resource-editor"><legend>Activities and resources for this step</legend><p>Attach slides, images, video, webpages, Builder, a mission activity, or a Side Path. Students will find each item directly under these directions.</p><div data-direction-resource-list></div><button type="button" data-action="add-direction-resource">+ Add an Activity or Resource</button>
           <div class="platform-actions" aria-label="Add a blank Google file">
             ${Object.entries(BLANK_GOOGLE_PROJECTS).map(([key2, { title: title2 }]) => `<button type="button" data-action="add-blank-google-project" data-google-project="${key2}">${title2}</button>`).join("")}
@@ -7445,7 +7471,7 @@ function activityDirectionsTeacherMarkup(classId) {
           <p>Students can create their own file when you release this step. Ask them to save its project link in the Evidence Vault.</p></fieldset>
         <label>Student visibility<select name="visibility"><option value="draft">Keep private draft</option><option value="released">Show to students</option></select></label>
         <div class="platform-direction-actions"><button type="button" data-action="save-direction-card">Save Lesson Step</button><button type="reset" data-action="cancel-direction-edit">Clear</button></div>
-        <p data-activity-direction-status role="status">${escapeHtml2(classroomLessonServiceNotice || "Choose whether students can see this step, then save it.")}</p>
+        <p data-activity-direction-status role="status" tabindex="-1">${escapeHtml2(classroomLessonServiceNotice || "Choose whether students can see this step, then save it.")}</p>
       </form>
     </details>
   </section>`;
@@ -7515,7 +7541,7 @@ function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, 
   const planningRange = classSetupProfiles.profile(classId)?.planningWindow?.scope ?? "today";
   const missionState = todaysMission.read();
   const state = activityDirections.read(classId), resources = state.cards.flatMap((card) => card.resources || []).length;
-  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><h2 id="todays-lesson-title" tabindex="-1">Today\u2019s Lesson</h2><p>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} \xB7 ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} \xB7 ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><button type="button" data-action="open-class-readiness">${missionSettings(classId).goals?.length ? "Review Today\u2019s Plan" : "Set goals"}</button><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps" open><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><form hidden class="platform-class-readiness-panel" data-form="class-readiness">
+  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><h2 id="todays-lesson-title" tabindex="-1">Today\u2019s Lesson</h2><p data-todays-lesson-summary>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} \xB7 ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} \xB7 ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><button type="button" data-action="open-class-readiness">${missionSettings(classId).goals?.length ? "Review Today\u2019s Plan" : "Set goals"}</button><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps" open><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><form hidden class="platform-class-readiness-panel" data-form="class-readiness">
             <div class="platform-class-readiness-heading"><div><h3>Goals and Plan Duration</h3></div></div>
             ${todaysGoalInputsMarkup(classId)}
             <label>Today\u2019s plan<select name="mission" data-readiness-setting="mission"><option value="previous"${readiness.mission === "previous" ? " selected" : ""}>Continue current settings</option><option value="new"${readiness.mission === "new" ? " selected" : ""}>Start a new mission</option><option value="none"${readiness.mission === "none" ? " selected" : ""}>No mission needed today</option></select></label>
@@ -19654,24 +19680,49 @@ ${title2}`)) return;
     const id = action.dataset.directionId;
     if (["save-direction-card", "save-release-direction-card"].includes(action.dataset.action)) {
       const resources = [...form.querySelectorAll("[data-direction-resource-list] .platform-direction-resource-row")].map((row) => ({ mediaType: row.querySelector('[name="resourceType"]').value, title: row.querySelector('[name="resourceTitle"]').value.trim(), url: row.querySelector('[name="resourceUrl"]').value.trim(), launchMode: row.querySelector('[name="resourceLaunchMode"]').value })).filter((item) => item.url);
+      const status2 = form.querySelector("[data-activity-direction-status]");
+      const showSaveError = (message) => {
+        status2.textContent = message;
+        status2.dataset.saveState = "error";
+        status2.focus();
+      };
       if (resources.some((item) => ["webpage", "builder", "mission-activity", "side-path", "pdf"].includes(item.mediaType) && !activityUrl(item.url, location.href, item.launchMode))) {
-        const status2 = form.querySelector("[data-activity-direction-status]");
-        if (status2) status2.textContent = "Use a valid HTTPS website address for embedded play.";
+        showSaveError("Use a valid HTTPS website address for embedded play.");
+        return;
+      }
+      if (resources.length > 8) {
+        showSaveError("A lesson step can have up to 8 resources. Add another step for the remaining links.");
         return;
       }
       const result = activityDirections.saveCard(classId, { id: form.elements.id.value, title: form.elements.title.value, directions: form.elements.directions.value, resources });
       if (!result.ok) {
-        const output = form.querySelector("[data-activity-direction-status]");
-        if (output) output.textContent = result.reason === "missing-media" ? "Add a secure https link for the selected media." : "Add both a card title and student directions.";
+        showSaveError(result.reason === "missing-media" ? "Add a secure HTTPS link for the selected media." : "Add a website link, or enter both a card title and directions.");
         return;
       }
       const visibility = form.elements.visibility?.value || (action.dataset.action === "save-release-direction-card" ? "released" : "draft");
       if (visibility === "released") activityDirections.release(classId, result.card.id);
       else activityDirections.withdraw(classId, result.card.id);
       const savedCard = activityDirections.read(classId).cards.find((item) => item.id === result.card.id);
+      form.elements.id.value = savedCard.id;
+      form.elements.title.value = savedCard.title;
+      form.elements.directions.value = savedCard.directions;
       action.disabled = true;
-      const saved = await saveLessonStepToService(classId, savedCard);
-      if (saved.ok) offerLessonStepSharing(classId, savedCard);
+      delete status2.dataset.saveState;
+      status2.textContent = "Saving lesson step\u2026";
+      const saved = await saveLessonStepToService(classId, savedCard).catch(() => ({ ok: false }));
+      if (!region.isConnected || session.read().teacherId !== state.teacherId || currentTeacherClass(state.teacherId)?.id !== classId) return;
+      action.disabled = false;
+      if (!saved.ok) {
+        showSaveError("Saved in this browser, but student access has not been confirmed. Your entries are still here; click Save Lesson Step to retry.");
+        return;
+      }
+      offerLessonStepSharing(classId, savedCard);
+      updateCurrentClassPlanSummary(classId);
+      const replacement = new DOMParser().parseFromString(activityDirectionsTeacherMarkup(classId), "text/html").querySelector("[data-activity-directions-teacher]");
+      replacement.querySelector("[data-lesson-priority-status]").textContent = visibility === "released" ? "Lesson step saved. Visible to students." : "Lesson step saved as a private draft.";
+      replacement.querySelector("[data-lesson-priority-status]").dataset.saveState = "success";
+      region.replaceWith(replacement);
+      return;
     }
     if (action.dataset.action === "edit-direction-card") {
       const card = activityDirections.read(classId).cards.find((item) => item.id === id);
