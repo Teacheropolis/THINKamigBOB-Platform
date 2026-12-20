@@ -5015,3 +5015,17 @@ label.entry-option input[type="checkbox"] { width: 1.25rem; height: 1.25rem; min
   cursor: pointer;
 }
 .screenshot-paste:focus { outline: 3px solid #12629c; outline-offset: 2px; }
+
+/* Two explicit and equally prominent sign-in choices. */
+.platform-student-signin-methods { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.platform-student-signin-methods button { min-height:120px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; border:2px solid #47657b; border-radius:14px; background:#e6eff5; color:#17354b; padding:12px 8px; cursor:pointer; }
+.platform-student-signin-methods button:nth-child(2) { background:#f5e8c7; color:#553d16; border-color:#ae8741; }
+.platform-student-signin-methods button[aria-pressed="true"] { outline:3px solid #193c58; outline-offset:2px; box-shadow:0 2px 7px #163a5344; }
+.platform-student-signin-methods button strong { font-size:1.15rem; }
+.platform-student-signin-methods button small { font-size:.87rem; color:inherit; }
+.platform-signin-numbers,.platform-signin-pictures { font-size:1.65rem; font-weight:800; letter-spacing:.12em; }
+.platform-picture-first-time { font-size:.9rem; }
+.platform-school-picture-dialog { width:min(94vw,740px); max-height:90dvh; overflow:auto; border:2px solid #d9aa50; border-radius:16px; padding:20px; color:#17354b; background:#fff9eb; }
+.platform-school-picture-dialog::backdrop { background:#0c284acc; }
+.platform-school-picture-dialog [data-picture-setup-status] { font-weight:700; }
+@media(max-width:380px) { .platform-student-signin-methods {grid-template-columns:1fr} }
