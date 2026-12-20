@@ -202,6 +202,13 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
     }
   }, { signal: events.signal });
 
+  cleanup.canStageScreenshot = () => checkTime() && region.isConnected &&
+    !region.matches('[aria-disabled="true"]') && !demo.draft;
+  cleanup.stageScreenshot = file => {
+    if (!cleanup.canStageScreenshot() || !file?.type?.startsWith("image/")) return false;
+    stage(file, types.SCREENSHOT);
+    return true;
+  };
   render();
   return cleanup;
 }

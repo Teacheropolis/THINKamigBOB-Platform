@@ -136,16 +136,105 @@ function launchModeOptions(resource = {}) {
   const mode = launchModeFor(resource);
   return `<option value="embedded"${mode === "embedded" ? " selected" : ""}>Inside THINKamigBOB</option><option value="window"${mode === "window" ? " selected" : ""}>Activity Window (separate window)</option><option value="external"${mode === "external" ? " selected" : ""}>Browser Tab</option>`;
 }
-function requestActivityWindow(value, { base: base2 = location.href, screenInfo = window.screen, open = (...args) => window.open(...args) } = {}) {
+function activityWindowGeometry(screenInfo = {}, parent = {}) {
+  const availableWidth = screenInfo.availWidth || 1200, availableHeight = screenInfo.availHeight || 800;
+  const usableWidth = Math.min(availableWidth, parent.outerWidth || availableWidth);
+  const usableHeight = Math.min(availableHeight, parent.outerHeight || availableHeight);
+  const width = Math.min(1440, Math.max(320, Math.round(usableWidth * 0.94)));
+  const height = Math.min(900, Math.max(260, Math.round(usableHeight - 265)));
+  const parentLeft = Number.isFinite(parent.screenX) ? parent.screenX : screenInfo.availLeft || 0;
+  const parentTop = Number.isFinite(parent.screenY) ? parent.screenY : screenInfo.availTop || 0;
+  const left = Math.round(parentLeft + Math.max(0, (usableWidth - width) / 2));
+  const top = Math.round(parentTop + 8);
+  return { width, height, left, top };
+}
+function requestActivityWindow(value, { base: base2 = location.href, screenInfo = window.screen, parent = window, open = (...args) => window.open(...args) } = {}) {
   const url = activityUrl(value, base2, "window");
   if (!url) return false;
-  const width = Math.min(1440, Math.max(320, Math.round((screenInfo?.availWidth || 1200) * 0.92)));
-  const height = Math.min(1e3, Math.max(320, Math.round((screenInfo?.availHeight || 800) * 0.9)));
+  const { width, height, left, top } = activityWindowGeometry(screenInfo, parent);
   try {
-    open(url, "_blank", `popup=yes,noopener,noreferrer,width=${width},height=${height}`);
+    open(url, "_blank", `popup=yes,noopener,noreferrer,width=${width},height=${height},left=${left},top=${top}`);
     return true;
   } catch {
     return false;
+  }
+}
+function abortError() {
+  return new DOMException("Capture canceled", "AbortError");
+}
+async function captureActivityScreenshot({ mode, signal, title: title2 = "Activity", media = globalThis.navigator?.mediaDevices, page = globalThis.document } = {}) {
+  if (signal?.aborted) throw abortError();
+  if (!media?.getDisplayMedia) throw new Error("Screen capture unavailable");
+  const stream = await media.getDisplayMedia({
+    video: { displaySurface: mode === "embedded" ? "browser" : "window" },
+    audio: false,
+    monitorTypeSurfaces: "exclude",
+    selfBrowserSurface: mode === "embedded" ? "include" : "exclude",
+    surfaceSwitching: "exclude"
+  });
+  let video, deadline, poll, onAbort;
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    stream.getTracks().forEach((track) => track.stop());
+    if (video) {
+      video.pause();
+      video.srcObject = null;
+    }
+  };
+  try {
+    if (signal?.aborted) throw abortError();
+    const track = stream.getVideoTracks()[0];
+    const surface = track?.getSettings().displaySurface;
+    if (!track || (mode === "embedded" ? surface !== "browser" : !["window", "browser"].includes(surface))) {
+      throw new Error("Choose the activity tab or window, not your whole screen.");
+    }
+    video = page.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.srcObject = stream;
+    const ready = new Promise((resolve, reject) => {
+      const check = () => {
+        if (signal?.aborted || track.readyState === "ended") {
+          reject(abortError());
+          return;
+        }
+        if (video.readyState >= 2 && video.videoWidth && video.videoHeight) {
+          resolve();
+          return;
+        }
+        poll = setTimeout(check, 60);
+      };
+      check();
+    });
+    const cancel = new Promise((_, reject) => {
+      onAbort = () => {
+        stop();
+        reject(abortError());
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      deadline = setTimeout(() => reject(new Error("No activity image was available.")), 8e3);
+    });
+    await Promise.race([Promise.all([video.play(), ready]), cancel]);
+    if (signal?.aborted) throw abortError();
+    const canvas = page.createElement("canvas");
+    const scale = Math.min(1, 1920 / video.videoWidth, 1200 / video.videoHeight);
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Unable to capture image");
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    stop();
+    const blob = await new Promise((resolve, reject) => canvas.toBlob((value) => value?.size ? resolve(value) : reject(new Error("No screenshot was captured")), "image/png"));
+    if (signal?.aborted) throw abortError();
+    const name = String(title2 || "Activity").replace(/[^a-zA-Z0-9 -]/g, "").trim().slice(0, 60) || "Activity";
+    return new File([blob], `${name}-screenshot.png`, { type: "image/png" });
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+    clearTimeout(deadline);
+    clearTimeout(poll);
+    stop();
   }
 }
 function isAvailableActivity(button) {
@@ -220,13 +309,13 @@ function installHomeActivityDock({ root: root2, mount, launch }) {
     }
   };
 }
-function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, getTimer, mount = document.body, practice = false }) {
-  let current2 = null, frame = null, timer = null, trigger = null;
+function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, getTimer, canCaptureEvidence, onScreenshot, takeScreenshot = captureActivityScreenshot, mount = document.body, practice = false }) {
+  let current2 = null, frame = null, timer = null, trigger = null, captureAbort = null;
   const dialog = document.createElement("dialog");
   dialog.className = "platform-activity-player";
   const titleId = practice ? "practice-activity-player-title" : "activity-player-title";
   dialog.setAttribute("aria-labelledby", titleId);
-  dialog.innerHTML = `<header class="activity-player-bar"><button type="button" data-player-back>\u2190 Back to activities</button><div class="activity-player-heading"><small data-player-kind>THINKamigBOB \xB7 Activity Player</small><h2 id="${titleId}"></h2></div><output data-player-timer hidden></output><button type="button" data-player-help>Help</button><button type="button" data-player-evidence>Evidence Vault</button><button type="button" data-player-expand aria-pressed="false">Expand</button><button type="button" data-player-close>End activity</button></header><div class="activity-player-info"><p role="status" data-player-status></p><button type="button" data-player-issue>Not loading?</button></div><div class="activity-player-frame" data-player-frame></div><section class="activity-window-return" data-player-window hidden><h3>Return when you finish</h3><p data-player-window-message></p><div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-player-reopen>Open Activity Window</button><a class="platform-button platform-button-secondary" data-player-fallback target="_blank" rel="noopener noreferrer">Open in Browser Tab</a></div><p class="activity-window-origin" data-player-origin></p><p data-player-window-practice hidden>Practice preview: this outside website uses this browser\u2019s normal website account and settings.</p></section>`;
+  dialog.innerHTML = `<header class="activity-player-bar"><button type="button" data-player-back>\u2190 Back to activities</button><div class="activity-player-heading"><small data-player-kind>THINKamigBOB \xB7 Activity Player</small><h2 id="${titleId}"></h2></div><output data-player-timer hidden></output><button type="button" data-player-help>Help</button><button type="button" data-player-evidence>Evidence Vault</button><button type="button" data-player-expand aria-pressed="false">Expand</button><button type="button" class="activity-capture-button" data-player-capture>\u{1F4F7} Capture Evidence</button><button type="button" data-player-close>Finish Activity</button></header><div class="activity-player-info"><p role="status" data-player-status></p><button type="button" data-player-issue>Not loading?</button></div><div class="activity-player-frame" data-player-frame></div><section class="activity-window-return" data-player-window hidden><p data-player-window-message></p><div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-player-reopen>Open Activity Window</button><a class="platform-button platform-button-secondary" data-player-fallback target="_blank" rel="noopener noreferrer">Open in Browser Tab</a></div><p class="activity-window-origin" data-player-origin></p><p data-player-window-practice hidden>Practice preview: this outside website uses this browser\u2019s normal website account and settings.</p></section>`;
   const resume = document.createElement("button");
   resume.type = "button";
   resume.className = "platform-activity-resume";
@@ -239,7 +328,13 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     el("timer").hidden = !value;
     el("timer").textContent = value ? `Class timer: ${value}` : "";
   };
+  function cancelCapture() {
+    captureAbort?.abort();
+    captureAbort = null;
+    el("capture").disabled = false;
+  }
   function finish() {
+    cancelCapture();
     current2 = null;
     frame?.remove();
     frame = null;
@@ -252,6 +347,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   }
   function back() {
     if (!current2) return;
+    cancelCapture();
     if (current2.preview || current2.mode !== "embedded") {
       finish();
       return;
@@ -289,13 +385,15 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     el("issue").hidden = mode !== "embedded";
     el("window").hidden = mode === "embedded";
     el("frame").hidden = mode !== "embedded";
-    el("close").textContent = mode === "embedded" ? "End activity" : "Close launcher";
-    dialog.classList.toggle("is-window-launcher", mode !== "embedded");
+    el("close").textContent = "Finish Activity";
+    el("capture").hidden = !onScreenshot;
+    dialog.classList.toggle("is-window-launcher", mode === "window");
+    dialog.classList.toggle("is-tab-launcher", mode === "external");
     if (mode !== "embedded") {
       el("kind").textContent = mode === "window" ? "THINKamigBOB \xB7 Activity Window" : "THINKamigBOB \xB7 Browser Tab";
       el("status").textContent = "Outside website \xB7 " + new URL(url).hostname;
       el("origin").textContent = new URL(url).origin;
-      el("window-message").textContent = mode === "window" ? "Close the activity window when you finish. If it does not appear, try again or open it in a browser tab." : "Return here when you finish. If the tab does not appear, select Open in Browser Tab.";
+      el("window-message").textContent = mode === "window" ? "Before closing the outside window, capture your work here. If the window covers these controls, resize or move it. You can also take a Chromebook screenshot, click this toolbar, and press Ctrl+V." : "Return here before closing the activity if you want to capture your work.";
       el("fallback").setAttribute("href", url);
       el("window-practice").hidden = !(preview || practice);
       el("reopen").hidden = mode !== "window";
@@ -307,13 +405,13 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
       else window.open(url, "_blank", "noopener,noreferrer");
       return;
     }
-    el("status").textContent = preview ? "Try playing the activity here. Some sites block embedding; the preview cannot guarantee compatibility." : "Your activity stays here. Return to your dashboard whenever you need.";
+    el("status").textContent = preview ? "Try playing the activity here. Some sites block embedding; the preview cannot guarantee compatibility." : "Capture your work before finishing, or return to your activities.";
     frame = document.createElement("iframe");
     frame.title = current2.title;
     if (practice && "credentialless" in frame) frame.credentialless = true;
     frame.setAttribute("sandbox", practice && !("credentialless" in frame) ? "allow-scripts allow-forms" : activitySandbox(url, location.href));
     frame.referrerPolicy = "no-referrer";
-    frame.setAttribute("allow", "fullscreen; camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'");
+    frame.setAttribute("allow", "fullscreen; camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; display-capture 'none'");
     frame.src = url;
     el("frame").replaceChildren(frame);
     updateTimer();
@@ -322,9 +420,61 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     dialog.showModal();
     el("back").focus();
   }
+  function captureAllowed(active) {
+    if (!active || active.preview || !onScreenshot) {
+      el("status").textContent = "Use Preview Student View to practice saving evidence.";
+      return false;
+    }
+    validate();
+    if (current2 !== active) return false;
+    if (!canCaptureEvidence?.()) {
+      el("status").textContent = "Open Evidence Vault to finish unsaved work or complete the required Captain\u2019s Log first.";
+      return false;
+    }
+    return true;
+  }
+  function reviewScreenshot(file, active) {
+    if (!captureAllowed(active)) return;
+    if (!onScreenshot(file)) {
+      el("status").textContent = "Couldn\u2019t prepare evidence. Open Evidence Vault or ask your teacher.";
+      return;
+    }
+    back();
+    onEvidence?.();
+  }
+  async function captureEvidence() {
+    const active = current2;
+    if (captureAbort || !captureAllowed(active)) return;
+    const operation = new AbortController();
+    captureAbort = operation;
+    el("capture").disabled = true;
+    el("status").textContent = active.mode === "embedded" ? "Choose this activity\u2019s Chrome tab. Only the selected tab will be captured." : "Choose the activity window or tab, not your entire screen.";
+    try {
+      const file = await takeScreenshot({ mode: active.mode, title: active.title, signal: operation.signal });
+      if (current2 !== active || operation.signal.aborted) return;
+      reviewScreenshot(file, active);
+    } catch {
+      if (current2 !== active || operation.signal.aborted) return;
+      el("status").textContent = "No screenshot taken. Try again, or use the Chromebook screenshot key, click this toolbar, and press Ctrl+V.";
+    } finally {
+      if (captureAbort === operation) {
+        captureAbort = null;
+        el("capture").disabled = false;
+      }
+    }
+  }
+  el("capture").onclick = captureEvidence;
+  dialog.addEventListener("paste", (event) => {
+    const image = [...event.clipboardData?.files || []].find((file) => file.type.startsWith("image/")) || [...event.clipboardData?.items || []].find((item) => item.kind === "file" && item.type.startsWith("image/"))?.getAsFile();
+    if (!image || !current2 || captureAbort || !onScreenshot) return;
+    event.preventDefault();
+    event.stopPropagation();
+    reviewScreenshot(image, current2);
+  }, { signal: controller.signal });
   el("back").onclick = back;
   el("close").onclick = () => {
-    if (current2?.preview || current2?.mode !== "embedded" || window.confirm("End activity? Unsaved website work may be lost.")) finish();
+    if (!current2) return;
+    if (current2.preview || window.confirm(current2.mode === "embedded" ? "Finish activity? Save any evidence you need before leaving." : "Finish in THINKamigBOB? Capture evidence first if needed, then close the outside window.")) finish();
   };
   el("reopen").onclick = () => {
     if (current2?.mode === "window") {
@@ -392,6 +542,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   const observer = new MutationObserver(validate);
   observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-disabled", "class", "hidden", "disabled", "data-activity-url", "data-activity-mode"] });
   window.addEventListener("hashchange", validate, { signal: controller.signal });
+  window.addEventListener("pagehide", cancelCapture, { signal: controller.signal });
   function dispose() {
     finish();
     observer.disconnect();
@@ -2722,6 +2873,12 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
       stage(image, types.SCREENSHOT);
     }
   }, { signal: events.signal });
+  cleanup.canStageScreenshot = () => checkTime() && region.isConnected && !region.matches('[aria-disabled="true"]') && !demo.draft;
+  cleanup.stageScreenshot = (file) => {
+    if (!cleanup.canStageScreenshot() || !file?.type?.startsWith("image/")) return false;
+    stage(file, types.SCREENSHOT);
+    return true;
+  };
   render2();
   return cleanup;
 }
@@ -9355,6 +9512,8 @@ function showTodaysStudentPreview() {
       practice: true,
       getContext: () => dialog.open && session.read().teacherId === teacherId && timer.check() ? { role: "student", key: JSON.stringify(["practice", teacherId, classroom.id]) } : null,
       getTimer: () => clock.textContent,
+      canCaptureEvidence: () => Boolean(unmount?.canStageScreenshot?.() && page.querySelector('.platform-student-quest-map a[href="about:srcdoc#evidence-connections-title"]')),
+      onScreenshot: (file) => unmount?.stageScreenshot?.(file) === true,
       onEvidence: () => {
         const link = page.querySelector('.platform-student-quest-map a[href="about:srcdoc#evidence-connections-title"]');
         if (link) unmountCastle?.showTool(link.dataset.missionStop);
@@ -22364,6 +22523,12 @@ var activityPlayer = installActivityPlayer({
   getTimer: () => {
     const panel2 = root.querySelector("[data-student-pomodoro-status]:not([hidden])");
     return panel2?.querySelector("[data-student-pomodoro-time]")?.textContent;
+  },
+  canCaptureEvidence: () => !evidenceSaving && !evidenceDraft && Boolean(root.querySelector('[data-evidence-foundation]:not([aria-disabled="true"])') && root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]')),
+  onScreenshot: (file) => {
+    if (evidenceSaving || evidenceDraft || !root.querySelector('[data-evidence-foundation]:not([aria-disabled="true"])') || !root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]')) return false;
+    stageEvidenceFile(file, EVIDENCE_TYPES.SCREENSHOT);
+    return true;
   },
   onEvidence: () => {
     const link = root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]');
