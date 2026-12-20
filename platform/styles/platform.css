@@ -5060,4 +5060,17 @@ button[data-activity-launch].platform-school-start-launch-link { text-align:inhe
 .activity-window-return .platform-actions { justify-content:center; flex-wrap:wrap; }
 .activity-window-origin { overflow-wrap:anywhere; color:#34566a; font-size:.9rem; }
 
-.platform-activity-player.is-window-launcher { width:min(94vw,680px); height:min(86dvh,530px); border-radius:16px; }
+/* The parent stays visible at the bottom when Chrome honors popup geometry.
+   Browser chrome and outside-window placement remain under Chrome's control. */
+.platform-activity-player.is-tab-launcher { width:min(94vw,680px); height:min(86dvh,530px); border-radius:16px; }
+.platform-activity-player.is-window-launcher { position:fixed; inset:auto 0 8px; margin:0 auto; width:min(98vw,1420px); height:auto; max-height:min(42dvh,270px); border-radius:12px; overflow:auto; }
+.platform-activity-player.is-window-launcher::backdrop { background:#071c3133; }
+.platform-activity-player.is-window-launcher .activity-player-bar { padding:7px 12px; }
+.platform-activity-player.is-window-launcher .activity-window-return:not([hidden]) { flex:0 0 auto; padding:6px 12px; gap:6px; flex-direction:row; flex-wrap:wrap; justify-content:space-between; text-align:left; }
+.platform-activity-player.is-window-launcher .activity-window-return p { flex:1 1 260px; font-size:.86rem; max-width:none; }
+.platform-activity-player.is-window-launcher .activity-window-return .platform-actions { gap:6px; }
+.platform-activity-player.is-window-launcher .activity-window-return .activity-window-origin { flex:0 1 auto; }
+.platform-activity-player.is-window-launcher .activity-player-info { padding:4px 12px; }
+.activity-player-bar .activity-capture-button { background:#ffd064; color:#102f45; border:2px solid #fff0bf; min-height:44px; }
+.activity-player-bar .activity-capture-button:disabled { opacity:.6; cursor:wait; }
+@media(max-width:650px) { .platform-activity-player.is-window-launcher { max-height:48dvh; } }
