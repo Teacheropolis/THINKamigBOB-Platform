@@ -3712,6 +3712,14 @@ function classroomStudentPreviewMarkup() {
         </div>
         <div class="platform-actions" data-castle-fallback hidden></div>
       </div>
+      <div class="platform-castle-practice-home" data-castle-static-home hidden>
+        <div class="platform-castle-practice-art">
+          <img class="platform-castle-practice-background" src="https://bobiscool.thinkamigbob.com/layers/castle-base.webp" alt="">
+          <strong class="platform-castle-practice-wordmark">bobiscool</strong>
+          <img class="platform-castle-practice-emblem" src="./assets/images/characters/preview-bob-emblem.svg" alt="Bob’s gold emblem">
+          <h2>THINKamigBOB</h2>
+        </div>
+      </div>
       <iframe title="Bobiscool practice student" data-preview-castle hidden credentialless sandbox="allow-scripts allow-same-origin" referrerpolicy="origin"></iframe>
       <iframe title="Interactive student dashboard demo" data-preview-demo sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
     </dialog>`;
@@ -3848,7 +3856,7 @@ function showTodaysStudentPreview() {
       isActive: timer.check,
     });
     mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices });
-    unmountCastle = mountStudentCastlePreview(dialog, frame, page, timer.check);
+    unmountCastle = mountStudentCastlePreview(dialog, frame, page, timer.check, () => unmount?.pauseCamera?.());
     installSidePathNavigation(page);
     // The demo demonstrates form interactions without submitting to the platform.
     page.addEventListener("submit", (event) => {
@@ -6765,7 +6773,7 @@ async function openEvidenceCamera() {
     retry.disabled = false;
     status.textContent = error.name === "NotAllowedError"
       ? "Camera access is blocked. Allow the camera in your browser’s site settings, then try again or choose a file."
-      : "The camera couldn’t start. Open it again or choose a file.";
+      : "No visible camera picture. Check your camera or try another browser, then open it again or choose a file.";
   }
 }
 
