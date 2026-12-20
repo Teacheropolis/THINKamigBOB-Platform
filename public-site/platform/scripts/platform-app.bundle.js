@@ -268,6 +268,142 @@ function mountHub(root2, state, identity, leave) {
   document.body.append(view);
   show("");
 }
+function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
+  const previewFrame = dialog.querySelector("[data-preview-castle]");
+  const toolbar = dialog.querySelector("[data-preview-castle-toolbar]");
+  const status2 = toolbar.querySelector("[data-castle-status]");
+  const fallback = toolbar.querySelector("[data-castle-fallback]");
+  const dashboard = page.querySelector("[data-demo-student-dashboard]");
+  const entry = page.querySelector("[data-demo-student-entry]");
+  const control = new AbortController(), { signal } = control;
+  let ready = false, home2 = true, failed = false, timeout;
+  const send = (data) => previewFrame.contentWindow?.postMessage(data, castle);
+  const tasks = /* @__PURE__ */ new Map();
+  for (const el of dashboard.querySelectorAll(".platform-student-quest-map a[data-mission-stop]")) {
+    const id = el.dataset.missionStop;
+    const target = page.getElementById(el.getAttribute("href").split("#").at(-1));
+    if (target) tasks.set(id, { label: el.querySelector("strong").textContent, locked: el.dataset.promptLocked === "true", target });
+  }
+  const lookbook = dashboard.querySelector(".platform-student-later");
+  if (lookbook) {
+    lookbook.querySelector("summary").textContent = "My Lookbook";
+    tasks.set("lookbook", { label: "My Lookbook", target: lookbook });
+  }
+  const backup = dashboard.querySelector("[data-student-backup]");
+  if (backup) tasks.set("backup", { label: "Backup activity", target: backup });
+  tasks.set("more", { label: "More tools" });
+  const taskList = [...tasks].map(([id, task]) => ({ id, locked: !!task.locked }));
+  function resetTool() {
+    page.documentElement.removeAttribute("data-preview-tool");
+    dashboard.querySelectorAll(".preview-tool-hidden,.preview-tool-focus").forEach((el) => el.classList.remove("preview-tool-hidden", "preview-tool-focus"));
+  }
+  function showHome() {
+    if (!isActive()) return;
+    home2 = true;
+    resetTool();
+    entry.hidden = true;
+    dashboard.hidden = false;
+    demoFrame.hidden = true;
+    previewFrame.hidden = !supportsSafeFrame;
+    status2.textContent = ready ? "Sample Student \xB7 Practice only" : !supportsSafeFrame ? "Interactive castle preview is unavailable in this browser. Practice the tools below." : failed ? "The castle has not connected. You can still practice the student tools below." : "Opening Bobiscool\u2026";
+    fallback.hidden = ready || !failed && supportsSafeFrame;
+  }
+  function showTool(id) {
+    if (!isActive() || !tasks.has(id)) return;
+    const task = tasks.get(id);
+    home2 = false;
+    resetTool();
+    entry.hidden = true;
+    dashboard.hidden = false;
+    demoFrame.hidden = false;
+    previewFrame.hidden = true;
+    page.documentElement.setAttribute("data-preview-tool", "");
+    for (const node of dashboard.querySelectorAll(".platform-student-home > *")) {
+      const focus = task.target ? node.contains(task.target) : node.matches("[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]");
+      if (!node.matches("dialog,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]"))
+        node.classList.toggle("preview-tool-hidden", !focus);
+      node.classList.toggle("preview-tool-focus", focus);
+    }
+    if (task.target?.tagName === "DETAILS") task.target.open = true;
+    status2.textContent = task.label + " \xB7 Practice only";
+    fallback.hidden = true;
+    demoFrame.contentWindow.scrollTo(0, 0);
+  }
+  function showEntry2() {
+    if (!isActive()) return;
+    home2 = false;
+    resetTool();
+    previewFrame.hidden = true;
+    demoFrame.hidden = false;
+    page.querySelector('[data-action="demo-first-sign-in"]').click();
+    status2.textContent = "Practice sign-in \xB7 Sample Student only";
+    fallback.hidden = true;
+  }
+  const supportsSafeFrame = "credentialless" in previewFrame;
+  fallback.replaceChildren(...[...tasks].map(([id, task]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "platform-button platform-button-secondary";
+    button.textContent = task.label;
+    button.addEventListener("click", () => showTool(id), { signal });
+    return button;
+  }));
+  const observe = new MutationObserver(() => {
+    if (entry.hidden && !dashboard.hidden && !home2 && !page.documentElement.hasAttribute("data-preview-tool")) showHome();
+  });
+  observe.observe(entry, { attributes: true, attributeFilter: ["hidden"] });
+  toolbar.querySelector("[data-castle-home]").addEventListener("click", showHome, { signal });
+  toolbar.querySelector("[data-castle-practice]").addEventListener("click", showEntry2, { signal });
+  page.addEventListener("click", (event) => {
+    const action = event.target.closest("button[data-action]")?.dataset.action;
+    if (action === "demo-return-dashboard") showHome();
+    if (action === "start-due-captains-log") showTool("captains-log");
+  }, { signal });
+  window.addEventListener("message", (event) => {
+    if (!isActive() || event.origin !== castle || event.source !== previewFrame.contentWindow) return;
+    const data = event.data;
+    if (data?.type === "hub:ready") {
+      ready = true;
+      clearTimeout(timeout);
+      send({ type: "thinkamigbob:ready" });
+      send({ type: "thinkamigbob:profile", bobName: "Sample Bob" });
+      send({ type: "hub:tasks", tasks: taskList });
+      if (home2) {
+        fallback.hidden = true;
+        status2.textContent = "Sample Student \xB7 Practice only";
+      }
+    } else if (ready && home2 && data?.type === "hub:open") {
+      if (data.task === "exit") showEntry2();
+      else if (typeof data.task === "string") showTool(data.task);
+    } else if (ready && data?.kind === "bob-note") {
+      send({ kind: "bob-result", key: data.key, result: { error: "Messages are disabled in this practice preview." } });
+    } else if (ready && data?.type === "thinkamigbob:save") {
+      send({ type: "thinkamigbob:saveResult", request: data.request, message: "Outfit saving is disabled in this practice preview." });
+    }
+  }, { signal });
+  toolbar.hidden = false;
+  showHome();
+  if (supportsSafeFrame) {
+    previewFrame.src = castle + "/?classroom=1&preview=1";
+    timeout = setTimeout(() => {
+      failed = !ready;
+      if (failed && home2 && isActive()) {
+        status2.textContent = "The castle has not connected. You can still practice the student tools below.";
+        fallback.hidden = false;
+      }
+    }, 6500);
+  }
+  return () => {
+    control.abort();
+    observe.disconnect();
+    clearTimeout(timeout);
+    previewFrame.hidden = true;
+    previewFrame.removeAttribute("src");
+    toolbar.hidden = true;
+    fallback.replaceChildren();
+    resetTool();
+  };
+}
 
 // platform/scripts/bob-inbox.mjs
 var bob = "https://bobiscool.thinkamigbob.com";
@@ -8678,7 +8814,17 @@ function classroomStudentPreviewMarkup() {
       <div data-preview-ended hidden>
         <button type="button" class="platform-button platform-button-primary">Start preview again</button>
       </div>
-      <iframe title="Interactive student dashboard demo" sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
+      <style>.platform-todays-student-preview [data-preview-castle-toolbar][hidden], .platform-todays-student-preview [data-castle-fallback][hidden] {display:none!important}</style>
+      <div data-preview-castle-toolbar hidden style="padding: .55rem 1rem; background: #f9f0d8;">
+        <div class="platform-actions">
+          <button type="button" class="platform-button platform-button-primary" data-castle-home>Back to Bobiscool</button>
+          <button type="button" class="platform-button platform-button-secondary" data-castle-practice>Practice First Sign-In</button>
+          <strong data-castle-status role="status"></strong>
+        </div>
+        <div class="platform-actions" data-castle-fallback hidden></div>
+      </div>
+      <iframe title="Bobiscool practice student" data-preview-castle hidden credentialless sandbox="allow-scripts allow-same-origin" referrerpolicy="origin"></iframe>
+      <iframe title="Interactive student dashboard demo" data-preview-demo sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
     </dialog>`;
 }
 var clearStudentDashboardDemo;
@@ -8751,7 +8897,7 @@ function showTodaysStudentPreview() {
     </div>
   </div>`;
   const styles = [...document.querySelectorAll('link[rel="stylesheet"]')].map((link) => `<link rel="stylesheet" href="${escapeHtml2(link.href)}">`).join("");
-  const frame = dialog.querySelector("iframe");
+  const frame = dialog.querySelector("[data-preview-demo]");
   clearStudentDashboardDemo?.();
   const form = dialog.querySelector(".preview-duration");
   const input = form.elements.minutes;
@@ -8761,11 +8907,14 @@ function showTodaysStudentPreview() {
   const abort = new AbortController();
   const options = { signal: abort.signal };
   let unmount;
+  let unmountCastle;
   let minutes = readMinutes(teacherId, classroom.id);
   let changed = false;
   input.value = minutes;
   notice.textContent = "";
   function discardWork() {
+    unmountCastle?.();
+    unmountCastle = null;
     unmount?.();
     unmount = null;
     frame.removeAttribute("srcdoc");
@@ -8819,6 +8968,7 @@ function showTodaysStudentPreview() {
       isActive: timer.check
     });
     mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices });
+    unmountCastle = mountStudentCastlePreview(dialog, frame, page, timer.check);
     installSidePathNavigation(page);
     page.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -8856,11 +9006,16 @@ function showTodaysStudentPreview() {
   }, { signal: abort.signal });
   const initialPage = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="script-src 'none'; form-action 'none'">
-    <meta name="viewport" content="width=device-width,initial-scale=1"><title>Student dashboard preview</title>${styles}</head>
+    <meta name="viewport" content="width=device-width,initial-scale=1"><title>Student dashboard preview</title>${styles}
+    <style>
+      html[data-preview-tool] :is(.platform-page-heading,.platform-header,.platform-student-quest-map,.platform-student-trail-arrow,.platform-footer,.platform-student-demo-navigation) {display:none!important}
+      .preview-tool-hidden {display:none!important}
+      .preview-tool-focus {width:100%!important;max-width:1080px!important;margin:0 auto!important;grid-column:1/-1!important}
+    </style></head>
     <body class="platform-app"><div class="platform-root">
       <div class="platform-actions platform-student-demo-navigation">
         <button type="button" data-action="demo-first-sign-in">Practice First Sign-In</button>
-        <button type="button" data-action="demo-return-dashboard">Show Student Dashboard</button>
+        <button type="button" data-action="demo-return-dashboard">Return to Bobiscool</button>
       </div>
       ${demoEntry}<div data-demo-student-dashboard>${preview.innerHTML}</div>
     </div></body></html>`;
