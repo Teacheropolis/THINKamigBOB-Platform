@@ -13,7 +13,7 @@ import { importWhiteboardPdf } from "./whiteboard-pdf-import.mjs";
 import { closeGoogleAssignmentPreview, openGoogleAssignmentPreview } from "./google-assignment-previews.mjs";
 import { driveAssignmentPasteText, matchDriveAssignmentPaste, matchGoogleAssignmentImport } from "./google-assignment-import.mjs";
 import { demoClassCode, demoStudentCode, demoStudentName, mountStudentSignInDemo, updateStudentEntryMode } from "./student-signin-demo.mjs";
-import { mountStudentEvidenceDemo } from "./student-evidence-demo.mjs";
+import { mountStudentEvidenceDemo, startCameraPreview, captureCameraPhoto, cameraFrameReady } from "./student-evidence-demo.mjs";
 import { STUDENT_RECOVERY_QUESTIONS, validRecoveryAnswers } from "./student-recovery.mjs";
 import { CLASSROOM_TOOLS, PINNABLE_CLASSROOM_TOOLS, normalizeClassroomTools, resolveClassroomTools } from "./classroom-tools.mjs";
 import {
@@ -2427,7 +2427,8 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
           <p>${draft.type === EVIDENCE_TYPES.LINK ? "Use the link to your saved Docs, Sheets, Drawings, Canva, Pixilart, Piskel, or other project. " : ""}${demo ? "Files created in Google stay in Google Drive." : "Give your teacher access in the project’s sharing settings before saving the link."}</p>
         </div>` : `<label for="evidence-reflection">What did you try, notice, or change?</label><textarea id="evidence-reflection" data-evidence-reflection maxlength="600" rows="4">${escapeHtml(draft.detail || "")}</textarea>`}
         ${isCameraEvidence(draft.type) && !draft.hasSelection ? `<div data-evidence-camera>
-          <video data-evidence-camera-preview autoplay muted playsinline hidden aria-label="Live camera preview"></video>
+          <video data-evidence-camera-preview${draft.type === EVIDENCE_TYPES.PHOTO ? ' class="platform-photo-camera-source" aria-hidden="true" tabindex="-1"' : ' aria-label="Live video preview"'} autoplay muted playsinline disablepictureinpicture disableremoteplayback hidden></video>
+          ${draft.type === EVIDENCE_TYPES.PHOTO ? '<canvas data-evidence-photo-viewfinder role="img" aria-label="Live photo viewfinder" hidden></canvas>' : ''}
           <p data-evidence-camera-status role="status"></p>
           <button type="button" data-action="evidence-camera-capture" hidden>${draft.type === EVIDENCE_TYPES.PHOTO ? "Take Photo" : "Start Recording"}</button>
           <button type="button" data-action="evidence-camera-open">Open Camera</button>
@@ -6675,6 +6676,7 @@ function releaseEvidenceCamera() {
   evidenceCamera = null;
   if (!camera) return;
   clearTimeout(camera.timer);
+  camera.stopPreview?.();
   if (camera.recorder?.state === "recording") camera.recorder.stop();
   camera.stream?.getTracks().forEach((track) => track.stop());
 }
@@ -6745,10 +6747,10 @@ async function openEvidenceCamera() {
       return;
     }
     camera.stream = stream;
-    video.srcObject = stream;
-    video.hidden = false;
-    await video.play();
-    if (evidenceCamera !== camera) return;
+    const stop = await startCameraPreview(video, panel.querySelector("[data-evidence-photo-viewfinder]"), stream,
+      () => evidenceCamera === camera && panel.isConnected && !panel.closest('[aria-disabled="true"]'));
+    if (evidenceCamera !== camera) { stop(); return; }
+    camera.stopPreview = stop;
     status.textContent = recording
       ? stream.getAudioTracks().length ? "Record up to 30 seconds." : "Microphone unavailable. You can record up to 30 seconds without sound."
       : "Camera ready. Select Take Photo.";
@@ -6767,18 +6769,25 @@ async function openEvidenceCamera() {
   }
 }
 
-function captureEvidenceMedia() {
+async function captureEvidenceMedia() {
   const camera = evidenceCamera;
-  if (!camera?.stream || !camera.video.videoWidth) return;
+  if (!camera?.stream) return;
   const { video, draft, capture, status, retry } = camera;
+  if (!cameraFrameReady(video)) {
+    status.textContent = "Wait for the live picture, then try again.";
+    return;
+  }
   if (draft.type === EVIDENCE_TYPES.PHOTO) {
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext("2d").drawImage(video, 0, 0);
-    canvas.toBlob((blob) => {
-      if (evidenceCamera === camera && blob) stageEvidenceFile(new File([blob], `Photo-${Date.now()}.jpg`, { type: "image/jpeg" }), draft.type);
-    }, "image/jpeg", 0.9);
+    if (capture.disabled) return;
+    capture.disabled = true;
+    try {
+      const blob = await captureCameraPhoto(video, document);
+      if (evidenceCamera === camera) stageEvidenceFile(new File([blob], `Photo-${Date.now()}.jpg`, { type: "image/jpeg" }), draft.type);
+    } catch {
+      if (evidenceCamera === camera) status.textContent = "No photo was captured. Try Take Photo again or choose a file.";
+    } finally {
+      if (evidenceCamera === camera) capture.disabled = false;
+    }
     return;
   }
 
