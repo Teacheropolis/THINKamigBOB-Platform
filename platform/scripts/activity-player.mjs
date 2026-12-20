@@ -33,18 +33,86 @@ export function activitySandbox(url, base) {
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 
-export function activityLaunchMarkup(resource, label, { className = "platform-button platform-button-secondary", html = null } = {}) {
+export function activityLaunchMarkup(resource, label, { className = "platform-button platform-button-secondary", html = null, home = true } = {}) {
   const mode = launchModeFor(resource);
   const url = activityUrl(resource.url, window.location.href, mode);
   const content = html ?? esc(label);
   if (!url) return '<span class="platform-activity-unavailable">This link is unavailable. Ask your teacher.</span>';
   if (mode === "external") return `<a class="${esc(className)}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${content}</a>`;
-  return `<button type="button" class="${esc(className)}" data-activity-launch data-activity-url="${esc(url)}" data-activity-title="${esc(resource.title || label)}">${content}</button>`;
+  return `<button type="button" class="${esc(className)}" data-activity-launch${home ? " data-home-activity" : ""} data-activity-url="${esc(url)}" data-activity-title="${esc(resource.title || label)}">${content}</button>`;
 }
 
 export function launchModeOptions(resource = {}) {
   const mode = launchModeFor(resource);
   return `<option value="embedded"${mode === "embedded" ? " selected" : ""}>Play inside THINKamigBOB</option><option value="external"${mode === "external" ? " selected" : ""}>Open in a separate tab</option>`;
+}
+
+// Home shortcuts are derived from the same released, gated launch controls as
+// the workshop. They never request a URL or accept one from the castle iframe.
+export function isAvailableActivity(button) {
+  return Boolean(button && !button.disabled &&
+    !button.closest('[aria-disabled="true"],.is-captains-log-locked,[hidden]'));
+}
+
+export function homeActivityEntries(root) {
+  const entries = new Map();
+  for (const source of root.querySelectorAll("[data-activity-launch][data-home-activity]")) {
+    if (!isAvailableActivity(source)) continue;
+    const url = activityUrl(source.dataset.activityUrl, location.href);
+    if (!url) continue;
+    const title = source.dataset.activityTitle || "Website activity";
+    const key = JSON.stringify([url, title]);
+    if (!entries.has(key)) entries.set(key, {key, title, source});
+  }
+  return [...entries.values()];
+}
+
+export function installHomeActivityDock({root, mount, launch}) {
+  const dock = document.createElement("section");
+  dock.className = "platform-home-activity-dock";
+  dock.setAttribute("aria-label", "Website activities");
+  const label = document.createElement("strong");
+  label.textContent = "Website Activities";
+  const list = document.createElement("div");
+  list.className = "platform-home-activity-list";
+  dock.append(label, list);
+  mount.append(dock);
+  const controller = new AbortController();
+  let signature;
+  function refresh() {
+    const entries = homeActivityEntries(root);
+    const next = JSON.stringify(entries.map(({key}) => key));
+    if (signature === next) return;
+    signature = next;
+    if (!entries.length) {
+      const empty = document.createElement("span");
+      empty.textContent = "No website activities available right now.";
+      list.replaceChildren(empty);
+      return;
+    }
+    list.replaceChildren(...entries.map(({key, title}) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "▶ " + title;
+      button.title = title;
+      button.addEventListener("click", () => {
+        // Resolve against the current DOM, never a stale assignment after polling.
+        const latest = homeActivityEntries(root).find(entry => entry.key === key);
+        if (latest) launch(latest.source, button);
+        else refresh();
+      }, {signal:controller.signal});
+      return button;
+    }));
+  }
+  const observer = new MutationObserver(refresh);
+  observer.observe(root, {subtree:true, childList:true, attributes:true,
+    attributeFilter:["hidden","disabled","aria-disabled","class","data-activity-url","data-activity-title","data-home-activity"]});
+  refresh();
+  return {
+    show(visible) { dock.hidden = !visible; },
+    refresh,
+    dispose() { observer.disconnect(); controller.abort(); dock.remove(); },
+  };
 }
 
 export function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer, mount = document.body, practice = false }) {
@@ -127,7 +195,7 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     const button = event.target.closest("[data-activity-launch],[data-activity-preview]");
     if (!button || button.disabled) return;
     const preview = button.hasAttribute("data-activity-preview");
-    if (!preview && button.closest('[aria-disabled="true"], .is-captains-log-locked, [hidden]')) return;
+    if (!preview && !isAvailableActivity(button)) return;
     event.preventDefault(); event.stopPropagation();
     if (preview) {
       const fields = button.closest(".platform-direction-resource-row") || button.closest("form");
@@ -143,7 +211,7 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     // must not leave behind a playable iframe.
     if (context?.key !== current.key || context?.role !== (current.preview ? "teacher" : "student") ||
         (!current.preview && !Array.from(root.querySelectorAll("[data-activity-launch]")).some(button =>
-          button.dataset.activityUrl === current.url && !button.closest('[aria-disabled="true"],.is-captains-log-locked')))) finish();
+          button.dataset.activityUrl === current.url && isAvailableActivity(button)))) finish();
   };
   const observer = new MutationObserver(validate);
   observer.observe(root, {subtree:true,childList:true,attributes:true,attributeFilter:["aria-disabled","class","hidden"]});
@@ -152,5 +220,12 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     finish(); observer.disconnect(); controller.abort();
     dialog.remove(); resume.remove();
   }
-  return {finish, validate, dispose};
+  // Home controls live outside the (often inert) student dashboard, but
+  // authorization comes exclusively from its actual assigned launch button.
+  function launchAssigned(source, homeButton) {
+    if (!root.contains(source) || !source.matches("[data-activity-launch][data-home-activity]") ||
+        !isAvailableActivity(source)) return;
+    open({url:source.dataset.activityUrl,title:source.dataset.activityTitle}, false, homeButton);
+  }
+  return {finish, validate, dispose, launchAssigned};
 }

@@ -18,13 +18,15 @@ matching header-source fix. Publish to a preview deployment, not main.
    Today's Resources supports the same mode controls and existing assignment
    groups but remains the existing browser-local sharing workflow. Do not
    confuse that with authenticated cross-device release.
-5. In student view, open the released activity from Inventor's Workshop.
+5. From the Bobiscool student home, select the assigned website directly in the **Website Activities** bar above the castle. There is no need to open Inventor's Workshop. The same bar is available in Preview Student View. A sample Builder activity is offered only in the fictional teacher preview when no embedded assignment is available.
    Catalog side-path activity tools and the four curated Auxiliary Machines
    use the Activity Player. Existing Google file assignment and directions
    viewing workflows are retained; the mode does not override dedicated
    image, Slides, YouTube, or Google assignment renderers.
 
 ## Student workflow
+
+The home bar derives its shortcuts from the already-authorized student assignment controls, honors hidden and locked assignments, and synchronizes when assignments change. The external castle does not receive URLs, student data, or new messaging permissions from this bar.
 
 - Back to activities closes the modal without destroying the active iframe.
 - Resume returns to the same iframe; End activity removes it.

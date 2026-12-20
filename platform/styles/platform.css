@@ -5037,3 +5037,15 @@ label.entry-option input[type="checkbox"] { width: 1.25rem; height: 1.25rem; min
 .platform-activity-resume[hidden],.platform-activity-player [hidden] { display:none!important; }
 button[data-activity-launch].platform-school-start-launch-link { text-align:inherit; font:inherit; cursor:pointer; }
 @media(max-width:650px) { .platform-activity-player { width:100vw; height:100dvh; border-radius:0; } .activity-player-bar { gap:6px; padding:8px; } .activity-player-bar button { padding:8px; font-size:.75rem; } .activity-player-heading { flex:1 1 110px; } }
+
+/* Bobiscool classroom home: teacher assignments sit above, not on top of,
+   the independent castle screen, and remain accessible on small Chromebooks. */
+.platform-home-activity-dock { display:flex; align-items:center; gap:12px; flex-shrink:0; padding:9px 14px; color:#fff2d3; background:#102f45; border-bottom:3px solid #bc8a40; box-sizing:border-box; min-width:0; font:700 15px system-ui,sans-serif; }
+.platform-home-activity-dock[hidden] { display:none!important; }
+.platform-home-activity-dock>strong { flex-shrink:0; color:#ffdf95; font-size:16px; }
+.platform-home-activity-list { display:flex; gap:8px; align-items:center; overflow-x:auto; min-width:0; flex:1; padding:2px 0; }
+.platform-home-activity-list>button { flex:0 0 auto; max-width:min(260px,60vw); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font:inherit; color:#102f45; background:#ffdc74; border:1px solid #d0a359; border-radius:12px; padding:9px 15px; cursor:pointer; }
+.platform-home-activity-list>button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+.platform-home-activity-list>span { font-weight:500; color:#fff2d3; }
+[data-preview-castle-toolbar]>.platform-home-activity-dock { margin-top:8px; border-radius:8px; }
+@media(max-width:520px) { .platform-home-activity-dock { flex-wrap:wrap; gap:5px; padding:7px 10px; } .platform-home-activity-list { flex-basis:100%; } }

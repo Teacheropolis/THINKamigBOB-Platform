@@ -1760,7 +1760,7 @@ function directionResourceMarkup(resource, title, student = false) {
   }
   const fallbackLabels = { pdf: "PDF", youtube: "video", builder: "Builder", "mission-activity": "mission activity", "side-path": "Side Path", webpage: "webpage" };
   const label = "Open " + (resource.title || fallbackLabels[resource.mediaType] || "resource");
-  return student ? activityLaunchMarkup(resource, label) : `<button type="button" data-activity-preview data-activity-url="${escapeHtml(resource.url)}" data-activity-title="${escapeHtml(resource.title || title)}">Preview activity</button>`;
+  return student ? activityLaunchMarkup(resource, label, {home:["webpage","builder","mission-activity","side-path"].includes(resource.mediaType)}) : `<button type="button" data-activity-preview data-activity-url="${escapeHtml(resource.url)}" data-activity-title="${escapeHtml(resource.title || title)}">Preview activity</button>`;
 }
 function directionMediaMarkup(card, student = false) {
   const resources = card.resources?.length ? card.resources : card.url && card.mediaType !== "none" ? [{ mediaType: card.mediaType, url: card.url }] : [];
@@ -3708,6 +3708,14 @@ function showTodaysStudentPreview() {
       (button.type === "submit" && button.closest('[data-form="weekly-reflection"], [data-form="save-student-recovery"]'));
     if (!supported) button.disabled = true;
   });
+  if (teacherId === "teacher-preview-1" &&
+      !Array.from(preview.content.querySelectorAll("[data-home-activity]")).some(button => !button.disabled && !button.closest("[hidden]"))) {
+    const sample = document.createElement("section");
+    sample.className = "platform-student-zone";
+    sample.innerHTML = `<h2>Practice example</h2>${activityLaunchMarkup(
+      {url:"https://builder.thinkamigbob.com/",title:"Sample: STEM Builder"}, "Try sample: STEM Builder")}`;
+    preview.content.querySelector(".platform-student-home").append(sample);
+  }
   const sampleRoster = studentSignInRosterMarkup({
     name: classroom.displayName, pictureLoginEnabled: true, pictureRequired: false,
     students: [{ id: state.studentId, name: demoStudentName }],
@@ -3796,7 +3804,6 @@ function showTodaysStudentPreview() {
       isActive: timer.check,
     });
     mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices });
-    unmountCastle = mountStudentCastlePreview(dialog, frame, page, timer.check);
     // The static, script-free student preview can launch only its rendered
     // activities. Mount the actual player in the parent dialogue, outside the
     // preview iframe, and keep it scoped to this preview's lifetime.
@@ -3815,6 +3822,8 @@ function showTodaysStudentPreview() {
       },
       onHelp: () => window.alert("Practice mode: ask your teacher for help. No message is sent from this preview."),
     });
+    unmountCastle = mountStudentCastlePreview(dialog, frame, page, timer.check,
+      (source, button) => practiceActivityPlayer?.launchAssigned(source, button));
     installSidePathNavigation(page);
     // The demo demonstrates form interactions without submitting to the platform.
     page.addEventListener("submit", (event) => {
@@ -12892,7 +12901,7 @@ function render() {
     if(evidenceCamera?.recorder?.state==='recording'){window.alert('Finish your recording before returning to Bobiscool.');return false}
     releaseEvidenceCamera();
     return true;
-  });
+  }, (source, button) => activityPlayer.launchAssigned(source, button));
   if (allowedRoute === ROUTES.STUDENT_ENTRY && productionIdentityConfig.studentEnabled) showEntry(root);
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
     mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, () => setTeacherStudentWorkView("google"), offerActivitySharing);
@@ -14489,7 +14498,7 @@ async function refreshStudentMissionWorkspace() {
 
 window.addEventListener("focus", refreshStudentMissionWorkspace);
 window.addEventListener("online", refreshStudentMissionWorkspace);
-installActivityPlayer({
+const activityPlayer = installActivityPlayer({
   root,
   getContext: () => {
     const state = session.read(), route = currentRoute();

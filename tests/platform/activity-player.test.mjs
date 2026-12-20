@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { activityUrl, activitySandbox, launchModeFor, launchModeOptions, activityLaunchMarkup } from "../../platform/scripts/activity-player.mjs";
+import { activityUrl, activitySandbox, launchModeFor, launchModeOptions, activityLaunchMarkup, homeActivityEntries } from "../../platform/scripts/activity-player.mjs";
 import { createClassResourceSharing } from "../../platform/scripts/class-resource-sharing.mjs";
 import { createActivityDirections } from "../../platform/scripts/activity-directions.mjs";
 const base = "https://thinkamigbob-platform.pages.dev/platform/";
@@ -32,6 +32,8 @@ test("website resources default embedded and explicit teacher choice overrides i
   globalThis.window={location:{href:base}};
   const embedded=activityLaunchMarkup({url:"https://example.com/game",title:'<img onerror="x">'}, "Start");
   assert.match(embedded,/<button/);
+  assert.match(embedded,/data-home-activity/);
+  assert.doesNotMatch(activityLaunchMarkup({url:"https://example.com/game"}, "Tool", {home:false}), /data-home-activity/);
   assert.doesNotMatch(embedded,/target="_blank"|<img/);
   assert.match(activityLaunchMarkup({url:"https://example.com",launchMode:"external"}, "Start"),/target="_blank" rel="noopener noreferrer"/);
   assert.doesNotMatch(activityLaunchMarkup({url:"javascript:alert(1)"}, "Start"),/data-activity-launch|href=/);
@@ -88,6 +90,7 @@ test("production player keeps the same iframe on Back/Resume and destroys it on 
   }
   const body=new Element("body");body.append=(...items)=>{body.children=items};
   const root=new Element("root");
+  root.contains=button=>root.buttons?.includes(button);
   let role="student", key="a", validations;
   globalThis.document={body,createElement:tag=>new Element(tag)};
   globalThis.window={location:{href:base},addEventListener(){},alert(){},confirm:()=>true};
@@ -99,7 +102,7 @@ test("production player keeps the same iframe on Back/Resume and destroys it on 
     const [dialog,resume]=body.children;
     const button=new Element("button");
     button.dataset={activityUrl:"https://example.com/game",activityTitle:"Test game"};
-    button.closest=()=>null;button.hasAttribute=()=>false;root.buttons=[button];
+    button.closest=()=>null;button.hasAttribute=()=>false;button.matches=()=>true;root.buttons=[button];
     const click=()=>root.listeners.click({target:{closest:()=>button},preventDefault(){},stopPropagation(){}});
     click();
     assert.equal(dialog.open,true);
@@ -112,7 +115,16 @@ test("production player keeps the same iframe on Back/Resume and destroys it on 
     resume.onclick();assert.equal(dialog.open,true);assert.equal(dialog.querySelector("[data-player-frame]").child,frame);
     key="another-student";validations();
     assert.equal(frame.removed,true);assert.equal(resume.hidden,true);assert.equal(dialog.open,false);
-    click();
+    // A shortcut outside the inert platform root is authorized by the original
+    // rendered assignment control. An unassigned/locked control cannot launch.
+    const outsideButton=new Element("home-button");outsideButton.closest=()=>null;
+    const foreign=new Element("unassigned");foreign.matches=()=>true;foreign.dataset=button.dataset;
+    player.launchAssigned(foreign,outsideButton);assert.equal(dialog.open,false);
+    button.disabled=true;player.launchAssigned(button,outsideButton);assert.equal(dialog.open,false);
+    button.disabled=false;
+    player.launchAssigned(button,outsideButton);assert.equal(dialog.open,true);
+    dialog.querySelector("[data-player-back]").onclick();assert.equal(outsideButton.focused,true);
+    resume.onclick();
     const withdrawn=dialog.querySelector("[data-player-frame]").child;
     root.buttons=[];validations();assert.equal(withdrawn.removed,true);
 
@@ -145,4 +157,36 @@ test("student practice preview keeps its original script-free iframe and mounts 
   assert.match(app,/practiceActivityPlayer\?\.dispose\(\)/);
   assert.match(app,/mount: dialog,\s*practice: true/);
   assert.match(player,/frame\.credentialless = true/);
+});
+
+test("home dock only lists available, assigned embedded activities and deduplicates",()=>{
+  globalThis.location={href:base};
+  const make=(url,title,blocked=false,disabled=false)=>({dataset:{activityUrl:url,activityTitle:title},disabled,closest:()=>blocked?{}:null});
+  const available=make("https://example.com/play","Bridge");
+  const duplicate=make("https://example.com/play","Bridge");
+  const second=make("https://example.com/another","Science");
+  const blocked=make("https://example.com/private","Locked",true);
+  const disabled=make("https://example.com/disabled","Disabled",false,true);
+  const unsafe=make("javascript:alert(1)","Unsafe");
+  const root={querySelectorAll:selector=>{
+    assert.equal(selector,"[data-activity-launch][data-home-activity]");
+    return [available,duplicate,second,blocked,disabled,unsafe];
+  }};
+  try {
+    assert.deepEqual(homeActivityEntries(root).map(({title,source})=>[title,source]),[["Bridge",available],["Science",second]]);
+    available.disabled=true;
+    assert.equal(homeActivityEntries(root)[0].source,duplicate);
+  } finally {delete globalThis.location;}
+});
+
+test("both Bobiscool castle and practice home mount a direct website dock",()=>{
+  const hub=readFileSync(new URL("../../platform/scripts/class-hub.mjs",import.meta.url),"utf8");
+  const app=readFileSync(new URL("../../platform/scripts/platform-app.mjs",import.meta.url),"utf8");
+  assert.match(hub,/installHomeActivityDock\(\{root,mount:view.querySelector/);
+  assert.match(hub,/installHomeActivityDock\(\{root:dashboard,mount:toolbar/);
+  assert.match(hub,/home=true;dock.show\(true\)/);
+  assert.match(hub,/dock.dispose\(\)/);
+  assert.match(app,/activityPlayer.launchAssigned\(source, button\)/);
+  assert.match(app,/practiceActivityPlayer\?\.launchAssigned\(source, button\)/);
+  assert.match(app,/teacherId === "teacher-preview-1" &&\s*!Array.from\(preview.content.querySelectorAll\("\[data-home-activity\]"\)\)/);
 });
