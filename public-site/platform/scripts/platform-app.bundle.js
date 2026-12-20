@@ -2225,13 +2225,101 @@ function mountStudentSignInDemo(page, { recoveryAnswers: recoveryAnswers2, valid
 }
 
 // platform/scripts/student-evidence-demo.mjs
+function cameraFrameReady(video) {
+  return video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
+}
+async function startCameraPreview(video, viewfinder, stream, isCurrent, {
+  requestFrame = (callback) => requestAnimationFrame(callback),
+  cancelFrame = (id) => cancelAnimationFrame(id),
+  timeoutMs = 8e3
+} = {}) {
+  video.muted = true;
+  video.playsInline = true;
+  video.controls = false;
+  video.srcObject = stream;
+  video.hidden = false;
+  let request;
+  let timeout;
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    clearTimeout(timeout);
+    if (request !== void 0) cancelFrame(request);
+    if (video.srcObject === stream) {
+      video.pause();
+      video.srcObject = null;
+      video.hidden = true;
+      if (viewfinder) viewfinder.hidden = true;
+    }
+  };
+  try {
+    const ready = new Promise((resolve, reject) => {
+      const check = () => {
+        if (!isCurrent() || stopped) {
+          reject(new Error("Camera canceled"));
+          return;
+        }
+        if (cameraFrameReady(video)) {
+          resolve();
+          return;
+        }
+        request = requestFrame(check);
+      };
+      check();
+    });
+    const deadline = new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(new Error("No camera frame")), timeoutMs);
+    });
+    await Promise.race([Promise.all([video.play(), ready]), deadline]);
+    clearTimeout(timeout);
+    if (!isCurrent()) throw new Error("Camera canceled");
+    if (viewfinder) {
+      const context = viewfinder.getContext("2d");
+      if (!context) throw new Error("Camera viewfinder unavailable");
+      const draw = () => {
+        if (stopped || !isCurrent()) return;
+        if (cameraFrameReady(video)) {
+          if (viewfinder.width !== video.videoWidth) viewfinder.width = video.videoWidth;
+          if (viewfinder.height !== video.videoHeight) viewfinder.height = video.videoHeight;
+          context.drawImage(video, 0, 0);
+        }
+        request = requestFrame(draw);
+      };
+      draw();
+      viewfinder.hidden = false;
+    }
+    return stop;
+  } catch (error) {
+    stop();
+    throw error;
+  }
+}
+async function captureCameraPhoto(video, page) {
+  if (!cameraFrameReady(video)) throw new Error("Camera frame not ready");
+  const canvas = page.createElement("canvas");
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Photo capture unavailable");
+  context.drawImage(video, 0, 0);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => blob?.size ? resolve(blob) : reject(new Error("No photo captured")), "image/jpeg", 0.9);
+  });
+}
 function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, isActive }) {
   const region = page.querySelector("[data-evidence-foundation]");
   const events = new AbortController();
   const demo = { draft: null, items: [], logOpen: false, notice: "" };
   let stream;
   let recorder;
+  let stopPreview;
+  let opening = false;
+  let capturing = false;
   function stopCamera() {
+    stopPreview?.();
+    stopPreview = null;
+    opening = false;
+    capturing = false;
     if (recorder?.state === "recording") recorder.stop();
     recorder = null;
     stream?.getTracks().forEach((track) => track.stop());
@@ -2304,36 +2392,78 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
   async function openCamera() {
     const draft = demo.draft;
     const output = find("[data-evidence-camera-status]");
-    if (!draft || !output || stream) return;
+    const video = find("[data-evidence-camera-preview]");
+    const viewfinder = find("[data-evidence-photo-viewfinder]");
+    const capture2 = find('[data-action="evidence-camera-capture"]');
+    const retry = find('[data-action="evidence-camera-open"]');
+    if (!draft || !output || !video || !capture2 || !retry || stream || opening) return;
+    opening = true;
+    retry.disabled = true;
+    capture2.hidden = true;
+    output.textContent = "Opening camera\u2026";
+    let next;
+    const active = () => checkTime() && draft === demo.draft && output.isConnected;
     try {
-      const next = await navigator.mediaDevices.getUserMedia({ video: true, audio: draft.type === types.VIDEO });
-      if (!checkTime() || draft !== demo.draft || stream) {
+      const recording = draft.type === types.VIDEO;
+      try {
+        next = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: recording });
+      } catch (error2) {
+        if (!recording || !active() || !["NotAllowedError", "NotFoundError", "NotReadableError"].includes(error2.name)) throw error2;
+        next = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
+      if (!active()) {
         next.getTracks().forEach((track) => track.stop());
         return;
       }
       stream = next;
-      const video = find("[data-evidence-camera-preview]");
-      video.srcObject = stream;
-      video.hidden = false;
-      find('[data-action="evidence-camera-capture"]').hidden = false;
-      find('[data-action="evidence-camera-open"]').hidden = true;
-      output.textContent = "Camera ready.";
-    } catch {
-      if (output.isConnected) output.textContent = "Camera unavailable. You can still choose a file.";
+      const stop = await startCameraPreview(video, viewfinder, next, () => active() && stream === next);
+      if (!active() || stream !== next) {
+        stop();
+        next.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      stopPreview = stop;
+      capture2.hidden = false;
+      retry.hidden = true;
+      output.textContent = recording ? "Camera ready. Select Start Recording." : "Ready! Aim your camera, then select Take Photo.";
+    } catch (error2) {
+      next?.getTracks().forEach((track) => track.stop());
+      if (active()) {
+        if (stream === next) stream = null;
+        retry.hidden = false;
+        output.textContent = error2.name === "NotAllowedError" ? "Camera access is blocked. Allow your camera, then try again or choose a photo file." : "The camera did not provide a picture. Open it again or choose a file.";
+      }
+    } finally {
+      if (active()) {
+        opening = false;
+        retry.disabled = false;
+      }
     }
   }
-  function capture(button) {
+  async function capture(button) {
     const draft = demo.draft;
     const video = find("[data-evidence-camera-preview]");
-    if (!video?.videoWidth || !stream || !draft) return;
+    const output = find("[data-evidence-camera-status]");
+    if (!stream || !draft || !video) return;
+    if (!cameraFrameReady(video)) {
+      if (output) output.textContent = "Wait for the live picture, then try again.";
+      return;
+    }
     if (draft.type === types.PHOTO) {
-      const canvas = page.createElement("canvas");
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      canvas.getContext("2d").drawImage(video, 0, 0);
-      canvas.toBlob((blob) => {
-        if (blob && draft === demo.draft) stage(new File([blob], "Demo photo.jpg", { type: "image/jpeg" }), draft.type);
-      }, "image/jpeg");
+      if (capturing) return;
+      capturing = true;
+      button.disabled = true;
+      try {
+        const blob = await captureCameraPhoto(video, page);
+        if (draft === demo.draft && checkTime()) stage(new File([blob], "Demo photo.jpg", { type: "image/jpeg" }), draft.type);
+      } catch {
+        if (draft === demo.draft) error("No photo was captured. Try Take Photo again or choose a file.");
+      } finally {
+        if (draft === demo.draft) {
+          capturing = false;
+          button.disabled = false;
+        }
+      }
       return;
     }
     if (recorder?.state === "recording") {
@@ -7713,7 +7843,8 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
           <p>${draft.type === EVIDENCE_TYPES.LINK ? "Use the link to your saved Docs, Sheets, Drawings, Canva, Pixilart, Piskel, or other project. " : ""}${demo ? "Files created in Google stay in Google Drive." : "Give your teacher access in the project\u2019s sharing settings before saving the link."}</p>
         </div>` : `<label for="evidence-reflection">What did you try, notice, or change?</label><textarea id="evidence-reflection" data-evidence-reflection maxlength="600" rows="4">${escapeHtml2(draft.detail || "")}</textarea>`}
         ${isCameraEvidence(draft.type) && !draft.hasSelection ? `<div data-evidence-camera>
-          <video data-evidence-camera-preview autoplay muted playsinline hidden aria-label="Live camera preview"></video>
+          <video data-evidence-camera-preview${draft.type === EVIDENCE_TYPES.PHOTO ? ' class="platform-photo-camera-source" aria-hidden="true" tabindex="-1"' : ' aria-label="Live video preview"'} autoplay muted playsinline disablepictureinpicture disableremoteplayback hidden></video>
+          ${draft.type === EVIDENCE_TYPES.PHOTO ? '<canvas data-evidence-photo-viewfinder role="img" aria-label="Live photo viewfinder" hidden></canvas>' : ""}
           <p data-evidence-camera-status role="status"></p>
           <button type="button" data-action="evidence-camera-capture" hidden>${draft.type === EVIDENCE_TYPES.PHOTO ? "Take Photo" : "Start Recording"}</button>
           <button type="button" data-action="evidence-camera-open">Open Camera</button>
@@ -11986,6 +12117,7 @@ function releaseEvidenceCamera() {
   evidenceCamera = null;
   if (!camera) return;
   clearTimeout(camera.timer);
+  camera.stopPreview?.();
   if (camera.recorder?.state === "recording") camera.recorder.stop();
   camera.stream?.getTracks().forEach((track) => track.stop());
 }
@@ -12051,10 +12183,17 @@ async function openEvidenceCamera() {
       return;
     }
     camera.stream = stream;
-    video.srcObject = stream;
-    video.hidden = false;
-    await video.play();
-    if (evidenceCamera !== camera) return;
+    const stop = await startCameraPreview(
+      video,
+      panel2.querySelector("[data-evidence-photo-viewfinder]"),
+      stream,
+      () => evidenceCamera === camera && panel2.isConnected && !panel2.closest('[aria-disabled="true"]')
+    );
+    if (evidenceCamera !== camera) {
+      stop();
+      return;
+    }
+    camera.stopPreview = stop;
     status2.textContent = recording ? stream.getAudioTracks().length ? "Record up to 30 seconds." : "Microphone unavailable. You can record up to 30 seconds without sound." : "Camera ready. Select Take Photo.";
     capture.hidden = false;
     retry.hidden = true;
@@ -12068,18 +12207,25 @@ async function openEvidenceCamera() {
     status2.textContent = error.name === "NotAllowedError" ? "Camera access is blocked. Allow the camera in your browser\u2019s site settings, then try again or choose a file." : "The camera couldn\u2019t start. Open it again or choose a file.";
   }
 }
-function captureEvidenceMedia() {
+async function captureEvidenceMedia() {
   const camera = evidenceCamera;
-  if (!camera?.stream || !camera.video.videoWidth) return;
+  if (!camera?.stream) return;
   const { video, draft, capture, status: status2, retry } = camera;
+  if (!cameraFrameReady(video)) {
+    status2.textContent = "Wait for the live picture, then try again.";
+    return;
+  }
   if (draft.type === EVIDENCE_TYPES.PHOTO) {
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext("2d").drawImage(video, 0, 0);
-    canvas.toBlob((blob) => {
-      if (evidenceCamera === camera && blob) stageEvidenceFile(new File([blob], `Photo-${Date.now()}.jpg`, { type: "image/jpeg" }), draft.type);
-    }, "image/jpeg", 0.9);
+    if (capture.disabled) return;
+    capture.disabled = true;
+    try {
+      const blob = await captureCameraPhoto(video, document);
+      if (evidenceCamera === camera) stageEvidenceFile(new File([blob], `Photo-${Date.now()}.jpg`, { type: "image/jpeg" }), draft.type);
+    } catch {
+      if (evidenceCamera === camera) status2.textContent = "No photo was captured. Try Take Photo again or choose a file.";
+    } finally {
+      if (evidenceCamera === camera) capture.disabled = false;
+    }
     return;
   }
   if (camera.recorder?.state === "recording") {

@@ -1,11 +1,99 @@
+// A live camera is a video stream internally. Photo mode displays its pixels
+// on a canvas, never a media player, and waits for an actual decoded frame.
+export function cameraFrameReady(video) {
+  return video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
+}
+
+export async function startCameraPreview(video, viewfinder, stream, isCurrent, {
+  requestFrame = (callback) => requestAnimationFrame(callback),
+  cancelFrame = (id) => cancelAnimationFrame(id),
+  timeoutMs = 8000,
+} = {}) {
+  video.muted = true;
+  video.playsInline = true;
+  video.controls = false;
+  video.srcObject = stream;
+  video.hidden = false;
+  let request;
+  let timeout;
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    clearTimeout(timeout);
+    if (request !== undefined) cancelFrame(request);
+    if (video.srcObject === stream) {
+      video.pause();
+      video.srcObject = null;
+      video.hidden = true;
+      if (viewfinder) viewfinder.hidden = true;
+    }
+  };
+  try {
+    const ready = new Promise((resolve, reject) => {
+      const check = () => {
+        if (!isCurrent() || stopped) { reject(new Error("Camera canceled")); return; }
+        if (cameraFrameReady(video)) { resolve(); return; }
+        request = requestFrame(check);
+      };
+      check();
+    });
+    const deadline = new Promise((_, reject) => {
+      timeout = setTimeout(() => reject(new Error("No camera frame")), timeoutMs);
+    });
+    // Handle both promises together, including rejection before a frame arrives.
+    await Promise.race([Promise.all([video.play(), ready]), deadline]);
+    clearTimeout(timeout);
+    if (!isCurrent()) throw new Error("Camera canceled");
+    if (viewfinder) {
+      const context = viewfinder.getContext("2d");
+      if (!context) throw new Error("Camera viewfinder unavailable");
+      const draw = () => {
+        if (stopped || !isCurrent()) return;
+        if (cameraFrameReady(video)) {
+          if (viewfinder.width !== video.videoWidth) viewfinder.width = video.videoWidth;
+          if (viewfinder.height !== video.videoHeight) viewfinder.height = video.videoHeight;
+          context.drawImage(video, 0, 0);
+        }
+        request = requestFrame(draw);
+      };
+      draw();
+      viewfinder.hidden = false;
+    }
+    return stop;
+  } catch (error) {
+    stop();
+    throw error;
+  }
+}
+
+export async function captureCameraPhoto(video, page) {
+  if (!cameraFrameReady(video)) throw new Error("Camera frame not ready");
+  const canvas = page.createElement("canvas");
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Photo capture unavailable");
+  context.drawImage(video, 0, 0);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => blob?.size ? resolve(blob) : reject(new Error("No photo captured")), "image/jpeg", 0.9);
+  });
+}
+
 export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, isActive }) {
   const region = page.querySelector("[data-evidence-foundation]");
   const events = new AbortController();
   const demo = { draft: null, items: [], logOpen: false, notice: "" };
   let stream;
   let recorder;
+  let stopPreview;
+  let opening = false;
+  let capturing = false;
 
   function stopCamera() {
+    stopPreview?.();
+    stopPreview = null;
+    opening = false;
+    capturing = false;
     if (recorder?.state === "recording") recorder.stop();
     recorder = null;
     stream?.getTracks().forEach((track) => track.stop());
@@ -78,37 +166,68 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
   async function openCamera() {
     const draft = demo.draft;
     const output = find("[data-evidence-camera-status]");
-    if (!draft || !output || stream) return;
+    const video = find("[data-evidence-camera-preview]");
+    const viewfinder = find("[data-evidence-photo-viewfinder]");
+    const capture = find('[data-action="evidence-camera-capture"]');
+    const retry = find('[data-action="evidence-camera-open"]');
+    if (!draft || !output || !video || !capture || !retry || stream || opening) return;
+    opening = true;
+    retry.disabled = true;
+    capture.hidden = true;
+    output.textContent = "Opening camera…";
+    let next;
+    const active = () => checkTime() && draft === demo.draft && output.isConnected;
     try {
-      const next = await navigator.mediaDevices.getUserMedia({ video: true, audio: draft.type === types.VIDEO });
-      if (!checkTime() || draft !== demo.draft || stream) {
-        next.getTracks().forEach((track) => track.stop());
-        return;
+      const recording = draft.type === types.VIDEO;
+      try {
+        next = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: recording });
+      } catch (error) {
+        if (!recording || !active() || !["NotAllowedError", "NotFoundError", "NotReadableError"].includes(error.name)) throw error;
+        next = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
       }
+      if (!active()) { next.getTracks().forEach((track) => track.stop()); return; }
       stream = next;
-      const video = find("[data-evidence-camera-preview]");
-      video.srcObject = stream;
-      video.hidden = false;
-      find('[data-action="evidence-camera-capture"]').hidden = false;
-      find('[data-action="evidence-camera-open"]').hidden = true;
-      output.textContent = "Camera ready.";
-    } catch {
-      if (output.isConnected) output.textContent = "Camera unavailable. You can still choose a file.";
+      const stop = await startCameraPreview(video, viewfinder, next, () => active() && stream === next);
+      if (!active() || stream !== next) { stop(); next.getTracks().forEach((track) => track.stop()); return; }
+      stopPreview = stop;
+      capture.hidden = false;
+      retry.hidden = true;
+      output.textContent = recording ? "Camera ready. Select Start Recording." : "Ready! Aim your camera, then select Take Photo.";
+    } catch (error) {
+      next?.getTracks().forEach((track) => track.stop());
+      if (active()) {
+        if (stream === next) stream = null;
+        retry.hidden = false;
+        output.textContent = error.name === "NotAllowedError"
+          ? "Camera access is blocked. Allow your camera, then try again or choose a photo file."
+          : "The camera did not provide a picture. Open it again or choose a file.";
+      }
+    } finally {
+      if (active()) { opening = false; retry.disabled = false; }
     }
   }
 
-  function capture(button) {
+  async function capture(button) {
     const draft = demo.draft;
     const video = find("[data-evidence-camera-preview]");
-    if (!video?.videoWidth || !stream || !draft) return;
+    const output = find("[data-evidence-camera-status]");
+    if (!stream || !draft || !video) return;
+    if (!cameraFrameReady(video)) {
+      if (output) output.textContent = "Wait for the live picture, then try again.";
+      return;
+    }
     if (draft.type === types.PHOTO) {
-      const canvas = page.createElement("canvas");
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      canvas.getContext("2d").drawImage(video, 0, 0);
-      canvas.toBlob((blob) => {
-        if (blob && draft === demo.draft) stage(new File([blob], "Demo photo.jpg", { type: "image/jpeg" }), draft.type);
-      }, "image/jpeg");
+      if (capturing) return;
+      capturing = true;
+      button.disabled = true;
+      try {
+        const blob = await captureCameraPhoto(video, page);
+        if (draft === demo.draft && checkTime()) stage(new File([blob], "Demo photo.jpg", { type: "image/jpeg" }), draft.type);
+      } catch {
+        if (draft === demo.draft) error("No photo was captured. Try Take Photo again or choose a file.");
+      } finally {
+        if (draft === demo.draft) { capturing = false; button.disabled = false; }
+      }
       return;
     }
     if (recorder?.state === "recording") { recorder.stop(); return; }
