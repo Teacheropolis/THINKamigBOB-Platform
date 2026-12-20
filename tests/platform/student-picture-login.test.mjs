@@ -608,6 +608,10 @@ test("school-wide student accounts keep numbers and pictures across verified tea
     assert.equal((await request("/api/auth/v1/student-picture",{method:"PATCH",cookie:studentCookie,body:{picture},requestOrigin:"https://other.example"})).status,403);
     assert.equal((await request("/api/auth/v1/student-picture",{method:"PATCH",cookie:studentCookie,body:{picture}})).status,200);
     assert.equal((await request("/api/auth/v1/student-picture",{method:"PATCH",cookie:studentCookie,body:{picture:[1,1,1]}})).status,409);
+    // Even a direct request through the old first-time setup endpoint must
+    // not replace a school student's previously configured password.
+    assert.equal((await request("/api/auth/v1/student-picture",{body:{mode:"setup",classCode:old.classCode,studentId:a.studentId,studentCode:a.studentCode,picture:[1,1,1]}})).status,401);
+    assert.equal((await pic(old,a,[1,1,1])).status,401);
     assert.equal((await pic(old,a,picture)).status,201);
     const transfer=await change("teacher-a",old,{operation:"issue-school-link",studentId:a.studentId});
     assert.equal(transfer.status,200,await transfer.clone().text());
