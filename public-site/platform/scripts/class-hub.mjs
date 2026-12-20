@@ -160,8 +160,8 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
   home=true;resetTool();
   entry.hidden=true;dashboard.hidden=false;demoFrame.hidden=true;
   previewFrame.hidden=!supportsSafeFrame;
-  status.textContent=ready?'Sample Student · Practice only':!supportsSafeFrame?'Interactive castle preview is unavailable in this browser. Practice the tools below.':failed?'The castle has not connected. You can still practice the student tools below.':'Opening Bobiscool…';
-  fallback.hidden=ready||(!failed&&supportsSafeFrame);
+  status.textContent=ready?'Sample Student · Practice only':!supportsSafeFrame?'Interactive castle preview is unavailable in this browser. Practice the tools below.':previewDeployment?'The preview deployment cannot connect to the live castle. Practice the student tools below.':failed?'The castle has not connected. You can still practice the student tools below.':'Opening Bobiscool…';
+  fallback.hidden=ready||(!failed&&supportsSafeFrame&&!previewDeployment);
  }
  function showTool(id){
   if(!isActive()||!tasks.has(id))return;
@@ -188,6 +188,7 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
   fallback.hidden=true;
  }
  const supportsSafeFrame='credentialless' in previewFrame;
+ const previewDeployment=location.origin!=='https://thinkamigbob-platform.pages.dev';
  fallback.replaceChildren(...[...tasks].map(([id,task])=>{
   const button=document.createElement('button');
   button.type='button';button.className='platform-button platform-button-secondary';
@@ -228,10 +229,10 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
  toolbar.hidden=false;
  showHome();
  if(supportsSafeFrame){
-  previewFrame.src=castle+'/?classroom=1&preview=1';
+  previewFrame.src=castle+'/?classroom=1';
   timeout=setTimeout(()=>{
    failed=!ready;
-   if(failed&&home&&isActive()){
+   if(failed&&home&&isActive()&&!previewDeployment){
     status.textContent='The castle has not connected. You can still practice the student tools below.';
     fallback.hidden=false;
    }

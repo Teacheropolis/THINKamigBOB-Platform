@@ -305,8 +305,8 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
     dashboard.hidden = false;
     demoFrame.hidden = true;
     previewFrame.hidden = !supportsSafeFrame;
-    status2.textContent = ready ? "Sample Student \xB7 Practice only" : !supportsSafeFrame ? "Interactive castle preview is unavailable in this browser. Practice the tools below." : failed ? "The castle has not connected. You can still practice the student tools below." : "Opening Bobiscool\u2026";
-    fallback.hidden = ready || !failed && supportsSafeFrame;
+    status2.textContent = ready ? "Sample Student \xB7 Practice only" : !supportsSafeFrame ? "Interactive castle preview is unavailable in this browser. Practice the tools below." : previewDeployment ? "The preview deployment cannot connect to the live castle. Practice the student tools below." : failed ? "The castle has not connected. You can still practice the student tools below." : "Opening Bobiscool\u2026";
+    fallback.hidden = ready || !failed && supportsSafeFrame && !previewDeployment;
   }
   function showTool(id) {
     if (!isActive() || !tasks.has(id)) return;
@@ -340,6 +340,7 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
     fallback.hidden = true;
   }
   const supportsSafeFrame = "credentialless" in previewFrame;
+  const previewDeployment = location.origin !== "https://thinkamigbob-platform.pages.dev";
   fallback.replaceChildren(...[...tasks].map(([id, task]) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -384,10 +385,10 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
   toolbar.hidden = false;
   showHome();
   if (supportsSafeFrame) {
-    previewFrame.src = castle + "/?classroom=1&preview=1";
+    previewFrame.src = castle + "/?classroom=1";
     timeout = setTimeout(() => {
       failed = !ready;
-      if (failed && home2 && isActive()) {
+      if (failed && home2 && isActive() && !previewDeployment) {
         status2.textContent = "The castle has not connected. You can still practice the student tools below.";
         fallback.hidden = false;
       }
