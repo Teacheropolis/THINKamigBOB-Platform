@@ -1,4 +1,4 @@
-import { mountHub } from './class-hub.mjs';
+import { mountHub, mountStudentCastlePreview } from './class-hub.mjs';
 import './bob-inbox.mjs';
 import "./bob-studio.mjs";
 import { studentRedirect, showEntry, destination, studentExit } from "./shared-signin.mjs";
@@ -107,7 +107,7 @@ export const ROUTES = Object.freeze({
   STUDENT_ENTRY: "/student/entry",
   STUDENT_ROSTER: "/student/roster",
   STUDENT_IDENTIFIER: "/student/identifier",
-  STUDENT_DASHBOARD: "/student/dashboard",
+  STUDENT_DASHBOARD: "/student/bobiscool",
 });
 
 const root = document.querySelector("#platform-root");
@@ -2590,7 +2590,7 @@ function shell(content, { title, eyebrow = "Platform Foundation", subtitle = "",
           ${teacherContext ? `<span class="platform-amig-meaning" aria-label="AMIG means Ask, Make, Improve, Grow"><b>AMIG</b><span>Ask <i aria-hidden="true">•</i> Make <i aria-hidden="true">•</i> Improve <i aria-hidden="true">•</i> Grow</span></span>` : ""}
         </span>
       </a>
-      ${activeTeacherRoute === ROUTES.WELCOME && !signedIn ? '<a class="platform-button" style="margin-left:auto;background:#ffd064;color:#11334d;border-radius:24px" href="#/student/dashboard" target="_blank">Sign in</a>' : ""}
+      ${activeTeacherRoute === ROUTES.WELCOME && !signedIn ? '<a class="platform-button" style="margin-left:auto;background:#ffd064;color:#11334d;border-radius:24px" href="#/student/bobiscool">Sign in</a>' : ""}
       ${teacherContext ? `
         <nav class="platform-teacher-menu" aria-label="Teacher tools">
           <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_DASHBOARD ? " is-active" : ""}"><summary>Today</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Teacher Command Center</strong><a href="#${ROUTES.TEACHER_DASHBOARD}">Run Today’s Class</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-workshop">Inventor’s Workshop</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-live-lesson-dashboard">Live Lesson Dashboard</a><a href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview Student View — No Code</a></div></details>
@@ -2645,7 +2645,7 @@ function welcomeView() {
           <span class="platform-card-icon" aria-hidden="true">S</span>
           <h2>Students</h2>
           <p>Enter with a class code, select your roster name, and use your private identifier.</p>
-          <div class="platform-actions"><a class="platform-button platform-button-primary" href="#${ROUTES.PREVIEW_STUDENT}">Open Student Preview — No Codes</a><a class="platform-button platform-button-secondary" href="#${ROUTES.STUDENT_ENTRY}">Student Entry</a></div>
+          <div class="platform-actions"><a class="platform-button platform-button-primary" href="#${ROUTES.STUDENT_DASHBOARD}">Open Bobiscool</a></div>
         </article>
       </div>
     </section>
@@ -3645,7 +3645,17 @@ function classroomStudentPreviewMarkup() {
       <div data-preview-ended hidden>
         <button type="button" class="platform-button platform-button-primary">Start preview again</button>
       </div>
-      <iframe title="Interactive student dashboard demo" sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
+      <style>.platform-todays-student-preview [data-preview-castle-toolbar][hidden], .platform-todays-student-preview [data-castle-fallback][hidden] {display:none!important}</style>
+      <div data-preview-castle-toolbar hidden style="padding: .55rem 1rem; background: #f9f0d8;">
+        <div class="platform-actions">
+          <button type="button" class="platform-button platform-button-primary" data-castle-home>Back to Bobiscool</button>
+          <button type="button" class="platform-button platform-button-secondary" data-castle-practice>Practice First Sign-In</button>
+          <strong data-castle-status role="status"></strong>
+        </div>
+        <div class="platform-actions" data-castle-fallback hidden></div>
+      </div>
+      <iframe title="Bobiscool practice student" data-preview-castle hidden credentialless sandbox="allow-scripts allow-same-origin" referrerpolicy="origin"></iframe>
+      <iframe title="Interactive student dashboard demo" data-preview-demo sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
     </dialog>`;
 }
 
@@ -3716,7 +3726,7 @@ function showTodaysStudentPreview() {
   </div>`;
   const styles = [...document.querySelectorAll('link[rel="stylesheet"]')]
     .map((link) => `<link rel="stylesheet" href="${escapeHtml(link.href)}">`).join("");
-  const frame = dialog.querySelector("iframe");
+  const frame = dialog.querySelector("[data-preview-demo]");
   clearStudentDashboardDemo?.();
   const form = dialog.querySelector(".preview-duration");
   const input = form.elements.minutes;
@@ -3726,12 +3736,15 @@ function showTodaysStudentPreview() {
   const abort = new AbortController();
   const options = { signal: abort.signal };
   let unmount;
+  let unmountCastle;
   let minutes = readMinutes(teacherId, classroom.id);
   let changed = false;
   input.value = minutes;
   notice.textContent = "";
 
   function discardWork() {
+    unmountCastle?.();
+    unmountCastle = null;
     unmount?.();
     unmount = null;
     frame.removeAttribute("srcdoc");
@@ -3777,6 +3790,7 @@ function showTodaysStudentPreview() {
       isActive: timer.check,
     });
     mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices });
+    unmountCastle = mountStudentCastlePreview(dialog, frame, page, timer.check);
     installSidePathNavigation(page);
     // The demo demonstrates form interactions without submitting to the platform.
     page.addEventListener("submit", (event) => {
@@ -3816,11 +3830,16 @@ function showTodaysStudentPreview() {
   }, { signal: abort.signal });
   const initialPage = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="script-src 'none'; form-action 'none'">
-    <meta name="viewport" content="width=device-width,initial-scale=1"><title>Student dashboard preview</title>${styles}</head>
+    <meta name="viewport" content="width=device-width,initial-scale=1"><title>Student dashboard preview</title>${styles}
+    <style>
+      html[data-preview-tool] :is(.platform-page-heading,.platform-header,.platform-student-quest-map,.platform-student-trail-arrow,.platform-footer,.platform-student-demo-navigation) {display:none!important}
+      .preview-tool-hidden {display:none!important}
+      .preview-tool-focus {width:100%!important;max-width:1080px!important;margin:0 auto!important;grid-column:1/-1!important}
+    </style></head>
     <body class="platform-app"><div class="platform-root">
       <div class="platform-actions platform-student-demo-navigation">
         <button type="button" data-action="demo-first-sign-in">Practice First Sign-In</button>
-        <button type="button" data-action="demo-return-dashboard">Show Student Dashboard</button>
+        <button type="button" data-action="demo-return-dashboard">Return to Bobiscool</button>
       </div>
       ${demoEntry}<div data-demo-student-dashboard>${preview.innerHTML}</div>
     </div></body></html>`;
@@ -4826,7 +4845,7 @@ function studentDashboardView(state, { previewClass } = {}) {
       </section>
       </details>
     </div>
-  `, { title: "Student Home", eyebrow: "Student Dashboard", signedIn: !previewClass, preview: Boolean(previewClass) });
+  `, { title: "Bobiscool", eyebrow: "My class", signedIn: !previewClass, preview: Boolean(previewClass) });
 }
 
 function viewForRoute(route, state) {
@@ -12793,6 +12812,9 @@ function render() {
     releaseEvidenceCamera();
     evidenceNotice = "Camera closed. Select Photo or Video to open it again.";
   }
+  const legacy = currentRoute() === "/student/dashboard";
+  const studentPreview = currentRoute() === ROUTES.PREVIEW_STUDENT && productionIdentityConfig.enabled;
+  if (legacy || studentPreview) history.replaceState(history.state, "", "#" + ROUTES.STUDENT_DASHBOARD);
   const requestedRoute = currentRoute();
   if (!knownRoutes.has(requestedRoute)) return navigate(ROUTES.WELCOME, { replace: true });
   if (requestedRoute === ROUTES.PREVIEW_CLASSROOM_DEMO) {

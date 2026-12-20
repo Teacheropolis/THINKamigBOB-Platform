@@ -25,8 +25,8 @@ export function mountHub(root,state,identity,leave){
  #hubWait[hidden]{display:none}
  #hubWait button{background:#ffe28a;color:#0d2846;padding:14px;border:0;border-radius:24px;font:700 17px system-ui;cursor:pointer}
  @media(max-width:520px){#hubBar{font-size:15px;gap:8px}#hubBar button{font-size:14px;padding:10px}}
- </style><div id="hubWait"><p>Opening Bobiscool…</p><button hidden>Open class tools</button></div>
- <div id="hubBar" hidden><button type="button">← Bobiscool</button><span></span></div>
+ </style><div id="hubWait"><p>Opening Bobiscool…</p><div hidden><button type="button">Try again</button> <button type="button">Sign out</button></div></div>
+ <div id="hubBar" hidden><button type="button">← Back to Bobiscool</button><span></span></div>
  <iframe id="classCastle" title="Bobiscool class home" src="${castle}/?classroom=1"></iframe>`;
  const frame=view.querySelector('iframe'),bar=view.querySelector('#hubBar'),wait=view.querySelector('#hubWait');
  let active='',peer,ready=false,checking=false,previous='';
@@ -43,7 +43,7 @@ export function mountHub(root,state,identity,leave){
   if(board)items.set('board',{label:'Whiteboard',target:board});
   const backup=root.querySelector('[data-student-backup]');
   if(backup)items.set('backup',{label:'Backup activity',target:backup});
-  items.set('more',{label:'Class tools'});
+  items.set('more',{label:'More tools'});
   return items;
  }
  function update(){
@@ -69,9 +69,11 @@ export function mountHub(root,state,identity,leave){
   const target=task.target;
   if(target?.tagName==='DETAILS')target.open=true;
   for(const node of root.querySelectorAll('.platform-student-home > *')){
-   const focus=!!target&&node.contains(target);
+   const focus=target ? node.contains(target) : node.matches(
+    '[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]'
+   );
    const keep=node.matches('dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]');
-   node.classList.toggle('hub-away',(!!target&&!focus&&!keep)||(!target&&node.matches('.platform-student-trail-stop,.platform-student-later')&&ready));
+   node.classList.toggle('hub-away',!focus&&!keep);
    node.classList.toggle('hub-focus',focus);
   }
   if(reset){window.scrollTo(0,0);bar.querySelector('button').focus({preventScroll:true})}
@@ -88,9 +90,10 @@ export function mountHub(root,state,identity,leave){
    }
   }finally{checking=false}
  }
- const delayed=setTimeout(()=>{if(!ready){wait.querySelector('p').textContent='The castle is taking a while.';wait.querySelector('button').hidden=false}},6500);
- wait.querySelector('button').onclick=()=>show('more');
- bar.querySelector('button').onclick=()=>{if(!leave())return;if(ready)show('');else location.reload()};
+ const delayed=setTimeout(()=>{if(!ready){wait.querySelector('p').textContent='The castle is taking a while.';wait.querySelector('div').hidden=false}},6500);
+ wait.querySelector('button').onclick=()=>location.reload();
+ wait.querySelector('button:last-child').onclick=()=>root.querySelector('[data-action="sign-out"]')?.click();
+ bar.querySelector('button').onclick=()=>{if(!leave())return;show('')};
  root.addEventListener('click',e=>{
   if(e.target.closest('[data-action="start-due-captains-log"]'))show('captains-log');
  },{signal});
@@ -122,4 +125,122 @@ export function mountHub(root,state,identity,leave){
  }
  current={key,dispose,refresh(){update();show(active,false)}};
  document.body.append(view);show('');
+}
+
+// This bridge is deliberately separate from mountHub. A preview has no identity
+// client, never enters the live castles set, and never sends a real session.
+export function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
+ const previewFrame=dialog.querySelector('[data-preview-castle]');
+ const toolbar=dialog.querySelector('[data-preview-castle-toolbar]');
+ const status=toolbar.querySelector('[data-castle-status]');
+ const fallback=toolbar.querySelector('[data-castle-fallback]');
+ const dashboard=page.querySelector('[data-demo-student-dashboard]');
+ const entry=page.querySelector('[data-demo-student-entry]');
+ const control=new AbortController(), {signal}=control;
+ let ready=false,home=true,failed=false,timeout;
+ const send=data=>previewFrame.contentWindow?.postMessage(data,castle);
+ const tasks=new Map();
+ for(const el of dashboard.querySelectorAll('.platform-student-quest-map a[data-mission-stop]')){
+  const id=el.dataset.missionStop;
+  const target=page.getElementById(el.getAttribute('href').split('#').at(-1));
+  if(target)tasks.set(id,{label:el.querySelector('strong').textContent,locked:el.dataset.promptLocked==='true',target});
+ }
+ const lookbook=dashboard.querySelector('.platform-student-later');
+ if(lookbook){lookbook.querySelector('summary').textContent='My Lookbook';tasks.set('lookbook',{label:'My Lookbook',target:lookbook})}
+ const backup=dashboard.querySelector('[data-student-backup]');
+ if(backup)tasks.set('backup',{label:'Backup activity',target:backup});
+ tasks.set('more',{label:'More tools'});
+ const taskList=[...tasks].map(([id,task])=>({id,locked:!!task.locked}));
+ function resetTool(){
+  page.documentElement.removeAttribute('data-preview-tool');
+  dashboard.querySelectorAll('.preview-tool-hidden,.preview-tool-focus').forEach(el=>el.classList.remove('preview-tool-hidden','preview-tool-focus'));
+ }
+ function showHome(){
+  if(!isActive())return;
+  home=true;resetTool();
+  entry.hidden=true;dashboard.hidden=false;demoFrame.hidden=true;
+  previewFrame.hidden=!supportsSafeFrame;
+  status.textContent=ready?'Sample Student · Practice only':!supportsSafeFrame?'Interactive castle preview is unavailable in this browser. Practice the tools below.':previewDeployment?'The preview deployment cannot connect to the live castle. Practice the student tools below.':failed?'The castle has not connected. You can still practice the student tools below.':'Opening Bobiscool…';
+  fallback.hidden=ready||(!failed&&supportsSafeFrame&&!previewDeployment);
+ }
+ function showTool(id){
+  if(!isActive()||!tasks.has(id))return;
+  const task=tasks.get(id);
+  home=false;resetTool();entry.hidden=true;dashboard.hidden=false;
+  demoFrame.hidden=false;previewFrame.hidden=true;
+  page.documentElement.setAttribute('data-preview-tool','');
+  for(const node of dashboard.querySelectorAll('.platform-student-home > *')){
+   const focus=task.target?node.contains(task.target):node.matches('[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]');
+   if(!node.matches('dialog,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]'))
+    node.classList.toggle('preview-tool-hidden',!focus);
+   node.classList.toggle('preview-tool-focus',focus);
+  }
+  if(task.target?.tagName==='DETAILS')task.target.open=true;
+  status.textContent=task.label+' · Practice only';
+  fallback.hidden=true;
+  demoFrame.contentWindow.scrollTo(0,0);
+ }
+ function showEntry(){
+  if(!isActive())return;
+  home=false;resetTool();previewFrame.hidden=true;demoFrame.hidden=false;
+  page.querySelector('[data-action="demo-first-sign-in"]').click();
+  status.textContent='Practice sign-in · Sample Student only';
+  fallback.hidden=true;
+ }
+ const supportsSafeFrame='credentialless' in previewFrame;
+ const previewDeployment=location.origin!=='https://thinkamigbob-platform.pages.dev';
+ fallback.replaceChildren(...[...tasks].map(([id,task])=>{
+  const button=document.createElement('button');
+  button.type='button';button.className='platform-button platform-button-secondary';
+  button.textContent=task.label;
+  button.addEventListener('click',()=>showTool(id),{signal});
+  return button;
+ }));
+ const observe=new MutationObserver(()=>{
+  if(entry.hidden&&!dashboard.hidden&&!home&&!page.documentElement.hasAttribute('data-preview-tool'))showHome();
+ });
+ observe.observe(entry,{attributes:true,attributeFilter:['hidden']});
+ toolbar.querySelector('[data-castle-home]').addEventListener('click',showHome,{signal});
+ toolbar.querySelector('[data-castle-practice]').addEventListener('click',showEntry,{signal});
+ page.addEventListener('click',event=>{
+  const action=event.target.closest('button[data-action]')?.dataset.action;
+  if(action==='demo-return-dashboard')showHome();
+  if(action==='start-due-captains-log')showTool('captains-log');
+ },{signal});
+ window.addEventListener('message',event=>{
+  if(!isActive()||event.origin!==castle||event.source!==previewFrame.contentWindow)return;
+  const data=event.data;
+  if(data?.type==='hub:ready'){
+   ready=true;clearTimeout(timeout);
+   send({type:'thinkamigbob:ready'});
+   send({type:'thinkamigbob:profile',bobName:'Sample Bob'});
+   send({type:'hub:tasks',tasks:taskList});
+   if(home){fallback.hidden=true;status.textContent='Sample Student · Practice only'}
+  }else if(ready&&home&&data?.type==='hub:open'){
+   if(data.task==='exit')showEntry();
+   else if(typeof data.task==='string')showTool(data.task);
+  }else if(ready&&data?.kind==='bob-note'){
+   // No real messaging, student identifiers or teacher credentials are used.
+   send({kind:'bob-result',key:data.key,result:{error:'Messages are disabled in this practice preview.'}});
+  }else if(ready&&data?.type==='thinkamigbob:save'){
+   send({type:'thinkamigbob:saveResult',request:data.request,message:'Outfit saving is disabled in this practice preview.'});
+  }
+ },{signal});
+ toolbar.hidden=false;
+ showHome();
+ if(supportsSafeFrame){
+  previewFrame.src=castle+'/?classroom=1';
+  timeout=setTimeout(()=>{
+   failed=!ready;
+   if(failed&&home&&isActive()&&!previewDeployment){
+    status.textContent='The castle has not connected. You can still practice the student tools below.';
+    fallback.hidden=false;
+   }
+  },6500);
+ }
+ return ()=>{
+  control.abort();observe.disconnect();clearTimeout(timeout);
+  previewFrame.hidden=true;previewFrame.removeAttribute('src');
+  toolbar.hidden=true;fallback.replaceChildren();resetTool();
+ };
 }
