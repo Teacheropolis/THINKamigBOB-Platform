@@ -130,7 +130,7 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
         return;
       }
       if (mode === "sign-in" && (!picture || picture.some((value, index) => value !== selected[index]))) {
-        report(form, picture ? "Those pictures didn’t match. Try the same three you saved before, or use Student Code." : "You haven’t saved Secret Pictures yet. Choose Set Up My Pictures, then use the practice Student Code 123 once.");
+        report(form, picture ? "Those pictures didn’t match. Try the same three you saved before, or use Student Code." : "First time? Choose Student Code and sign in with 123 to make your Secret Pictures.");
         return;
       }
       if (mode === "setup") picture = selected;
@@ -151,7 +151,6 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
         const source=roster.querySelector("[data-entry-picture-choices]");
         panel.innerHTML='<form><h2>Make Your Secret Pictures</h2><p>You’re signed in! Pick three pictures for next time.</p>'+source.innerHTML+'<p role="status"></p><div class="platform-actions"><button type="submit" class="platform-button platform-button-primary">Save My Secret Pictures</button><button type="button" data-later class="platform-button platform-button-secondary">Later</button></div></form>';
         entry.append(panel);
-        panel.querySelector(".platform-picture-first-time")?.remove();
         const finish=()=>{ panel.remove(); showDashboard(); };
         panel.querySelector("[data-later]").addEventListener("click",finish);
         panel.querySelector("form").addEventListener("submit",e=>{
@@ -174,11 +173,6 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
     const button = event.target.closest("button[data-action]");
     switch (button?.dataset.action) {
       case "choose-student-entry-mode": updateStudentEntryMode(roster, button); break;
-      case "start-picture-enrollment": {
-        const code = roster.querySelector('[data-entry-mode="code"]');
-        if (code) updateStudentEntryMode(roster, code);
-        break;
-      }
       case "demo-first-sign-in":
         entry.querySelector("[data-demo-picture-enrollment]")?.remove();
         roster.hidden = true;
