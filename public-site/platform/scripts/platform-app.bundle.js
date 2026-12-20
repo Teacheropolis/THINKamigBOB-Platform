@@ -97,7 +97,7 @@ function destination(identity, student) {
 
 // platform/scripts/activity-player.mjs
 function launchModeFor(resource = {}) {
-  if (resource.launchMode === "external" || resource.launchMode === "embedded") return resource.launchMode;
+  if (["embedded", "window", "external"].includes(resource.launchMode)) return resource.launchMode;
   return /^http:\/\//i.test(resource.url || "") || /^(?:https:\/\/(?:docs|drive|classroom)\.google\.com\/)/i.test(resource.url || "") ? "external" : "embedded";
 }
 function activityUrl(value, base2, mode = "embedded") {
@@ -128,12 +128,25 @@ function activityLaunchMarkup(resource, label, { className = "platform-button pl
   const url = activityUrl(resource.url, window.location.href, mode);
   const content = html ?? esc(label);
   if (!url) return '<span class="platform-activity-unavailable">This link is unavailable. Ask your teacher.</span>';
-  if (mode === "external") return `<a class="${esc(className)}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${content}</a>`;
-  return `<button type="button" class="${esc(className)}" data-activity-launch${home2 ? " data-home-activity" : ""} data-activity-url="${esc(url)}" data-activity-title="${esc(resource.title || label)}">${content}</button>`;
+  const attributes = `data-activity-launch${home2 ? " data-home-activity" : ""} data-activity-mode="${mode}" data-activity-url="${esc(url)}" data-activity-title="${esc(resource.title || label)}"`;
+  if (mode === "external") return `<a class="${esc(className)}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" ${attributes}>${content}</a>`;
+  return `<button type="button" class="${esc(className)}" ${attributes}>${content}</button>`;
 }
 function launchModeOptions(resource = {}) {
   const mode = launchModeFor(resource);
-  return `<option value="embedded"${mode === "embedded" ? " selected" : ""}>Play inside THINKamigBOB</option><option value="external"${mode === "external" ? " selected" : ""}>Open in a separate tab</option>`;
+  return `<option value="embedded"${mode === "embedded" ? " selected" : ""}>Inside THINKamigBOB</option><option value="window"${mode === "window" ? " selected" : ""}>Activity Window (separate window)</option><option value="external"${mode === "external" ? " selected" : ""}>Browser Tab</option>`;
+}
+function requestActivityWindow(value, { base: base2 = location.href, screenInfo = window.screen, open = (...args) => window.open(...args) } = {}) {
+  const url = activityUrl(value, base2, "window");
+  if (!url) return false;
+  const width = Math.min(1440, Math.max(320, Math.round((screenInfo?.availWidth || 1200) * 0.92)));
+  const height = Math.min(1e3, Math.max(320, Math.round((screenInfo?.availHeight || 800) * 0.9)));
+  try {
+    open(url, "_blank", `popup=yes,noopener,noreferrer,width=${width},height=${height}`);
+    return true;
+  } catch {
+    return false;
+  }
 }
 function isAvailableActivity(button) {
   return Boolean(button && !button.disabled && !button.closest('[aria-disabled="true"],.is-captains-log-locked,[hidden]'));
@@ -142,10 +155,11 @@ function homeActivityEntries(root2) {
   const entries = /* @__PURE__ */ new Map();
   for (const source of root2.querySelectorAll("[data-activity-launch][data-home-activity]")) {
     if (!isAvailableActivity(source)) continue;
-    const url = activityUrl(source.dataset.activityUrl, location.href);
+    const mode = launchModeFor({ url: source.dataset.activityUrl, launchMode: source.dataset.activityMode });
+    const url = activityUrl(source.dataset.activityUrl, location.href, mode);
     if (!url) continue;
     const title2 = source.dataset.activityTitle || "Website activity";
-    const key2 = JSON.stringify([url, title2]);
+    const key2 = JSON.stringify([url, title2, mode]);
     if (!entries.has(key2)) entries.set(key2, { key: key2, title: title2, source });
   }
   return [...entries.values()];
@@ -191,7 +205,7 @@ function installHomeActivityDock({ root: root2, mount, launch }) {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ["hidden", "disabled", "aria-disabled", "class", "data-activity-url", "data-activity-title", "data-home-activity"]
+    attributeFilter: ["hidden", "disabled", "aria-disabled", "class", "data-activity-url", "data-activity-title", "data-activity-mode", "data-home-activity"]
   });
   refresh();
   return {
@@ -212,7 +226,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   dialog.className = "platform-activity-player";
   const titleId = practice ? "practice-activity-player-title" : "activity-player-title";
   dialog.setAttribute("aria-labelledby", titleId);
-  dialog.innerHTML = `<header class="activity-player-bar"><button type="button" data-player-back>\u2190 Back to activities</button><div class="activity-player-heading"><small data-player-kind>THINKamigBOB \xB7 Activity Player</small><h2 id="${titleId}"></h2></div><output data-player-timer hidden></output><button type="button" data-player-help>Help</button><button type="button" data-player-evidence>Evidence Vault</button><button type="button" data-player-expand aria-pressed="false">Expand</button><button type="button" data-player-close>End activity</button></header><div class="activity-player-info"><p role="status" data-player-status></p><button type="button" data-player-issue>Not loading?</button></div><div class="activity-player-frame" data-player-frame></div>`;
+  dialog.innerHTML = `<header class="activity-player-bar"><button type="button" data-player-back>\u2190 Back to activities</button><div class="activity-player-heading"><small data-player-kind>THINKamigBOB \xB7 Activity Player</small><h2 id="${titleId}"></h2></div><output data-player-timer hidden></output><button type="button" data-player-help>Help</button><button type="button" data-player-evidence>Evidence Vault</button><button type="button" data-player-expand aria-pressed="false">Expand</button><button type="button" data-player-close>End activity</button></header><div class="activity-player-info"><p role="status" data-player-status></p><button type="button" data-player-issue>Not loading?</button></div><div class="activity-player-frame" data-player-frame></div><section class="activity-window-return" data-player-window hidden><h3>Return when you finish</h3><p data-player-window-message></p><div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-player-reopen>Open Activity Window</button><a class="platform-button platform-button-secondary" data-player-fallback target="_blank" rel="noopener noreferrer">Open in Browser Tab</a></div><p class="activity-window-origin" data-player-origin></p><p data-player-window-practice hidden>Practice preview: this outside website uses this browser\u2019s normal website account and settings.</p></section>`;
   const resume = document.createElement("button");
   resume.type = "button";
   resume.className = "platform-activity-resume";
@@ -238,7 +252,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   }
   function back() {
     if (!current2) return;
-    if (current2.preview) {
+    if (current2.preview || current2.mode !== "embedded") {
       finish();
       return;
     }
@@ -248,28 +262,51 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
   }
   function open(resource, preview, button) {
-    const url = activityUrl(resource.url, location.href);
+    const mode = launchModeFor(resource);
+    const url = activityUrl(resource.url, location.href, mode);
     if (!url) {
-      window.alert("Use an HTTPS activity address that supports embedding.");
+      window.alert("Use a valid HTTPS activity address, or choose Browser Tab for an approved HTTP website.");
       return;
     }
     const context = getContext();
     if (!context || (preview ? context.role !== "teacher" : context.role !== "student")) return;
-    if (current2?.url === url && current2.preview === preview && current2.key === context.key) {
+    if (current2?.url === url && current2.preview === preview && current2.key === context.key && current2.mode === mode) {
       trigger = button;
       resume.hidden = true;
-      dialog.showModal();
+      if (!dialog.open) dialog.showModal();
       return;
     }
-    if (current2 && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
+    if (current2?.mode === "embedded" && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
     finish();
     trigger = button;
-    current2 = { url, title: resource.title || "Website activity", key: context.key, preview };
+    current2 = { url, title: resource.title || "Website activity", key: context.key, preview, mode };
     dialog.querySelector("h2").textContent = current2.title;
     el("kind").textContent = preview ? "Teacher preview \xB7 no student information" : practice ? "Practice student \xB7 no student information" : "THINKamigBOB \xB7 Activity Player";
     el("back").textContent = preview ? "\u2190 Back to setup" : "\u2190 Back to activities";
     el("help").hidden = preview;
     el("evidence").hidden = preview;
+    el("expand").hidden = mode !== "embedded";
+    el("issue").hidden = mode !== "embedded";
+    el("window").hidden = mode === "embedded";
+    el("frame").hidden = mode !== "embedded";
+    el("close").textContent = mode === "embedded" ? "End activity" : "Close launcher";
+    dialog.classList.toggle("is-window-launcher", mode !== "embedded");
+    if (mode !== "embedded") {
+      el("kind").textContent = mode === "window" ? "THINKamigBOB \xB7 Activity Window" : "THINKamigBOB \xB7 Browser Tab";
+      el("status").textContent = "Outside website \xB7 " + new URL(url).hostname;
+      el("origin").textContent = new URL(url).origin;
+      el("window-message").textContent = mode === "window" ? "Close the activity window when you finish. If it does not appear, try again or open it in a browser tab." : "Return here when you finish. If the tab does not appear, select Open in Browser Tab.";
+      el("fallback").setAttribute("href", url);
+      el("window-practice").hidden = !(preview || practice);
+      el("reopen").hidden = mode !== "window";
+      updateTimer();
+      timer = setInterval(updateTimer, 1e3);
+      resume.hidden = true;
+      dialog.showModal();
+      if (mode === "window") requestActivityWindow(url);
+      else window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
     el("status").textContent = preview ? "Try playing the activity here. Some sites block embedding; the preview cannot guarantee compatibility." : "Your activity stays here. Return to your dashboard whenever you need.";
     frame = document.createElement("iframe");
     frame.title = current2.title;
@@ -287,7 +324,17 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   }
   el("back").onclick = back;
   el("close").onclick = () => {
-    if (current2?.preview || window.confirm("End activity? Unsaved website work may be lost.")) finish();
+    if (current2?.preview || current2?.mode !== "embedded" || window.confirm("End activity? Unsaved website work may be lost.")) finish();
+  };
+  el("reopen").onclick = () => {
+    if (current2?.mode === "window") {
+      validate();
+      if (current2?.mode === "window") requestActivityWindow(current2.url);
+    }
+  };
+  el("fallback").onclick = (event) => {
+    validate();
+    if (!current2 || current2.mode === "embedded") event.preventDefault();
   };
   el("expand").onclick = () => {
     const expanded = dialog.classList.toggle("is-expanded");
@@ -303,7 +350,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     onHelp?.();
   };
   el("issue").onclick = () => {
-    el("status").textContent = current2?.preview ? "If the website is blank, blocked, or requires sign-in, choose Open in a separate tab when assigning it, or select another activity." : "This website may not allow embedded play. Ask your teacher to change the activity. You can return to your activities without opening a new tab.";
+    el("status").textContent = current2?.preview ? "If the website is blank, blocked, or requires sign-in, choose Activity Window or Browser Tab when assigning it, or select another activity." : "This website may not allow embedded play. Ask your teacher to change the activity. You can return to your activities without opening a new tab.";
   };
   dialog.addEventListener("cancel", (e) => {
     e.preventDefault();
@@ -319,23 +366,31 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     const button = event.target.closest("[data-activity-launch],[data-activity-preview]");
     if (!button || button.disabled) return;
     const preview = button.hasAttribute("data-activity-preview");
-    if (!preview && !isAvailableActivity(button)) return;
+    if (!preview && !isAvailableActivity(button)) {
+      event.preventDefault();
+      return;
+    }
+    if (!preview && button.dataset.activityMode === "external" && button.tagName === "A") {
+      const context = getContext();
+      if (context?.role !== "student") event.preventDefault();
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     if (preview) {
       const fields = button.closest(".platform-direction-resource-row") || button.closest("form");
-      open({ url: button.dataset.activityUrl || fields?.querySelector('[name="resourceUrl"],[name="url"]')?.value, title: button.dataset.activityTitle || fields?.querySelector('[name="resourceTitle"],[name="title"]')?.value }, true, button);
-    } else open({ url: button.dataset.activityUrl, title: button.dataset.activityTitle }, false, button);
+      open({ url: button.dataset.activityUrl || fields?.querySelector('[name="resourceUrl"],[name="url"]')?.value, title: button.dataset.activityTitle || fields?.querySelector('[name="resourceTitle"],[name="title"]')?.value, launchMode: button.dataset.activityMode || fields?.querySelector('[name="resourceLaunchMode"],[name="launchMode"]')?.value }, true, button);
+    } else open({ url: button.dataset.activityUrl, title: button.dataset.activityTitle, launchMode: button.dataset.activityMode }, false, button);
   }, { capture: true, signal: controller.signal });
   const validate = () => {
     if (!current2) return;
     const active = current2;
     const context = getContext();
     if (current2 !== active) return;
-    if (context?.key !== current2.key || context?.role !== (current2.preview ? "teacher" : "student") || !current2.preview && !Array.from(root2.querySelectorAll("[data-activity-launch]")).some((button) => button.dataset.activityUrl === current2.url && isAvailableActivity(button))) finish();
+    if (context?.key !== current2.key || context?.role !== (current2.preview ? "teacher" : "student") || !current2.preview && !Array.from(root2.querySelectorAll("[data-activity-launch]")).some((button) => button.dataset.activityUrl === current2.url && launchModeFor({ url: button.dataset.activityUrl, launchMode: button.dataset.activityMode }) === current2.mode && isAvailableActivity(button))) finish();
   };
   const observer = new MutationObserver(validate);
-  observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-disabled", "class", "hidden"] });
+  observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-disabled", "class", "hidden", "disabled", "data-activity-url", "data-activity-mode"] });
   window.addEventListener("hashchange", validate, { signal: controller.signal });
   function dispose() {
     finish();
@@ -346,7 +401,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   }
   function launchAssigned(source, homeButton) {
     if (!root2.contains(source) || !source.matches("[data-activity-launch][data-home-activity]") || !isAvailableActivity(source)) return;
-    open({ url: source.dataset.activityUrl, title: source.dataset.activityTitle }, false, homeButton);
+    open({ url: source.dataset.activityUrl, title: source.dataset.activityTitle, launchMode: source.dataset.activityMode }, false, homeButton);
   }
   return { finish, validate, dispose, launchAssigned };
 }
@@ -4713,7 +4768,7 @@ function normalizeResource(value = {}) {
     type: value.type === "Activity" ? "Mission Activity" : RESOURCE_TYPES.includes(value.type) ? value.type : "Mission Activity",
     url: String(value.url ?? "").trim().slice(0, 1e3),
     release: RESOURCE_RELEASES.includes(value.release) ? value.release : "manual",
-    ...value.launchMode === "embedded" || value.launchMode === "external" ? { launchMode: value.launchMode } : {}
+    ...["embedded", "window", "external"].includes(value.launchMode) ? { launchMode: value.launchMode } : {}
   };
 }
 function safeUrl(value) {
@@ -4914,7 +4969,7 @@ function safeUrl2(value) {
 }
 function normalizeResource2(value = {}) {
   const mediaType = DIRECTION_MEDIA_TYPES.includes(value.mediaType) && value.mediaType !== "none" ? value.mediaType : "webpage";
-  return { title: cleanText2(value.title, 100), mediaType, url: cleanText2(value.url, 1500), ...value.launchMode === "embedded" || value.launchMode === "external" ? { launchMode: value.launchMode } : {} };
+  return { title: cleanText2(value.title, 100), mediaType, url: cleanText2(value.url, 1500), ...["embedded", "window", "external"].includes(value.launchMode) ? { launchMode: value.launchMode } : {} };
 }
 var WEBSITE_ACTIVITY_TYPES = /* @__PURE__ */ new Set(["webpage", "builder", "mission-activity", "side-path"]);
 function websiteActivityTitle(resource) {
@@ -7263,7 +7318,7 @@ function classResourceTeacherMarkup(classId) {
         <label>Resource address<input name="url" type="url" value="${escapeHtml2(prepared.url)}" placeholder="https://\u2026 or platform path"></label>
         <p>The address is needed only for a custom page. Catalog pages already have their addresses saved.</p>
       </details>
-      <label>How students open this activity<select name="launchMode">${launchModeOptions(prepared)}</select></label><p>Preview the website before assigning it. Some sites do not allow embedded play.</p><button type="button" data-activity-preview>Preview activity</button>
+      <label>How students open this activity<select name="launchMode">${launchModeOptions(prepared)}</select></label><p>Preview before assigning. If a site blocks embedded play, choose Activity Window or Browser Tab.</p><button type="button" data-activity-preview>Preview activity</button>
        <label>Release<select name="release">${RESOURCE_RELEASES.map((release) => `<option value="${release}"${prepared.release === release ? " selected" : ""}>${releaseLabels[release]}</option>`).join("")}</select></label>
       <div class="platform-class-resource-actions"><button type="button" data-action="prepare-class-resource">Save for Later</button><button type="button" data-action="push-class-resource">Show on Student Page</button></div>
       <p data-class-resource-status role="status">${state.audienceRows.some((row) => row.resources.length) ? "Resource assignments are ready. Click any slot to add or change its resource." : state.prepared ? `Ready: ${escapeHtml2(prepared.title)} \xB7 ${escapeHtml2(releaseLabels[prepared.release])}` : "Click a slot above to begin."}</p>
@@ -7334,7 +7389,7 @@ function directionResourceMarkup(resource, title2, student = false) {
   }
   const fallbackLabels = { pdf: "PDF", youtube: "video", builder: "Builder", "mission-activity": "mission activity", "side-path": "Side Path", webpage: "webpage" };
   const label = "Open " + (resource.title || fallbackLabels[resource.mediaType] || "resource");
-  return student ? activityLaunchMarkup(resource, label, { home: ["webpage", "builder", "mission-activity", "side-path"].includes(resource.mediaType) }) : `<button type="button" data-activity-preview data-activity-url="${escapeHtml2(resource.url)}" data-activity-title="${escapeHtml2(resource.title || title2)}">Preview activity</button>`;
+  return student ? activityLaunchMarkup(resource, label, { home: ["webpage", "builder", "mission-activity", "side-path"].includes(resource.mediaType) }) : `<button type="button" data-activity-preview data-activity-url="${escapeHtml2(resource.url)}" data-activity-title="${escapeHtml2(resource.title || title2)}" data-activity-mode="${launchModeFor(resource)}">Preview activity</button>`;
 }
 function directionMediaMarkup(card, student = false) {
   const resources = card.resources?.length ? card.resources : card.url && card.mediaType !== "none" ? [{ mediaType: card.mediaType, url: card.url }] : [];
@@ -19687,7 +19742,7 @@ ${title2}`)) return;
         status2.focus();
       };
       if (resources.some((item) => ["webpage", "builder", "mission-activity", "side-path", "pdf"].includes(item.mediaType) && !activityUrl(item.url, location.href, item.launchMode))) {
-        showSaveError("Use a valid HTTPS website address for embedded play.");
+        showSaveError("Use a valid HTTPS website address for Inside THINKamigBOB or Activity Window. Choose Browser Tab for an approved HTTP website.");
         return;
       }
       if (resources.length > 8) {
@@ -19804,7 +19859,7 @@ ${title2}`)) return;
     if (["prepare-class-resource", "push-class-resource"].includes(action.dataset.action)) {
       if (!activityUrl(form.elements.url.value, location.href, form.elements.launchMode.value)) {
         const status2 = region.querySelector("[data-class-resource-status]");
-        if (status2) status2.textContent = "Use a valid HTTPS activity link for embedded play, or select a separate tab for an approved HTTP activity.";
+        if (status2) status2.textContent = "Use a valid HTTPS link for Inside THINKamigBOB or Activity Window. Choose Browser Tab for an approved HTTP activity.";
         return;
       }
       result = classResourceSharing.prepare(classId, { type: form.elements.type.value, title: form.elements.title.value, url: form.elements.url.value, release: form.elements.release.value, launchMode: form.elements.launchMode.value });

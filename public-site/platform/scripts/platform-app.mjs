@@ -1696,7 +1696,7 @@ function classResourceTeacherMarkup(classId) {
         <label>Resource address<input name="url" type="url" value="${escapeHtml(prepared.url)}" placeholder="https://… or platform path"></label>
         <p>The address is needed only for a custom page. Catalog pages already have their addresses saved.</p>
       </details>
-      <label>How students open this activity<select name="launchMode">${launchModeOptions(prepared)}</select></label><p>Preview the website before assigning it. Some sites do not allow embedded play.</p><button type="button" data-activity-preview>Preview activity</button>
+      <label>How students open this activity<select name="launchMode">${launchModeOptions(prepared)}</select></label><p>Preview before assigning. If a site blocks embedded play, choose Activity Window or Browser Tab.</p><button type="button" data-activity-preview>Preview activity</button>
        <label>Release<select name="release">${RESOURCE_RELEASES.map((release) => `<option value="${release}"${prepared.release === release ? " selected" : ""}>${releaseLabels[release]}</option>`).join("")}</select></label>
       <div class="platform-class-resource-actions"><button type="button" data-action="prepare-class-resource">Save for Later</button><button type="button" data-action="push-class-resource">Show on Student Page</button></div>
       <p data-class-resource-status role="status">${state.audienceRows.some((row) => row.resources.length) ? "Resource assignments are ready. Click any slot to add or change its resource." : state.prepared ? `Ready: ${escapeHtml(prepared.title)} · ${escapeHtml(releaseLabels[prepared.release])}` : "Click a slot above to begin."}</p>
@@ -1769,7 +1769,7 @@ function directionResourceMarkup(resource, title, student = false) {
   }
   const fallbackLabels = { pdf: "PDF", youtube: "video", builder: "Builder", "mission-activity": "mission activity", "side-path": "Side Path", webpage: "webpage" };
   const label = "Open " + (resource.title || fallbackLabels[resource.mediaType] || "resource");
-  return student ? activityLaunchMarkup(resource, label, {home:["webpage","builder","mission-activity","side-path"].includes(resource.mediaType)}) : `<button type="button" data-activity-preview data-activity-url="${escapeHtml(resource.url)}" data-activity-title="${escapeHtml(resource.title || title)}">Preview activity</button>`;
+  return student ? activityLaunchMarkup(resource, label, {home:["webpage","builder","mission-activity","side-path"].includes(resource.mediaType)}) : `<button type="button" data-activity-preview data-activity-url="${escapeHtml(resource.url)}" data-activity-title="${escapeHtml(resource.title || title)}" data-activity-mode="${launchModeFor(resource)}">Preview activity</button>`;
 }
 function directionMediaMarkup(card, student = false) {
   const resources = card.resources?.length ? card.resources : card.url && card.mediaType !== "none" ? [{ mediaType: card.mediaType, url: card.url }] : [];
@@ -12146,7 +12146,7 @@ async function handleClick(event) {
         status.focus();
       };
       if (resources.some(item => ["webpage","builder","mission-activity","side-path","pdf"].includes(item.mediaType) && !activityUrl(item.url, location.href, item.launchMode))) {
-        showSaveError("Use a valid HTTPS website address for embedded play.");
+        showSaveError("Use a valid HTTPS website address for Inside THINKamigBOB or Activity Window. Choose Browser Tab for an approved HTTP website.");
         return;
       }
       if (resources.length > 8) {
@@ -12255,7 +12255,7 @@ async function handleClick(event) {
     if (["prepare-class-resource", "push-class-resource"].includes(action.dataset.action)) {
       if (!activityUrl(form.elements.url.value, location.href, form.elements.launchMode.value)) {
         const status = region.querySelector("[data-class-resource-status]");
-        if (status) status.textContent = "Use a valid HTTPS activity link for embedded play, or select a separate tab for an approved HTTP activity.";
+        if (status) status.textContent = "Use a valid HTTPS link for Inside THINKamigBOB or Activity Window. Choose Browser Tab for an approved HTTP activity.";
         return;
       }
       result = classResourceSharing.prepare(classId, { type: form.elements.type.value, title: form.elements.title.value, url: form.elements.url.value, release: form.elements.release.value, launchMode: form.elements.launchMode.value });
