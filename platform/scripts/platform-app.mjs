@@ -3825,6 +3825,8 @@ function showTodaysStudentPreview() {
       getContext: () => dialog.open && session.read().teacherId === teacherId && timer.check()
         ? {role:"student", key: JSON.stringify(["practice", teacherId, classroom.id])} : null,
       getTimer: () => clock.textContent,
+      canCaptureEvidence: () => Boolean(unmount?.canStageScreenshot?.() && page.querySelector('.platform-student-quest-map a[href="about:srcdoc#evidence-connections-title"]')),
+      onScreenshot: file => unmount?.stageScreenshot?.(file) === true,
       onEvidence: () => {
         const link = page.querySelector('.platform-student-quest-map a[href="about:srcdoc#evidence-connections-title"]');
         if (link) unmountCastle?.showTool(link.dataset.missionStop);
@@ -14549,6 +14551,16 @@ const activityPlayer = installActivityPlayer({
   getTimer: () => {
     const panel = root.querySelector("[data-student-pomodoro-status]:not([hidden])");
     return panel?.querySelector("[data-student-pomodoro-time]")?.textContent;
+  },
+  canCaptureEvidence: () => !evidenceSaving && !evidenceDraft &&
+    Boolean(root.querySelector('[data-evidence-foundation]:not([aria-disabled="true"])') &&
+      root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]')),
+  onScreenshot: file => {
+    if (evidenceSaving || evidenceDraft ||
+        !root.querySelector('[data-evidence-foundation]:not([aria-disabled="true"])') ||
+        !root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]')) return false;
+    stageEvidenceFile(file, EVIDENCE_TYPES.SCREENSHOT);
+    return true;
   },
   onEvidence: () => {
     const link = root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]');
