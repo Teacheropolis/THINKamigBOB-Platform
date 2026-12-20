@@ -150,10 +150,34 @@ function activityWindowGeometry(screenInfo = {}, parent = {}) {
 }
 function requestActivityWindow(value, { base: base2 = location.href, screenInfo = window.screen, parent = window, open = (...args) => window.open(...args) } = {}) {
   const url = activityUrl(value, base2, "window");
-  if (!url) return false;
+  if (!url) return null;
   const { width, height, left, top } = activityWindowGeometry(screenInfo, parent);
+  let popup2;
   try {
-    open(url, "_blank", `popup=yes,noopener,noreferrer,width=${width},height=${height},left=${left},top=${top}`);
+    popup2 = open("about:blank", "_blank", `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
+    if (!popup2) return null;
+    popup2.opener = null;
+    if (popup2.opener !== null) throw new Error("Could not detach opener");
+    const link = popup2.document.createElement("a");
+    link.href = url;
+    link.target = "_self";
+    link.rel = "noreferrer noopener";
+    link.referrerPolicy = "no-referrer";
+    popup2.document.body.append(link);
+    link.click();
+    return popup2;
+  } catch {
+    try {
+      popup2?.close();
+    } catch {
+    }
+    return null;
+  }
+}
+function focusActivityWindow(popup2) {
+  try {
+    if (!popup2 || popup2.closed) return false;
+    popup2.focus();
     return true;
   } catch {
     return false;
@@ -315,7 +339,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   dialog.className = "platform-activity-player";
   const titleId = practice ? "practice-activity-player-title" : "activity-player-title";
   dialog.setAttribute("aria-labelledby", titleId);
-  dialog.innerHTML = `<header class="activity-player-bar"><button type="button" data-player-back>\u2190 Back to activities</button><div class="activity-player-heading"><small data-player-kind>THINKamigBOB \xB7 Activity Player</small><h2 id="${titleId}"></h2></div><output data-player-timer hidden></output><button type="button" data-player-help>Help</button><button type="button" data-player-evidence>Evidence Vault</button><button type="button" data-player-expand aria-pressed="false">Expand</button><button type="button" class="activity-capture-button" data-player-capture>\u{1F4F7} Capture Evidence</button><button type="button" data-player-close>Finish Activity</button></header><div class="activity-player-info"><p role="status" data-player-status></p><button type="button" data-player-issue>Not loading?</button></div><div class="activity-player-frame" data-player-frame></div><section class="activity-window-return" data-player-window hidden><p data-player-window-message></p><div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-player-reopen>Open Activity Window</button><a class="platform-button platform-button-secondary" data-player-fallback target="_blank" rel="noopener noreferrer">Open in Browser Tab</a></div><p class="activity-window-origin" data-player-origin></p><p data-player-window-practice hidden>Practice preview: this outside website uses this browser\u2019s normal website account and settings.</p></section>`;
+  dialog.innerHTML = `<header class="activity-player-bar"><button type="button" data-player-back>\u2190 Back to activities</button><div class="activity-player-heading"><small data-player-kind>THINKamigBOB \xB7 Activity Player</small><h2 id="${titleId}"></h2></div><output data-player-timer hidden></output><button type="button" data-player-help>Help</button><button type="button" data-player-evidence>Evidence Vault</button><button type="button" data-player-expand aria-pressed="false">Expand</button><button type="button" class="activity-capture-button" data-player-capture>\u{1F4F7} Capture Evidence</button><button type="button" data-player-close>Finish Activity</button></header><div class="activity-player-info"><p role="status" data-player-status></p><button type="button" data-player-issue>Not loading?</button></div><div class="activity-player-frame" data-player-frame></div><section class="activity-window-return" data-player-window hidden><p data-player-window-message></p><div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-player-reopen>Open Activity Window</button><a class="platform-button platform-button-secondary" data-player-fallback target="_blank" rel="noopener noreferrer">Open New Browser Tab</a></div><p class="activity-window-origin" data-player-origin></p><p data-player-window-practice hidden>Practice preview: this outside website uses this browser\u2019s normal website account and settings.</p></section>`;
   const resume = document.createElement("button");
   resume.type = "button";
   resume.className = "platform-activity-resume";
@@ -348,7 +372,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   function back() {
     if (!current2) return;
     cancelCapture();
-    if (current2.preview || current2.mode !== "embedded") {
+    if (current2.preview || !["embedded", "window"].includes(current2.mode)) {
       finish();
       return;
     }
@@ -370,9 +394,10 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
       trigger = button;
       resume.hidden = true;
       if (!dialog.open) dialog.showModal();
+      if (mode === "window") returnToWindow();
       return;
     }
-    if (current2?.mode === "embedded" && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
+    if (current2 && ["embedded", "window"].includes(current2.mode) && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
     finish();
     trigger = button;
     current2 = { url, title: resource.title || "Website activity", key: context.key, preview, mode };
@@ -395,13 +420,14 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
       el("origin").textContent = new URL(url).origin;
       el("window-message").textContent = mode === "window" ? "Before closing the outside window, capture your work here. If the window covers these controls, resize or move it. You can also take a Chromebook screenshot, click this toolbar, and press Ctrl+V." : "Return here before closing the activity if you want to capture your work.";
       el("fallback").setAttribute("href", url);
+      el("fallback").hidden = false;
       el("window-practice").hidden = !(preview || practice);
       el("reopen").hidden = mode !== "window";
       updateTimer();
       timer = setInterval(updateTimer, 1e3);
       resume.hidden = true;
       dialog.showModal();
-      if (mode === "window") requestActivityWindow(url);
+      if (mode === "window") startWindow();
       else window.open(url, "_blank", "noopener,noreferrer");
       return;
     }
@@ -419,6 +445,28 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     resume.hidden = true;
     dialog.showModal();
     el("back").focus();
+  }
+  function startWindow() {
+    if (current2?.mode !== "window") return;
+    current2.popup = requestActivityWindow(current2.url);
+    current2.windowStarted = !!current2.popup;
+    el("reopen").textContent = current2.windowStarted ? "Return to Activity Window" : "Open Activity Window";
+    el("fallback").hidden = current2.windowStarted;
+    if (!current2.windowStarted) el("status").textContent = "Chrome may have blocked the activity window. Allow pop-ups for THINKamigBOB, then choose Open Activity Window.";
+  }
+  function returnToWindow() {
+    if (current2?.mode !== "window") return;
+    validate();
+    if (current2?.mode !== "window") return;
+    if (!current2.windowStarted) {
+      startWindow();
+      return;
+    }
+    if (focusActivityWindow(current2.popup)) {
+      el("status").textContent = "Your existing activity window is still open. If Chrome did not bring it forward, use the window switcher.";
+    } else {
+      el("status").textContent = "Use Chrome\u2019s window switcher to return to your original activity. If you already closed it, finish this activity and start it again.";
+    }
   }
   function captureAllowed(active) {
     if (!active || active.preview || !onScreenshot) {
@@ -476,12 +524,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     if (!current2) return;
     if (current2.preview || window.confirm(current2.mode === "embedded" ? "Finish activity? Save any evidence you need before leaving." : "Finish in THINKamigBOB? Capture evidence first if needed, then close the outside window.")) finish();
   };
-  el("reopen").onclick = () => {
-    if (current2?.mode === "window") {
-      validate();
-      if (current2?.mode === "window") requestActivityWindow(current2.url);
-    }
-  };
+  el("reopen").onclick = returnToWindow;
   el("fallback").onclick = (event) => {
     validate();
     if (!current2 || current2.mode === "embedded") event.preventDefault();
@@ -507,9 +550,11 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     back();
   });
   resume.onclick = () => {
+    validate();
     if (current2 && !dialog.open) {
       resume.hidden = true;
       dialog.showModal();
+      if (current2.mode === "window") returnToWindow();
     }
   };
   root2.addEventListener("click", (event) => {

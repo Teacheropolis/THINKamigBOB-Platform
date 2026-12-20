@@ -48,9 +48,9 @@ export function launchModeOptions(resource = {}) {
   return `<option value="embedded"${mode === "embedded" ? " selected" : ""}>Inside THINKamigBOB</option><option value="window"${mode === "window" ? " selected" : ""}>Activity Window (separate window)</option><option value="external"${mode === "external" ? " selected" : ""}>Browser Tab</option>`;
 }
 
-// The browser alone controls the appearance and permissions of an outside
-// window. This deliberately does not reuse or retain a window handle, pass
-// student identifiers, or try to disguise the destination/address bar.
+// The browser controls the appearance, focus and permissions of outside
+// windows. Keep a parent-side handle for focus only; never expose the parent
+// to the outside website or send the student's platform identifiers.
 export function activityWindowGeometry(screenInfo = {}, parent = {}) {
   const availableWidth = screenInfo.availWidth || 1200, availableHeight = screenInfo.availHeight || 800;
   const usableWidth = Math.min(availableWidth, parent.outerWidth || availableWidth);
@@ -67,12 +67,38 @@ export function activityWindowGeometry(screenInfo = {}, parent = {}) {
 
 export function requestActivityWindow(value, {base = location.href, screenInfo = window.screen, parent = window, open = (...args) => window.open(...args)} = {}) {
   const url = activityUrl(value, base, "window");
-  if (!url) return false;
+  if (!url) return null;
   const {width,height,left,top} = activityWindowGeometry(screenInfo,parent);
+  let popup;
   try {
-    open(url, "_blank", `popup=yes,noopener,noreferrer,width=${width},height=${height},left=${left},top=${top}`);
-    // Browsers intentionally return null for noopener even on success, so the
-    // caller offers a separate-tab fallback without declaring success/failure.
+    // Open a trusted blank document, detach its opener synchronously, then
+    // navigate it without sending a referrer. Never load an outside URL while
+    // the untrusted page could access the platform through window.opener.
+    popup = open("about:blank", "_blank", `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
+    if (!popup) return null;
+    popup.opener = null;
+    if (popup.opener !== null) throw new Error("Could not detach opener");
+    const link = popup.document.createElement("a");
+    link.href = url;
+    link.target = "_self";
+    link.rel = "noreferrer noopener";
+    link.referrerPolicy = "no-referrer";
+    popup.document.body.append(link);
+    link.click();
+    return popup;
+  } catch {
+    // Only close the trusted blank window we just created if setup failed.
+    try { popup?.close(); } catch {}
+    return null;
+  }
+}
+
+// Never navigate a previously launched window: its path may have changed
+// during play and assigning its URL would discard in-memory work.
+export function focusActivityWindow(popup) {
+  try {
+    if (!popup || popup.closed) return false;
+    popup.focus();
     return true;
   } catch { return false; }
 }
@@ -217,7 +243,7 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
   dialog.className = "platform-activity-player";
   const titleId = practice ? "practice-activity-player-title" : "activity-player-title";
   dialog.setAttribute("aria-labelledby", titleId);
-  dialog.innerHTML = `<header class="activity-player-bar"><button type="button" data-player-back>← Back to activities</button><div class="activity-player-heading"><small data-player-kind>THINKamigBOB · Activity Player</small><h2 id="${titleId}"></h2></div><output data-player-timer hidden></output><button type="button" data-player-help>Help</button><button type="button" data-player-evidence>Evidence Vault</button><button type="button" data-player-expand aria-pressed="false">Expand</button><button type="button" class="activity-capture-button" data-player-capture>📷 Capture Evidence</button><button type="button" data-player-close>Finish Activity</button></header><div class="activity-player-info"><p role="status" data-player-status></p><button type="button" data-player-issue>Not loading?</button></div><div class="activity-player-frame" data-player-frame></div><section class="activity-window-return" data-player-window hidden><p data-player-window-message></p><div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-player-reopen>Open Activity Window</button><a class="platform-button platform-button-secondary" data-player-fallback target="_blank" rel="noopener noreferrer">Open in Browser Tab</a></div><p class="activity-window-origin" data-player-origin></p><p data-player-window-practice hidden>Practice preview: this outside website uses this browser’s normal website account and settings.</p></section>`;
+  dialog.innerHTML = `<header class="activity-player-bar"><button type="button" data-player-back>← Back to activities</button><div class="activity-player-heading"><small data-player-kind>THINKamigBOB · Activity Player</small><h2 id="${titleId}"></h2></div><output data-player-timer hidden></output><button type="button" data-player-help>Help</button><button type="button" data-player-evidence>Evidence Vault</button><button type="button" data-player-expand aria-pressed="false">Expand</button><button type="button" class="activity-capture-button" data-player-capture>📷 Capture Evidence</button><button type="button" data-player-close>Finish Activity</button></header><div class="activity-player-info"><p role="status" data-player-status></p><button type="button" data-player-issue>Not loading?</button></div><div class="activity-player-frame" data-player-frame></div><section class="activity-window-return" data-player-window hidden><p data-player-window-message></p><div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-player-reopen>Open Activity Window</button><a class="platform-button platform-button-secondary" data-player-fallback target="_blank" rel="noopener noreferrer">Open New Browser Tab</a></div><p class="activity-window-origin" data-player-origin></p><p data-player-window-practice hidden>Practice preview: this outside website uses this browser’s normal website account and settings.</p></section>`;
   const resume = document.createElement("button");
   resume.type = "button"; resume.className = "platform-activity-resume"; resume.hidden = true;
   mount.append(dialog, resume);
@@ -243,7 +269,7 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
   function back() {
     if (!current) return;
     cancelCapture();
-    if (current.preview || current.mode !== "embedded") { finish(); return; }
+    if (current.preview || !["embedded", "window"].includes(current.mode)) { finish(); return; }
     dialog.close(); resume.hidden = false;
     resume.textContent = `Resume: ${current.title}`;
     if (trigger?.isConnected) trigger.focus({preventScroll:true});
@@ -255,9 +281,11 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     const context = getContext();
     if (!context || (preview ? context.role !== "teacher" : context.role !== "student")) return;
     if (current?.url === url && current.preview === preview && current.key === context.key && current.mode === mode) {
-      trigger = button; resume.hidden = true; if (!dialog.open) dialog.showModal(); return;
+      trigger = button; resume.hidden = true; if (!dialog.open) dialog.showModal();
+      if (mode === "window") returnToWindow();
+      return;
     }
-    if (current?.mode === "embedded" && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
+    if (current && ["embedded","window"].includes(current.mode) && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
     finish();
     trigger = button;
     current = {url, title: resource.title || "Website activity", key: context.key, preview, mode};
@@ -281,14 +309,15 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
         ? "Before closing the outside window, capture your work here. If the window covers these controls, resize or move it. You can also take a Chromebook screenshot, click this toolbar, and press Ctrl+V."
         : "Return here before closing the activity if you want to capture your work.";
       el("fallback").setAttribute("href", url);
+      el("fallback").hidden = false;
       el("window-practice").hidden = !(preview || practice);
       el("reopen").hidden = mode !== "window";
       updateTimer(); timer = setInterval(updateTimer, 1000);
       resume.hidden = true;
       dialog.showModal();
-      // Open synchronously from the user click; leave the launcher in place
-      // for return/fallback. A null return value is not proof of blocking.
-      if (mode === "window") requestActivityWindow(url);
+      // Open synchronously from the user click and retain the handle in
+      // this activity/session only.
+      if (mode === "window") startWindow();
       else window.open(url, "_blank", "noopener,noreferrer");
       return;
     }
@@ -305,6 +334,28 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     el("frame").replaceChildren(frame);
     updateTimer(); timer = setInterval(updateTimer, 1000);
     resume.hidden = true; dialog.showModal(); el("back").focus();
+  }
+  function startWindow() {
+    if (current?.mode !== "window") return;
+    current.popup = requestActivityWindow(current.url);
+    current.windowStarted = !!current.popup;
+    el("reopen").textContent = current.windowStarted ? "Return to Activity Window" : "Open Activity Window";
+    el("fallback").hidden = current.windowStarted;
+    if (!current.windowStarted) el("status").textContent = "Chrome may have blocked the activity window. Allow pop-ups for THINKamigBOB, then choose Open Activity Window.";
+  }
+  function returnToWindow() {
+    if (current?.mode !== "window") return;
+    validate();
+    if (current?.mode !== "window") return;
+    if (!current.windowStarted) { startWindow(); return; }
+    if (focusActivityWindow(current.popup)) {
+      el("status").textContent = "Your existing activity window is still open. If Chrome did not bring it forward, use the window switcher.";
+    } else {
+      // Certain sites use Cross-Origin-Opener-Policy, which severs the
+      // handle even while the original window is open. Never start a new
+      // copy just because focus/closed cannot be checked.
+      el("status").textContent = "Use Chrome’s window switcher to return to your original activity. If you already closed it, finish this activity and start it again.";
+    }
   }
   function captureAllowed(active) {
     if (!active || active.preview || !onScreenshot) {
@@ -325,8 +376,8 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
       el("status").textContent = "Couldn’t prepare evidence. Open Evidence Vault or ask your teacher.";
       return;
     }
-    // Preserve an embedded activity for Resume. Outside windows stay under
-    // the browser's control; students close them separately.
+    // Preserve the embedded frame or the existing outside window for
+    // Resume after evidence review. Students close outside windows separately.
     back();
     onEvidence?.();
   }
@@ -364,7 +415,7 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     if (!current) return;
     if (current.preview || window.confirm(current.mode === "embedded" ? "Finish activity? Save any evidence you need before leaving." : "Finish in THINKamigBOB? Capture evidence first if needed, then close the outside window.")) finish();
   };
-  el("reopen").onclick = () => { if (current?.mode === "window") { validate(); if (current?.mode === "window") requestActivityWindow(current.url); } };
+  el("reopen").onclick = returnToWindow;
   el("fallback").onclick = event => {
     validate();
     if (!current || current.mode === "embedded") event.preventDefault();
@@ -382,7 +433,13 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
       "This website may not allow embedded play. Ask your teacher to change the activity. You can return to your activities without opening a new tab.";
   };
   dialog.addEventListener("cancel", e => { e.preventDefault(); back(); });
-  resume.onclick = () => { if (current && !dialog.open) { resume.hidden = true; dialog.showModal(); } };
+  resume.onclick = () => {
+    validate();
+    if (current && !dialog.open) {
+      resume.hidden = true; dialog.showModal();
+      if (current.mode === "window") returnToWindow();
+    }
+  };
   root.addEventListener("click", event => {
     const button = event.target.closest("[data-activity-launch],[data-activity-preview]");
     if (!button || button.disabled) return;
