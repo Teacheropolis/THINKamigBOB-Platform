@@ -10,10 +10,10 @@ matching header-source fix. Publish to a preview deployment, not main.
 1. In Today's Lesson → Lesson Steps, add a resource with type Webpage,
    Builder, Mission Activity, or Side Path. Enter its activity title and
    a secure HTTPS address.
-2. Select **Play inside THINKamigBOB** or **Open in a separate tab**.
+2. Select **Inside THINKamigBOB**, **Activity Window (separate window)**, or **Browser Tab**.
 3. Click **Preview activity** and actually use the webpage. If it is blank,
    blocked, or requires a sign-in incompatible with the sandbox, choose an
-   approved alternate activity or explicitly permit a separate tab.
+   Activity Window, approved alternate activity, or regular browser tab.
 4. Release the lesson step using the existing authenticated lesson service.
    Today's Resources supports the same mode controls and existing assignment
    groups but remains the existing browser-local sharing workflow. Do not
@@ -84,3 +84,21 @@ npm run build:cloudflare
 35 targeted tests passed (7 new). Entire platform suite: 417 passed, 59
 failed, compared with 410 passed, 59 failed in the baseline. Failure names
 matched the baseline. Production front-end build and syntax checks passed.
+
+## Activity Window preview (separate student-activity-window branch)
+
+Built from student-activity-player at 300ac90, preserving website-only lesson
+steps. Choose Activity Window in a website resource's opening-mode selector,
+then Preview activity. Chrome is asked for a large, minimal popup window;
+the website retains its real origin, its normal browser accounts, district
+filtering and standard browser permission prompts. The address/title controls
+and window placement are decided by Chrome. The external site cannot access
+the platform opener and no referrer or platform identity is sent. When the
+window closes, return to the platform launcher and choose Back to activities
+or Evidence Vault. If it does not appear, use Open Activity Window to retry or
+Open in Browser Tab. Since noopener conceals the window handle, the platform
+cannot reliably detect blocked windows, close them, or observe work inside.
+The embedded sandbox still remains unchanged; embedded-only sites cannot be
+bypassed by embedding through a proxy. Test on a managed student Chromebook.
+The lesson-resource worker must also be deployed before production release to
+preserve the new launch mode across authenticated assignment round trips.
