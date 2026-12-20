@@ -9,8 +9,16 @@ function safeUrl(value) {
 }
 function normalizeResource(value = {}) {
   const mediaType = DIRECTION_MEDIA_TYPES.includes(value.mediaType) && value.mediaType !== "none" ? value.mediaType : "webpage";
-  return { title: cleanText(value.title, 100), mediaType, url: cleanText(value.url, 1500) };
+  return { title: cleanText(value.title, 100), mediaType, url: cleanText(value.url, 1500), ...(["embedded", "window", "external"].includes(value.launchMode) ? {launchMode: value.launchMode} : {}) };
 }
+const WEBSITE_ACTIVITY_TYPES = new Set(["webpage", "builder", "mission-activity", "side-path"]);
+
+function websiteActivityTitle(resource) {
+  if (resource.title) return resource.title;
+  try { return cleanText(new URL(resource.url).hostname.replace(/^www\./i, ""), 100) || "Website activity"; }
+  catch { return "Website activity"; }
+}
+
 function normalizeCard(value = {}) {
   const mediaType = DIRECTION_MEDIA_TYPES.includes(value.mediaType) ? value.mediaType : "none";
   const legacyResources = mediaType !== "none" && value.url ? [{ mediaType, url: value.url }] : [];
@@ -50,8 +58,17 @@ export function createActivityDirections({ storage, now = () => Date.now() }) {
   const saveCard = (classId, input = {}) => {
     const current = read(classId);
     const card = normalizeCard({ ...input, id: input.id || `direction-${now()}`, createdAt: input.createdAt || now(), updatedAt: now() });
-    if (!classId || !card.title || !card.directions) return { ok: false, reason: "missing-directions" };
+    if (!classId) return { ok: false, reason: "missing-class" };
     if (card.resources.some((item) => !safeUrl(item.url))) return { ok: false, reason: "missing-media" };
+    // A website can be the entire lesson step. Preview never needed written
+    // directions, so saving should not silently require them either.
+    const websites = card.resources.filter(item => WEBSITE_ACTIVITY_TYPES.has(item.mediaType));
+    if (websites.length) {
+      if (!card.title) card.title = websiteActivityTitle(websites[0]);
+      if (!card.directions) card.directions = card.resources.length === 1 ? "Open the assigned activity." : "Open the assigned activities.";
+      for (const website of websites) if (!website.title) website.title = websites.length === 1 ? card.title : websiteActivityTitle(website);
+    }
+    if (!card.title || !card.directions) return { ok: false, reason: "missing-directions" };
     const index = current.cards.findIndex((item) => item.id === card.id);
     const cards = [...current.cards];
     if (index >= 0) cards[index] = { ...cards[index], ...card, status: cards[index].status, releasedAt: cards[index].releasedAt };

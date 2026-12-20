@@ -66,3 +66,40 @@ test("teacher and student views expose the live directions timeline", () => {
   assert.match(css, /platform-activity-directions/);
   assert.equal(ACTIVITY_DIRECTIONS_STORAGE_KEY, "thinkamigbob.activity-directions.v1");
 });
+
+test("an attached website can be saved and released with no written directions", () => {
+  const store = createActivityDirections({ storage: memoryStorage(), now: () => 42 });
+  const saved = store.saveCard("class-a", {
+    title: "Online LEGO Builder", directions: "",
+    resources: [{title: "LEGO Builder", mediaType: "webpage", url: "https://example.org/builder", launchMode: "embedded"}]
+  });
+  assert.equal(saved.ok, true);
+  assert.equal(saved.card.title, "Online LEGO Builder");
+  assert.equal(saved.card.directions, "Open the assigned activity.");
+  assert.equal(store.releasedForStudents("class-a").length, 0);
+  store.release("class-a", saved.card.id);
+  const released = store.releasedForStudents("class-a")[0];
+  assert.equal(released.resources[0].launchMode, "embedded");
+  assert.equal(released.resources[0].title, "LEGO Builder");
+  assert.equal(released.directions, saved.card.directions);
+});
+
+test("a website-only lesson uses its name, or website hostname, when the card title is blank", () => {
+  let tick = 42;
+  const store = createActivityDirections({ storage: memoryStorage(), now: () => tick++ });
+  const named = store.saveCard("class-a", {resources:[{title:"Bridge Lab", mediaType:"webpage", url:"https://example.org/bridge"}]});
+  assert.equal(named.card.title, "Bridge Lab");
+  const unnamed = store.saveCard("class-a", {resources:[{mediaType:"webpage", url:"https://www.example.org/game"}]});
+  assert.equal(unnamed.card.title, "example.org");
+  assert.equal(unnamed.card.resources[0].title, "example.org");
+  assert.equal(store.saveCard("class-a", {title:"No website", directions:""}).ok, false);
+  assert.equal(store.saveCard("class-a", {resources:[{mediaType:"webpage",url:"javascript:alert(1)"}]}).ok, false);
+});
+
+test("website shortcuts preserve explicitly written teacher directions and draft status", () => {
+  const store = createActivityDirections({ storage: memoryStorage(), now: () => 42 });
+  const saved = store.saveCard("class-a", {title:"Design",directions:"Build three models.",resources:[{mediaType:"webpage",url:"https://example.org"}]});
+  assert.equal(saved.card.directions,"Build three models.");
+  assert.equal(store.releasedForStudents("class-a").length,0);
+  assert.equal(saved.card.resources[0].title,"Design");
+});
