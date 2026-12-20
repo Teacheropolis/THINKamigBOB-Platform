@@ -5054,3 +5054,10 @@ button[data-activity-launch].platform-school-start-launch-link { text-align:inhe
 .platform-direction-save-hint { margin:0; color:#385665; font-size:.9rem; }
 [data-activity-direction-status][data-save-state="error"] { padding:.6rem .8rem; background:#ffeddf; border:1px solid #b55b39; border-radius:.5rem; color:#812d1e; font-weight:700; }
 [data-lesson-priority-status][data-save-state="success"] { padding:.55rem .75rem; border-radius:.5rem; background:#e4f5e7; color:#20542b; font-weight:700; }
+
+.activity-window-return:not([hidden]) { flex:1; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:.75rem; text-align:center; padding:clamp(1rem,3vw,2rem); overflow:auto; }
+.activity-window-return h3,.activity-window-return p { margin:0; max-width:50ch; }
+.activity-window-return .platform-actions { justify-content:center; flex-wrap:wrap; }
+.activity-window-origin { overflow-wrap:anywhere; color:#34566a; font-size:.9rem; }
+
+.platform-activity-player.is-window-launcher { width:min(94vw,680px); height:min(86dvh,530px); border-radius:16px; }
