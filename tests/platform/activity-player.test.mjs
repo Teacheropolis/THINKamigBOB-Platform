@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { activityUrl, activitySandbox, launchModeFor, launchModeOptions, activityLaunchMarkup, homeActivityEntries, requestActivityWindow } from "../../platform/scripts/activity-player.mjs";
+import { activityUrl, activitySandbox, launchModeFor, launchModeOptions, activityLaunchMarkup, homeActivityEntries, requestActivityWindow, activityWindowGeometry, captureActivityScreenshot } from "../../platform/scripts/activity-player.mjs";
 import { createClassResourceSharing } from "../../platform/scripts/class-resource-sharing.mjs";
 import { createActivityDirections } from "../../platform/scripts/activity-directions.mjs";
 const base = "https://thinkamigbob-platform.pages.dev/platform/";
@@ -17,12 +17,61 @@ test("embedded launches only permit secure valid activity URLs",()=>{
 
 test("Activity Window requests minimal Chrome controls with no opener or referrer",()=>{
   const calls=[];
-  const options={base,screenInfo:{availWidth:1366,availHeight:768},open:(...args)=>{calls.push(args);return null}};
+  const options={base,screenInfo:{availWidth:1366,availHeight:768},parent:{},open:(...args)=>{calls.push(args);return null}};
   assert.equal(requestActivityWindow("https://example.com/game",options),true);
-  assert.deepEqual(calls,[["https://example.com/game","_blank","popup=yes,noopener,noreferrer,width=1257,height=691"]]);
+  assert.deepEqual(calls,[["https://example.com/game","_blank","popup=yes,noopener,noreferrer,width=1284,height=503,left=41,top=8"]]);
   for(const url of ["javascript:alert(1)","https://user:pass@example.com","http://example.com","//example.com"]) assert.equal(requestActivityWindow(url,options),false);
   assert.equal(calls.length,1);
   assert.equal(requestActivityWindow("https://example.com",{...options,open:()=>{throw Error("blocked")}}),false);
+});
+
+test("popup placement reserves space below the window for the evidence toolbar",()=>{
+  const geometry=activityWindowGeometry({availWidth:1366,availHeight:768},{outerWidth:1200,outerHeight:740,screenX:20,screenY:10});
+  assert.equal(geometry.height,475);
+  assert.equal(geometry.width,1128);
+  assert.equal(geometry.top,18);
+  assert.equal(geometry.left,56);
+});
+
+function screenshotFixture(surface="window") {
+  let stopped=0, drawn=0, options, mime;
+  const track={readyState:"live",getSettings:()=>({displaySurface:surface}),stop(){stopped++;this.readyState="ended"}};
+  const video={readyState:2,videoWidth:1366,videoHeight:768,play:async()=>{},pause(){},srcObject:null};
+  const canvas={getContext:()=>({drawImage(source,x,y,w,h){assert.equal(source,video);assert.equal(w,1366);assert.equal(h,768);assert.equal(stopped,0);drawn++}}),toBlob(cb,type){assert.equal(stopped,1);mime=type;cb(new Blob(["test screenshot"],{type}))}};
+  const stream={getTracks:()=>[track],getVideoTracks:()=>[track]};
+  const media={async getDisplayMedia(input){options=input;return stream}};
+  const page={createElement(tag){return tag==="video"?video:canvas}};
+  return {media,page,stream,stats:()=>({stopped,drawn,options,mime})};
+}
+
+test("one screenshot captures a selected activity window, stops sharing before encoding, and never records audio",async()=>{
+  const fixture=screenshotFixture();
+  const result=await captureActivityScreenshot({mode:"window",title:"Bridge",media:fixture.media,page:fixture.page});
+  assert.equal(result.type,"image/png");assert.equal(result.name,"Bridge-screenshot.png");
+  assert.equal(fixture.stats().stopped,1);assert.equal(fixture.stats().drawn,1);
+  assert.equal(fixture.stats().options.audio,false);
+  assert.equal(fixture.stats().options.monitorTypeSurfaces,"exclude");
+  assert.equal(fixture.stats().options.video.displaySurface,"window");
+});
+
+test("full monitor and non-tab embedded captures are rejected with tracks immediately stopped",async()=>{
+  for(const [mode,surface] of [["window","monitor"],["embedded","window"]]){
+    const fixture=screenshotFixture(surface);
+    await assert.rejects(captureActivityScreenshot({mode,media:fixture.media,page:fixture.page}),/Choose the activity/);
+    assert.equal(fixture.stats().stopped,1);assert.equal(fixture.stats().drawn,0);
+  }
+  const fixture=screenshotFixture("browser");
+  assert.equal((await captureActivityScreenshot({mode:"embedded",media:fixture.media,page:fixture.page})).type,"image/png");
+  assert.equal(fixture.stats().options.video.displaySurface,"browser");
+});
+
+test("a screen permission result arriving after the activity closes releases the stream without capturing",async()=>{
+  const fixture=screenshotFixture(), controller=new AbortController();
+  let resolve;
+  const pending=captureActivityScreenshot({mode:"window",signal:controller.signal,media:{getDisplayMedia:()=>new Promise(r=>{resolve=r})},page:fixture.page});
+  controller.abort();resolve(fixture.stream);
+  await assert.rejects(pending,{name:"AbortError"});
+  assert.equal(fixture.stats().stopped,1);assert.equal(fixture.stats().drawn,0);
 });
 
 test("third-party websites have no top navigation, popup or same-origin privileges",()=>{
@@ -114,14 +163,15 @@ test("production player keeps the same iframe on Back/Resume and destroys it on 
   const root=new Element("root");
   root.contains=button=>root.buttons?.includes(button);
   let role="student", key="a", validations;
-  const windows=[];
+  const windows=[], screenshots=[];
+  let evidenceAllowed=true, evidenceOpen=0;
   globalThis.document={body,createElement:tag=>new Element(tag)};
   globalThis.window={location:{href:base},screen:{availWidth:1280,availHeight:800},addEventListener(){},alert(){},confirm:()=>true,open:(...args)=>{windows.push(args);return null}};
   globalThis.location={href:base};
   globalThis.MutationObserver=class{constructor(fn){validations=fn}observe(){}disconnect(){}};
   let player;
   try {
-    player=installActivityPlayer({root,getContext:()=>({role,key}),getTimer:()=>"12:00"});
+    player=installActivityPlayer({root,getContext:()=>({role,key}),getTimer:()=>"12:00",canCaptureEvidence:()=>evidenceAllowed,onScreenshot:file=>{screenshots.push(file);return true},onEvidence:()=>{evidenceOpen++},takeScreenshot:async({mode})=>new File(["test"],mode+".png",{type:"image/png"})});
     const [dialog,resume]=body.children;
     const button=new Element("button");
     button.dataset={activityUrl:"https://example.com/game",activityTitle:"Test game"};
@@ -133,6 +183,15 @@ test("production player keeps the same iframe on Back/Resume and destroys it on 
     assert.equal(frame.src,button.dataset.activityUrl);
     assert.equal(frame.attrs.sandbox,"allow-scripts allow-forms");
     assert.equal(frame.referrerPolicy,"no-referrer");
+    evidenceAllowed=false;
+    await dialog.querySelector("[data-player-capture]").onclick();
+    assert.equal(screenshots.length,0);
+    evidenceAllowed=true;
+    await dialog.querySelector("[data-player-capture]").onclick();
+    assert.equal(screenshots[0].name,"embedded.png");
+    assert.equal(evidenceOpen,1);
+    assert.equal(resume.hidden,false);assert.equal(frame.removed,undefined);
+    resume.onclick();
     dialog.querySelector("[data-player-back]").onclick();
     assert.equal(dialog.open,false);assert.equal(resume.hidden,false);assert.notEqual(frame.removed,true);
     resume.onclick();assert.equal(dialog.open,true);assert.equal(dialog.querySelector("[data-player-frame]").child,frame);
@@ -159,15 +218,20 @@ test("production player keeps the same iframe on Back/Resume and destroys it on 
     assert.equal(dialog.querySelector("[data-player-frame]").hidden,true);
     assert.equal(dialog.querySelector("[data-player-window]").hidden,false);
     assert.equal(dialog.querySelector("[data-player-fallback]").attrs.href,button.dataset.activityUrl);
-    dialog.querySelector("[data-player-reopen]").onclick();
+    await dialog.querySelector("[data-player-capture]").onclick();
+    assert.equal(screenshots[1].name,"window.png");assert.equal(evidenceOpen,2);
+    assert.equal(dialog.open,false);
+    player.launchAssigned(button,outsideButton);
     assert.equal(windows.length,2);
+    dialog.querySelector("[data-player-reopen]").onclick();
+    assert.equal(windows.length,3);
     dialog.querySelector("[data-player-back]").onclick();
     assert.equal(dialog.open,false);assert.equal(resume.hidden,true);
     player.launchAssigned(button,outsideButton);
     root.buttons=[];validations();
     assert.equal(dialog.open,false);
     dialog.querySelector("[data-player-reopen]").onclick();
-    assert.equal(windows.length,3);
+    assert.equal(windows.length,4);
     let prevented=false;
     dialog.querySelector("[data-player-fallback]").onclick({preventDefault(){prevented=true;}});
     assert.equal(prevented,true);
@@ -179,8 +243,10 @@ test("production player keeps the same iframe on Back/Resume and destroys it on 
     // The unsaved lesson resource row uses resourceLaunchMode.
     preview.closest=selector=>selector===".platform-direction-resource-row"?{querySelector:selector=>selector.includes("resourceLaunchMode")?{value:"window"}:null}:null;
     root.listeners.click({target:{closest:()=>preview},preventDefault(){},stopPropagation(){}});
-    assert.equal(windows.length,4);
+    assert.equal(windows.length,5);
     assert.equal(dialog.querySelector("[data-player-window-practice]").hidden,false);
+    await dialog.querySelector("[data-player-capture]").onclick();
+    assert.equal(screenshots.length,2);
     player.finish();
     button.dataset.activityMode="embedded";
     const practiceMount=new Element("dialog");practiceMount.append=(...items)=>{practiceMount.children=items};
