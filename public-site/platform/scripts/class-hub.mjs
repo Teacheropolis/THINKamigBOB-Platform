@@ -70,7 +70,7 @@ export function mountHub(root,state,identity,leave){
   if(target?.tagName==='DETAILS')target.open=true;
   for(const node of root.querySelectorAll('.platform-student-home > *')){
    const focus=target ? node.contains(target) : node.matches(
-    '[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]'
+    '[data-student-bob-name],[data-student-recovery-setup],[data-student-picture-setup],.platform-student-header-tools,[data-skill-passport]'
    );
    const keep=node.matches('dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]');
    node.classList.toggle('hub-away',!focus&&!keep);
@@ -170,7 +170,7 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
   demoFrame.hidden=false;previewFrame.hidden=true;
   page.documentElement.setAttribute('data-preview-tool','');
   for(const node of dashboard.querySelectorAll('.platform-student-home > *')){
-   const focus=task.target?node.contains(task.target):node.matches('[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]');
+   const focus=task.target?node.contains(task.target):node.matches('[data-student-bob-name],[data-student-recovery-setup],[data-student-picture-setup],.platform-student-header-tools,[data-skill-passport]');
    if(!node.matches('dialog,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]'))
     node.classList.toggle('preview-tool-hidden',!focus);
    node.classList.toggle('preview-tool-focus',focus);
