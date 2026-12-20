@@ -2788,8 +2788,9 @@ function studentSignInRosterMarkup(roster, classCode) {
         <button type="button" data-action="choose-student-entry-mode" data-entry-mode="sign-in" aria-pressed="false"><span aria-hidden="true" class="platform-signin-pictures">🖼️</span><strong>Secret Pictures</strong><small>Choose my pictures</small></button>
       </div>` : ""}
       <label data-picture-private-code${roster.pictureLoginEnabled ? " hidden" : ""}>Student code<input name="studentCode" type="password" inputmode="numeric" autocomplete="off" maxlength="32"></label>
-      ${roster.pictureLoginEnabled ? `<div data-entry-picture-choices${roster.pictureRequired ? "" : " hidden"}>${studentPictureChoicesMarkup()}
-        <p class="platform-picture-first-time">First time? Sign in with your Student Code and set up Secret Pictures after you sign in.</p></div>
+      ${roster.pictureLoginEnabled ? `<div data-entry-picture-choices${roster.pictureRequired ? "" : " hidden"}>
+        ${!roster.pictureRequired ? '<div class="platform-picture-first-time"><p>First time? Save your pictures once after signing in with your Student Code.</p><button type="button" data-action="start-picture-enrollment" class="platform-button platform-button-secondary">Set Up My Pictures</button></div>' : ''}
+        ${studentPictureChoicesMarkup()}</div>
         ${roster.pictureRequired ? '<details data-picture-setup><summary>First time or forgot your picture?</summary><label class="entry-option"><input type="checkbox" data-setup-picture> Set up Secret Pictures</label></details><strong data-entry-title>Choose your Secret Pictures</strong>' : ""}
       ` : ""}
       <details class="platform-student-recovery">
@@ -6542,7 +6543,7 @@ async function submitStudentPicture(form, data) {
     return;
   }
   const message = result.status === 429 ? "Too many attempts. Wait a minute and try again."
-    : result.status === 401 ? (mode === "setup" ? "Picture setup did not work. Check your code and ask whether your teacher turned it on." : "Picture sign-in did not work. Check your choices or use your private code to reset the picture.")
+    : result.status === 401 ? (mode === "setup" ? "Picture setup did not work. Check your code and ask whether your teacher turned it on." : "Those pictures didn’t match. Try the same three you saved before, or use Student Code. If you haven’t saved pictures yet, choose Set Up My Pictures.")
     : "Picture sign-in is unavailable. You can still use your private code.";
   showFormError(form, message);
 }
@@ -10577,9 +10578,12 @@ async function handleClick(event) {
     }
   }
   if (!action) return;
-  if (action.dataset.action === "choose-student-entry-mode") {
+  if (action.dataset.action === "choose-student-entry-mode"
+      || action.dataset.action === "start-picture-enrollment") {
     const form = action.closest('[data-form="production-student-entry"]');
-    if (form) updateStudentEntryMode(form, action);
+    const method = action.dataset.action === "start-picture-enrollment"
+      ? form?.querySelector('[data-entry-mode="code"]') : action;
+    if (form && method) updateStudentEntryMode(form, method);
     return;
   }
   if (action.dataset.action === "open-school-picture-setup") {

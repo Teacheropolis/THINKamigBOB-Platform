@@ -54,9 +54,18 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
   let bobName = "";
 
   function report(container, message) {
-    const output = container.querySelector("[data-error], [data-recovery-status], [data-student-bob-status]");
+    // querySelector with a comma-separated selector uses document order.
+    // The recovery status is inside a collapsed details element, so sign-in
+    // feedback must explicitly prefer the visible form error.
+    const error = container.querySelector("[data-error]");
+    const output = error || container.querySelector("[data-recovery-status], [data-student-bob-status]");
+    if (!output) return;
     output.textContent = message;
     output.hidden = false;
+    if (error) {
+      error.focus();
+      error.scrollIntoView({ block: "nearest" });
+    }
   }
 
   function showEntry() {
@@ -121,7 +130,7 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
         return;
       }
       if (mode === "sign-in" && (!picture || picture.some((value, index) => value !== selected[index]))) {
-        report(form, picture ? "That picture didn’t match. Try again." : "Set up your first Secret Picture, then try signing in with it.");
+        report(form, picture ? "Those pictures didn’t match. Try the same three you saved before, or use Student Code." : "You haven’t saved Secret Pictures yet. Choose Set Up My Pictures, then use the practice Student Code 123 once.");
         return;
       }
       if (mode === "setup") picture = selected;
@@ -165,6 +174,11 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
     const button = event.target.closest("button[data-action]");
     switch (button?.dataset.action) {
       case "choose-student-entry-mode": updateStudentEntryMode(roster, button); break;
+      case "start-picture-enrollment": {
+        const code = roster.querySelector('[data-entry-mode="code"]');
+        if (code) updateStudentEntryMode(roster, code);
+        break;
+      }
       case "demo-first-sign-in":
         entry.querySelector("[data-demo-picture-enrollment]")?.remove();
         roster.hidden = true;
