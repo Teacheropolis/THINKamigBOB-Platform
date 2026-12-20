@@ -128,8 +128,8 @@ function mountHub(root2, state, identity, leave) {
  #hubWait[hidden]{display:none}
  #hubWait button{background:#ffe28a;color:#0d2846;padding:14px;border:0;border-radius:24px;font:700 17px system-ui;cursor:pointer}
  @media(max-width:520px){#hubBar{font-size:15px;gap:8px}#hubBar button{font-size:14px;padding:10px}}
- </style><div id="hubWait"><p>Opening Bobiscool\u2026</p><button hidden>Open class tools</button></div>
- <div id="hubBar" hidden><button type="button">\u2190 Bobiscool</button><span></span></div>
+ </style><div id="hubWait"><p>Opening Bobiscool\u2026</p><div hidden><button type="button">Try again</button> <button type="button">Sign out</button></div></div>
+ <div id="hubBar" hidden><button type="button">\u2190 Back to Bobiscool</button><span></span></div>
  <iframe id="classCastle" title="Bobiscool class home" src="${castle}/?classroom=1"></iframe>`;
   const frame = view.querySelector("iframe"), bar = view.querySelector("#hubBar"), wait = view.querySelector("#hubWait");
   let active = "", peer, ready = false, checking = false, previous = "";
@@ -146,7 +146,7 @@ function mountHub(root2, state, identity, leave) {
     if (board) items.set("board", { label: "Whiteboard", target: board });
     const backup = root2.querySelector("[data-student-backup]");
     if (backup) items.set("backup", { label: "Backup activity", target: backup });
-    items.set("more", { label: "Class tools" });
+    items.set("more", { label: "More tools" });
     return items;
   }
   function update() {
@@ -177,9 +177,11 @@ function mountHub(root2, state, identity, leave) {
     const target = task.target;
     if (target?.tagName === "DETAILS") target.open = true;
     for (const node of root2.querySelectorAll(".platform-student-home > *")) {
-      const focus = !!target && node.contains(target);
+      const focus = target ? node.contains(target) : node.matches(
+        "[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]"
+      );
       const keep = node.matches("dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]");
-      node.classList.toggle("hub-away", !!target && !focus && !keep || !target && node.matches(".platform-student-trail-stop,.platform-student-later") && ready);
+      node.classList.toggle("hub-away", !focus && !keep);
       node.classList.toggle("hub-focus", focus);
     }
     if (reset) {
@@ -206,14 +208,14 @@ function mountHub(root2, state, identity, leave) {
   const delayed = setTimeout(() => {
     if (!ready) {
       wait.querySelector("p").textContent = "The castle is taking a while.";
-      wait.querySelector("button").hidden = false;
+      wait.querySelector("div").hidden = false;
     }
   }, 6500);
-  wait.querySelector("button").onclick = () => show("more");
+  wait.querySelector("button").onclick = () => location.reload();
+  wait.querySelector("button:last-child").onclick = () => root2.querySelector('[data-action="sign-out"]')?.click();
   bar.querySelector("button").onclick = () => {
     if (!leave()) return;
-    if (ready) show("");
-    else location.reload();
+    show("");
   };
   root2.addEventListener("click", (e) => {
     if (e.target.closest('[data-action="start-due-captains-log"]')) show("captains-log");
@@ -5231,7 +5233,7 @@ var ROUTES = Object.freeze({
   STUDENT_ENTRY: "/student/entry",
   STUDENT_ROSTER: "/student/roster",
   STUDENT_IDENTIFIER: "/student/identifier",
-  STUDENT_DASHBOARD: "/student/dashboard"
+  STUDENT_DASHBOARD: "/student/bobiscool"
 });
 var root = document.querySelector("#platform-root");
 var STUDENT_NAMEPLATE_STORAGE_KEY = "thinkamigbob.student-nameplate.v1";
@@ -7662,7 +7664,7 @@ function shell(content, { title: title2, eyebrow = "Platform Foundation", subtit
           ${teacherContext ? `<span class="platform-amig-meaning" aria-label="AMIG means Ask, Make, Improve, Grow"><b>AMIG</b><span>Ask <i aria-hidden="true">\u2022</i> Make <i aria-hidden="true">\u2022</i> Improve <i aria-hidden="true">\u2022</i> Grow</span></span>` : ""}
         </span>
       </a>
-      ${activeTeacherRoute === ROUTES.WELCOME && !signedIn ? '<a class="platform-button" style="margin-left:auto;background:#ffd064;color:#11334d;border-radius:24px" href="#/student/dashboard" target="_blank">Sign in</a>' : ""}
+      ${activeTeacherRoute === ROUTES.WELCOME && !signedIn ? '<a class="platform-button" style="margin-left:auto;background:#ffd064;color:#11334d;border-radius:24px" href="#/student/bobiscool">Sign in</a>' : ""}
       ${teacherContext ? `
         <nav class="platform-teacher-menu" aria-label="Teacher tools">
           <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_DASHBOARD ? " is-active" : ""}"><summary>Today</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Teacher Command Center</strong><a href="#${ROUTES.TEACHER_DASHBOARD}">Run Today\u2019s Class</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-workshop">Inventor\u2019s Workshop</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-live-lesson-dashboard">Live Lesson Dashboard</a><a href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview Student View \u2014 No Code</a></div></details>
@@ -7715,7 +7717,7 @@ function welcomeView() {
           <span class="platform-card-icon" aria-hidden="true">S</span>
           <h2>Students</h2>
           <p>Enter with a class code, select your roster name, and use your private identifier.</p>
-          <div class="platform-actions"><a class="platform-button platform-button-primary" href="#${ROUTES.PREVIEW_STUDENT}">Open Student Preview \u2014 No Codes</a><a class="platform-button platform-button-secondary" href="#${ROUTES.STUDENT_ENTRY}">Student Entry</a></div>
+          <div class="platform-actions"><a class="platform-button platform-button-primary" href="#${ROUTES.STUDENT_DASHBOARD}">Open Bobiscool</a></div>
         </article>
       </div>
     </section>
@@ -9845,7 +9847,7 @@ function studentDashboardView(state, { previewClass } = {}) {
       </section>
       </details>
     </div>
-  `, { title: "Student Home", eyebrow: "Student Dashboard", signedIn: !previewClass, preview: Boolean(previewClass) });
+  `, { title: "Bobiscool", eyebrow: "My class", signedIn: !previewClass, preview: Boolean(previewClass) });
 }
 function viewForRoute(route, state) {
   switch (route) {
@@ -19917,6 +19919,9 @@ function render() {
     releaseEvidenceCamera();
     evidenceNotice = "Camera closed. Select Photo or Video to open it again.";
   }
+  const legacy = currentRoute() === "/student/dashboard";
+  const studentPreview = currentRoute() === ROUTES.PREVIEW_STUDENT && productionIdentityConfig.enabled;
+  if (legacy || studentPreview) history.replaceState(history.state, "", "#" + ROUTES.STUDENT_DASHBOARD);
   const requestedRoute = currentRoute();
   if (!knownRoutes.has(requestedRoute)) return navigate(ROUTES.WELCOME, { replace: true });
   if (requestedRoute === ROUTES.PREVIEW_CLASSROOM_DEMO) {

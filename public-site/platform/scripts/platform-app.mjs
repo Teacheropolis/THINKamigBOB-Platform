@@ -107,7 +107,7 @@ export const ROUTES = Object.freeze({
   STUDENT_ENTRY: "/student/entry",
   STUDENT_ROSTER: "/student/roster",
   STUDENT_IDENTIFIER: "/student/identifier",
-  STUDENT_DASHBOARD: "/student/dashboard",
+  STUDENT_DASHBOARD: "/student/bobiscool",
 });
 
 const root = document.querySelector("#platform-root");
@@ -2590,7 +2590,7 @@ function shell(content, { title, eyebrow = "Platform Foundation", subtitle = "",
           ${teacherContext ? `<span class="platform-amig-meaning" aria-label="AMIG means Ask, Make, Improve, Grow"><b>AMIG</b><span>Ask <i aria-hidden="true">•</i> Make <i aria-hidden="true">•</i> Improve <i aria-hidden="true">•</i> Grow</span></span>` : ""}
         </span>
       </a>
-      ${activeTeacherRoute === ROUTES.WELCOME && !signedIn ? '<a class="platform-button" style="margin-left:auto;background:#ffd064;color:#11334d;border-radius:24px" href="#/student/dashboard" target="_blank">Sign in</a>' : ""}
+      ${activeTeacherRoute === ROUTES.WELCOME && !signedIn ? '<a class="platform-button" style="margin-left:auto;background:#ffd064;color:#11334d;border-radius:24px" href="#/student/bobiscool">Sign in</a>' : ""}
       ${teacherContext ? `
         <nav class="platform-teacher-menu" aria-label="Teacher tools">
           <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_DASHBOARD ? " is-active" : ""}"><summary>Today</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Teacher Command Center</strong><a href="#${ROUTES.TEACHER_DASHBOARD}">Run Today’s Class</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-workshop">Inventor’s Workshop</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-live-lesson-dashboard">Live Lesson Dashboard</a><a href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview Student View — No Code</a></div></details>
@@ -2645,7 +2645,7 @@ function welcomeView() {
           <span class="platform-card-icon" aria-hidden="true">S</span>
           <h2>Students</h2>
           <p>Enter with a class code, select your roster name, and use your private identifier.</p>
-          <div class="platform-actions"><a class="platform-button platform-button-primary" href="#${ROUTES.PREVIEW_STUDENT}">Open Student Preview — No Codes</a><a class="platform-button platform-button-secondary" href="#${ROUTES.STUDENT_ENTRY}">Student Entry</a></div>
+          <div class="platform-actions"><a class="platform-button platform-button-primary" href="#${ROUTES.STUDENT_DASHBOARD}">Open Bobiscool</a></div>
         </article>
       </div>
     </section>
@@ -4826,7 +4826,7 @@ function studentDashboardView(state, { previewClass } = {}) {
       </section>
       </details>
     </div>
-  `, { title: "Student Home", eyebrow: "Student Dashboard", signedIn: !previewClass, preview: Boolean(previewClass) });
+  `, { title: "Bobiscool", eyebrow: "My class", signedIn: !previewClass, preview: Boolean(previewClass) });
 }
 
 function viewForRoute(route, state) {
@@ -12793,6 +12793,9 @@ function render() {
     releaseEvidenceCamera();
     evidenceNotice = "Camera closed. Select Photo or Video to open it again.";
   }
+  const legacy = currentRoute() === "/student/dashboard";
+  const studentPreview = currentRoute() === ROUTES.PREVIEW_STUDENT && productionIdentityConfig.enabled;
+  if (legacy || studentPreview) history.replaceState(history.state, "", "#" + ROUTES.STUDENT_DASHBOARD);
   const requestedRoute = currentRoute();
   if (!knownRoutes.has(requestedRoute)) return navigate(ROUTES.WELCOME, { replace: true });
   if (requestedRoute === ROUTES.PREVIEW_CLASSROOM_DEMO) {

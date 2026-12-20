@@ -25,8 +25,8 @@ export function mountHub(root,state,identity,leave){
  #hubWait[hidden]{display:none}
  #hubWait button{background:#ffe28a;color:#0d2846;padding:14px;border:0;border-radius:24px;font:700 17px system-ui;cursor:pointer}
  @media(max-width:520px){#hubBar{font-size:15px;gap:8px}#hubBar button{font-size:14px;padding:10px}}
- </style><div id="hubWait"><p>Opening Bobiscool…</p><button hidden>Open class tools</button></div>
- <div id="hubBar" hidden><button type="button">← Bobiscool</button><span></span></div>
+ </style><div id="hubWait"><p>Opening Bobiscool…</p><div hidden><button type="button">Try again</button> <button type="button">Sign out</button></div></div>
+ <div id="hubBar" hidden><button type="button">← Back to Bobiscool</button><span></span></div>
  <iframe id="classCastle" title="Bobiscool class home" src="${castle}/?classroom=1"></iframe>`;
  const frame=view.querySelector('iframe'),bar=view.querySelector('#hubBar'),wait=view.querySelector('#hubWait');
  let active='',peer,ready=false,checking=false,previous='';
@@ -43,7 +43,7 @@ export function mountHub(root,state,identity,leave){
   if(board)items.set('board',{label:'Whiteboard',target:board});
   const backup=root.querySelector('[data-student-backup]');
   if(backup)items.set('backup',{label:'Backup activity',target:backup});
-  items.set('more',{label:'Class tools'});
+  items.set('more',{label:'More tools'});
   return items;
  }
  function update(){
@@ -69,9 +69,11 @@ export function mountHub(root,state,identity,leave){
   const target=task.target;
   if(target?.tagName==='DETAILS')target.open=true;
   for(const node of root.querySelectorAll('.platform-student-home > *')){
-   const focus=!!target&&node.contains(target);
+   const focus=target ? node.contains(target) : node.matches(
+    '[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]'
+   );
    const keep=node.matches('dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]');
-   node.classList.toggle('hub-away',(!!target&&!focus&&!keep)||(!target&&node.matches('.platform-student-trail-stop,.platform-student-later')&&ready));
+   node.classList.toggle('hub-away',!focus&&!keep);
    node.classList.toggle('hub-focus',focus);
   }
   if(reset){window.scrollTo(0,0);bar.querySelector('button').focus({preventScroll:true})}
@@ -88,9 +90,10 @@ export function mountHub(root,state,identity,leave){
    }
   }finally{checking=false}
  }
- const delayed=setTimeout(()=>{if(!ready){wait.querySelector('p').textContent='The castle is taking a while.';wait.querySelector('button').hidden=false}},6500);
- wait.querySelector('button').onclick=()=>show('more');
- bar.querySelector('button').onclick=()=>{if(!leave())return;if(ready)show('');else location.reload()};
+ const delayed=setTimeout(()=>{if(!ready){wait.querySelector('p').textContent='The castle is taking a while.';wait.querySelector('div').hidden=false}},6500);
+ wait.querySelector('button').onclick=()=>location.reload();
+ wait.querySelector('button:last-child').onclick=()=>root.querySelector('[data-action="sign-out"]')?.click();
+ bar.querySelector('button').onclick=()=>{if(!leave())return;show('')};
  root.addEventListener('click',e=>{
   if(e.target.closest('[data-action="start-due-captains-log"]'))show('captains-log');
  },{signal});
