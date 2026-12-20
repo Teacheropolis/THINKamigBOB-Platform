@@ -3704,6 +3704,7 @@ function showTodaysStudentPreview() {
   preview.content.querySelectorAll("button").forEach((button) => {
     const supported = button.closest("[data-evidence-foundation], [data-student-bob-name]") ||
       button.matches('[data-action="start-due-captains-log"], [data-action="toggle-backup-assignment"], [data-action="open-assigned-research"]') ||
+      (button.matches("[data-activity-launch]") && button.closest(activities)) ||
       (button.type === "submit" && button.closest('[data-form="weekly-reflection"], [data-form="save-student-recovery"]'));
     if (!supported) button.disabled = true;
   });
@@ -3739,12 +3740,15 @@ function showTodaysStudentPreview() {
   const options = { signal: abort.signal };
   let unmount;
   let unmountCastle;
+  let practiceActivityPlayer;
   let minutes = readMinutes(teacherId, classroom.id);
   let changed = false;
   input.value = minutes;
   notice.textContent = "";
 
   function discardWork() {
+    practiceActivityPlayer?.dispose();
+    practiceActivityPlayer = null;
     unmountCastle?.();
     unmountCastle = null;
     unmount?.();
@@ -3793,6 +3797,24 @@ function showTodaysStudentPreview() {
     });
     mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices });
     unmountCastle = mountStudentCastlePreview(dialog, frame, page, timer.check);
+    // The static, script-free student preview can launch only its rendered
+    // activities. Mount the actual player in the parent dialogue, outside the
+    // preview iframe, and keep it scoped to this preview's lifetime.
+    practiceActivityPlayer?.dispose();
+    practiceActivityPlayer = installActivityPlayer({
+      root: page.querySelector("[data-demo-student-dashboard]"),
+      mount: dialog,
+      practice: true,
+      getContext: () => dialog.open && session.read().teacherId === teacherId && timer.check()
+        ? {role:"student", key: JSON.stringify(["practice", teacherId, classroom.id])} : null,
+      getTimer: () => clock.textContent,
+      onEvidence: () => {
+        const link = page.querySelector('.platform-student-quest-map a[href="about:srcdoc#evidence-connections-title"]');
+        if (link) unmountCastle?.showTool(link.dataset.missionStop);
+        else window.alert("Finish your Captain’s Log first.");
+      },
+      onHelp: () => window.alert("Practice mode: ask your teacher for help. No message is sent from this preview."),
+    });
     installSidePathNavigation(page);
     // The demo demonstrates form interactions without submitting to the platform.
     page.addEventListener("submit", (event) => {

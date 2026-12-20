@@ -75,7 +75,7 @@ test("student integration uses the launcher and the frame policy permits HTTPS o
 test("production player keeps the same iframe on Back/Resume and destroys it on session change", async()=>{
   const {installActivityPlayer}=await import("../../platform/scripts/activity-player.mjs");
   class Element {
-    constructor(tag){this.tag=tag;this.attrs={};this.nodes=new Map();this.listeners={};this.hidden=false;this.open=false;this.isConnected=true;this.classList={toggle:()=>true};}
+    constructor(tag){if(tag==="iframe")this.credentialless=false;this.tag=tag;this.attrs={};this.nodes=new Map();this.listeners={};this.hidden=false;this.open=false;this.isConnected=true;this.classList={toggle:()=>true};}
     setAttribute(k,v){this.attrs[k]=v}
     querySelector(k){if(!this.nodes.has(k))this.nodes.set(k,new Element(k));return this.nodes.get(k)}
     querySelectorAll(){return this.buttons||[]}
@@ -92,7 +92,7 @@ test("production player keeps the same iframe on Back/Resume and destroys it on 
   globalThis.document={body,createElement:tag=>new Element(tag)};
   globalThis.window={location:{href:base},addEventListener(){},alert(){},confirm:()=>true};
   globalThis.location={href:base};
-  globalThis.MutationObserver=class{constructor(fn){validations=fn}observe(){}};
+  globalThis.MutationObserver=class{constructor(fn){validations=fn}observe(){}disconnect(){}};
   let player;
   try {
     player=installActivityPlayer({root,getContext:()=>({role,key}),getTimer:()=>"12:00"});
@@ -115,8 +115,34 @@ test("production player keeps the same iframe on Back/Resume and destroys it on 
     click();
     const withdrawn=dialog.querySelector("[data-player-frame]").child;
     root.buttons=[];validations();assert.equal(withdrawn.removed,true);
+
+    const practiceMount=new Element("dialog");practiceMount.append=(...items)=>{practiceMount.children=items};
+    const practiceRoot=new Element("student-preview");practiceRoot.buttons=[button];
+    const practice=installActivityPlayer({root:practiceRoot,mount:practiceMount,practice:true,getContext:()=>({role:"student",key:"practice"}),getTimer:()=>"08:00"});
+    try {
+      practiceRoot.listeners.click({target:{closest:()=>button},preventDefault(){},stopPropagation(){}});
+      const [practiceDialog,practiceResume]=practiceMount.children;
+      assert.equal(practiceDialog.attrs["aria-labelledby"],"practice-activity-player-title");
+      const practiceFrame=practiceDialog.querySelector("[data-player-frame]").child;
+      assert.equal(practiceFrame.credentialless,true);
+      practiceDialog.querySelector("[data-player-back]").onclick();
+      assert.equal(practiceResume.hidden,false);
+      practice.dispose();
+      assert.equal(practiceFrame.removed,true);
+      assert.equal(practiceResume.removed,true);
+    } finally { practice.dispose(); }
   }finally{
     player?.finish();
     for(const k of ["window","document","location","MutationObserver"])delete globalThis[k];
   }
+});
+
+test("student practice preview keeps its original script-free iframe and mounts an isolated player",()=>{
+  const app=readFileSync(new URL("../../platform/scripts/platform-app.mjs",import.meta.url),"utf8");
+  const player=readFileSync(new URL("../../platform/scripts/activity-player.mjs",import.meta.url),"utf8");
+  assert.match(app,/data-preview-demo sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"/);
+  assert.match(app,/button\.matches\("\[data-activity-launch\]"\) && button\.closest\(activities\)/);
+  assert.match(app,/practiceActivityPlayer\?\.dispose\(\)/);
+  assert.match(app,/mount: dialog,\s*practice: true/);
+  assert.match(player,/frame\.credentialless = true/);
 });

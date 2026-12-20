@@ -239,9 +239,10 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
    }
   },6500);
  }
- return ()=>{
+ const dispose=()=>{
   control.abort();observe.disconnect();clearTimeout(timeout);
   previewFrame.hidden=true;previewFrame.removeAttribute('src');
   toolbar.hidden=true;fallback.replaceChildren();resetTool();
  };
+ return Object.assign(dispose,{showTool});
 }

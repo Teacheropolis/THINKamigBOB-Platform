@@ -69,8 +69,9 @@ python3 -m http.server 8765 --bind 127.0.0.1
 ```
 Then visit http://127.0.0.1:8765/preview/activity-player.html.
 It uses the actual player module and buttons with a sample bridge activity.
-No live accounts or student data are used. The browser/server was unavailable
-in the agent sandbox, so the live preview still needs manual verification.
+No live accounts or student data are used. The teacher preview and student practice view are deployed on the separate
+student-activity-player Pages branch. Practice embeds use an isolated
+credentialless frame where supported, and are removed when the preview ends.
 
 ## Automated verification
 

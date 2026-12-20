@@ -399,7 +399,7 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
       }
     }, 6500);
   }
-  return () => {
+  const dispose = () => {
     control.abort();
     observe.disconnect();
     clearTimeout(timeout);
@@ -409,6 +409,7 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
     fallback.replaceChildren();
     resetTool();
   };
+  return Object.assign(dispose, { showTool });
 }
 
 // platform/scripts/activity-player.mjs
@@ -451,17 +452,19 @@ function launchModeOptions(resource = {}) {
   const mode = launchModeFor(resource);
   return `<option value="embedded"${mode === "embedded" ? " selected" : ""}>Play inside THINKamigBOB</option><option value="external"${mode === "external" ? " selected" : ""}>Open in a separate tab</option>`;
 }
-function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, getTimer }) {
+function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, getTimer, mount = document.body, practice = false }) {
   let current2 = null, frame = null, timer = null, trigger = null;
   const dialog = document.createElement("dialog");
   dialog.className = "platform-activity-player";
-  dialog.setAttribute("aria-labelledby", "activity-player-title");
-  dialog.innerHTML = `<header class="activity-player-bar"><button type="button" data-player-back>\u2190 Back to activities</button><div class="activity-player-heading"><small data-player-kind>THINKamigBOB \xB7 Activity Player</small><h2 id="activity-player-title"></h2></div><output data-player-timer hidden></output><button type="button" data-player-help>Help</button><button type="button" data-player-evidence>Evidence Vault</button><button type="button" data-player-expand aria-pressed="false">Expand</button><button type="button" data-player-close>End activity</button></header><div class="activity-player-info"><p role="status" data-player-status></p><button type="button" data-player-issue>Not loading?</button></div><div class="activity-player-frame" data-player-frame></div>`;
+  const titleId = practice ? "practice-activity-player-title" : "activity-player-title";
+  dialog.setAttribute("aria-labelledby", titleId);
+  dialog.innerHTML = `<header class="activity-player-bar"><button type="button" data-player-back>\u2190 Back to activities</button><div class="activity-player-heading"><small data-player-kind>THINKamigBOB \xB7 Activity Player</small><h2 id="${titleId}"></h2></div><output data-player-timer hidden></output><button type="button" data-player-help>Help</button><button type="button" data-player-evidence>Evidence Vault</button><button type="button" data-player-expand aria-pressed="false">Expand</button><button type="button" data-player-close>End activity</button></header><div class="activity-player-info"><p role="status" data-player-status></p><button type="button" data-player-issue>Not loading?</button></div><div class="activity-player-frame" data-player-frame></div>`;
   const resume = document.createElement("button");
   resume.type = "button";
   resume.className = "platform-activity-resume";
   resume.hidden = true;
-  document.body.append(dialog, resume);
+  mount.append(dialog, resume);
+  const controller = new AbortController();
   const el = (name) => dialog.querySelector(`[data-player-${name}]`);
   const updateTimer = () => {
     const value = !current2?.preview && getTimer?.();
@@ -509,14 +512,15 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     trigger = button;
     current2 = { url, title: resource.title || "Website activity", key: context.key, preview };
     dialog.querySelector("h2").textContent = current2.title;
-    el("kind").textContent = preview ? "Teacher preview \xB7 no student information" : "THINKamigBOB \xB7 Activity Player";
+    el("kind").textContent = preview ? "Teacher preview \xB7 no student information" : practice ? "Practice student \xB7 no student information" : "THINKamigBOB \xB7 Activity Player";
     el("back").textContent = preview ? "\u2190 Back to setup" : "\u2190 Back to activities";
     el("help").hidden = preview;
     el("evidence").hidden = preview;
     el("status").textContent = preview ? "Try playing the activity here. Some sites block embedding; the preview cannot guarantee compatibility." : "Your activity stays here. Return to your dashboard whenever you need.";
     frame = document.createElement("iframe");
     frame.title = current2.title;
-    frame.setAttribute("sandbox", activitySandbox(url, location.href));
+    if (practice && "credentialless" in frame) frame.credentialless = true;
+    frame.setAttribute("sandbox", practice && !("credentialless" in frame) ? "allow-scripts allow-forms" : activitySandbox(url, location.href));
     frame.referrerPolicy = "no-referrer";
     frame.setAttribute("allow", "fullscreen; camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'");
     frame.src = url;
@@ -568,16 +572,25 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
       const fields = button.closest(".platform-direction-resource-row") || button.closest("form");
       open({ url: button.dataset.activityUrl || fields?.querySelector('[name="resourceUrl"],[name="url"]')?.value, title: button.dataset.activityTitle || fields?.querySelector('[name="resourceTitle"],[name="title"]')?.value }, true, button);
     } else open({ url: button.dataset.activityUrl, title: button.dataset.activityTitle }, false, button);
-  }, true);
+  }, { capture: true, signal: controller.signal });
   const validate = () => {
     if (!current2) return;
+    const active = current2;
     const context = getContext();
+    if (current2 !== active) return;
     if (context?.key !== current2.key || context?.role !== (current2.preview ? "teacher" : "student") || !current2.preview && !Array.from(root2.querySelectorAll("[data-activity-launch]")).some((button) => button.dataset.activityUrl === current2.url && !button.closest('[aria-disabled="true"],.is-captains-log-locked'))) finish();
   };
   const observer = new MutationObserver(validate);
   observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-disabled", "class", "hidden"] });
-  window.addEventListener("hashchange", validate);
-  return { finish, validate };
+  window.addEventListener("hashchange", validate, { signal: controller.signal });
+  function dispose() {
+    finish();
+    observer.disconnect();
+    controller.abort();
+    dialog.remove();
+    resume.remove();
+  }
+  return { finish, validate, dispose };
 }
 
 // platform/scripts/bob-inbox.mjs
@@ -9061,7 +9074,7 @@ function showTodaysStudentPreview() {
     resource.after(link);
   });
   preview.content.querySelectorAll("button").forEach((button) => {
-    const supported = button.closest("[data-evidence-foundation], [data-student-bob-name]") || button.matches('[data-action="start-due-captains-log"], [data-action="toggle-backup-assignment"], [data-action="open-assigned-research"]') || button.type === "submit" && button.closest('[data-form="weekly-reflection"], [data-form="save-student-recovery"]');
+    const supported = button.closest("[data-evidence-foundation], [data-student-bob-name]") || button.matches('[data-action="start-due-captains-log"], [data-action="toggle-backup-assignment"], [data-action="open-assigned-research"]') || button.matches("[data-activity-launch]") && button.closest(activities) || button.type === "submit" && button.closest('[data-form="weekly-reflection"], [data-form="save-student-recovery"]');
     if (!supported) button.disabled = true;
   });
   const sampleRoster = studentSignInRosterMarkup({
@@ -9097,11 +9110,14 @@ function showTodaysStudentPreview() {
   const options = { signal: abort.signal };
   let unmount;
   let unmountCastle;
+  let practiceActivityPlayer;
   let minutes = readMinutes(teacherId, classroom.id);
   let changed = false;
   input.value = minutes;
   notice.textContent = "";
   function discardWork() {
+    practiceActivityPlayer?.dispose();
+    practiceActivityPlayer = null;
     unmountCastle?.();
     unmountCastle = null;
     unmount?.();
@@ -9158,6 +9174,20 @@ function showTodaysStudentPreview() {
     });
     mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices });
     unmountCastle = mountStudentCastlePreview(dialog, frame, page, timer.check);
+    practiceActivityPlayer?.dispose();
+    practiceActivityPlayer = installActivityPlayer({
+      root: page.querySelector("[data-demo-student-dashboard]"),
+      mount: dialog,
+      practice: true,
+      getContext: () => dialog.open && session.read().teacherId === teacherId && timer.check() ? { role: "student", key: JSON.stringify(["practice", teacherId, classroom.id]) } : null,
+      getTimer: () => clock.textContent,
+      onEvidence: () => {
+        const link = page.querySelector('.platform-student-quest-map a[href="about:srcdoc#evidence-connections-title"]');
+        if (link) unmountCastle?.showTool(link.dataset.missionStop);
+        else window.alert("Finish your Captain\u2019s Log first.");
+      },
+      onHelp: () => window.alert("Practice mode: ask your teacher for help. No message is sent from this preview.")
+    });
     installSidePathNavigation(page);
     page.addEventListener("submit", (event) => {
       event.preventDefault();
