@@ -350,9 +350,15 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
     return button;
   }));
   const observe = new MutationObserver(() => {
-    if (entry.hidden && !dashboard.hidden && !home2 && !page.documentElement.hasAttribute("data-preview-tool")) showHome();
+    if (!entry.hidden || dashboard.hidden || home2 || page.documentElement.hasAttribute("data-preview-tool")) return;
+    if (page.querySelector("dialog.platform-school-picture-dialog")) {
+      status2.textContent = "Practice Secret Pictures \xB7 Sample Student only";
+      return;
+    }
+    showHome();
   });
   observe.observe(entry, { attributes: true, attributeFilter: ["hidden"] });
+  observe.observe(page.body, { childList: true, subtree: true });
   toolbar.querySelector("[data-castle-home]").addEventListener("click", showHome, { signal });
   toolbar.querySelector("[data-castle-practice]").addEventListener("click", showEntry2, { signal });
   page.addEventListener("click", (event) => {
