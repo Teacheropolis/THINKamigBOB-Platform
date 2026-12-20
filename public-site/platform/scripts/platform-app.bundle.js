@@ -359,6 +359,8 @@ var primaryStops = [
   ["captains-log", "Captain\u2019s Log", "#reflection-check-title"]
 ];
 var castleTaskIds = /* @__PURE__ */ new Set([...primaryStops.map(([id]) => id), "lookbook", "board", "backup", "more"]);
+var moreToolIds = ["lookbook", "skill-passport", "timer", "my-bob"];
+var bobSettingsIds = ["nameplate", "bob-studio", "bob-name", "recovery"];
 function visible(target) {
   return target && !target.closest("[hidden]");
 }
@@ -373,8 +375,8 @@ function collectStudentHubTasks(root2) {
     const route = root2.querySelector(`.platform-student-quest-map a[data-mission-stop="${id}"]`);
     if (visible(route)) add(id, label, root2.querySelector(selector), { primary: true, locked: route.dataset.promptLocked === "true" });
   }
-  add("board", "Assigned Whiteboard", root2.querySelector("[data-student-whiteboard-launch]"));
-  add("backup", "Backup Activity", root2.querySelector("[data-student-backup]"));
+  add("board", "Assigned Whiteboard", root2.querySelector("[data-student-whiteboard-launch]"), { primary: true });
+  add("backup", "Backup Activity", root2.querySelector("[data-student-backup]"), { primary: true });
   add("lookbook", "My Lookbook", root2.querySelector(".platform-student-later"));
   add("calendar", "Mission Ledger", root2.querySelector(".platform-student-calendar"));
   add("stem-work", "My STEM Work", root2.querySelector(".platform-stem-work"));
@@ -398,7 +400,12 @@ function collectStudentHubTasks(root2) {
   }
   const evidence = tasks.get("evidence-vault");
   if (evidence) add("google-files", "My Assigned Google Files", root2.querySelector("[data-student-google-assignments]"), { locked: evidence.locked });
+  const settings = bobSettingsIds.map((id) => tasks.get(id)).filter((task) => task && !task.locked);
+  if (settings.length) add("my-bob", "My Bob Settings", settings[0].target, { targets: settings.map((task) => task.target) });
   return tasks;
+}
+function studentHubMenuTasks(tasks) {
+  return [...tasks.values()].filter((task) => task.primary).concat(moreToolIds.map((id) => tasks.get(id)).filter(Boolean));
 }
 function resolveStudentHubTask(tasks, id) {
   const requested = tasks.get(id);
@@ -413,13 +420,16 @@ function castleTaskList(tasks) {
 function focusStudentHubTool(root2, target, { hiddenClass, focusClass, keepSelector }) {
   const home2 = root2.querySelector(".platform-student-home");
   if (!home2 || !target) return;
+  const targets = Array.isArray(target) ? target : [target];
   for (const node of home2.children) {
-    const focus = node.contains(target);
+    const focus = targets.some((target2) => node.contains(target2));
     node.classList.toggle(hiddenClass, !focus && !node.matches(keepSelector));
     node.classList.toggle(focusClass, focus);
   }
-  for (let el = target; el && el !== home2; el = el.parentElement) {
-    if (el.tagName === "DETAILS") el.open = true;
+  for (const target2 of targets) {
+    for (let el = target2; el && el !== home2; el = el.parentElement) {
+      if (el.tagName === "DETAILS") el.open = true;
+    }
   }
 }
 function installStudentHubMenu({ mount, getTasks, onOpen, onSignOut }) {
@@ -466,7 +476,7 @@ function installStudentHubMenu({ mount, getTasks, onOpen, onSignOut }) {
     return button;
   }
   function refresh() {
-    const tasks = [...getTasks().values()];
+    const tasks = studentHubMenuTasks(getTasks());
     const next = JSON.stringify(tasks.map(({ id, label: label2, locked, primary: primary2 }) => [id, label2, locked, primary2]));
     if (signature === next) return;
     signature = next;
@@ -546,7 +556,7 @@ function mountHub(root2, state, identity, leave, launchActivity) {
   const shell2 = view.querySelector("#classCastleShell");
   const dock = installHomeActivityDock({ root: root2, mount: view.querySelector("[data-home-activity-mount]"), launch: launchActivity });
   const frame = view.querySelector("iframe"), bar = view.querySelector("#hubBar"), wait = view.querySelector("#hubWait");
-  let active = "", activeTarget = null, peer, ready = false, checking = false, previous = "";
+  let active = "", activeTargets = [], peer, ready = false, checking = false, previous = "";
   const control = new AbortController(), { signal } = control;
   const send = (data) => peer?.postMessage(data, castle);
   function tasks() {
@@ -573,7 +583,7 @@ function mountHub(root2, state, identity, leave, launchActivity) {
   function show(id, reset = true) {
     const task = resolveStudentHubTask(tasks(), id);
     active = task?.id || "";
-    activeTarget = task?.target || null;
+    activeTargets = task ? task.targets || [task.target] : [];
     const home2 = !active;
     const summary = root2.querySelector(".platform-student-later>summary");
     if (summary && summary.textContent !== "My Lookbook") summary.textContent = "My Lookbook";
@@ -591,7 +601,7 @@ function mountHub(root2, state, identity, leave, launchActivity) {
       return;
     }
     bar.querySelector("span").textContent = task.label;
-    focusStudentHubTool(root2, task.target, {
+    focusStudentHubTool(root2, task.targets || task.target, {
       hiddenClass: "hub-away",
       focusClass: "hub-focus",
       keepSelector: "dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]"
@@ -599,7 +609,7 @@ function mountHub(root2, state, identity, leave, launchActivity) {
     if (reset) {
       window.scrollTo(0, 0);
       bar.querySelector("button").focus({ preventScroll: true });
-      if (!task.primary) task.target.scrollIntoView({ block: "start" });
+      if (!task.primary && !task.targets) task.target.scrollIntoView({ block: "start" });
     }
   }
   async function verify() {
@@ -661,7 +671,11 @@ function mountHub(root2, state, identity, leave, launchActivity) {
   }, { signal });
   const observer = new MutationObserver(() => {
     update();
-    if (active && resolveStudentHubTask(tasks(), active)?.target !== activeTarget) show(active, false);
+    if (active) {
+      const current2 = resolveStudentHubTask(tasks(), active);
+      const targets = current2 ? current2.targets || [current2.target] : [];
+      if (current2?.id !== active || targets.length !== activeTargets.length || targets.some((target, i) => target !== activeTargets[i])) show(active, false);
+    }
   });
   observer.observe(root2, { subtree: true, childList: true, attributeFilter: ["hidden", "data-prompt-locked", "aria-disabled"] });
   const poll = setInterval(verify, 6e4);
@@ -738,7 +752,7 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
     demoFrame.hidden = false;
     previewFrame.hidden = true;
     page.documentElement.setAttribute("data-preview-tool", "");
-    focusStudentHubTool(dashboard, task.target, {
+    focusStudentHubTool(dashboard, task.targets || task.target, {
       hiddenClass: "preview-tool-hidden",
       focusClass: "preview-tool-focus",
       keepSelector: "dialog,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]"
@@ -747,7 +761,7 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
     fallback.hidden = true;
     menu.show(false);
     demoFrame.contentWindow.scrollTo(0, 0);
-    if (!task.primary) task.target.scrollIntoView({ block: "start" });
+    if (!task.primary && !task.targets) task.target.scrollIntoView({ block: "start" });
   }
   function showEntry2() {
     if (!isActive()) return;

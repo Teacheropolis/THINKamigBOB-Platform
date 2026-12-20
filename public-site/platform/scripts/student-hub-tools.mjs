@@ -7,6 +7,8 @@ const primaryStops = [
   ["captains-log", "Captain’s Log", "#reflection-check-title"],
 ];
 const castleTaskIds = new Set([...primaryStops.map(([id]) => id), "lookbook", "board", "backup", "more"]);
+const moreToolIds = ["lookbook", "skill-passport", "timer", "my-bob"];
+const bobSettingsIds = ["nameplate", "bob-studio", "bob-name", "recovery"];
 
 function visible(target) {
   return target && !target.closest("[hidden]");
@@ -24,8 +26,8 @@ export function collectStudentHubTasks(root) {
     if (visible(route)) add(id, label, root.querySelector(selector), {primary:true, locked:route.dataset.promptLocked === "true"});
   }
   // Existing feature visibility and assignment gates determine availability.
-  add("board", "Assigned Whiteboard", root.querySelector("[data-student-whiteboard-launch]"));
-  add("backup", "Backup Activity", root.querySelector("[data-student-backup]"));
+  add("board", "Assigned Whiteboard", root.querySelector("[data-student-whiteboard-launch]"), {primary:true});
+  add("backup", "Backup Activity", root.querySelector("[data-student-backup]"), {primary:true});
   add("lookbook", "My Lookbook", root.querySelector(".platform-student-later"));
   add("calendar", "Mission Ledger", root.querySelector(".platform-student-calendar"));
   add("stem-work", "My STEM Work", root.querySelector(".platform-stem-work"));
@@ -49,7 +51,18 @@ export function collectStudentHubTasks(root) {
   }
   const evidence = tasks.get("evidence-vault");
   if (evidence) add("google-files", "My Assigned Google Files", root.querySelector("[data-student-google-assignments]"), {locked:evidence.locked});
+  // Personal tools remain in one settings page rather than taking up shortcuts.
+  const settings = bobSettingsIds.map(id => tasks.get(id)).filter(task => task && !task.locked);
+  if (settings.length) add("my-bob", "My Bob Settings", settings[0].target, {targets:settings.map(task => task.target)});
   return tasks;
+}
+
+// Keep the focused dashboard views and existing castle bridge IDs, but only
+// show the few useful top-level shortcuts in the menu. Related tools are
+// accessible inside Lookbook, Workshop, Evidence Vault or My Bob Settings.
+export function studentHubMenuTasks(tasks) {
+  return [...tasks.values()].filter(task => task.primary)
+    .concat(moreToolIds.map(id => tasks.get(id)).filter(Boolean));
 }
 
 export function resolveStudentHubTask(tasks, id) {
@@ -71,14 +84,17 @@ export function castleTaskList(tasks) {
 export function focusStudentHubTool(root, target, {hiddenClass, focusClass, keepSelector}) {
   const home = root.querySelector(".platform-student-home");
   if (!home || !target) return;
+  const targets = Array.isArray(target) ? target : [target];
   for (const node of home.children) {
-    const focus = node.contains(target);
+    const focus = targets.some(target => node.contains(target));
     node.classList.toggle(hiddenClass, !focus && !node.matches(keepSelector));
     node.classList.toggle(focusClass, focus);
   }
   // Open the enclosing Lookbook/Nameplate/Recovery details as needed.
-  for (let el=target; el && el!==home; el=el.parentElement) {
-    if (el.tagName === "DETAILS") el.open = true;
+  for (const target of targets) {
+    for (let el=target; el && el!==home; el=el.parentElement) {
+      if (el.tagName === "DETAILS") el.open = true;
+    }
   }
 }
 
@@ -120,7 +136,7 @@ export function installStudentHubMenu({mount, getTasks, onOpen, onSignOut}) {
     return button;
   }
   function refresh() {
-    const tasks=[...getTasks().values()];
+    const tasks=studentHubMenuTasks(getTasks());
     const next=JSON.stringify(tasks.map(({id,label,locked,primary})=>[id,label,locked,primary]));
     if(signature===next)return;
     signature=next;

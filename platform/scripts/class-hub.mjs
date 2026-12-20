@@ -36,7 +36,7 @@ export function mountHub(root,state,identity,leave,launchActivity){
  const shell=view.querySelector('#classCastleShell');
  const dock=installHomeActivityDock({root,mount:view.querySelector('[data-home-activity-mount]'),launch:launchActivity});
  const frame=view.querySelector('iframe'),bar=view.querySelector('#hubBar'),wait=view.querySelector('#hubWait');
- let active='',activeTarget=null,peer,ready=false,checking=false,previous='';
+ let active='',activeTargets=[],peer,ready=false,checking=false,previous='';
  const control=new AbortController(),{signal}=control;
  const send=data=>peer?.postMessage(data,castle);
  function tasks(){return collectStudentHubTasks(root)}
@@ -56,7 +56,7 @@ export function mountHub(root,state,identity,leave,launchActivity){
  }
  function show(id,reset=true){
   const task=resolveStudentHubTask(tasks(),id);
-  active=task?.id||'';activeTarget=task?.target||null;
+  active=task?.id||'';activeTargets=task?(task.targets||[task.target]):[];
   const home=!active;
   const summary=root.querySelector('.platform-student-later>summary');
   if(summary&&summary.textContent!=='My Lookbook')summary.textContent='My Lookbook';
@@ -68,11 +68,11 @@ export function mountHub(root,state,identity,leave,launchActivity){
   menu.show(home);dock.show(home);
   if(home){if(ready&&reset)frame.focus();return}
   bar.querySelector('span').textContent=task.label;
-  focusStudentHubTool(root,task.target,{
+  focusStudentHubTool(root,task.targets||task.target,{
    hiddenClass:'hub-away',focusClass:'hub-focus',
    keepSelector:'dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]'
   });
-  if(reset){window.scrollTo(0,0);bar.querySelector('button').focus({preventScroll:true});if(!task.primary)task.target.scrollIntoView({block:'start'})}
+  if(reset){window.scrollTo(0,0);bar.querySelector('button').focus({preventScroll:true});if(!task.primary&&!task.targets)task.target.scrollIntoView({block:'start'})}
  }
  async function verify(){
   if(checking||document.hidden)return;
@@ -110,7 +110,14 @@ export function mountHub(root,state,identity,leave,launchActivity){
   if(id==='exit'){root.querySelector('[data-action="sign-out"]')?.click();return}
   if(id==='more'||tasks().has(id))navigate(id);
  },{signal});
- const observer=new MutationObserver(()=>{update();if(active&&resolveStudentHubTask(tasks(),active)?.target!==activeTarget)show(active,false)});
+ const observer=new MutationObserver(()=>{
+  update();
+  if(active){
+   const current=resolveStudentHubTask(tasks(),active);
+   const targets=current?(current.targets||[current.target]):[];
+   if(current?.id!==active||targets.length!==activeTargets.length||targets.some((target,i)=>target!==activeTargets[i]))show(active,false);
+  }
+ });
  observer.observe(root,{subtree:true,childList:true,attributeFilter:['hidden','data-prompt-locked','aria-disabled']});
  const poll=setInterval(verify,60000);
  window.addEventListener('focus',verify,{signal});
@@ -161,14 +168,14 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, lau
   home=false;dock.show(false);resetTool();entry.hidden=true;dashboard.hidden=false;
   demoFrame.hidden=false;previewFrame.hidden=true;
   page.documentElement.setAttribute('data-preview-tool','');
-  focusStudentHubTool(dashboard,task.target,{
+  focusStudentHubTool(dashboard,task.targets||task.target,{
    hiddenClass:'preview-tool-hidden',focusClass:'preview-tool-focus',
    keepSelector:'dialog,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]'
   });
   status.textContent=task.label+' · Practice only';
   fallback.hidden=true;menu.show(false);
   demoFrame.contentWindow.scrollTo(0,0);
-  if(!task.primary)task.target.scrollIntoView({block:'start'});
+  if(!task.primary&&!task.targets)task.target.scrollIntoView({block:'start'});
  }
  function showEntry(){
   if(!isActive())return;

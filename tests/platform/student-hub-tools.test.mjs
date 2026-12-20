@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {collectStudentHubTasks,resolveStudentHubTask,castleTaskList,focusStudentHubTool} from '../../platform/scripts/student-hub-tools.mjs';
+import {collectStudentHubTasks,resolveStudentHubTask,castleTaskList,studentHubMenuTasks,focusStudentHubTool} from '../../platform/scripts/student-hub-tools.mjs';
 function node({hidden=false,locked=false,tagName='SECTION',parentElement=null}={}){
  return {tagName,parentElement,dataset:{},open:false,closest(selector){return selector==='[hidden]'?(hidden||parentElement?.closest(selector)?this:null):(locked||parentElement?.closest(selector)?this:null)},querySelector(){return null}};
 }
@@ -63,4 +63,38 @@ test('focusing nested tools keeps only their section and opens its details',()=>
  focusStudentHubTool(root,target,{hiddenClass:'away',focusClass:'focus',keepSelector:'dialog'});
  assert.equal(active.open,true);assert.equal(active.flags.get('focus'),true);
  assert.equal(other.flags.get('away'),true);assert.equal(dialog.flags.get('away'),false);
+});
+
+test('compact navigation consolidates related tools and only shows assigned classroom extras',()=>{
+ const {root,items}=fixture();
+ items.set('[data-student-pomodoro-status]',node());
+ items.set('[data-student-whiteboard-launch]',node());
+ items.set('[data-student-backup]',node());
+ items.set('[data-student-google-assignments]',node());
+ const tasks=collectStudentHubTasks(root);
+ const menu=studentHubMenuTasks(tasks);
+ assert.deepEqual(menu.filter(t=>t.primary).map(t=>t.id),[
+  'mission-briefing','inventors-workshop','evidence-vault','captains-log','board','backup'
+ ]);
+ assert.deepEqual(menu.filter(t=>!t.primary).map(t=>t.id),['lookbook','skill-passport','timer','my-bob']);
+ for(const id of ['calendar','stem-work','google-files','nameplate','bob-studio','bob-name','recovery'])assert.ok(tasks.has(id),id);
+ const group=tasks.get('my-bob');
+ assert.deepEqual(group.targets,[
+  items.get('.platform-student-nameplate-customizer'),items.get('student-bob-studio'),
+  items.get('[data-student-bob-name]'),items.get('[data-student-recovery-setup]')
+ ]);
+});
+test('grouped Bob settings preserves all of the existing sections without showing unrelated sections',()=>{
+ const root={};const home={children:[]};root.querySelector=()=>home;
+ const first=node({tagName:'DETAILS'}),second=node({tagName:'DETAILS'});
+ function section(target){
+  const flags=new Map();
+  const parent={tagName:'SECTION',parentElement:home,flags,contains:el=>el===target,matches:()=>false,classList:{toggle:(key,value)=>flags.set(key,value)}};
+  target.parentElement=parent;return parent;
+ }
+ const a=section(first),b=section(second),c=section(node());
+ home.children=[a,b,c];
+ focusStudentHubTool(root,[first,second],{hiddenClass:'away',focusClass:'focus',keepSelector:'dialog'});
+ assert.equal(first.open,true);assert.equal(second.open,true);
+ assert.equal(a.flags.get('focus'),true);assert.equal(b.flags.get('focus'),true);assert.equal(c.flags.get('away'),true);
 });

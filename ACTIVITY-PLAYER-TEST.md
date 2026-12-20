@@ -100,3 +100,13 @@ service. The Website Activities dock continues to work independently.
 ```sh
 node --test tests/platform/student-hub-tools.test.mjs tests/platform/activity-player.test.mjs tests/platform/student-preview-timer.test.mjs
 ```
+
+### Compact tools menu
+
+Only Mission Briefing, Inventor’s Workshop, Evidence Vault, Captain’s Log,
+and released backup/assigned whiteboard shortcuts are in Class Tools. More
+Tools shows My Lookbook (including the Mission Ledger and saved work), Skill
+Passport, the teacher-enabled Class Timer, and grouped My Bob Settings
+(including nameplate, Customize Bob, Bob Name, and recovery). Related
+workshop and evidence resources remain inside those existing sections.
+The individual internal task IDs and assignment/reflection gates are retained.
