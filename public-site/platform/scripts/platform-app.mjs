@@ -13,7 +13,7 @@ import { importWhiteboardPdf } from "./whiteboard-pdf-import.mjs";
 import { closeGoogleAssignmentPreview, openGoogleAssignmentPreview } from "./google-assignment-previews.mjs";
 import { driveAssignmentPasteText, matchDriveAssignmentPaste, matchGoogleAssignmentImport } from "./google-assignment-import.mjs";
 import { demoClassCode, demoStudentCode, demoStudentName, mountStudentSignInDemo, updateStudentEntryMode } from "./student-signin-demo.mjs";
-import { mountStudentEvidenceDemo } from "./student-evidence-demo.mjs";
+import { mountStudentEvidenceDemo, mountPracticePhotoCamera, startCameraPreview, captureCameraPhoto, cameraFrameReady } from "./student-evidence-demo.mjs";
 import { STUDENT_RECOVERY_QUESTIONS, validRecoveryAnswers } from "./student-recovery.mjs";
 import { CLASSROOM_TOOLS, PINNABLE_CLASSROOM_TOOLS, normalizeClassroomTools, resolveClassroomTools } from "./classroom-tools.mjs";
 import {
@@ -2427,7 +2427,7 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
           <p>${draft.type === EVIDENCE_TYPES.LINK ? "Use the link to your saved Docs, Sheets, Drawings, Canva, Pixilart, Piskel, or other project. " : ""}${demo ? "Files created in Google stay in Google Drive." : "Give your teacher access in the project’s sharing settings before saving the link."}</p>
         </div>` : `<label for="evidence-reflection">What did you try, notice, or change?</label><textarea id="evidence-reflection" data-evidence-reflection maxlength="600" rows="4">${escapeHtml(draft.detail || "")}</textarea>`}
         ${isCameraEvidence(draft.type) && !draft.hasSelection ? `<div data-evidence-camera>
-          <video data-evidence-camera-preview autoplay muted playsinline hidden aria-label="Live camera preview"></video>
+          <video data-evidence-camera-preview${draft.type === EVIDENCE_TYPES.PHOTO ? ' class="platform-photo-camera-live" aria-label="Live photo viewfinder"' : ' aria-label="Live video preview"'} autoplay muted playsinline disablepictureinpicture disableremoteplayback hidden></video>
           <p data-evidence-camera-status role="status"></p>
           <button type="button" data-action="evidence-camera-capture" hidden>${draft.type === EVIDENCE_TYPES.PHOTO ? "Take Photo" : "Start Recording"}</button>
           <button type="button" data-action="evidence-camera-open">Open Camera</button>
@@ -2715,6 +2715,45 @@ function teacherRecoveryView() {
   `, { title: "Password Recovery", eyebrow: "Future account service" });
 }
 
+let studentPictureSetupStatus = null;
+function openStudentPictureSetup() {
+  if (!studentPictureSetupStatus?.enabled || studentPictureSetupStatus.configured || document.querySelector("[data-school-picture-dialog]")) return;
+  const dialog = document.createElement("dialog");
+  dialog.className = "platform-school-picture-dialog";
+  dialog.dataset.schoolPictureDialog = "";
+  dialog.setAttribute("aria-labelledby", "school-picture-setup-title");
+  dialog.innerHTML = `<form novalidate><h2 id="school-picture-setup-title">Make Your Secret Pictures</h2>
+    <p>You’re already signed in! Choose a costume, pet, and place to use instead of your number next time.</p>
+    ${studentPictureChoicesMarkup()}
+    <p role="status" data-picture-setup-status></p>
+    <div class="platform-actions"><button type="submit" class="platform-button platform-button-primary">Save My Secret Pictures</button><button type="button" data-later>Later</button></div></form>`;
+  document.body.append(dialog);
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  dialog.querySelector("[data-later]").onclick = () => dialog.close();
+  dialog.addEventListener("change", event => {
+    if (!event.target.matches("[data-picture-label]")) return;
+    const group = event.target.closest(".platform-picture-category");
+    group.querySelector("[data-picture-selected]").textContent = ` · ${event.target.dataset.pictureLabel}`;
+    if (group.nextElementSibling?.matches(".platform-picture-category")) group.nextElementSibling.open = true;
+  });
+  dialog.querySelector("form").onsubmit = async event => {
+    event.preventDefault();
+    const form = event.currentTarget, data = new FormData(form), button = form.querySelector('[type="submit"]'), status = form.querySelector("[data-picture-setup-status]");
+    const values = [0,1,2].map(index => data.get(`picture-${index}`));
+    if (values.some(value => value === null)) { status.textContent = "Choose one costume, one pet, and one place."; return; }
+    if (button.disabled) return;
+    button.disabled = true;
+    const result = await productionIdentity.enrollStudentPicture(values.map(Number));
+    button.disabled = false;
+    if (!dialog.isConnected) return;
+    if (!result.ok) { status.textContent = "Couldn’t save your pictures. Ask your teacher for help."; return; }
+    studentPictureSetupStatus = result.value.picture;
+    document.querySelector("[data-student-picture-setup]")?.remove();
+    dialog.close();
+  };
+  dialog.showModal();
+}
+
 function studentRecoveryQuestionsMarkup() {
   return STUDENT_RECOVERY_QUESTIONS.map(([key, prompt, choices]) => `<label>${prompt}
     <select name="recovery-${key}"><option value="">Choose an answer</option>
@@ -2743,16 +2782,16 @@ function studentSignInRosterMarkup(roster, classCode) {
       </select>
     </label>` : "<p>No students are listed. Ask your teacher for help.</p>"}
     <div class="platform-entry-credentials" data-entry-credentials hidden>
-      <input type="hidden" name="mode" value="${roster.pictureLoginEnabled ? "sign-in" : "code"}">
-      ${roster.pictureLoginEnabled ? `
-        <strong data-entry-title>Choose your Secret Picture</strong>
-        ${roster.pictureRequired ? "" : '<label class="entry-option"><input type="checkbox" data-use-code> Use my student code instead</label>'}
+      <input type="hidden" name="mode" value="${roster.pictureLoginEnabled && !roster.pictureRequired ? "" : roster.pictureLoginEnabled ? "sign-in" : "code"}">
+      ${roster.pictureLoginEnabled && !roster.pictureRequired ? `<div class="platform-student-signin-methods" role="group" aria-label="Choose how to sign in">
+        <button type="button" data-action="choose-student-entry-mode" data-entry-mode="code" aria-pressed="false"><span aria-hidden="true" class="platform-signin-numbers">123</span><strong>Student Code</strong><small>Enter my numbers</small></button>
+        <button type="button" data-action="choose-student-entry-mode" data-entry-mode="sign-in" aria-pressed="false"><span aria-hidden="true" class="platform-signin-pictures">🖼️</span><strong>Secret Pictures</strong><small>Choose my pictures</small></button>
+      </div>` : ""}
+      <label data-picture-private-code${roster.pictureLoginEnabled ? " hidden" : ""}>Student code<input name="studentCode" type="password" inputmode="numeric" autocomplete="off" maxlength="32"></label>
+      ${roster.pictureLoginEnabled ? `<div data-entry-picture-choices${roster.pictureRequired ? "" : " hidden"}>
+        ${studentPictureChoicesMarkup()}</div>
+        ${roster.pictureRequired ? '<details data-picture-setup><summary>First time or forgot your picture?</summary><label class="entry-option"><input type="checkbox" data-setup-picture> Set up Secret Pictures</label></details><strong data-entry-title>Choose your Secret Pictures</strong>' : ""}
       ` : ""}
-      <label data-picture-private-code${roster.pictureLoginEnabled ? " hidden" : ""}>Student code<input name="studentCode" type="password" autocomplete="off" maxlength="32"></label>
-      ${roster.pictureLoginEnabled ? `<details data-picture-setup><summary>First time or forgot your picture?</summary>
-          <label class="entry-option"><input type="checkbox" data-setup-picture> Set or reset my Secret Picture with my code</label>
-        </details>
-        <div data-entry-picture-choices>${studentPictureChoicesMarkup()}</div>` : ""}
       <details class="platform-student-recovery">
         <summary>Forgot both sign-in methods?</summary>
         <p>Answer your three questions, then ask your teacher to reset your sign-in.</p>
@@ -2775,7 +2814,7 @@ function studentEntryView() {
       <form class="platform-panel platform-production-entry" data-form="find-production-class" aria-labelledby="student-production-entry-title" novalidate>
         <h2 id="student-production-entry-title">Enter your classroom</h2>
         <label for="production-class-code">Class Code</label>
-        <input id="production-class-code" name="classCode" type="text" placeholder="Example: apple42"${productionIdentityConfig.studentEnabled ? "" : " disabled"} autocomplete="off" autocapitalize="none" maxlength="32" required>
+        <input id="production-class-code" name="classCode" type="text" placeholder="Example: happyrobot42"${productionIdentityConfig.studentEnabled ? "" : " disabled"} autocomplete="off" autocapitalize="none" maxlength="32" required>
         <p class="platform-error" data-error role="alert" tabindex="-1" hidden></p>
         <button class="platform-button platform-button-primary" type="submit"${productionIdentityConfig.studentEnabled ? "" : " disabled"}>Find My Class</button>
       </form>
@@ -2833,9 +2872,13 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
     <details class="platform-student-roster-credentials">
       <summary>View or Edit Student Sign-In</summary>
       <p>Current private code: ${student.studentCode ? `<code>${escapeHtml(student.studentCode)}</code>` : "Replace the existing code to make it viewable."}</p>
-      <label>New private code<input name="newStudentCode" type="text" inputmode="numeric" pattern="[0-9]{3}" maxlength="3" autocomplete="off"></label>
+      <label>New private code<input name="newStudentCode" type="text" inputmode="numeric" pattern="${student.schoolAccount ? "[0-9]{3,4}" : "[0-9]{3}"}" maxlength="${student.schoolAccount ? 4 : 3}" autocomplete="off"></label>
       <button type="submit" name="operation" value="set-code">Save Private Code</button>
-      <h6>Secret Picture</h6>
+      ${student.schoolAccount ? `<p>Changes to the student's number or pictures apply to their school account in all linked classes.</p>
+        <button type="submit" name="operation" value="issue-school-link">Create One-Use Enrollment Code</button>
+        ${!student.schoolAccountClaimed ? `<label>Enrollment code from another teacher at this school<input name="linkToken" autocomplete="off" maxlength="32"></label>
+          <button type="submit" name="operation" value="link-school-student">Link Existing School Account</button><small>Use before the student signs in for the first time. Verify the same student's identity.</small>` : ""}` : ""}
+      <h6>Secret Pictures</h6>
       ${student.pictureIsSet && !student.picture ? "<p>This older sequence can be replaced with a new one.</p>" : ""}
       ${roster.pictureLoginEnabled || student.picture ? studentPictureChoicesMarkup(student.picture ?? []) : "<p>Enable Secret Picture for this class to edit a sequence.</p>"}
       ${roster.pictureLoginEnabled ? '<button type="submit" name="operation" value="set-picture">Save Secret Picture</button>' : ""}
@@ -2846,7 +2889,7 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
       <button type="submit" name="operation" value="approve-bob-name">Approve Name Change</button>
       <button type="submit" name="operation" value="decline-bob-name">Decline Name Change</button>
     </div>` : ""}
-    ${destinations.length ? `<details><summary>Move to Another Class</summary>
+    ${destinations.length && !student.schoolAccount ? `<details><summary>Move to Another Class</summary>
       <label>Destination class<select name="destinationClassId"><option value="">Choose a class</option>${destinations.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(teacherClassLabel(item))}</option>`).join("")}</select></label>
       <label><input type="checkbox" name="moveCurrentYearWork" checked> Move this school year’s Evidence Vault and Captain’s Log records</label>
       <small>For a new school year, clear this checkbox so the work stays in the original class.</small>
@@ -2866,9 +2909,9 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
     <p data-roster-status role="status">${escapeHtml(message)}</p>
     ${pending ? `<p><strong>${pending} Bob Name ${pending === 1 ? "request" : "requests"} to review</strong></p>` : ""}
     ${issued ? `<div class="platform-roster-issued" data-roster-issued>
-      <strong>${issued.classCode ? `Class code for ${escapeHtml(issued.className)}` : `Private code for ${escapeHtml(issued.studentName)}`}</strong>
-      <code>${escapeHtml(issued.classCode || issued.code)}</code>
-      <p>${issued.classCode ? "Share this new code with your class. The old class code no longer works." : "Give this code privately to the student."}</p>
+      <strong>${issued.classCode ? `Class code for ${escapeHtml(issued.className)}` : issued.linkToken ? `One-use enrollment code for ${escapeHtml(issued.studentName)}` : `Private code for ${escapeHtml(issued.studentName)}`}</strong>
+      <code>${escapeHtml(issued.classCode || issued.linkToken || issued.code)}</code>
+      <p>${issued.classCode ? "Share this new code with your class. The old class code no longer works." : issued.linkToken ? "Give this privately to the student's next verified teacher at the same school. Expires in 30 days; cannot be used to sign in." : "Give this code privately to the student."}</p>
       <button type="button" data-action="hide-roster-code">Hide Code</button>
     </div>` : ""}
     <form data-form="class-roster-change" aria-label="Classroom sign-in settings">
@@ -2876,16 +2919,20 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
       <label>Class name<input name="name" required maxlength="80" value="${escapeHtml(roster.name)}"></label>
       <input type="hidden" name="signInName" value="${roster.signInName === "bob" ? "bob" : "roster"}">
       <p>Students select their roster name and Bob Name together, then use their Secret Picture or private code.</p>
-      <label>Sign-in method<select name="pictureLogin">
-        <option value="off"${roster.pictureLoginEnabled ? "" : " selected"}>Private code only</option>
-        <option value="picture"${roster.pictureRequired ? " selected" : ""}>Secret Picture only</option>
-        <option value="on"${roster.pictureLoginEnabled && !roster.pictureRequired ? " selected" : ""}>Secret Picture with optional student code</option>
-      </select></label>
+      <input type="hidden" name="pictureLogin" value="on">
+      <p>Students choose either Student Code or Secret Pictures at every sign-in.</p>
+      ${roster.schoolAccount ? "<p><strong>School accounts enabled.</strong> Students keep their school sign-in across classes.</p>" : ""}
       <label class="entry-option"><input type="checkbox" name="switchBobEnabled"${roster.switchBobEnabled ? " checked" : ""}> Show Switch Bob for this class (shared devices)</label>
       <button type="submit" name="operation" value="settings">Save Sign-In Settings</button>
       ${roster.classCode ? "" : `<label>Existing class code<input name="existingClassCode" maxlength="32" autocomplete="off"></label>
         <button type="submit" name="operation" value="save-existing-class-code">Show My Existing Class Code</button>`}
       <button type="submit" name="operation" value="replace-class-code">Generate a New Class Code</button>
+    </form>
+    ${!roster.schoolAccount ? `<form data-form="class-roster-change"><h5>School Student Accounts</h5><p>Connect this class to your verified school while keeping each student’s existing work. Any conflicting legacy codes must be resolved first.</p><button type="submit" name="operation" value="enable-school-accounts">Enable School Accounts</button></form>` : ""}
+    <form data-form="class-roster-change" aria-label="Create your own class code">
+      <label>Create your own class code<input name="customClassCode" maxlength="32" autocomplete="off" autocapitalize="none" placeholder="happyrobot42" required></label>
+      <small>Two simple words (describing word + thing, or adverb + action) and two digits from 10–99.</small>
+      <button type="submit" name="operation" value="set-custom-class-code">Save Custom Class Code</button>
     </form>
     <form data-form="class-roster-change"><button type="submit" name="operation" value="offer-sign-in-choice-in-all-classes">Offer Code or Picture in All My Active Classes</button></form>
     <form data-form="class-roster-change" aria-label="Add a student">
@@ -2912,11 +2959,25 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
 
 function classroomSetupMarkup() {
   const classroom = oneTimeClassroomCodes;
+  const reusable = archivedTeacherClasses.filter((item) => item.classCode && !item.codeReleased);
   return `<details id="teacher-create-classroom" class="platform-manage-advanced platform-manage-step" data-classroom-setup${classroom ? " open" : ""}>
     <summary><span><strong>Create a New Class</strong></span><small>Set up a new roster and student sign-in codes</small></summary>
     <div class="platform-classroom-setup">
     <form class="platform-create-class-flow" data-form="production-classroom-setup" novalidate>
       <label>Class name<input name="name" maxlength="80" required placeholder="STEM Lab — Period 2"></label>
+      <label>Class code<select name="classCodeMode">
+        <option value="generate">Generate automatically</option>
+        <option value="custom">Create my own code</option>
+        ${reusable.length ? '<option value="reuse">Reuse an archived class code</option>' : ""}
+      </select></label>
+      <div data-class-code-option="custom" hidden>
+        <label>Custom class code<input name="customClassCode" maxlength="32" placeholder="happyrobot42" autocapitalize="none" autocomplete="off"></label>
+        <small>Choose two familiar words and two digits (10–99), such as happyrobot42 or quietlywalk18.</small>
+      </div>
+      ${reusable.length ? `<div data-class-code-option="reuse" hidden>
+        <label>Archived class<select name="reuseClassId"><option value="">Choose a class</option>${reusable.map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.displayName)} — ${escapeHtml(item.classCode)}</option>`).join("")}</select></label>
+        <small>The old class stays archived with all its work. If restored later, it will receive a new code.</small>
+      </div>` : ""}
       <label>Paste class list here <small>One student per line</small>
         <textarea name="rosterPaste" rows="5" required placeholder="Ava Martin&#10;Liam Chen"></textarea>
       </label>
@@ -2930,13 +2991,8 @@ function classroomSetupMarkup() {
       <button class="platform-button platform-button-secondary" type="button" data-action="generate-new-class-bob-names"${productionIdentityConfig.enabled ? "" : " disabled"}>Create Bob Names</button>
       <p data-roster-paste-status role="status"></p>
       <div data-new-class-bob-names hidden></div>
-      <fieldset class="platform-create-class-sign-in">
-        <legend>How will students sign in?</legend>
-        <label><input type="radio" name="signInMethod" value="code"> Student code</label>
-        <label><input type="radio" name="signInMethod" value="picture"> Secret Picture only</label>
-        <label><input type="radio" name="signInMethod" value="choice" checked> Secret Picture with optional student code</label>
-        <small>Students use their private code to set up their first Secret Picture.</small>
-      </fieldset>
+      <input type="hidden" name="signInMethod" value="choice">
+      <p>Students choose Student Code or Secret Pictures each time they sign in.</p>
       <button class="platform-button platform-button-primary" type="submit"${productionIdentityConfig.enabled ? "" : " disabled"}>Create Class</button>
       <p class="platform-error" data-error role="alert" hidden></p>
       <p class="platform-entry-status" role="status" aria-live="polite">${productionIdentityConfig.enabled ? "Ready. Codes will be available in the class roster." : "Setup preview only. Production identity stays off on localhost and no classroom will be created."}</p>
@@ -3654,7 +3710,26 @@ function classroomStudentPreviewMarkup() {
         </div>
         <div class="platform-actions" data-castle-fallback hidden></div>
       </div>
+      <div class="platform-castle-practice-home" data-castle-static-home hidden>
+        <div class="platform-castle-practice-art">
+          <img class="platform-castle-practice-background" src="https://bobiscool.thinkamigbob.com/layers/castle-base.webp" alt="">
+          <strong class="platform-castle-practice-wordmark">bobiscool</strong>
+          <img class="platform-castle-practice-emblem" src="./assets/images/characters/preview-bob-emblem.svg" alt="Bob’s gold emblem">
+          <h2>THINKamigBOB</h2>
+        </div>
+      </div>
       <iframe title="Bobiscool practice student" data-preview-castle hidden credentialless sandbox="allow-scripts allow-same-origin" referrerpolicy="origin"></iframe>
+      <section class="platform-practice-photo-camera" data-preview-photo-camera aria-labelledby="practice-photo-title" hidden>
+        <div class="platform-actions platform-practice-photo-header"><h3 id="practice-photo-title" tabindex="-1">Take a Photo</h3><button type="button" class="platform-button platform-button-secondary" data-practice-photo-cancel>Cancel</button></div>
+        <label data-practice-photo-device-label hidden>Camera <select data-practice-photo-devices></select></label>
+        <video data-practice-photo-live autoplay muted playsinline disablepictureinpicture disableremoteplayback aria-label="Live photo viewfinder" hidden></video>
+        <p data-practice-photo-status role="status">Opening camera…</p>
+        <div class="platform-actions">
+          <button type="button" class="platform-button platform-button-primary" data-practice-photo-shutter disabled>Take Photo</button>
+          <button type="button" class="platform-button platform-button-secondary" data-practice-photo-retry hidden>Try Camera Again</button>
+        </div>
+        <p>After you take a photo, review it in the Evidence Vault. Nothing is saved until you choose Save Evidence.</p>
+      </section>
       <iframe title="Interactive student dashboard demo" data-preview-demo sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
     </dialog>`;
 }
@@ -3788,9 +3863,10 @@ function showTodaysStudentPreview() {
       document: page, types: EVIDENCE_TYPES, projectUrl: evidenceProjectUrl,
       renderMarkup: (demo) => evidenceCaptureMarkup(state, true, demo),
       isActive: timer.check,
+      photoCamera: mountPracticePhotoCamera(dialog.querySelector("[data-preview-photo-camera]"), frame),
     });
     mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices });
-    unmountCastle = mountStudentCastlePreview(dialog, frame, page, timer.check);
+    unmountCastle = mountStudentCastlePreview(dialog, frame, page, timer.check, () => unmount?.pauseCamera?.());
     installSidePathNavigation(page);
     // The demo demonstrates form interactions without submitting to the platform.
     page.addEventListener("submit", (event) => {
@@ -4592,7 +4668,12 @@ function teacherClassesView(state) {
         </details>
         ${productionIdentityConfig.enabled && archivedTeacherClasses.length ? `<details class="platform-manage-advanced">
           <summary><strong>Archived Classes</strong></summary>
-          ${archivedTeacherClasses.map((item) => `<form data-form="restore-archived-class" data-class-id="${escapeHtml(item.id)}"><strong>${escapeHtml(item.displayName)}</strong> <button type="submit">Restore Class</button><p role="status"></p></form>`).join("")}
+          ${archivedTeacherClasses.map((item) => `<form data-form="restore-archived-class" data-class-id="${escapeHtml(item.id)}"><strong>${escapeHtml(item.displayName)}</strong>
+            <p>${item.codeReleased ? "Code reused or released. Restoring will generate a new code." : item.classCode ? `Reserved code: <strong>${escapeHtml(item.classCode)}</strong> · Reuse it when creating a new class.` : "Existing code reserved (not saved for display)."}</p>
+            <button type="submit" value="restore-class">Restore Class</button>
+            ${!item.codeReleased ? '<button type="submit" value="release-archived-class-code">Release Code</button>' : ""}
+            ${item.schoolAccount ? '<button type="submit" value="list-archived-school-students">Student Enrollment Codes</button><div data-archived-school-enrollment></div>' : ""}
+            <p role="status"></p></form>`).join("")}
         </details>` : ""}
         ${classroomSetupMarkup()}
       </main>
@@ -4737,6 +4818,7 @@ function studentDashboardView(state, { previewClass } = {}) {
       </dialog>
       ${classroomWhiteboardMarkup({ student: true })}` : ""}
       ${studentBobNameMarkup(state)}
+      ${!previewClass && studentPictureSetupStatus?.enabled && !studentPictureSetupStatus.configured ? `<section class="platform-panel" data-student-picture-setup><h3>Secret Pictures</h3><button type="button" data-action="open-school-picture-setup">Make My Secret Pictures</button></section>` : ""}
       ${(previewClass || productionIdentityConfig.enabled) && state.studentId !== "student-preview-1" ? `<details class="platform-student-recovery" data-student-recovery-setup${studentRecoverySavedOnThisBrowser(state.studentId) ? "" : " open"}>
         <summary>Set Up Sign-In Recovery</summary>
         <form data-form="save-student-recovery">
@@ -5958,6 +6040,7 @@ async function handleSubmit(event) {
     return;
   }
   if (form.dataset.form === "production-student-entry") {
+    if (!data.get("mode")) return showFormError(form, "Choose Student Code or Secret Pictures.");
     if (data.get("mode") === "code") void submitProductionStudentEntry(form, data);
     else void submitStudentPicture(form, data);
     return;
@@ -6011,18 +6094,36 @@ async function handleSubmit(event) {
     return;
   }
   if (form.dataset.form === "restore-archived-class") {
-    const button = form.querySelector("button");
+    const button = event.submitter || form.querySelector("button");
+    if (["list-archived-school-students", "issue-archived-school-link"].includes(button.value)) {
+      const panel = form.querySelector("[data-archived-school-enrollment]");
+      button.disabled = true;
+      const result = await productionIdentity.updateClassRoster(form.dataset.classId, { operation:button.value, studentId:data.get("schoolStudentId") });
+      button.disabled = false;
+      if (!form.isConnected) return;
+      if (!result.ok) { form.querySelector('[role="status"]').textContent = "Unable to load the school enrollment code. Refresh and try again."; return; }
+      if (button.value === "list-archived-school-students") {
+        panel.innerHTML = `<label>Student<select name="schoolStudentId"><option value="">Choose a student</option>${result.value.students.map(student => `<option value="${escapeHtml(student.id)}">${escapeHtml(student.name)}</option>`).join("")}</select></label>
+          <button type="submit" value="issue-archived-school-link">Create One-Use Enrollment Code</button><p data-archived-enrollment-result role="status"></p>`;
+      } else {
+        panel.querySelector("[data-archived-enrollment-result]").textContent = `Enrollment code: ${result.value.issued.linkToken}. Give it privately to the next verified teacher. Expires in 30 days.`;
+      }
+      return;
+    }
+    const operation = button.value === "release-archived-class-code" ? button.value : "restore-class";
+    const releasing = operation === "release-archived-class-code";
     if (button.disabled) return;
-    button.disabled = true;
-    const result = await productionIdentity.updateClassRoster(form.dataset.classId, { operation: "restore-class" });
+    if (releasing && !window.confirm("Release this archived class code? Other teachers may then use it. Restoring this class will generate a new code.")) return;
+    form.querySelectorAll("button").forEach(button => button.disabled = true);
+    const result = await productionIdentity.updateClassRoster(form.dataset.classId, { operation });
     if (result.ok) {
       preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
-      setProductionTeacherClasses(result.value.classrooms, form.dataset.classId);
-      activateClassSetup(form.dataset.classId);
+      setProductionTeacherClasses(result.value.classrooms, releasing ? "" : form.dataset.classId);
+      activateClassSetup(currentTeacherClass(session.read().teacherId)?.id);
       render();
     } else {
-      button.disabled = false;
-      form.querySelector('[role="status"]').textContent = "The class could not be restored. Try refreshing.";
+      form.querySelectorAll("button").forEach(button => button.disabled = false);
+      form.querySelector('[role="status"]').textContent = "The change could not be saved. Try refreshing.";
     }
     return;
   }
@@ -6031,8 +6132,11 @@ async function handleSubmit(event) {
     const operation = event.submitter?.value || (form.dataset.studentId ? "edit" : "");
     if (!panel || !operation || panel.dataset.busy) return;
     if (operation === "remove" && !window.confirm("Remove this student from the active class roster and sign them out? You can restore their roster entry later.")) return;
-    if (operation === "replace-class-code" && !window.confirm("Replace this class code? Students will need the new code the next time they sign in.")) return;
-    if (operation === "set-code" && !window.confirm("Change this student’s private code? They will be signed out.")) return;
+    if (["replace-class-code", "set-custom-class-code"].includes(operation) && !window.confirm("Replace this class code? Students will need the new code the next time they sign in.")) return;
+    if (operation === "set-code" && !window.confirm("Change this student’s private code? They will be signed out. For a school account this changes the code in every linked class.")) return;
+    if (operation === "set-picture" && !window.confirm("Save these pictures? For school accounts, this changes the Secret Pictures in every linked class.")) return;
+    if (operation === "enable-school-accounts" && !window.confirm("Link this class to your verified school? Existing students and work stay in this class, and any conflicting codes must be resolved first.")) return;
+    if (operation === "link-school-student" && (!data.get("linkToken") || !window.confirm("Link this roster entry to the student's existing school account? Verify that both entries are the same student. Existing classroom work stays here."))) return;
     if (operation === "offer-sign-in-choice-in-all-classes" && !window.confirm("Let students in all your active classes choose a private code or Secret Picture each time?")) return;
     if (operation === "archive-class" && !window.confirm("Archive this class and sign its students out? You can restore it later.")) return;
     if (operation === "move-student" && !data.get("destinationClassId")) {
@@ -6045,7 +6149,7 @@ async function handleSubmit(event) {
       panel.querySelector("[data-roster-status]").textContent = "Choose a costume, pet, and place before saving.";
       return;
     }
-    if (operation === "reset-code" && !window.confirm("Replace this student's private code and clear their Secret Picture? They will be signed out.")) return;
+    if (operation === "reset-code" && !window.confirm("Replace this student's private code and sign them out? School accounts keep their Secret Pictures; older classroom-only accounts reset both.")) return;
     const button = event.submitter;
     if (button) button.disabled = true;
     panel.dataset.busy = "true";
@@ -6055,7 +6159,9 @@ async function handleSubmit(event) {
       requestId: data.get("requestId"),
       ...(operation === "move-student" ? { destinationClassId: data.get("destinationClassId"), moveCurrentYearWork: data.has("moveCurrentYearWork") } : {}),
       ...(operation === "save-existing-class-code" ? { classCode: data.get("existingClassCode") } : {}),
+      ...(operation === "set-custom-class-code" ? { classCode: data.get("customClassCode") } : {}),
       ...(operation === "set-code" ? { studentCode: data.get("newStudentCode") } : {}),
+      ...(operation === "link-school-student" ? { linkToken: data.get("linkToken") } : {}),
       ...(operation === "set-picture" ? { picture: picture.map(Number) } : {}),
       name: data.get("name"),
       bobName: data.get("bobName"),
@@ -6072,8 +6178,17 @@ async function handleSubmit(event) {
         "classroom-roster-full": "This class has reached its 40-student limit.",
         "invalid-roster-name": "Enter a roster name of 1–40 characters. A Bob Name is optional.",
         "duplicate-private-code": "That code is already assigned in this class.",
-        "invalid-private-code": "Enter exactly three digits, such as 073.",
+        "invalid-private-code": "Enter a valid private number (three digits, or four for a school account).",
+        "duplicate-school-private-code": "This number is already reserved at your school. Choose another before continuing.",
+        "verified-school-membership-required": "Your school must be verified by THINKamigBOB before school accounts can be enabled.",
+        "school-student-link-unavailable": "The enrollment code is invalid, expired, already used, from another school, or this account has already been used. Verify the student and ask the other teacher for a fresh code.",
+        "school-account-code-reset-required": "One or more older student codes must be reset to a numeric code before enabling school accounts.",
+        "school-account-picture-reset-required": "An older Secret Picture cannot be read. Ask the student to set a new picture before enabling school accounts.",
+        "school-student-link-required": "To preserve school accounts, link the existing student in the new class using their enrollment code.",
+        "school-student-code-pool-full": "Your school has exhausted the available student numbers. Contact support.",
         "class-code-not-recognized": "That code does not match the current class code.",
+        "invalid-custom-class-code": "Choose two familiar words and two digits (10–99), such as happyrobot42 or quietlywalk18.",
+        "class-code-unavailable": "That class code is already in use or reserved. Choose another.",
         "picture-settings-invalid": "Choose a costume, pet, and place and check that Secret Picture is enabled.",
         "invalid-classroom-settings": "Enter a class name of 2–80 characters.",
         "roster-change-conflict": "The roster changed while you were working. Reopen the roster and try again.",
@@ -6095,6 +6210,7 @@ async function handleSubmit(event) {
       current.name = roster.name;
       current.displayName = roster.name;
       current.pictureLoginEnabled = roster.pictureLoginEnabled;
+      current.schoolAccount = roster.schoolAccount;
       current.classCode = roster.classCode;
       document.querySelectorAll("[data-current-class-code]").forEach((element) => {
         element.outerHTML = currentClassCodeMarkup(current);
@@ -6110,10 +6226,7 @@ async function handleSubmit(event) {
         : operation === "offer-sign-in-choice-in-all-classes" ? "Students in all your active classes can now choose a code or picture." : "Classroom changes saved.";
     if (operation === "settings") {
       const delta = {};
-      if (form.elements.pictureLogin.value !== Array.from(form.elements.pictureLogin.options).find(o => o.defaultSelected)?.value) {
-        delta.pictureLoginEnabled = roster.pictureLoginEnabled;
-        delta.pictureRequired = roster.pictureRequired;
-      }
+      // Both sign-in methods are always offered; no default mode to copy.
       if (form.elements.switchBobEnabled.checked !== form.elements.switchBobEnabled.defaultChecked) delta.switchBobEnabled = roster.switchBobEnabled;
       if (Object.keys(delta).length) offerActivitySharing(roster.classId, "Class sign-in settings", async target => {
         const current = await productionIdentity.classRoster(target);
@@ -6449,7 +6562,7 @@ async function submitStudentPicture(form, data) {
     return;
   }
   const message = result.status === 429 ? "Too many attempts. Wait a minute and try again."
-    : result.status === 401 ? (mode === "setup" ? "Picture setup did not work. Check your code and ask whether your teacher turned it on." : "Picture sign-in did not work. Check your choices or use your private code to reset the picture.")
+    : result.status === 401 ? (mode === "setup" ? "Picture setup did not work. Check your code and ask whether your teacher turned it on." : "Those pictures didn’t match. Try the same three you saved before, or use Student Code. First time? Sign in with your Student Code to make your pictures.")
     : "Picture sign-in is unavailable. You can still use your private code.";
   showFormError(form, message);
 }
@@ -6471,6 +6584,12 @@ function clearGeneratedClassBobNames(event) {
 
 root.addEventListener("input", clearGeneratedClassBobNames);
 root.addEventListener("change", clearGeneratedClassBobNames);
+root.addEventListener("change", (event) => {
+  if (!event.target.matches('.platform-create-class-flow [name="classCodeMode"]')) return;
+  event.target.form.querySelectorAll("[data-class-code-option]").forEach(section => {
+    section.hidden = section.dataset.classCodeOption !== event.target.value;
+  });
+});
 
 async function submitProductionClassroom(form, data) {
   const name = String(data.get("name") || "").trim();
@@ -6485,21 +6604,30 @@ async function submitProductionClassroom(form, data) {
     return showFormError(form, messages[parsed.reason]);
   }
   const signInMethod = data.get("signInMethod");
+  const classCodeMode = data.get("classCodeMode") || "generate";
+  const classCode = classCodeMode === "custom" ? String(data.get("customClassCode") || "").trim() : undefined;
+  const reuseClassId = classCodeMode === "reuse" ? data.get("reuseClassId") : undefined;
+  if (classCodeMode === "custom" && !classCode) return showFormError(form, "Enter your custom class code.");
+  if (classCodeMode === "reuse" && !reuseClassId) return showFormError(form, "Choose an archived class code to reuse.");
   const button = form.querySelector('button[type="submit"]');
   if (button.disabled) return;
   button.disabled = true;
   const result = await productionIdentity.createClassroom({
-    name, studentLabels: parsed.labels, bobNames: bobNames.length ? bobNames : undefined, signInMethod,
+    name, studentLabels: parsed.labels, bobNames: bobNames.length ? bobNames : undefined, signInMethod, classCode, reuseClassId,
   });
   button.disabled = false;
-  if (!result.ok) return showFormError(form, result.reason === "duplicate-roster-name"
-    ? "Each roster name and Bob Name must be unique in this class."
-    : "The classroom could not be created. Check your settings and try again.");
+  if (!result.ok) return showFormError(form, ({
+    "duplicate-roster-name": "Each roster name and Bob Name must be unique in this class.",
+    "invalid-custom-class-code": "Choose two familiar words and two digits (10–99), such as happyrobot42 or quietlywalk18.",
+    "class-code-unavailable": "That class code is already in use or reserved. Choose another.",
+    "archived-class-code-unavailable": "That archived code is no longer available. Refresh your classes and try again.",
+  })[result.reason] || "The classroom could not be created. Check your settings and try again.");
   preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
   oneTimeClassroomCodes = result.value.classroom;
   const { classId, name: className, students } = oneTimeClassroomCodes;
   const newClass = { classId, name: className, classCode: oneTimeClassroomCodes.classCode, studentLabels: students.map((student) => student.displayLabel) };
-  setProductionTeacherClasses([newClass, ...productionTeacherClasses, ...archivedTeacherClasses], classId);
+  const refreshed = await productionIdentity.listClassrooms();
+  setProductionTeacherClasses(refreshed.ok ? refreshed.value.classrooms : [newClass, ...productionTeacherClasses, ...archivedTeacherClasses.map(item => item.id === reuseClassId ? { ...item, classCode: null, codeReleased: true } : item)], classId);
   activateClassSetup(classId);
   backupAssignments.set(classId, null);
   render();
@@ -6566,6 +6694,7 @@ function releaseEvidenceCamera() {
   evidenceCamera = null;
   if (!camera) return;
   clearTimeout(camera.timer);
+  camera.stopPreview?.();
   if (camera.recorder?.state === "recording") camera.recorder.stop();
   camera.stream?.getTracks().forEach((track) => track.stop());
 }
@@ -6621,7 +6750,7 @@ async function openEvidenceCamera() {
       retry.disabled = false;
       return;
     }
-    const videoSettings = { facingMode: { ideal: "environment" } };
+    const videoSettings = recording ? { facingMode: { ideal: "environment" } } : true;
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: videoSettings, audio: recording });
@@ -6636,10 +6765,10 @@ async function openEvidenceCamera() {
       return;
     }
     camera.stream = stream;
-    video.srcObject = stream;
-    video.hidden = false;
-    await video.play();
-    if (evidenceCamera !== camera) return;
+    const stop = await startCameraPreview(video, panel.querySelector("[data-evidence-photo-viewfinder]"), stream,
+      () => evidenceCamera === camera && panel.isConnected && !panel.closest('[aria-disabled="true"]'));
+    if (evidenceCamera !== camera) { stop(); return; }
+    camera.stopPreview = stop;
     status.textContent = recording
       ? stream.getAudioTracks().length ? "Record up to 30 seconds." : "Microphone unavailable. You can record up to 30 seconds without sound."
       : "Camera ready. Select Take Photo.";
@@ -6654,22 +6783,29 @@ async function openEvidenceCamera() {
     retry.disabled = false;
     status.textContent = error.name === "NotAllowedError"
       ? "Camera access is blocked. Allow the camera in your browser’s site settings, then try again or choose a file."
-      : "The camera couldn’t start. Open it again or choose a file.";
+      : "No visible camera picture. Check your camera or try another browser, then open it again or choose a file.";
   }
 }
 
-function captureEvidenceMedia() {
+async function captureEvidenceMedia() {
   const camera = evidenceCamera;
-  if (!camera?.stream || !camera.video.videoWidth) return;
+  if (!camera?.stream) return;
   const { video, draft, capture, status, retry } = camera;
+  if (!cameraFrameReady(video)) {
+    status.textContent = "Wait for the live picture, then try again.";
+    return;
+  }
   if (draft.type === EVIDENCE_TYPES.PHOTO) {
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext("2d").drawImage(video, 0, 0);
-    canvas.toBlob((blob) => {
-      if (evidenceCamera === camera && blob) stageEvidenceFile(new File([blob], `Photo-${Date.now()}.jpg`, { type: "image/jpeg" }), draft.type);
-    }, "image/jpeg", 0.9);
+    if (capture.disabled) return;
+    capture.disabled = true;
+    try {
+      const blob = await captureCameraPhoto(video, document);
+      if (evidenceCamera === camera) stageEvidenceFile(new File([blob], `Photo-${Date.now()}.jpg`, { type: "image/jpeg" }), draft.type);
+    } catch {
+      if (evidenceCamera === camera) status.textContent = "No photo was captured. Try Take Photo again or choose a file.";
+    } finally {
+      if (evidenceCamera === camera) capture.disabled = false;
+    }
     return;
   }
 
@@ -10469,6 +10605,15 @@ async function handleClick(event) {
     }
   }
   if (!action) return;
+  if (action.dataset.action === "choose-student-entry-mode") {
+    const form = action.closest('[data-form="production-student-entry"]');
+    if (form) updateStudentEntryMode(form, action);
+    return;
+  }
+  if (action.dataset.action === "open-school-picture-setup") {
+    openStudentPictureSetup();
+    return;
+  }
   if (action.dataset.action === "jump-to-teacher-mission-step") {
     const route = action.closest(".platform-teacher-mission-route");
     const section = document.getElementById(action.dataset.stepId);
@@ -14417,7 +14562,11 @@ async function startPlatform() {
       const classrooms = await productionIdentity.listClassrooms();
       if (classrooms.ok) setProductionTeacherClasses(classrooms.value.classrooms);
     }
-    else if (result.ok && result.value.student?.id && result.value.student?.classId) session.signInStudent(result.value.student.classId, result.value.student.id);
+    else if (result.ok && result.value.student?.id && result.value.student?.classId) {
+      session.signInStudent(result.value.student.classId, result.value.student.id);
+      const pictureStatus = await productionIdentity.studentPictureStatus();
+      studentPictureSetupStatus = pictureStatus.ok ? pictureStatus.value.picture : null;
+    }
     else if (result.ok) session.signOut();
     if (result.ok && (result.value.teacher?.id || result.value.student?.id)) await loadLessonStepsFromService(session.read());
     if (result.ok && result.value.student?.id) void syncMissionWork(session.read());
@@ -14426,6 +14575,10 @@ async function startPlatform() {
   render();
   enterStandaloneClassroomDisplayMode();
   if (floatingBobRoamingInterval === null) scheduleNextBobMove();
+  if (session.read().role === PLATFORM_ROLES.STUDENT && currentRoute() === ROUTES.STUDENT_DASHBOARD && studentPictureSetupStatus?.enabled && !studentPictureSetupStatus.configured) {
+    const key = `thinkamigbob.picture-setup-shown.${session.read().studentId}`;
+    if (!window.sessionStorage.getItem(key)) { window.sessionStorage.setItem(key, "yes"); openStudentPictureSetup(); }
+  }
 }
 
 async function refreshStudentMissionWorkspace() {

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>THINKamigBOB Camera Check</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f4e5;color:#132e42;font:17px/1.5 system-ui,sans-serif}header{background:#13394e;color:white;padding:1rem 1.5rem;border-bottom:4px solid #c39243}header strong{font-size:1.25rem}main{width:min(760px,94vw);margin:2rem auto;padding:1.5rem;border-radius:12px;background:white;border:1px solid #b3b8b9;box-shadow:0 8px 24px #102f4514}h1{margin:0 0 .5rem;font-size:clamp(1.5rem,4vw,2rem)}p{margin:.65rem 0}.actions{display:flex;gap:.65rem;flex-wrap:wrap;margin:1rem 0}button{background:#18536c;color:white;padding:.8rem 1.1rem;border:2px solid #18536c;border-radius:8px;font:700 1rem system-ui;cursor:pointer;min-height:44px}button.secondary{background:#fff;color:#18536c}button:disabled{background:#ddd;color:#555;border-color:#ccc;cursor:not-allowed}button:focus-visible{outline:3px solid #c39243;outline-offset:3px}label{font-weight:700;display:block}select{max-width:100%;padding:.7rem;font:inherit;margin:.3rem 0 .5rem}video,img{display:block;background:#102f45;max-width:100%;width:100%;max-height:380px;border-radius:8px;object-fit:contain}canvas{display:none}[hidden]{display:none!important}#status{padding:.75rem;border-radius:6px;background:#edf4f7;font-weight:600;min-height:3rem}#status[data-state="error"]{background:#fff0f1;color:#84232b}.note{color:#405666;font-size:.92rem}a{color:#174e65}
+</style>
+</head>
+<body>
+<header><strong>THINKamigBOB</strong></header>
+<main>
+<h1>Camera Check</h1>
+<p>Test your device's camera outside the teacher preview. Nothing is uploaded or saved to a student account.</p>
+<div class="actions"><button id="start" type="button" disabled>Turn On Camera</button><button id="stop" type="button" class="secondary" disabled>Turn Off Camera</button></div>
+<label id="choose" hidden>Camera<select id="devices"></select></label>
+<video id="live" autoplay muted playsinline disablepictureinpicture disableremoteplayback hidden aria-label="Live camera"></video>
+<img id="still" alt="Your test photo" hidden>
+<canvas id="canvas"></canvas>
+<p id="status" role="status" aria-live="polite">Loading camera controls… If this message remains, refresh the page.</p>
+<div class="actions"><button id="photo" type="button" disabled>Take Test Photo</button><button id="retake" class="secondary" type="button" hidden>Try Again</button></div>
+<p class="note">If you see no picture, try this same page in the installed Chrome browser instead of the ChatGPT preview browser. Check that your camera is not covered or used by another app.</p>
+</main>
+<script type="module" src="./camera-check.mjs?v=2"></script></body></html>

@@ -1,4 +1,20 @@
 export function updateStudentEntryMode(form, input) {
+  const methods = [...form.querySelectorAll("[data-entry-mode]")];
+  if (methods.length) {
+    const mode = input?.dataset.entryMode || "";
+    form.elements.mode.value = mode;
+    methods.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.entryMode === mode)));
+    form.querySelector("[data-picture-private-code]").hidden = mode !== "code";
+    form.querySelector("[data-entry-picture-choices]").hidden = mode !== "sign-in";
+    form.querySelector('[type="submit"]').disabled = !mode || !form.elements.studentId.value;
+    form.elements.studentCode.value = "";
+    form.querySelector("[data-error]").hidden = true;
+    for (const choice of form.querySelectorAll("[data-picture-label]:checked")) choice.checked = false;
+    for (const label of form.querySelectorAll("[data-picture-selected]")) label.textContent = "";
+    form.querySelectorAll(".platform-picture-category").forEach((group, i) => group.open = i === 0);
+    if (mode === "code") form.elements.studentCode.focus();
+    return;
+  }
   const code = form.querySelector("[data-use-code]");
   const setup = form.querySelector("[data-setup-picture]");
   if (!setup) return;
@@ -38,9 +54,18 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
   let bobName = "";
 
   function report(container, message) {
-    const output = container.querySelector("[data-error], [data-recovery-status], [data-student-bob-status]");
+    // querySelector with a comma-separated selector uses document order.
+    // The recovery status is inside a collapsed details element, so sign-in
+    // feedback must explicitly prefer the visible form error.
+    const error = container.querySelector("[data-error]");
+    const output = error || container.querySelector("[data-recovery-status], [data-student-bob-status]");
+    if (!output) return;
     output.textContent = message;
     output.hidden = false;
+    if (error) {
+      error.focus();
+      error.scrollIntoView({ block: "nearest" });
+    }
   }
 
   function showEntry() {
@@ -53,8 +78,7 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
     entry.hidden = true;
     dashboard.hidden = false;
     const heading = dashboard.querySelector("#student-orientation-title");
-    heading.tabIndex = -1;
-    heading.focus();
+    if (heading) { heading.tabIndex = -1; heading.focus(); }
   }
 
   page.addEventListener("change", (event) => {
@@ -95,7 +119,7 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
 
     if (form === roster) {
       const mode = data.get("mode");
-      if (!data.get("studentId")) return;
+      if (!data.get("studentId") || !mode) return;
       if (mode !== "sign-in" && data.get("studentCode") !== demoStudentCode) {
         report(form, "For this demo, use private code " + demoStudentCode + ".");
         return;
@@ -106,7 +130,7 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
         return;
       }
       if (mode === "sign-in" && (!picture || picture.some((value, index) => value !== selected[index]))) {
-        report(form, picture ? "That picture didn’t match. Try again." : "Set up your first Secret Picture, then try signing in with it.");
+        report(form, picture ? "Those pictures didn’t match. Try the same three you saved before, or use Student Code." : "First time? Choose Student Code and sign in with 123 to make your Secret Pictures.");
         return;
       }
       if (mode === "setup") picture = selected;
@@ -116,7 +140,26 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
       credentials.hidden = true;
       updateStudentEntryMode(roster);
       signIn.disabled = true;
-      showDashboard();
+      if (mode === "code" && !picture) {
+        // Authentication succeeded in this fictional preview. Keep the entry
+        // frame visible while the optional, separate picture setup runs.
+        roster.hidden = true;
+        classForm.hidden = true;
+        const panel=page.createElement("section");
+        panel.className="platform-panel platform-class-entry-roster";
+        panel.dataset.demoPictureEnrollment="";
+        const source=roster.querySelector("[data-entry-picture-choices]");
+        panel.innerHTML='<form><h2>Make Your Secret Pictures</h2><p>You’re signed in! Pick three pictures for next time.</p>'+source.innerHTML+'<p role="status"></p><div class="platform-actions"><button type="submit" class="platform-button platform-button-primary">Save My Secret Pictures</button><button type="button" data-later class="platform-button platform-button-secondary">Later</button></div></form>';
+        entry.append(panel);
+        const finish=()=>{ panel.remove(); showDashboard(); };
+        panel.querySelector("[data-later]").addEventListener("click",finish);
+        panel.querySelector("form").addEventListener("submit",e=>{
+          e.preventDefault();
+          const data=new FormData(e.target), choices=[0,1,2].map(i=>data.get("picture-"+i));
+          if(choices.some(value=>value===null)){panel.querySelector('[role="status"]').textContent="Pick one of each.";return}
+          picture=choices;finish();
+        });
+      } else showDashboard();
       return;
     }
 
@@ -129,7 +172,9 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
   page.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-action]");
     switch (button?.dataset.action) {
+      case "choose-student-entry-mode": updateStudentEntryMode(roster, button); break;
       case "demo-first-sign-in":
+        entry.querySelector("[data-demo-picture-enrollment]")?.remove();
         roster.hidden = true;
         classForm.hidden = false;
         showEntry();
@@ -157,8 +202,8 @@ export function mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAns
       case "demo-reset-picture":
         picture = null;
         const setup = roster.querySelector("[data-setup-picture]");
-        setup.checked = true;
-        updateStudentEntryMode(roster, setup);
+        if (setup) { setup.checked = true; updateStudentEntryMode(roster, setup); }
+        else updateStudentEntryMode(roster, roster.querySelector('[data-entry-mode="code"]'));
         roster.querySelectorAll("[data-picture-label]:checked").forEach((input) => { input.checked = false; });
         roster.querySelectorAll("[data-picture-selected]").forEach((label) => { label.textContent = ""; });
         button.closest("details").open = false;

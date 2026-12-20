@@ -71,6 +71,8 @@ export function createProductionIdentityClient({ fetchImpl = globalThis.fetch, e
     studentPictureEntry(credentials) {
       return request("/api/auth/v1/student-picture", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(credentials) });
     },
+    studentPictureStatus() { return request("/api/auth/v1/student-picture"); },
+    enrollStudentPicture(picture) { return request("/api/auth/v1/student-picture", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ picture }) }); },
     setClassPictureLogin({ classId, enabled }) {
       return request("/api/classrooms/v1", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ classId, enabled }) });
     },
@@ -91,8 +93,8 @@ export function createProductionIdentityClient({ fetchImpl = globalThis.fetch, e
     updateClassRoster(classId, change) {
       return request("/api/classrooms/v1/roster", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ classId, change }) });
     },
-    createClassroom({ name, studentLabels, bobNames, signInMethod }) {
-      return request("/api/classrooms/v1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, studentLabels, bobNames, signInMethod }) });
+    createClassroom({ name, studentLabels, bobNames, signInMethod, classCode, reuseClassId }) {
+      return request("/api/classrooms/v1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, studentLabels, bobNames, signInMethod, classCode, reuseClassId }) });
     },
     listClassrooms() { return request("/api/classrooms/v1"); },
     session() { return request("/api/auth/v1/session"); },

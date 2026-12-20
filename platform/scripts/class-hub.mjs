@@ -70,7 +70,7 @@ export function mountHub(root,state,identity,leave){
   if(target?.tagName==='DETAILS')target.open=true;
   for(const node of root.querySelectorAll('.platform-student-home > *')){
    const focus=target ? node.contains(target) : node.matches(
-    '[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]'
+    '[data-student-bob-name],[data-student-recovery-setup],[data-student-picture-setup],.platform-student-header-tools,[data-skill-passport]'
    );
    const keep=node.matches('dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]');
    node.classList.toggle('hub-away',!focus&&!keep);
@@ -129,9 +129,10 @@ export function mountHub(root,state,identity,leave){
 
 // This bridge is deliberately separate from mountHub. A preview has no identity
 // client, never enters the live castles set, and never sends a real session.
-export function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
+export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, onLeaveTool = () => {}) {
  const previewFrame=dialog.querySelector('[data-preview-castle]');
  const toolbar=dialog.querySelector('[data-preview-castle-toolbar]');
+ const staticHome=dialog.querySelector('[data-castle-static-home]');
  const status=toolbar.querySelector('[data-castle-status]');
  const fallback=toolbar.querySelector('[data-castle-fallback]');
  const dashboard=page.querySelector('[data-demo-student-dashboard]');
@@ -157,20 +158,24 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
  }
  function showHome(){
   if(!isActive())return;
+  onLeaveTool();
   home=true;resetTool();
   entry.hidden=true;dashboard.hidden=false;demoFrame.hidden=true;
-  previewFrame.hidden=!supportsSafeFrame;
-  status.textContent=ready?'Sample Student · Practice only':!supportsSafeFrame?'Interactive castle preview is unavailable in this browser. Practice the tools below.':previewDeployment?'The preview deployment cannot connect to the live castle. Practice the student tools below.':failed?'The castle has not connected. You can still practice the student tools below.':'Opening Bobiscool…';
-  fallback.hidden=ready||(!failed&&supportsSafeFrame&&!previewDeployment);
+  previewFrame.hidden=!useLiveCastle||failed;
+  staticHome.hidden=useLiveCastle&&!failed;
+  status.textContent=ready?'Sample Student · Practice only':!useLiveCastle||failed?'Sample Student · Practice castle': 'Opening Bobiscool…';
+  fallback.hidden=ready||(!failed&&useLiveCastle);
  }
  function showTool(id){
   if(!isActive()||!tasks.has(id))return;
   const task=tasks.get(id);
+  onLeaveTool();
+  staticHome.hidden=true;
   home=false;resetTool();entry.hidden=true;dashboard.hidden=false;
   demoFrame.hidden=false;previewFrame.hidden=true;
   page.documentElement.setAttribute('data-preview-tool','');
   for(const node of dashboard.querySelectorAll('.platform-student-home > *')){
-   const focus=task.target?node.contains(task.target):node.matches('[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]');
+   const focus=task.target?node.contains(task.target):node.matches('[data-student-bob-name],[data-student-recovery-setup],[data-student-picture-setup],.platform-student-header-tools,[data-skill-passport]');
    if(!node.matches('dialog,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]'))
     node.classList.toggle('preview-tool-hidden',!focus);
    node.classList.toggle('preview-tool-focus',focus);
@@ -182,6 +187,8 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
  }
  function showEntry(){
   if(!isActive())return;
+  onLeaveTool();
+  staticHome.hidden=true;
   home=false;resetTool();previewFrame.hidden=true;demoFrame.hidden=false;
   page.querySelector('[data-action="demo-first-sign-in"]').click();
   status.textContent='Practice sign-in · Sample Student only';
@@ -189,6 +196,9 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
  }
  const supportsSafeFrame='credentialless' in previewFrame;
  const previewDeployment=location.origin!=='https://thinkamigbob-platform.pages.dev';
+ // Branch deployments cannot use the live castle's trusted message bridge.
+ // Use a static sample instead of displaying a broken nested Bob Studio frame.
+ const useLiveCastle=supportsSafeFrame&&!previewDeployment;
  fallback.replaceChildren(...[...tasks].map(([id,task])=>{
   const button=document.createElement('button');
   button.type='button';button.className='platform-button platform-button-secondary';
@@ -228,19 +238,17 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
  },{signal});
  toolbar.hidden=false;
  showHome();
- if(supportsSafeFrame){
+ if(useLiveCastle){
   previewFrame.src=castle+'/?classroom=1';
   timeout=setTimeout(()=>{
    failed=!ready;
-   if(failed&&home&&isActive()&&!previewDeployment){
-    status.textContent='The castle has not connected. You can still practice the student tools below.';
-    fallback.hidden=false;
-   }
+   if(failed&&home&&isActive())showHome();
   },6500);
  }
  return ()=>{
   control.abort();observe.disconnect();clearTimeout(timeout);
   previewFrame.hidden=true;previewFrame.removeAttribute('src');
+  staticHome.hidden=true;
   toolbar.hidden=true;fallback.replaceChildren();resetTool();
  };
 }
