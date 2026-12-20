@@ -4,6 +4,14 @@ export function cameraFrameReady(video) {
   return video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
 }
 
+// A sandboxed srcdoc may have a decoded stream but never paint it. Check a
+// tiny portion of the actual painted canvas; no image is saved or sent.
+export function cameraViewfinderHasPixels(canvas, context) {
+  if (!canvas.width || !canvas.height) return false;
+  const sample = context.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1);
+  return sample.data[3] > 0;
+}
+
 export async function startCameraPreview(video, viewfinder, stream, isCurrent, {
   requestFrame = (callback) => requestAnimationFrame(callback),
   cancelFrame = (id) => cancelAnimationFrame(id),
@@ -47,17 +55,31 @@ export async function startCameraPreview(video, viewfinder, stream, isCurrent, {
     if (viewfinder) {
       const context = viewfinder.getContext("2d");
       if (!context) throw new Error("Camera viewfinder unavailable");
-      const draw = () => {
-        if (stopped || !isCurrent()) return;
-        if (cameraFrameReady(video)) {
-          if (viewfinder.width !== video.videoWidth) viewfinder.width = video.videoWidth;
-          if (viewfinder.height !== video.videoHeight) viewfinder.height = video.videoHeight;
-          context.drawImage(video, 0, 0);
-        }
-        request = requestFrame(draw);
-      };
-      draw();
-      viewfinder.hidden = false;
+      let painted = false;
+      await new Promise((resolve, reject) => {
+        const paintDeadline = setTimeout(() => reject(new Error("No visible camera image")), timeoutMs);
+        timeout = paintDeadline;
+        const draw = () => {
+          if (stopped || !isCurrent()) { reject(new Error("Camera canceled")); return; }
+          try {
+            if (cameraFrameReady(video)) {
+              if (viewfinder.width !== video.videoWidth) viewfinder.width = video.videoWidth;
+              if (viewfinder.height !== video.videoHeight) viewfinder.height = video.videoHeight;
+              context.drawImage(video, 0, 0);
+              if (!painted && cameraViewfinderHasPixels(viewfinder, context)) {
+                painted = true;
+                clearTimeout(paintDeadline);
+                viewfinder.hidden = false;
+                resolve();
+              }
+            }
+            request = requestFrame(draw);
+          } catch (error) {
+            if (!painted) reject(error);
+          }
+        };
+        draw();
+      });
     }
     return stop;
   } catch (error) {
@@ -86,12 +108,17 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
   let stream;
   let recorder;
   let stopPreview;
+  let cameraVideo;
+  let parentVideo;
   let opening = false;
   let capturing = false;
 
   function stopCamera() {
     stopPreview?.();
     stopPreview = null;
+    parentVideo?.remove();
+    parentVideo = null;
+    cameraVideo = null;
     opening = false;
     capturing = false;
     if (recorder?.state === "recording") recorder.stop();
@@ -166,12 +193,23 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
   async function openCamera() {
     const draft = demo.draft;
     const output = find("[data-evidence-camera-status]");
-    const video = find("[data-evidence-camera-preview]");
+    const embeddedVideo = find("[data-evidence-camera-preview]");
     const viewfinder = find("[data-evidence-photo-viewfinder]");
     const capture = find('[data-action="evidence-camera-capture"]');
     const retry = find('[data-action="evidence-camera-open"]');
-    if (!draft || !output || !video || !capture || !retry || stream || opening) return;
+    if (!draft || !output || !embeddedVideo || !capture || !retry || stream || opening) return;
     opening = true;
+    // Photo capture belongs to the top-level browser document. Avoid passing a
+    // MediaStream to the teacher-preview iframe's sandboxed video player.
+    const video = viewfinder ? document.createElement("video") : embeddedVideo;
+    if (viewfinder) {
+      video.setAttribute("aria-hidden", "true");
+      video.tabIndex = -1;
+      video.style.cssText = "position:fixed;left:0;top:0;width:320px;height:240px;opacity:0;pointer-events:none;z-index:-1";
+      document.body.append(video);
+      parentVideo = video;
+    }
+    cameraVideo = video;
     retry.disabled = true;
     capture.hidden = true;
     output.textContent = "Opening camera…";
@@ -197,10 +235,13 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
       next?.getTracks().forEach((track) => track.stop());
       if (active()) {
         if (stream === next) stream = null;
+        if (parentVideo === video) { parentVideo.remove(); parentVideo = null; }
+        cameraVideo = null;
         retry.hidden = false;
+        capture.hidden = true;
         output.textContent = error.name === "NotAllowedError"
           ? "Camera access is blocked. Allow your camera, then try again or choose a photo file."
-          : "The camera did not provide a picture. Open it again or choose a file.";
+          : "No visible camera picture. Check your camera or open this preview in a regular Chrome window. You can also choose a photo file.";
       }
     } finally {
       if (active()) { opening = false; retry.disabled = false; }
@@ -209,7 +250,7 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
 
   async function capture(button) {
     const draft = demo.draft;
-    const video = find("[data-evidence-camera-preview]");
+    const video = cameraVideo;
     const output = find("[data-evidence-camera-status]");
     if (!stream || !draft || !video) return;
     if (!cameraFrameReady(video)) {
@@ -321,6 +362,13 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
     }
   }, { signal: events.signal });
 
+  // Leaving the Evidence Vault must immediately release the camera. Preserve
+  // saved practice evidence, but require reopening an unfinished capture.
+  cleanup.pauseCamera = () => {
+    if (!demo.draft || !cameraType(demo.draft.type) || demo.draft.hasSelection) return;
+    resetDraft();
+    render();
+  };
   render();
   return cleanup;
 }

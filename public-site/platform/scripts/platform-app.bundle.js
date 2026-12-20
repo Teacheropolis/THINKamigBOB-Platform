@@ -268,9 +268,11 @@ function mountHub(root2, state, identity, leave) {
   document.body.append(view);
   show("");
 }
-function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
+function mountStudentCastlePreview(dialog, demoFrame, page, isActive, onLeaveTool = () => {
+}) {
   const previewFrame = dialog.querySelector("[data-preview-castle]");
   const toolbar = dialog.querySelector("[data-preview-castle-toolbar]");
+  const staticHome = dialog.querySelector("[data-castle-static-home]");
   const status2 = toolbar.querySelector("[data-castle-status]");
   const fallback = toolbar.querySelector("[data-castle-fallback]");
   const dashboard = page.querySelector("[data-demo-student-dashboard]");
@@ -299,18 +301,22 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
   }
   function showHome() {
     if (!isActive()) return;
+    onLeaveTool();
     home2 = true;
     resetTool();
     entry.hidden = true;
     dashboard.hidden = false;
     demoFrame.hidden = true;
-    previewFrame.hidden = !supportsSafeFrame;
-    status2.textContent = ready ? "Sample Student \xB7 Practice only" : !supportsSafeFrame ? "Interactive castle preview is unavailable in this browser. Practice the tools below." : previewDeployment ? "The preview deployment cannot connect to the live castle. Practice the student tools below." : failed ? "The castle has not connected. You can still practice the student tools below." : "Opening Bobiscool\u2026";
-    fallback.hidden = ready || !failed && supportsSafeFrame && !previewDeployment;
+    previewFrame.hidden = !useLiveCastle || failed;
+    staticHome.hidden = useLiveCastle && !failed;
+    status2.textContent = ready ? "Sample Student \xB7 Practice only" : !useLiveCastle || failed ? "Sample Student \xB7 Practice castle" : "Opening Bobiscool\u2026";
+    fallback.hidden = ready || !failed && useLiveCastle;
   }
   function showTool(id) {
     if (!isActive() || !tasks.has(id)) return;
     const task = tasks.get(id);
+    onLeaveTool();
+    staticHome.hidden = true;
     home2 = false;
     resetTool();
     entry.hidden = true;
@@ -331,6 +337,8 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
   }
   function showEntry2() {
     if (!isActive()) return;
+    onLeaveTool();
+    staticHome.hidden = true;
     home2 = false;
     resetTool();
     previewFrame.hidden = true;
@@ -341,6 +349,7 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
   }
   const supportsSafeFrame = "credentialless" in previewFrame;
   const previewDeployment = location.origin !== "https://thinkamigbob-platform.pages.dev";
+  const useLiveCastle = supportsSafeFrame && !previewDeployment;
   fallback.replaceChildren(...[...tasks].map(([id, task]) => {
     const button = document.createElement("button");
     button.type = "button";
@@ -384,14 +393,11 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
   }, { signal });
   toolbar.hidden = false;
   showHome();
-  if (supportsSafeFrame) {
+  if (useLiveCastle) {
     previewFrame.src = castle + "/?classroom=1";
     timeout = setTimeout(() => {
       failed = !ready;
-      if (failed && home2 && isActive() && !previewDeployment) {
-        status2.textContent = "The castle has not connected. You can still practice the student tools below.";
-        fallback.hidden = false;
-      }
+      if (failed && home2 && isActive()) showHome();
     }, 6500);
   }
   return () => {
@@ -400,6 +406,7 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive) {
     clearTimeout(timeout);
     previewFrame.hidden = true;
     previewFrame.removeAttribute("src");
+    staticHome.hidden = true;
     toolbar.hidden = true;
     fallback.replaceChildren();
     resetTool();
@@ -2228,6 +2235,11 @@ function mountStudentSignInDemo(page, { recoveryAnswers: recoveryAnswers2, valid
 function cameraFrameReady(video) {
   return video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
 }
+function cameraViewfinderHasPixels(canvas, context) {
+  if (!canvas.width || !canvas.height) return false;
+  const sample = context.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1);
+  return sample.data[3] > 0;
+}
 async function startCameraPreview(video, viewfinder, stream, isCurrent, {
   requestFrame = (callback) => requestAnimationFrame(callback),
   cancelFrame = (id) => cancelAnimationFrame(id),
@@ -2276,17 +2288,34 @@ async function startCameraPreview(video, viewfinder, stream, isCurrent, {
     if (viewfinder) {
       const context = viewfinder.getContext("2d");
       if (!context) throw new Error("Camera viewfinder unavailable");
-      const draw = () => {
-        if (stopped || !isCurrent()) return;
-        if (cameraFrameReady(video)) {
-          if (viewfinder.width !== video.videoWidth) viewfinder.width = video.videoWidth;
-          if (viewfinder.height !== video.videoHeight) viewfinder.height = video.videoHeight;
-          context.drawImage(video, 0, 0);
-        }
-        request = requestFrame(draw);
-      };
-      draw();
-      viewfinder.hidden = false;
+      let painted = false;
+      await new Promise((resolve, reject) => {
+        const paintDeadline = setTimeout(() => reject(new Error("No visible camera image")), timeoutMs);
+        timeout = paintDeadline;
+        const draw = () => {
+          if (stopped || !isCurrent()) {
+            reject(new Error("Camera canceled"));
+            return;
+          }
+          try {
+            if (cameraFrameReady(video)) {
+              if (viewfinder.width !== video.videoWidth) viewfinder.width = video.videoWidth;
+              if (viewfinder.height !== video.videoHeight) viewfinder.height = video.videoHeight;
+              context.drawImage(video, 0, 0);
+              if (!painted && cameraViewfinderHasPixels(viewfinder, context)) {
+                painted = true;
+                clearTimeout(paintDeadline);
+                viewfinder.hidden = false;
+                resolve();
+              }
+            }
+            request = requestFrame(draw);
+          } catch (error) {
+            if (!painted) reject(error);
+          }
+        };
+        draw();
+      });
     }
     return stop;
   } catch (error) {
@@ -2313,11 +2342,16 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
   let stream;
   let recorder;
   let stopPreview;
+  let cameraVideo;
+  let parentVideo;
   let opening = false;
   let capturing = false;
   function stopCamera() {
     stopPreview?.();
     stopPreview = null;
+    parentVideo?.remove();
+    parentVideo = null;
+    cameraVideo = null;
     opening = false;
     capturing = false;
     if (recorder?.state === "recording") recorder.stop();
@@ -2392,12 +2426,21 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
   async function openCamera() {
     const draft = demo.draft;
     const output = find("[data-evidence-camera-status]");
-    const video = find("[data-evidence-camera-preview]");
+    const embeddedVideo = find("[data-evidence-camera-preview]");
     const viewfinder = find("[data-evidence-photo-viewfinder]");
     const capture2 = find('[data-action="evidence-camera-capture"]');
     const retry = find('[data-action="evidence-camera-open"]');
-    if (!draft || !output || !video || !capture2 || !retry || stream || opening) return;
+    if (!draft || !output || !embeddedVideo || !capture2 || !retry || stream || opening) return;
     opening = true;
+    const video = viewfinder ? document.createElement("video") : embeddedVideo;
+    if (viewfinder) {
+      video.setAttribute("aria-hidden", "true");
+      video.tabIndex = -1;
+      video.style.cssText = "position:fixed;left:0;top:0;width:320px;height:240px;opacity:0;pointer-events:none;z-index:-1";
+      document.body.append(video);
+      parentVideo = video;
+    }
+    cameraVideo = video;
     retry.disabled = true;
     capture2.hidden = true;
     output.textContent = "Opening camera\u2026";
@@ -2430,8 +2473,14 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
       next?.getTracks().forEach((track) => track.stop());
       if (active()) {
         if (stream === next) stream = null;
+        if (parentVideo === video) {
+          parentVideo.remove();
+          parentVideo = null;
+        }
+        cameraVideo = null;
         retry.hidden = false;
-        output.textContent = error2.name === "NotAllowedError" ? "Camera access is blocked. Allow your camera, then try again or choose a photo file." : "The camera did not provide a picture. Open it again or choose a file.";
+        capture2.hidden = true;
+        output.textContent = error2.name === "NotAllowedError" ? "Camera access is blocked. Allow your camera, then try again or choose a photo file." : "No visible camera picture. Check your camera or open this preview in a regular Chrome window. You can also choose a photo file.";
       }
     } finally {
       if (active()) {
@@ -2442,7 +2491,7 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
   }
   async function capture(button) {
     const draft = demo.draft;
-    const video = find("[data-evidence-camera-preview]");
+    const video = cameraVideo;
     const output = find("[data-evidence-camera-status]");
     if (!stream || !draft || !video) return;
     if (!cameraFrameReady(video)) {
@@ -2585,6 +2634,11 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
       stage(image, types.SCREENSHOT);
     }
   }, { signal: events.signal });
+  cleanup.pauseCamera = () => {
+    if (!demo.draft || !cameraType(demo.draft.type) || demo.draft.hasSelection) return;
+    resetDraft();
+    render2();
+  };
   render2();
   return cleanup;
 }
@@ -9083,6 +9137,14 @@ function classroomStudentPreviewMarkup() {
         </div>
         <div class="platform-actions" data-castle-fallback hidden></div>
       </div>
+      <div class="platform-castle-practice-home" data-castle-static-home hidden>
+        <div class="platform-castle-practice-art">
+          <img class="platform-castle-practice-background" src="https://bobiscool.thinkamigbob.com/layers/castle-base.webp" alt="">
+          <strong class="platform-castle-practice-wordmark">bobiscool</strong>
+          <img class="platform-castle-practice-emblem" src="./assets/images/characters/preview-bob-emblem.svg" alt="Bob\u2019s gold emblem">
+          <h2>THINKamigBOB</h2>
+        </div>
+      </div>
       <iframe title="Bobiscool practice student" data-preview-castle hidden credentialless sandbox="allow-scripts allow-same-origin" referrerpolicy="origin"></iframe>
       <iframe title="Interactive student dashboard demo" data-preview-demo sandbox="allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe>
     </dialog>`;
@@ -9228,7 +9290,7 @@ function showTodaysStudentPreview() {
       isActive: timer.check
     });
     mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices });
-    unmountCastle = mountStudentCastlePreview(dialog, frame, page, timer.check);
+    unmountCastle = mountStudentCastlePreview(dialog, frame, page, timer.check, () => unmount?.pauseCamera?.());
     installSidePathNavigation(page);
     page.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -12204,7 +12266,7 @@ async function openEvidenceCamera() {
     video.hidden = true;
     retry.hidden = false;
     retry.disabled = false;
-    status2.textContent = error.name === "NotAllowedError" ? "Camera access is blocked. Allow the camera in your browser\u2019s site settings, then try again or choose a file." : "The camera couldn\u2019t start. Open it again or choose a file.";
+    status2.textContent = error.name === "NotAllowedError" ? "Camera access is blocked. Allow the camera in your browser\u2019s site settings, then try again or choose a file." : "No visible camera picture. Check your camera or try another browser, then open it again or choose a file.";
   }
 }
 async function captureEvidenceMedia() {
