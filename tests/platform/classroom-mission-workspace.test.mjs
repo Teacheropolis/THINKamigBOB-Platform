@@ -33,7 +33,9 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     const owner = { role: "teacher", id: "owner" }, other = { role: "teacher", id: "other" };
     const amy = { role: "student", id: "amy", classId: "one" }, cy = { role: "student", id: "cy", classId: "two" };
     const now = Date.UTC(2026, 11, 7, 13);
-    const repository = { teacherOwnsClass: async ({ teacherId, classId }) => teacherId === "owner" && classId === "one" };
+    const repository = { teacherOwnsClass: async ({ teacherId, classId }) => teacherId === "owner" && classId === "one",
+      listReleasedLessonSteps: async ({classId}) => sql.prepare("SELECT step_id AS id,status,resources_json AS resources FROM platform_lesson_steps WHERE class_id=? AND status='released'").all(classId).map(row=>({...row,resources:JSON.parse(row.resources)}))
+    };
     const request = (session, query = {}, input = null, requestTime = now) => classroomMissionWorkspace({
       db, repository, session, method: input ? "POST" : "GET", query: new URLSearchParams(query), input, now: requestTime,
     });
@@ -137,6 +139,50 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     await request(owner, {}, { classId: "one", settings: { sidePaths: [] } });
     assert.deepEqual((await request(amy)).settings.sidePaths, []);
     assert.deepEqual((await request(cy, { classId: "one" })).settings, {});
+    sql.exec(readFileSync(new URL("../../platform/integrations/cloudflare/auth-migrations/0005_classroom_lesson_steps.sql", import.meta.url), "utf8"));
+    sql.exec(`INSERT INTO platform_lesson_steps (step_id,class_id,teacher_id,title,directions,status,created_at,updated_at)
+      VALUES ('bridge','one','owner','Bridge','Build a bridge','released',1,1),
+             ('draft','one','owner','Draft','Not released','draft',1,1),
+             ('other-step','two','other','Other','Other class','released',1,1)`);
+    const catchup = { kind: "catch-up-work", classId: "one", studentId: "amy", activityId: "bridge", status: "pending" };
+    await request(owner, {}, { classId: "one", settings: { thinkeryPriority: { order: "teacher-order", catchUpMode: "day", catchUpDate: "2026-12-21" } } });
+    await request(owner, {}, catchup);
+    await request(owner, {}, { ...catchup, studentId: "bo" });
+    assert.deepEqual((await request(amy)).settings.catchUpAssignments, { bridge: "pending" });
+    assert.equal(Object.hasOwn((await request(amy)).settings, "catchUpWork"), false);
+    assert.deepEqual((await request(owner,{classId:"one"})).settings.catchUpWork, {amy:{bridge:"pending"},bo:{bridge:"pending"}});
+    await assert.rejects(request(amy, {}, { ...catchup, status: "complete" }), { status: 403 });
+    await assert.rejects(request(other, {}, catchup), { status: 403 });
+    await assert.rejects(request(owner, {}, { ...catchup, studentId: "cy" }), { status: 403 });
+    await assert.rejects(request(owner, {}, { ...catchup, activityId: "draft" }), { status: 409 });
+    await assert.rejects(request(owner, {}, { ...catchup, activityId: "other-step" }), { status: 409 });
+    assert.equal(Object.hasOwn((await request(cy)).settings, "catchUpAssignments"), false);
+    await request(owner, {}, { ...catchup, status: "complete" });
+    assert.deepEqual((await request(amy)).settings.catchUpAssignments, { bridge: "complete" });
+    assert.deepEqual((await request(bo)).settings.catchUpAssignments, { bridge: "pending" });
+    await request(owner, {}, { ...catchup, status: "remove" });
+    assert.deepEqual((await request(amy)).settings.catchUpAssignments, {});
+    await request(owner,{}, {classId:"one",settings:{tools:["dance","builder"],classroomTools:{defaults:{extras:true}},appRules:{dance:{mode:"locked"},builder:{mode:"confirmed"}},appAccessTimeZone:"America/New_York"}});
+    const appQuery={kind:"app-access",app:"builder",classId:"two"};
+    assert.equal((await request(amy,appQuery)).allowed,false);
+    assert.equal((await request(amy,{kind:"app-access",app:"dance"})).allowed,false);
+    const confirm={classId:"one",kind:"confirm-app-requirements",studentId:"amy"};
+    await assert.rejects(request(amy,{},confirm),{status:403});
+    await assert.rejects(request(other,{},confirm),{status:403});
+    await assert.rejects(request(owner,{}, {...confirm,studentId:"cy"}),{status:403});
+    await request(owner,{},confirm);
+    assert.equal((await request(amy,appQuery)).allowed,true);
+    assert.equal((await request(bo,appQuery)).allowed,false);
+    assert.equal((await request(amy,appQuery,null,now+7200001)).allowed,false);
+    const projection=(await request(amy)).settings;
+    assert.equal(Object.hasOwn(projection,"appRequirementGrants"),false);
+    assert.equal(projection.appRequirementConfirmedUntil,now+7200000);
+    assert.equal(Object.hasOwn((await request(bo)).settings,"appRequirementConfirmedUntil"),false);
+    await assert.rejects(request(amy,{kind:"app-access",app:"evil"}),{status:404});
+    await request(owner,{}, {...confirm,revoke:true});
+    assert.equal((await request(amy,appQuery)).allowed,false);
+
+
     await assert.rejects(() => request(other, { classId: "one" }), { status: 403 });
     await assert.rejects(() => request(null, { classId: "one" }), { status: 401 });
     const evidence = { id: "capture-1", classId: "two", kind: "evidence", type: "Photo", title: "Tower photo", thumbnail: "data:image/jpeg;base64,YQ==" };
