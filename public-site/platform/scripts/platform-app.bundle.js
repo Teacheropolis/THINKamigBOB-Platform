@@ -8161,7 +8161,7 @@ function renderWorkshopExample() {
     quickInput("https://www.pixilart.com/draw", "Pixel Art Rocket", "Use five colors to design a rocket for your mission."),
     quickInput("https://zap.thinkamigbob.com/", "Zap the Back", "Remove the background from a picture of your invention.")
   ];
-  root.innerHTML = `<main class="iw-sample" id="platform-main"><nav class="iw-sample-nav"><strong>Student preview \xB7 Sample class</strong><a href="./#/preview/teacher">Try Quick Add as a teacher \u2192</a></nav>
+  root.innerHTML = `<main class="iw-sample" id="platform-main"><nav class="iw-sample-nav"><strong>Student preview \xB7 Sample class</strong><a href="./?vault=sample">View Evidence Vault \u2192</a><a href="./#/preview/teacher">Try Quick Add as a teacher \u2192</a></nav>
   ${workshopPanel({ assignmentContent: '<div class="iw-grid" data-quick-student>' + quickStudentMarkup(cards) + "</div>", choices: workshopApps(["builder", "dance", "studio"]) })}</main>`;
 }
 function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, className) {
@@ -8562,8 +8562,88 @@ function screenshotGuideMarkup() {
       </li>
     </ol>`;
 }
+var vaultSample = new URLSearchParams(location.search).get("vault") === "sample";
+function vaultHeading(step2) {
+  return `<style>
+  .platform-student-show.ev{--student-zone-color:#10705b;--student-zone-soft:#e8f6ef;display:grid;gap:16px;min-width:0;width:100%;padding:clamp(12px,2vw,24px);box-sizing:border-box;border-radius:22px;background:linear-gradient(120deg,#fff 8%,#f2faf7 95%);border:1px solid #bdd3cd;border-top:7px solid #11725e;box-shadow:0 6px 20px #102f451a;color:#15394a;font:500 1rem/1.42 Lexend,system-ui,sans-serif}
+  .ev [hidden]{display:none!important}
+  .ev .ev-banner{display:flex;align-items:center;gap:14px;padding:10px 20px;border-radius:14px;background:linear-gradient(110deg,#083b36,#095f4a 78%,#12654d);border-bottom:4px solid #e9b54e}
+  .ev .ev-banner img{width:clamp(56px,7vw,80px);height:auto}
+  .ev .ev-banner h2{font:800 clamp(1.4rem,3vw,2.25rem)/1.2 "Roboto Slab",Georgia,serif;color:#fff7de;margin:0;text-shadow:none}
+  .ev .ev-banner small{display:block;font-size:.78rem;letter-spacing:.12em;font-weight:800;text-transform:uppercase;color:#ffe19a}
+  .ev .platform-evidence-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:0;min-width:0}
+  .ev .ev-line,.ev .platform-evidence-context,.ev .platform-evidence-drop{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between}
+  .ev .ev-line h3,.ev #weekly-evidence-title,.ev #evidence-log-title,.ev #evidence-capture-title{font:800 clamp(1.08rem,2vw,1.36rem)/1.25 Lexend,system-ui,sans-serif;color:#113952;margin:0;padding-left:12px;border-left:7px solid #148367;border-radius:4px;scroll-margin-top:98px}
+  .ev .platform-evidence-context{justify-content:flex-start;background:#e1f2eb;border:1px solid #b3d8c8;color:#0b503e;border-radius:10px;padding:8px 14px;font-size:.94rem;max-width:100%;overflow-wrap:anywhere}
+  .ev .platform-evidence-context span{font-size:.84rem;color:#285b50}
+  .ev .platform-evidence-actions{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  .ev .platform-evidence-actions button[data-evidence-type]{background:#fff;color:#12364a;display:flex;align-items:center;justify-content:flex-start;gap:12px;text-align:left;min-width:0;padding:14px;border-radius:14px;border:1px solid #bed6d0;box-shadow:0 3px 0 #d6e7e2;min-height:85px;cursor:pointer;font:700 clamp(.93rem,1.35vw,1.06rem)/1.3 Lexend,system-ui,sans-serif}
+  .ev .platform-evidence-actions button[data-evidence-type]:is(:hover,[aria-pressed=true]){background:#ecf9f2;border-color:#08765b;box-shadow:0 3px 0 #0a7057}
+  .ev .ev-icon{flex:none;display:grid;place-items:center;background:var(--ev-bg);color:var(--ev-ink);width:50px;height:50px;border-radius:14px}
+  .ev .platform-evidence-drop{padding:13px 16px;background:#f4fbf8;border:2px dashed #78ac9c;border-radius:13px;color:#24534c}
+  .ev .platform-evidence-drop label,.ev .ev-line button[data-action="evidence-open-log"],.ev .platform-evidence-capture button[data-action="evidence-save"]{display:inline-flex;align-items:center;justify-content:center;position:relative;min-height:44px;padding:8px 16px;margin:0;border:0;border-radius:10px;background:#09634e;color:white;font:700 1rem/1.3 Lexend,system-ui,sans-serif;cursor:pointer}
+  .ev .platform-evidence-drop label{background:#d7eee6;color:#104c3e;border:1px solid #98c6b8}
+  .ev .platform-evidence-drop input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+  .ev .platform-evidence-drop label:focus-within,.ev :is(button,input,textarea,summary,a):focus-visible{outline:3px solid #e2a623;outline-offset:3px}
+  .ev .platform-evidence-drop.is-evidence-drag-over,.ev .platform-evidence-capture.is-evidence-drag-over{background:#fff2bf;border-color:#aa7100}
+  .ev .ev-log-line{border-top:1px solid #c6ded5;padding-top:15px}
+  .ev .platform-evidence-capture,.ev .platform-weekly-evidence,.ev .platform-evidence-log{border:1px solid #b2d2c6;border-radius:14px;padding:16px;background:white;min-width:0;overflow-wrap:anywhere}
+  .ev .platform-evidence-capture{display:grid;gap:12px}
+  .ev .platform-evidence-capture .platform-stem-work-label,.ev .platform-evidence-notice:empty{display:none}
+  .ev .platform-evidence-capture :is(input,textarea){max-width:100%;box-sizing:border-box;font:inherit}
+  .ev .platform-evidence-capture :is(textarea,input:not([type=file])){border:1px solid #85b2a7;padding:10px;width:100%;border-radius:8px;background:#f7fcfa;color:#103648}
+  .ev .platform-evidence-log :is(img,video){max-width:100%}
+  .ev .platform-evidence-log li{border-color:#c1ddd4;background:#f3faf7}
+  .ev .platform-evidence-notice{color:#0a624b}
+  .ev .platform-evidence-boundary{display:block;color:#47615c;border:0;padding:0;margin:0;font-size:.87rem}
+  .ev .platform-evidence-capture button[data-action="evidence-save"]:hover,.ev .ev-line button[data-action="evidence-open-log"]:hover{background:#074839}
+  .ev .platform-weekly-evidence{margin:0}
+  .ev-sample {max-width:1110px;padding:16px;margin:0 auto}
+  body:has(.ev-sample){margin:0;background:#dfedea}
+  .ev-sample nav{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:0 4px 12px;font:700 1rem Lexend,system-ui,sans-serif;color:#12364a}
+  .ev-sample nav a{color:#0d5b4c}
+  .ev{container-type:inline-size}
+  @container (max-width:850px){.ev .platform-evidence-actions button[data-evidence-type]{flex-direction:column;text-align:center;gap:6px;padding:10px 5px}}
+  @container (max-width:560px){.ev .platform-evidence-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.ev .ev-banner{gap:8px;padding:10px}.ev .platform-evidence-context{width:100%}.ev .platform-evidence-drop label{width:100%}.ev .platform-evidence-log li{grid-template-columns:minmax(0,1fr)}}
+  </style>
+  <div class="ev-banner"><img src="./assets/images/student-path/evidence-vault-brass-badge.png" alt=""><div><small>${step2 ? `Step ${step2} \xB7 ` : ""}Bobiscool</small><h2 id="evidence-connections-title">Evidence Vault</h2></div></div>`;
+}
+function vaultActions(draft) {
+  const buttons = [
+    ["Photo", "#dbf3e5", "#08624a", '<path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11H2V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/>'],
+    ["Screenshot", "#def0ff", "#145d93", '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 12V8h4m2 5h4V9"/>'],
+    ["Video", "#ffe4db", "#a34629", '<rect x="2" y="6" width="13" height="12" rx="3"/><path d="m15 10 7-4v12l-7-4Z"/>'],
+    ["Reflection", "#ebe5ff", "#62469d", '<path d="M11 5H4a1 1 0 0 0-1 1v14h15v-7M8 15l1-4 9-9 4 4-9 9-5 1Zm8-11 4 4"/>'],
+    ["Google Slides", "#fff0be", "#895809", '<rect x="2" y="4" width="20" height="14" rx="2"/><path d="M12 18v3m-4 0h8M6 8h12M6 12h6"/>'],
+    ["Google Vids", "#e7e4ff", "#5443a5", '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M10 8v8l6-4Z" fill="currentColor"/>'],
+    ["Project Link", "#d4f3f5", "#126272", '<path d="m9 15 6-6M8 11l-4 4a4 4 0 1 0 5 5l4-4m-2-8 4-4a4 4 0 1 1 5 5l-4 4"/>'],
+    ["More Evidence", "#ffebd3", "#8c4d16", '<path d="M3 19V5h7l2 3h9v11Zm6-5h6m-3-3v6"/>']
+  ];
+  return buttons.map(([label, bg, ink, svg]) => {
+    const vids = label === "Google Vids";
+    const selected = draft?.googleProject === "vids" ? vids : !vids && draft?.type === label;
+    return `<button type="button" data-action="evidence-start" data-evidence-type="${vids ? "Project Link" : label}"${vids ? ' data-google-project="vids"' : ""} aria-pressed="${selected}">
+      <span aria-hidden="true" class="ev-icon" style="--ev-bg:${bg};--ev-ink:${ink}"><svg width="29" height="29" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${svg}</svg></span>${label}</button>`;
+  }).join("");
+}
+function renderVaultExample() {
+  const state = { classId: "", studentId: "student-preview-1" };
+  const main = document.createElement("main");
+  main.id = "platform-main";
+  main.className = "ev-sample";
+  const renderMarkup = (demo) => evidenceCaptureMarkup(state, true, demo);
+  main.innerHTML = `<nav><strong>Student preview \xB7 Sample class</strong><a href="./?workshop=sample">View Inventor\u2019s Workshop \u2192</a></nav>
+    <section class="platform-student-show ev" data-evidence-foundation aria-labelledby="evidence-connections-title">
+    ${vaultHeading(2)}${renderMarkup({ items: [], draft: null, logOpen: false })}</section>`;
+  root.after(main);
+  const dispose = mountStudentEvidenceDemo({ document, renderMarkup, types: EVIDENCE_TYPES, projectUrl: evidenceProjectUrl, isActive: () => main.isConnected });
+  window.addEventListener("pagehide", () => dispose(), { once: true });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) location.reload();
+  });
+}
 function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
-  const activity = escapeHtml2((preview ? missionSettings(state.classId).activity : currentEvidenceActivity()) || "No activity set");
+  const activity = escapeHtml2((preview ? vaultSample ? "Bridge Challenge" : missionSettings(state.classId).activity : currentEvidenceActivity()) || "No activity set");
   const draft = demo ? demo.draft : preview ? null : evidenceDraft;
   const logOpen = demo ? demo.logOpen : !preview && evidenceLogOpen;
   const inputAccept = draft?.type === EVIDENCE_TYPES.VIDEO ? "video/*" : draft?.type === EVIDENCE_TYPES.MORE ? "*/*" : "image/*";
@@ -8571,20 +8651,16 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
   const needsFile = draft && ![EVIDENCE_TYPES.REFLECTION, EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft.type);
   return `
     <div class="platform-evidence-workspace">
-      <div class="platform-evidence-context"><span>Current activity</span><strong>${activity}</strong><small>Added automatically to new evidence</small></div>
-      <div class="platform-evidence-actions" aria-label="Add evidence">
-        ${["Photo", "Screenshot", "Video", "Reflection", "More Evidence"].map((type) => `<button type="button" data-action="evidence-start" data-evidence-type="${type}">${type}</button>`).join("")}
-        <button type="button" data-action="evidence-start" data-evidence-type="Google Slides">Google Slides</button>
-        <button type="button" data-action="evidence-start" data-evidence-type="Project Link">Project Link</button>
-        <button type="button" data-action="evidence-start" data-evidence-type="Project Link" data-google-project="vids">Google Vids</button>
-        <button class="platform-button platform-button-secondary" type="button" data-action="evidence-open-log" aria-controls="student-evidence-log" aria-expanded="${logOpen}">${logOpen ? "Close Evidence Log" : "Open Evidence Log"}</button>
+      <div class="ev-line"><h3>Add Evidence</h3>
+        <div class="platform-evidence-context" title="New evidence uses this activity label"><span>Current activity</span><strong>${activity}</strong></div>
       </div>
+      <div class="platform-evidence-actions" role="group" aria-label="Add evidence">${vaultActions(draft)}</div>
       ${showGuide ? "" : `<div class="platform-evidence-drop" tabindex="0">
-        Drag a file here from Files, or press Ctrl+V to paste an image.
-        <label>Browse files<input data-evidence-file type="file"></label>
+        <span>Drop a file here or press <kbd>Ctrl</kbd> + <kbd>V</kbd> to paste an image.</span>
+        <label>Browse files<input aria-label="Browse files" data-evidence-file type="file"></label>
       </div>`}
       ${draft ? `<section class="platform-evidence-capture" aria-labelledby="evidence-capture-title">
-        <p class="platform-stem-work-label">Capture</p><h4 id="evidence-capture-title" tabindex="-1">Add ${escapeHtml2(draft.type)}</h4>
+        <p class="platform-stem-work-label">Capture</p><h4 id="evidence-capture-title" tabindex="-1">Add ${draft.googleProject === "vids" ? "Google Vids" : escapeHtml2(draft.type)}</h4>
         ${showGuide ? screenshotGuideMarkup() : ""}
         ${needsFile ? `<label class="platform-evidence-file">Choose ${draft.type.toLowerCase()}<input data-evidence-file type="file" accept="${inputAccept}"></label>` : [EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft.type) ? `<div>
           ${draft.type === EVIDENCE_TYPES.SLIDES || draft.googleProject === "vids" ? `<a href="${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].url}" target="_blank" rel="noopener noreferrer">Open ${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].title}</a>` : ""}
@@ -8606,11 +8682,12 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
         <p class="platform-error" data-evidence-error role="alert" hidden></p>
       </section>` : ""}
       <p class="platform-evidence-notice" role="status" aria-live="polite">${escapeHtml2(demo?.notice ?? (preview ? "" : evidenceNotice))}</p>
+      <div class="ev-line ev-log-line"><h3>My Saved Evidence</h3>.ev .platform-evidence-drop label,.ev .ev-line button[data-action="evidence-open-log"],.ev .platform-evidence-capture button[data-action="evidence-save"]{display:inline-flex;align-items:center;justify-content:center;position:relative;min-height:44px;padding:8px 16px;margin:0;border:0;border-radius:10px;background:#09634e;color:white;font:700 1rem/1.3 Lexend,system-ui,sans-serif;cursor:pointer}</div>
       <section class="platform-evidence-log" id="student-evidence-log" aria-labelledby="evidence-log-title"${logOpen ? "" : " hidden"}>
         <div>${productionIdentityConfig.enabled ? "" : '<p class="platform-stem-work-label">Fictional pilot data</p>'}<h4 id="evidence-log-title" tabindex="-1">Evidence Timeline</h4></div>
         <div data-evidence-log-entries>${evidenceLogEntries(state, preview, void 0, demo?.items)}</div>
       </section>
-      <p class="platform-evidence-boundary">${demo ? "Practice evidence clears when the preview closes or its timer ends. Links open outside the demo." : productionIdentityConfig.enabled ? "Your teacher can see evidence details and available previews. Project links are sent to your teacher. Access is managed in the project\u2019s sharing settings." : "Fictional pilot only. Photo and Screenshot use the teacher-owned Drive when the local pilot service is running; all other evidence remains in this browser session."}</p>
+      <p class="platform-evidence-boundary">${demo ? vaultSample ? "Practice only. Your evidence clears when you reload or leave this page." : "Practice evidence clears when the preview closes or its timer ends. Links open outside the demo." : productionIdentityConfig.enabled ? "Your teacher can see evidence details and available previews. Project links are sent to your teacher. Access is managed in the project\u2019s sharing settings." : "Fictional pilot only. Photo and Screenshot use the teacher-owned Drive when the local pilot service is running; all other evidence remains in this browser session."}</p>
     </div>`;
 }
 function teacherEvidenceReviewMarkup() {
@@ -10897,12 +10974,9 @@ function studentDashboardView(state, { previewClass } = {}) {
 
       <a${showWorkshop ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-left" href="#evidence-connections-title" aria-label="Go to Evidence Vault"><span>Next: Evidence Vault</span><b aria-hidden="true">\u2199</b></a>
 
-      <section class="platform-student-show platform-student-zone platform-student-zone-tools platform-student-trail-stop platform-student-trail-stop-left${evidencePromptGate ? " is-captains-log-locked" : ""}" aria-labelledby="evidence-connections-title" data-evidence-foundation${evidencePromptGate ? ' aria-disabled="true"' : ""}>
+      <section class="platform-student-show ev platform-student-zone platform-student-zone-tools platform-student-trail-stop platform-student-trail-stop-left${evidencePromptGate ? " is-captains-log-locked" : ""}" aria-labelledby="evidence-connections-title" data-evidence-foundation${evidencePromptGate ? ' aria-disabled="true"' : ""}>
         ${evidencePromptGate ? `<p class="platform-student-prompt-gate">\u{1F512} Finish the Captain\u2019s Log that is due before adding evidence.</p>` : ""}
-        ${routeStops.length > 1 ? `<p class="platform-student-section-label">Step ${stepNumber("evidence-connections-title")}</p>` : ""}
-        <div class="platform-student-step-heading"><img src="./assets/images/student-path/evidence-vault-brass-badge.png" alt=""><h2 id="evidence-connections-title">Evidence Vault</h2></div>
-        <p>Add evidence.</p>
-
+        ${vaultHeading(stepNumber("evidence-connections-title"))}
         ${evidenceCaptureMarkup(state, Boolean(previewClass))}
         ${classroomTools.directions ? "" : weeklyEvidenceMarkup(state, Boolean(previewClass))}
       </section>
@@ -22637,6 +22711,7 @@ root.addEventListener("input", (event) => {
   }
 });
 window.addEventListener("hashchange", () => {
+  if (vaultSample) return;
   stopVoiceMeter();
   render();
 });
@@ -22807,6 +22882,7 @@ document.addEventListener("change", (event) => {
   if (state?.parsed?.rows) syncDriveAssignmentReview(select.form, state.parsed);
 });
 document.addEventListener("paste", (event) => {
+  if (vaultSample) return;
   const target = event.target;
   if (target.matches?.('[data-form="import-google-assignments"] textarea') && event.clipboardData) {
     const plain = event.clipboardData.getData("text/plain");
@@ -22946,7 +23022,8 @@ var activityPlayer = installActivityPlayer({
     if (!openHubTask("")) window.alert("Ask your teacher for help. Your activity will be ready to resume.");
   }
 });
-if (workshopExample) renderWorkshopExample();
+if (vaultSample) renderVaultExample();
+else if (workshopExample) renderWorkshopExample();
 else void startPlatform();
 function captainLogEditorWeek(classId) {
   try {
