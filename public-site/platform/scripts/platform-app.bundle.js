@@ -8635,6 +8635,7 @@ function renderVaultExample() {
   main.innerHTML = `<nav><strong>Student preview \xB7 Sample class</strong><a href="./?workshop=sample">View Inventor\u2019s Workshop \u2192</a></nav>
     <section class="platform-student-show ev" data-evidence-foundation aria-labelledby="evidence-connections-title">
     ${vaultHeading(2)}${renderMarkup({ items: [], draft: null, logOpen: false })}</section>`;
+  root.style.display = "none";
   root.after(main);
   const dispose = mountStudentEvidenceDemo({ document, renderMarkup, types: EVIDENCE_TYPES, projectUrl: evidenceProjectUrl, isActive: () => main.isConnected });
   window.addEventListener("pagehide", () => dispose(), { once: true });
@@ -8682,7 +8683,7 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
         <p class="platform-error" data-evidence-error role="alert" hidden></p>
       </section>` : ""}
       <p class="platform-evidence-notice" role="status" aria-live="polite">${escapeHtml2(demo?.notice ?? (preview ? "" : evidenceNotice))}</p>
-      <div class="ev-line ev-log-line"><h3>My Saved Evidence</h3>.ev .platform-evidence-drop label,.ev .ev-line button[data-action="evidence-open-log"],.ev .platform-evidence-capture button[data-action="evidence-save"]{display:inline-flex;align-items:center;justify-content:center;position:relative;min-height:44px;padding:8px 16px;margin:0;border:0;border-radius:10px;background:#09634e;color:white;font:700 1rem/1.3 Lexend,system-ui,sans-serif;cursor:pointer}</div>
+      <div class="ev-line ev-log-line"><h3>My Saved Evidence</h3><button class="platform-button platform-button-secondary" type="button" data-action="evidence-open-log" aria-controls="student-evidence-log" aria-expanded="${logOpen}">${logOpen ? "Close Evidence Log" : "Open Evidence Log"}</button></div>
       <section class="platform-evidence-log" id="student-evidence-log" aria-labelledby="evidence-log-title"${logOpen ? "" : " hidden"}>
         <div>${productionIdentityConfig.enabled ? "" : '<p class="platform-stem-work-label">Fictional pilot data</p>'}<h4 id="evidence-log-title" tabindex="-1">Evidence Timeline</h4></div>
         <div data-evidence-log-entries>${evidenceLogEntries(state, preview, void 0, demo?.items)}</div>
