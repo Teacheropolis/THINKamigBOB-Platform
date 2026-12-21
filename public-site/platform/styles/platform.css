@@ -5074,3 +5074,17 @@ button[data-activity-launch].platform-school-start-launch-link { text-align:inhe
 .activity-player-bar .activity-capture-button { background:#ffd064; color:#102f45; border:2px solid #fff0bf; min-height:44px; }
 .activity-player-bar .activity-capture-button:disabled { opacity:.6; cursor:wait; }
 @media(max-width:650px) { .platform-activity-player.is-window-launcher { max-height:48dvh; } }
+
+/* One teacher workspace at a time, independent of the separate student display. */
+[data-my-tools] [data-areas] { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.6rem; }
+[data-my-tools] [data-areas] button { background:#eff7f6; color:#12384b; font-weight:700; font-size:1.08rem; }
+[data-my-tools] [data-areas] button[aria-pressed=true] { background:#ffda75; color:#102f45; box-shadow:inset 0 -4px #cb8720; }
+[data-my-tools] [data-areas] button:focus-visible { outline:3px solid white; outline-offset:3px; }
+.platform-teacher-mission-layout [data-my-tools] :is(.dashboard-title,[data-hint]) { color:white; margin:.5rem 0 .9rem; }
+[data-dashboard-area=students] :is(.platform-current-plan-featured,.platform-more-classroom-tools-standalone,[data-plan-card=message],[data-plan-card=whiteboard]),
+[data-dashboard-area=share] :is([data-plan-card=activities],[data-plan-card=access]),
+[data-dashboard-area=data] #teacher-today-tools { display:none !important; }
+[data-dashboard-area] .platform-live-lesson-hub .platform-current-plan-details > .platform-current-plan-grid { grid-template-columns:repeat(auto-fit,minmax(min(18rem,100%),1fr)); }
+@media(max-width:650px) {
+  [data-my-tools] [data-areas] { grid-template-columns:1fr; gap:.35rem; }
+}
