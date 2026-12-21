@@ -2037,8 +2037,65 @@ function quickVisible(card) {
   const end = quickEnd(card.id);
   return card.status === "released" && (!end || end > Date.now());
 }
+const qaCoverLabel="Thinkery card image";
+function cardPicture(r){return r.mediaType==="image"&&r.title===qaCoverLabel}
+function pictureResource(value){
+  return {mediaType:"image",title:qaCoverLabel,url:new URL("?thinkery-art="+encodeURIComponent(value),location.href).href};
+}
+function coverValue(resources){
+  const r=resources.find(cardPicture);
+  if(!r)return "";
+  try{
+    const u=new URL(r.url,location.href);
+    if(u.origin!==location.origin)return "";
+    if(u.pathname==="/api/classrooms/v1/evidence-media"&&u.searchParams.get("kind")==="whiteboard-background")return u.pathname+u.search;
+    const id=u.searchParams.get("thinkery-art")||"";
+    return id.startsWith("preview-")?localStorage.getItem("thinkery-cover."+id)||"":id;
+  }catch{return ""}
+}
+function quickSheetId(c){
+  if(!/^quick-/.test(c.id))return "";
+  return (c.resources||[]).map(r=>lessonAssignmentReference(r.url)).find(r=>r?.type==="whiteboard")?.key||"";
+}
+function qaIllustrations(){
+  return [["bridge","Bridge"],["rocket","Pixel rocket"],["hands","Tools"],["web","Website"],
+    ...STUDENT_WORKSHOP_TOOLS.map(t=>[t.theme,t.name]),
+    ...goalWords.map(([,icon,word])=>["word-"+word,word])];
+}
+function qaSuggestion(title){
+  const text=title.toLowerCase();
+  if(/\bbridges?\b/.test(text))return "bridge";
+  if(/rocket|pixel art|pixilart/.test(text))return "rocket";
+  for(const [pattern,word] of [[/fraction|pizza/,"fraction"],[/marble|roller coaster/,"motion"],[/poem|story|writing/,"write"],[/reading|book/,"read"],[/robot/,"program"],[/music|song/,"rhythm"],[/plant|seed/,"grow"],[/drawing|sketch/,"draw"]])if(pattern.test(text))return "word-"+word;
+  const match=text.split(/[^a-z]+/).map(w=>goalForms.get(w)).find(i=>i!==undefined);
+  return match===undefined?"":"word-"+goalWords[match][2];
+}
+function qaArt(value){
+  if(!value||value==="none")return "";
+  if(/^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(value)||value.startsWith("/api/classrooms/v1/evidence-media?"))return `<img alt="" class="qa-picture" src="${escapeHtml(value)}">`;
+  const tool=STUDENT_WORKSHOP_TOOLS.find(t=>t.theme===value);
+  if(tool)return `<img alt="" src="./assets/images/workshop-launcher/${tool.artwork||tool.theme+"-art"}.webp">`;
+  const item=goalWords.find(row=>"word-"+row[2]===value);
+  if(item)return `<b aria-hidden="true" style="font:normal 4.3em/1.25 system-ui">${item[1]}</b>`;
+  return workshopIcon(value==="bridge"?"hands":value,value);
+}
+async function saveQuickCover(value,classId){
+  if(!value)return [];
+  if(value.startsWith("/api/classrooms/v1/evidence-media?"))return [{mediaType:"image",title:qaCoverLabel,url:new URL(value,location.origin).href}];
+  if(!value.startsWith("data:"))return [pictureResource(value)];
+  if(!onlineClass()){
+    const id="preview-"+crypto.randomUUID();
+    localStorage.setItem("thinkery-cover."+id,value);
+    return [pictureResource(id)];
+  }
+  const id=await uploadWhiteboardAssignmentImage(value,classId);
+  const url=new URL("/api/classrooms/v1/evidence-media",location.origin);
+  url.search=new URLSearchParams({kind:"whiteboard-background",classId,id});
+  return [{mediaType:"image",title:qaCoverLabel,url:url.href}];
+}
+
 function quickKey(card) {
-  return JSON.stringify([card.title, card.resources.map(r => r.url), card.directions]);
+  return JSON.stringify([card.title, card.resources.filter(r=>!cardPicture(r)).map(r => r.url), card.directions]);
 }
 const evidenceRequest="Add your work to the Evidence Vault when you finish.";
 function asksForEvidence(card){
@@ -2086,18 +2143,55 @@ function quickMarkup(className) {
   #quick-assign output:empty {display:none}
   #quick-assign output {display:block;font-weight:700}
   #quick-assign output[data-error=true]{color:#9b2632}
+  #quick-assign [data-picture-panel]{display:grid;gap:16px;grid-template-columns:minmax(220px,310px) minmax(0,1fr);background:#e5f1f4;border-radius:14px;padding:12px}
+  #quick-assign [data-card-demo]{margin-top:6px;max-width:320px}
+  #quick-assign [data-card-demo] .iw-art span{color:white}
+  #quick-assign [data-card-demo] .iw-art img,#quick-assign [data-art-grid] img{max-width:100%;object-fit:contain}
+  #quick-assign [data-picture-panel] :is(.qa-tools,[data-art-options],[data-crop]){display:grid;gap:9px;align-content:start;min-width:0}
+  #quick-assign [data-art-grid]{display:grid;gap:6px;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));max-height:230px;overflow:auto}
+  #quick-assign [data-art-grid] button{display:grid;justify-items:center;align-content:start;gap:3px;padding:5px;font-size:.8rem;overflow-wrap:anywhere}
+  #quick-assign [data-art-grid] :is(img,svg,b){height:52px;width:100%;max-width:100%;font-size:36px!important}
+  #quick-assign [data-art-grid] [data-pick=rocket]{background:#d5e2ff}
+  #quick-assign [data-crop] label{display:grid;grid-template-columns:100px 1fr;align-items:center}
+  #quick-assign [data-crop] input{padding:0;min-height:30px;width:100%}
+  #quick-assign video{max-width:100%;max-height:210px}
+  #quick-assign [data-tile-cover]{width:49px;min-width:42px;height:43px;padding:1px;overflow:hidden;background:#ebf6fb}
+  #quick-assign [data-tile-cover] :is(img,svg,b){display:block;width:100%;height:100%;object-fit:contain;font-size:24px!important}
+  #quick-assign .qa-tile{flex-wrap:wrap}
+  #quick-assign .qa-tile strong{min-width:86px}
+  @media(max-width:860px){#quick-assign [data-picture-panel]{grid-template-columns:minmax(0,1fr)}}
   #quick-assign.qa-over {outline:4px dashed #ffd052}
   [data-dashboard-area=students] .platform-current-plan-details:not([open]) {margin:0}
   </style>
+  ${workshopStyles().replaceAll("#student-todays-activities","#quick-assign [data-card-demo]")}
   <div class="qa-line"><strong class="qa-fill" style="font-size:1.2rem">Quick Add · ${escapeHtml(className)}</strong><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div>
-  <form><div class="qa-line"><input class="qa-fill" name="activity" aria-label="Activity name or website" placeholder="Type an activity or paste a link" autocomplete="off" maxlength="1500"><button type="submit" class="qa-primary">Assign Now</button></div>
+  <form><div class="qa-line"><input class="qa-fill" name="activity" aria-label="Activity name or website" placeholder="Type an activity or paste a link" autocomplete="off" maxlength="1500"><button type="button" data-add-cover>Add Activity Image</button><button type="submit" class="qa-primary">Assign Now</button></div>
   <details><summary>Options · Whole class · <span data-duration></span></summary>
     <div class="qa-line"><input name="label" class="qa-fill" maxlength="100" placeholder="Optional display title" aria-label="Display title">
     <select name="duration" aria-label="Show activity for"><option value="class">Class time</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="40">40 minutes</option><option value="0">Until removed</option></select>
     <label><input type="checkbox" name="proof"> Ask for evidence</label></div>
     <textarea name="notes" rows="2" maxlength="1850" placeholder="Optional directions" aria-label="Optional directions"></textarea>
   </details></form>
-  <div class="qa-line"><button type="button" data-upload>Choose file</button><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden><small class="qa-fill">Or drop a PDF or image here to assign a class whiteboard until paused.</small></div>
+  <div class="qa-line"><button type="button" data-upload>Assign Activity Sheet</button><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden>
+    <small class="qa-fill">Choose a PDF or picture for students to work on. Review it before assigning.</small></div>
+  <div data-sheet hidden class="qa-line"><strong></strong><button type="button" data-detach>Remove sheet</button></div>
+  <div data-picture-panel hidden>
+    <div><strong>Student card preview</strong><div data-card-demo inert></div></div>
+    <div class="qa-tools">
+      <div class="qa-line"><button type="button" data-change>Change Image</button><button type="button" data-adjust hidden>Adjust Image</button><button type="button" data-clear>Remove Image</button><button type="button" data-auto>Use BOB’s Suggestion</button></div>
+      <div data-crop hidden><label>Zoom<input type="range" min="1" max="5" step=".05" value="1"></label><label>Left / right<input type="range" min="0" max="100" value="50"></label><label>Up / down<input type="range" min="0" max="100" value="50"></label></div>
+      <div data-art-options hidden>
+        <div class="qa-line"><button type="button" data-photo>Upload Image</button><input type="file" data-photo-file hidden accept="image/jpeg,image/png,image/webp">
+        <button type="button" data-camera>Take Photo</button><button type="button" data-site>Use Website Image</button></div>
+        <small>Or paste a screenshot with Ctrl + V. Use pictures you can share with your class.</small>
+        <div data-photo-url hidden class="qa-line"><input class="qa-fill" type="url" aria-label="Website or image address" placeholder="Paste an HTTPS image or website link"><button type="button" data-load>Load image</button></div>
+        <div data-viewfinder hidden><video autoplay playsinline muted></video><div class="qa-line"><button type="button" data-snap>Use photo</button><button type="button" data-stop>Cancel camera</button></div></div>
+        <div class="qa-line"><strong>BOB’s Picture Library</strong><input class="qa-fill" data-pic-search placeholder="Find a picture" aria-label="Find a picture"></div>
+        <div data-art-grid></div>
+      </div>
+      <div class="qa-line" data-edit-controls hidden><button type="button" data-save-cover class="qa-primary">Save Image</button><button type="button" data-cancel-cover>Cancel</button></div>
+    </div>
+  </div>
   <output role="status" aria-live="polite"></output>
   <strong data-count>Today’s Thinkerings</strong><div class="qa-list" data-live></div>
   <div class="qa-line"><input type="search" class="qa-fill" placeholder="Search activities" aria-label="Search activities">
@@ -2136,10 +2230,177 @@ function mountQuick(classId, teacherId) {
   const clock = (start=Date.now()) => {
     const occurrence=classTimerSchedule.activeOccurrence();
     const seconds=duration.value==="class" ? (occurrence.active ? occurrence.remainingSeconds : classTimerSchedule.readEffective().durationMinutes*60) : Number(duration.value)*60;
-    el("[data-duration]").textContent=seconds ? Math.ceil(seconds/60)+" min" : "Until removed";
+    el("[data-duration]").textContent=sheet?"Until removed":seconds ? Math.ceil(seconds/60)+" min" : "Until removed";
     return seconds ? start+seconds*1000 : 0;
   };
   duration.onchange=()=>clock();
+  const preview=el("[data-card-demo]"),panel=el("[data-picture-panel]"),options=el("[data-art-options]");
+  const [zoom,horiz,vert]=area.querySelectorAll("[data-crop] input"),video=el("video");
+  const photoFile=el("[data-photo-file]"),photoURL=el("[data-photo-url] input"),sheetBox=el("[data-sheet]");
+  const mainButton=form.querySelector('[type=submit]');
+  let cover="",bitmap=null,editing=null,sheet=null,stream=null,request=0;
+  function endCamera(){
+    request++;
+    stream?.getTracks().forEach(t=>t.stop());
+    stream=null;video.srcObject=null;el("[data-viewfinder]").hidden=true;
+  }
+  function cleanPicture(){
+    bitmap?.close?.();bitmap=null;
+    endCamera();
+    el("[data-adjust]").hidden=true;el("[data-crop]").hidden=true;
+  }
+  function showPicture(){
+    panel.hidden=!(editing||input.value.trim()||cover||!options.hidden||sheet);
+    el("[data-edit-controls]").hidden=!editing;
+    mainButton.textContent=sheet?"Assign Sheet Now":"Assign Now";
+    if(panel.hidden){preview.replaceChildren();return}
+    let c=editing;
+    if(!c){
+      try{c=quickInput(input.value||"Activity",form.elements.label.value,form.elements.notes.value,form.elements.proof.checked)}
+      catch{c={title:"Activity",directions:"",resources:[]}}
+      const now=Date.now();
+      c={...c,id:"quick-"+(sheet?0:clock(now))+"-demo",releasedAt:now};
+      if(sheet)c.resources=[sheetLink("preview",c.title)];
+    }
+    preview.innerHTML=workshopCard({...c,previewPicture:cover},null,false,true);
+  }
+  function usePicture(id){
+    cleanPicture();cover=id;options.hidden=true;showPicture();
+  }
+  function crop(){
+    if(!bitmap)return;
+    const canvas=document.createElement("canvas");
+    canvas.width=840;canvas.height=320;
+    const ctx=canvas.getContext("2d");
+    ctx.fillStyle="#ffffff";ctx.fillRect(0,0,840,320);
+    const scale=Math.min(840/bitmap.width,320/bitmap.height)*Number(zoom.value);
+    const w=bitmap.width*scale,h=bitmap.height*scale;
+    ctx.drawImage(bitmap,(840-w)*horiz.value/100,(320-h)*vert.value/100,w,h);
+    cover=canvas.toDataURL("image/jpeg",.87);
+    showPicture();
+  }
+  for(const range of [zoom,horiz,vert])range.oninput=crop;
+  function report(error){if(current())status(error.message||"Couldn’t read that picture. Try a PNG or JPEG.",true)}
+  async function loadPicture(blob,token=request){
+    if(!blob||!["image/jpeg","image/webp","image/png"].includes(blob.type)||blob.size>15*1024*1024)throw Error("Choose a PNG, JPEG or WebP image up to 15 MB.");
+    const picture=await createImageBitmap(blob);
+    if(!current()||token!==request){picture.close();return}
+    cleanPicture();bitmap=picture;zoom.value=1;horiz.value=vert.value=50;
+    options.hidden=true;el("[data-adjust]").hidden=false;status("");crop();
+  }
+  function paintGallery(){
+    const term=el("[data-pic-search]").value.trim().toLowerCase();
+    el("[data-art-grid]").innerHTML=qaIllustrations().filter(([id,label])=>label.toLowerCase().includes(term)).map(([id,label])=>
+      `<button type="button" data-pick="${escapeHtml(id)}">${qaArt(id)}${escapeHtml(label)}</button>`).join("")||"Try another word.";
+  }
+  function choose(){
+    options.hidden=!options.hidden;
+    if(options.hidden)endCamera();else paintGallery();
+    showPicture();
+  }
+  el("[data-pic-search]").oninput=paintGallery;
+  el("[data-add-cover]").onclick=el("[data-change]").onclick=choose;
+  el("[data-art-grid]").onclick=e=>{const b=e.target.closest("[data-pick]");if(b)usePicture(b.dataset.pick)};
+  el("[data-adjust]").onclick=()=>{const box=el("[data-crop]");box.hidden=!box.hidden};
+  el("[data-auto]").onclick=()=>usePicture("");
+  el("[data-clear]").onclick=()=>usePicture("none");
+  el("[data-photo]").onclick=()=>photoFile.click();
+  photoFile.onchange=()=>{if(photoFile.files.length)loadPicture(photoFile.files[0],++request).catch(report);photoFile.value=""};
+  area.addEventListener("paste",e=>{
+    const file=[...e.clipboardData.files].find(f=>f.type.startsWith("image/"));
+    if(!file||busy)return;
+    e.preventDefault();e.stopPropagation();loadPicture(file,++request).catch(report);
+  });
+  el("[data-site]").onclick=()=>{
+    const line=el("[data-photo-url]");line.hidden=!line.hidden;
+    photoURL.value=editing?.resources.find(r=>!cardPicture(r))?.url||(/^https:\/\//i.test(input.value)?input.value:"");
+    if(!line.hidden)photoURL.focus();
+  };
+  el("[data-load]").onclick=async()=>{
+    const token=++request;
+    try{
+      const fetchPublic=async url=>{
+        if(url.protocol!=="https:"||url.username||url.password||url.origin===location.origin)throw Error();
+        const reply=await fetch(url,{credentials:"omit",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(9000)});
+        if(!reply.ok||Number(reply.headers.get("content-length"))>15728640)throw Error();
+        return reply;
+      };
+      status("Checking for a website image…");
+      let response=await fetchPublic(new URL(photoURL.value));
+      if(response.headers.get("content-type")?.includes("text/html")){
+        const tags=(await response.text()).slice(0,180000).match(/<meta\b[^>]*>/gi)||[];
+        const tag=tags.find(t=>/["'](?:og:image|twitter:image)["']/i.test(t));
+        const src=tag?.match(/content\s*=\s*["']([^"']+)["']/i)?.[1];
+        if(!src)throw Error();
+        response=await fetchPublic(new URL(src.replaceAll("&amp;","&"),response.url));
+      }
+      await loadPicture(await response.blob(),token);
+    }catch{if(token===request)status("This site didn’t share its picture. Paste a screenshot or upload an image.",true)}
+  };
+  el("[data-camera]").onclick=async()=>{
+    endCamera();const token=request;
+    try{
+      const camera=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+      if(!current()||request!==token||options.hidden){camera.getTracks().forEach(t=>t.stop());return}
+      stream=camera;el("[data-viewfinder]").hidden=false;video.srcObject=stream;
+    }catch{status("Camera unavailable. Allow camera access or upload a photo.",true)}
+  };
+  el("[data-stop]").onclick=endCamera;
+  el("[data-snap]").onclick=()=>{
+    if(!video.videoWidth)return;
+    const canvas=document.createElement("canvas");canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+    canvas.getContext("2d").drawImage(video,0,0);
+    endCamera();const token=request;
+    canvas.toBlob(blob=>loadPicture(blob,token).catch(report),"image/jpeg",.94);
+  };
+  const life=new MutationObserver(()=>{
+    if(!area.isConnected){cleanPicture();life.disconnect();window.removeEventListener("pagehide",endCamera)}
+    else if(!area.getClientRects().length&&stream)endCamera();
+  });
+  life.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:["data-dashboard-area","hidden"]});
+  window.addEventListener("pagehide",endCamera);
+  function resetPicture(){
+    cleanPicture();cover="";editing=null;sheet=null;sheetBox.hidden=true;options.hidden=true;
+    form.hidden=false;el("[data-upload]").hidden=false;duration.hidden=false;
+    el("[data-photo-url]").hidden=true;photoURL.value="";showPicture();
+  }
+  function editPicture(card){
+    if(sheet||(!editing&&cover)){status("Finish or clear your new picture before editing another card.",true);return}
+    cleanPicture();editing=card;cover=coverValue(card.resources);form.hidden=true;el("[data-upload]").hidden=true;
+    options.hidden=false;paintGallery();showPicture();panel.scrollIntoView({block:"nearest"});
+    if(cover.startsWith("data:image/")||cover.startsWith("/api/classrooms/v1/evidence-media?")){
+      const token=++request;
+      fetch(cover,{credentials:"same-origin"}).then(r=>{if(!r.ok)throw Error();return r.blob()}).then(blob=>createImageBitmap(blob)).then(img=>{
+        if(token!==request||!current()){img.close();return}
+        bitmap=img;zoom.value=1;horiz.value=vert.value=50;el("[data-adjust]").hidden=false;
+      }).catch(()=>{if(token===request)status("The original image couldn’t be adjusted. Choose another image.",true)});
+    }
+  }
+  el("[data-cancel-cover]").onclick=resetPicture;
+  el("[data-save-cover]").onclick=()=>run(async()=>{
+    const card=editing;
+    if(!card||!current())return;
+    const media=cover===coverValue(card.resources)?card.resources.filter(cardPicture):await saveQuickCover(cover,classId);
+    if(!current())return;
+    const cards=activityDirections.read(classId).cards;
+    const index=cards.findIndex(c=>c.id===card.id);
+    if(index<0)throw Error("Reopen this activity to change its image.");
+    const updated={...cards[index],resources:[...cards[index].resources.filter(r=>!cardPicture(r)),...media]};
+    if(onlineClass()){
+      const reply=await classroomLesson.saveStep({classId,step:lessonStepForService(updated,index)});
+      if(!reply.ok)throw Error("Couldn’t save this picture. Try again.");
+    }
+    if(!current())return;
+    cards[index]=updated;activityDirections.replaceCards(classId,cards);
+    resetPicture();status("Activity image saved.");
+  });
+  function sheetLink(id,title){
+    return {title:"Activity Sheet",url:new URL("?lesson-whiteboard="+encodeURIComponent(id),location.href).href,mediaType:"webpage"};
+  }
+  el("[data-detach]").onclick=()=>{if(input.value===sheet?.title)input.value="";resetPicture();clock()};
+  form.addEventListener("input",showPicture);
+  form.addEventListener("change",showPicture);
+
   const catalog = [
     ...STUDENT_WORKSHOP_TOOLS.map(tool=>({...quickInput(tool.url,tool.name,tool.description),group:"Bob apps"})),
     ...SIDE_PATH_CATALOG.flatMap(path=>path.activities.map(([,title,slide,directions,url])=>({
@@ -2157,9 +2418,10 @@ function mountQuick(classId, teacherId) {
     const live=el("[data-live]"), library=el("[data-library]");
     live.replaceChildren(); library.replaceChildren();
     const seen=new Set();
-    const rows=[...saved,...boards,...catalog];
+    const linked=new Set(saved.map(quickSheetId).filter(Boolean));
+    const rows=[...saved,...boards.filter(b=>!linked.has(b.id)),...catalog];
     const groups=new Map(catalog.map(c=>[quickKey(c),c.group]));
-    for(const card of saved)card.group=groups.get(quickKey(card));
+    for(const card of saved)card.group=quickSheetId(card)?"Files":groups.get(quickKey(card));
     const keyOf=c=>c.board?"board-"+c.id:quickKey(c);
     const active=c=>c.board?(!c.status||c.status==="active"):quickVisible(c);
     const activeKeys=new Set(rows.filter(active).map(keyOf));
@@ -2170,7 +2432,7 @@ function mountQuick(classId, teacherId) {
         if(seen.has(key)||activeKeys.has(key))continue;
         seen.add(key);
         const group=filter.value;
-        if(group==="Favorites"?!star:group==="Hands-on"?c.board||c.resources.length:group==="Recent"||group==="My Activities"?!c.id:group!=="All activities"&&group!==c.group)continue;
+        if(group==="Favorites"?!star:group==="Hands-on"?c.board||c.resources.some(r=>!cardPicture(r)):group==="Recent"||group==="My Activities"?!c.id:group!=="All activities"&&group!==c.group)continue;
         if(!c.title.toLowerCase().includes(query))continue;
       }
       const tile=document.createElement("div");tile.className="qa-tile";
@@ -2185,6 +2447,12 @@ function mountQuick(classId, teacherId) {
         const b=document.createElement("button");b.type="button";b.textContent=label;b.disabled=busy;
         b.setAttribute("aria-label",accessible+" "+c.title);b.onclick=action;tile.append(b);return b;
       };
+      if(!c.board&&quickEnd(c.id)!==null){
+        const icon=button("",()=>editPicture(c),"Change image for");
+        icon.dataset.tileCover="";icon.title="Change Image";
+        const art=coverValue(c.resources)||STUDENT_WORKSHOP_TOOLS.find(t=>c.resources[0]?.url===t.url)?.theme||qaSuggestion(c.title)||(c.resources.length?"web":"hands");
+        icon.innerHTML=qaArt(art)||"＋";tile.prepend(icon);
+      }
       const favorite=button(star?"★":"☆",()=>{
         if(star) favorites.delete(key);else favorites.add(key);
         try{localStorage.setItem(prefKey,JSON.stringify([...favorites]));}catch{status("Favorites will last for this visit only.",true);}
@@ -2231,15 +2499,23 @@ function mountQuick(classId, teacherId) {
         if(updated.length>2000)throw Error("Shorten the directions to include the evidence request.");
         card.directions=updated;
       }
-      const end=clock(assignedAt);
+      const end=quickSheetId(card)?0:clock(assignedAt);
       if(!original || quickEnd(original.id)!==end)card.id="quick-"+end+"-"+crypto.randomUUID();
     }
     if(on&&cards.some(x=>quickVisible(x)&&quickKey(x)===quickKey(card)))throw Error("Already assigned to this class.");
     if(!current())return;
     if(onlineClass()){
+      const sheetId=quickSheetId(card);
+      if(sheetId&&original){
+        const boardReply=await classroomLesson.saveWorkspace({kind:"whiteboard-assignment-status",classId,assignmentId:sheetId,status:on?"active":"paused"});
+        if(!boardReply.ok)throw Error("Couldn’t update the activity sheet.");
+      }
       const order=cards.findIndex(x=>x.id===card.id);
       const reply=await classroomLesson.saveStep({classId,step:lessonStepForService(card,order<0?cards.length:order)});
-      if(!reply.ok)throw Error("Could not confirm this change. Check your connection and try again.");
+      if(!reply.ok){
+        if(sheetId&&original)await classroomLesson.saveWorkspace({kind:"whiteboard-assignment-status",classId,assignmentId:sheetId,status:on?"paused":"active"});
+        throw Error("Could not confirm this change. Check your connection and try again.");
+      }
     }
     if(!current())return;
     const fresh=activityDirections.read(classId).cards;
@@ -2258,28 +2534,57 @@ function mountQuick(classId, teacherId) {
   form.onsubmit=event=>{
     event.preventDefault();
     void run(async()=>{
+      endCamera();
       const card=quickInput(input.value,form.elements.label.value,form.elements.notes.value,form.elements.proof.checked);
-      await assign(card,true);
-      form.reset();search.value="";filter.selectedIndex=0;
+      if(sheet&&!onlineClass())throw Error("You can preview the sheet here. Sign in to assign it to a class.");
+      const media=await saveQuickCover(cover,classId);
+      if(!current())return;
+      if(sheet){
+        if(!sheet.id){
+          const result=await saveWhiteboardAssignmentForClass(classId,card.title,sheet.pages);
+          if(!result.ok||!result.assignment?.id)throw Error("Couldn’t confirm the activity sheet. Check the class whiteboards.");
+          sheet.id=result.assignment.id;
+        }
+        if(!current())return;
+        card.id="quick-0-"+crypto.randomUUID();
+        card.resources=[sheetLink(sheet.id,card.title)];
+      }
+      card.resources.push(...media);
+      try{await assign(card,true)}catch(error){
+        if(sheet?.id)throw Error("The sheet was saved to whiteboards. Try Assign again to add its card.");
+        throw error;
+      }
+      form.reset();resetPicture();search.value="";filter.selectedIndex=0;
       requestAnimationFrame(()=>input.focus({preventScroll:true}));
     });
   };
   const upload=files=>run(async()=>{
-    if(files.length!==1)throw Error("Drop one PDF or image at a time.");
-    if(!onlineClass())throw Error("File assignments need a signed-in class. Try a title or link in preview.");
-    const src=files[0],title=src.name.replace(/\.[^.]+$/,"").slice(0,60)||"Class activity";
-    const pages=await quickFilePages(src);
+    if(files.length!==1)throw Error("Choose one PDF or image at a time.");
+    if(editing)throw Error("Save or cancel your card edit first.");
+    const pages=await quickFilePages(files[0]);
     if(!current())return;
-    const result=await saveWhiteboardAssignmentForClass(classId,title,pages);
-    if(!result.ok)throw Error("The file assignment could not be confirmed.");
-    status(title+" assigned as a whiteboard.");
-    if(current())await loadClassroomPlanAssignments(classId,session.read(),{refresh:true});
+    const title=files[0].name.replace(/\.[^.]+$/,"").slice(0,60)||"Activity Sheet";
+    if(!input.value.trim()||input.value===sheet?.title||/^https?:/i.test(input.value))input.value=title;
+    const first=pages[0].backgroundSrc;
+    if(!first)throw Error("No first page was available.");
+    const bits=Uint8Array.from(atob(first.split(",")[1]),c=>c.charCodeAt(0));
+    await loadPicture(new Blob([bits],{type:"image/jpeg"}),++request);
+    if(!current())return;
+    sheet={title,pages};sheetBox.hidden=false;
+    sheetBox.querySelector("strong").textContent=title+" · "+pages.length+" page"+(pages.length===1?"":"s")+" · Until removed";
+    duration.hidden=true;el("[data-duration]").textContent="Until removed";
+    showPicture();status(onlineClass()?"Review the cover, then assign the sheet.":"Preview only. Sign in to assign an activity sheet.");
   });
   el("[data-upload]").onclick=()=>file.click();
   file.onchange=()=>{if(file.files.length)void upload([...file.files]);file.value="";};
   area.ondragover=e=>{if(e.dataTransfer.types.includes("Files")){e.preventDefault();area.classList.add("qa-over");}};
   area.ondragleave=()=>area.classList.remove("qa-over");
-  area.ondrop=e=>{area.classList.remove("qa-over");if(e.dataTransfer.files.length){e.preventDefault();e.stopPropagation();void upload([...e.dataTransfer.files]);}};
+  area.ondrop=e=>{area.classList.remove("qa-over");if(e.dataTransfer.files.length){
+    e.preventDefault();e.stopPropagation();if(busy)return;
+    const incoming=e.dataTransfer.files[0];
+    if(incoming.type.startsWith("image/")&&e.target.closest("[data-picture-panel],form"))loadPicture(incoming,++request).catch(report);
+    else void upload([...e.dataTransfer.files]);
+  }};
   search.oninput=draw;filter.onchange=draw;
   area.addEventListener("quick-refresh",draw);
   const observer=new MutationObserver(draw);
@@ -2372,6 +2677,8 @@ function workshopStyles(){
   #student-todays-activities .iw-card {display:flex;flex-direction:column;min-width:0;overflow:hidden;position:relative;border-radius:16px;border:1px solid #bed1d6;box-shadow:0 3px 0 #d2dfe0;background:white;margin:0;padding:0}
   #student-todays-activities .iw-art {display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#d6eff7,#a7d4e6);height:116px;position:relative;overflow:hidden}
   #student-todays-activities .iw-art img{display:block;height:100%;width:100%;object-fit:contain;border:0;margin:0;padding:0;max-height:none;background:none}
+  #student-todays-activities .iw-art:has(.qa-picture){height:auto;aspect-ratio:21/8}
+  #student-todays-activities .iw-art img.qa-picture{width:100%;height:100%;object-fit:contain}
   #student-todays-activities .iw-card[data-art=rocket] .iw-art{background:linear-gradient(145deg,#102d54,#356495)}
   #student-todays-activities .iw-card[data-art=hands] .iw-art{background:linear-gradient(135deg,#fff2cf,#ffcf76)}
   #student-todays-activities .iw-card[data-art=builder] .iw-art{background:#cce6f7}
@@ -2437,13 +2744,15 @@ function assignmentInfo(card){
   return `<div class="iw-info">${timing?`<span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg>${escapeHtml(timing)}</span>`:""}
     ${requested?'<span class="iw-proof"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>Save evidence</span>':""}</div>`;
 }
-function workshopCard(card, tool=null, choice=false) {
-  const resources=card.resources||[];
+function workshopCard(card, tool=null, choice=false, preview=false) {
+  const resources=(card.resources||[]).filter(r=>!cardPicture(r));
+  const cover=card.previewPicture??coverValue(card.resources||[]);
   const first=resources[0];
   const app=tool||STUDENT_WORKSHOP_TOOLS.find(t=>first?.url&&workshopUrl(t.url)===workshopUrl(first.url));
-  const art=app?.theme||(!first?"hands":/pixilart|space|rocket/i.test(card.title+" "+first.url)?"rocket":"web");
-  const image=app?`<img alt="" src="./assets/images/workshop-launcher/${app.artwork||app.theme+"-art"}.webp">`:workshopIcon(art,card.title);
-  const type=app?"Bob app":!first?"Hands-on":/docs\.google\.com\/presentation/.test(first.url)?"Slides":first.mediaType==="pdf"?"PDF":"Website";
+  const art=cover==="rocket"?"rocket":app?.theme||(!first?"hands":/pixilart|space|rocket/i.test(card.title+" "+first.url)?"rocket":"web");
+  const suggested=!choice&&!app&&art!=="rocket"?qaSuggestion(card.title):"";
+  const image=cover?qaArt(cover):suggested?qaArt(suggested):app?`<img alt="" src="./assets/images/workshop-launcher/${app.artwork||app.theme+"-art"}.webp">`:workshopIcon(art,card.title);
+  const type=quickSheetId(card)?"Activity Sheet":app?"Bob app":!first?"Hands-on":/docs\.google\.com\/presentation/.test(first.url)?"Slides":first.mediaType==="pdf"?"PDF":"Website";
   const title=escapeHtml(card.title);
   const directions=escapeHtml(card.directions||"");
   const launch=(r,label)=>{
@@ -2451,10 +2760,10 @@ function workshopCard(card, tool=null, choice=false) {
     if(lessonAssignmentReference(r.url)||["image","youtube","google-slides"].includes(r.mediaType))return directionResourceMarkup(r,card.title,true);
     return activityLaunchMarkup({...r,title:r.title||card.title},label,{className:"iw-go",home:false}).replace('class="iw-go"',`class="iw-go" aria-label="${escapeHtml(label)} · ${title}"`);
   };
-  const action=first?resources.map(r=>launch(r,resources.length===1?"Start →":r.title||"Start")).join(""):
+  const action=preview?`<div class="iw-go">${quickSheetId(card)?"Open Activity Sheet":"Start →"}</div>`:first?resources.map(r=>launch(r,resources.length===1?"Start →":r.title||"Start")).join(""):
     `<details><summary class="iw-go"><span>Start →</span><b>Close directions</b></summary><p>${directions}</p></details>`;
   return `<article class="iw-card" data-art="${art}"${choice?` data-choice-url="${escapeHtml(workshopUrl(first.url))}"`:""}>
-    <div class="iw-art">${image}<span>${type}</span></div>
+    ${image?`<div class="iw-art">${image}<span>${type}</span></div>`:""}
     <div class="iw-body"><h4>${title}</h4>${choice?"":assignmentInfo(card)}<p>${first?directions:"Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
 }
 function quickStudentMarkup(cards){
