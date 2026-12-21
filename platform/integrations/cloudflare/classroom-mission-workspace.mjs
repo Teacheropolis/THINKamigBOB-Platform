@@ -1,3 +1,4 @@
+import { CLASS_APPS, CONFIRMATION_DURATION, classroomDate, normalizeAppRules, studentAppDecisions, websiteAccessList } from "../../scripts/class-app-access.mjs";
 import { normalizeThinkeryPriority } from "../../scripts/thinkery-priorities.mjs";
 import { classroomWhiteboardAssignments } from "./classroom-whiteboard-assignments.mjs";
 import { classroomToolsPatch } from "../../scripts/classroom-tools.mjs";
@@ -19,6 +20,15 @@ function text(value, max) {
 
 function settingsPatch(input) {
   const patch = {};
+  if (input?.appRules && typeof input.appRules === "object") {
+    const rules=normalizeAppRules(input.appRules);
+    if (Object.values(rules).some(r=>r.mode==="scheduled"&&(!(r.startsAt>0)||r.endsAt<=r.startsAt))) failure("invalid-app-schedule");
+    patch.appRules=rules;
+  }
+  if (typeof input?.appAccessTimeZone==="string") {
+    try { new Intl.DateTimeFormat("en",{timeZone:input.appAccessTimeZone}); patch.appAccessTimeZone=input.appAccessTimeZone; }
+    catch { failure("invalid-class-time-zone"); }
+  }
   if (input?.thinkeryPriority && typeof input.thinkeryPriority === "object") {
     const priority = normalizeThinkeryPriority(input.thinkeryPriority);
     if (priority.catchUpMode === "day" && !priority.catchUpDate) failure("catch-up-date-required");
@@ -30,7 +40,7 @@ function settingsPatch(input) {
     }
   }
   for (const key of ["machinesStart", "sidePathsStart"]) {
-    if (["anytime", "after-starred", "teacher-signal"].includes(input?.[key])) patch[key] = input[key];
+    if (["anytime", "after-starred", "after-thinkering", "after-evidence", "teacher-signal"].includes(input?.[key])) patch[key] = input[key];
   }
   const classroomTools = classroomToolsPatch(input?.classroomTools);
   if (Object.keys(classroomTools).length) patch.classroomTools = classroomTools;
@@ -108,6 +118,33 @@ export async function classroomMissionWorkspace({ db, bucket, repository, sessio
   if (session.role === "student") await requireStudentMembership(db, session);
 
   const workspaceKind = method === "GET" ? query.get("kind") : input?.kind;
+  if (workspaceKind === "app-access" && method === "GET") {
+    const reader=typeof db.withSession==="function"?db.withSession("first-primary"):db;
+    const record=await reader.prepare("SELECT settings_json FROM platform_mission_settings WHERE class_id = ?1").bind(classId).first();
+    const settings=JSON.parse(record?.settings_json||"{}");
+    const steps=await repository.listReleasedLessonSteps({classId});
+    if (session.role==="teacher") return { websites:websiteAccessList({settings,steps,now}) };
+    const {results:evidence}=await reader.prepare("SELECT saved_at AS savedAt FROM platform_mission_work WHERE class_id=?1 AND student_id=?2 AND kind='evidence' AND saved_at>=?3 ORDER BY saved_at DESC LIMIT 1").bind(classId,session.id,now-86400000).all();
+    const date=classroomDate(now,settings.appAccessTimeZone);
+    const evidenceToday=evidence.some(row=>classroomDate(row.savedAt,settings.appAccessTimeZone)===date);
+    const decisions=studentAppDecisions({settings,steps,studentId:session.id,now,evidenceToday});
+    const app=query.get("app");
+    if(app&&!Object.hasOwn(CLASS_APPS,app))failure("unknown-class-app",404);
+    return app?{app,...decisions[app]}:{apps:decisions};
+  }
+  if (workspaceKind === "confirm-app-requirements" && method === "POST") {
+    if(session.role!=="teacher")failure("teacher-required",403);
+    const studentId=input.studentId;
+    if(typeof studentId!=="string"||!/^[\w-]{1,120}$/.test(studentId)||["__proto__","constructor","prototype"].includes(studentId))failure("invalid-student-id");
+    const member=await db.prepare("SELECT 1 AS active FROM platform_student_entries WHERE student_id=?1 AND class_id=?2 AND status='active'").bind(studentId,classId).first();
+    if(!member)failure("active-student-required",403);
+    // JSON merge patch updates a single student's grant atomically.
+    const expiresAt=input.revoke===true?null:now+CONFIRMATION_DURATION;
+    const patch={appRequirementGrants:{[studentId]:expiresAt}};
+    await db.prepare(`INSERT INTO platform_mission_settings (class_id,settings_json) VALUES (?1,?2)
+      ON CONFLICT(class_id) DO UPDATE SET settings_json=json_patch(settings_json,excluded.settings_json)`).bind(classId,JSON.stringify(patch)).run();
+    return {saved:true,expiresAt};
+  }
   if (["whiteboard-assignments", "whiteboard-gallery", "whiteboard-page", "whiteboard-template", "whiteboard-assignment-status"].includes(workspaceKind)) {
     return classroomWhiteboardAssignments({ db, bucket, session, classId, method, query, input, now });
   }
@@ -274,6 +311,9 @@ export async function classroomMissionWorkspace({ db, bucket, repository, sessio
   const settings = JSON.parse(record?.settings_json || "{}");
   const cutoff = Math.max(now - 8 * 86400000, Math.min(now, Number(query.get("since")) || now - 7 * 86400000));
   if (session.role === "student") {
+    const grants=settings.appRequirementGrants;
+    delete settings.appRequirementGrants;
+    if(grants&&Object.hasOwn(grants,session.id))settings.appRequirementConfirmedUntil=grants[session.id];
     const work = settings.catchUpWork;
     delete settings.catchUpWork;
     if (work) settings.catchUpAssignments = Object.hasOwn(work, session.id) ? work[session.id] : {};
