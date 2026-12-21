@@ -2065,15 +2065,78 @@ const qaSymbols=[
   ["Happy","😊"],["Thinking","🤔"],["Excited","🤩"],["Proud","😎"],["Curious","🧐"],["Surprised","😮"],["Calm","😌"],["Confused","😕"],["Worried","😟"],["Sad","😢"],["Frustrated","😤"],["Tired","😴"]
 ];
 const qaMotion=[["Rocket","🚀","lift"],["Gear","⚙️","turn"],["Basketball","🏀","bounce"],["Music","🎵","sway"],["Light bulb","💡","glow"],["Star","⭐","sway"]];
+const qaLabels=["Activity sheet:worksheet handout", "PDF", "Notebook:journal", "Checklist:clipboard", "Slideshow:slides presentation", "Watch a video:video movie watch film television tv", "Website:web internet link", "Reading:read book read aloud", "Audiobook:listen audio", "Quiz:assessment test exit ticket", "Game controller:video game gaming controller game games", "Board game:dice", "Research:encyclopedia investigate", "Typing:keyboard type keyboarding", "Record audio:microphone voice record", "Digital art:draw drawing", "Photo:photograph evidence camera picture", "Cut and paste:glue scissors craft", "Discussion:talk share discuss", "Toolbox:tools", "Puzzle:problem solving", "Virtual field trip:vr virtual reality", "Books:library books", "Record video:film making video recording", "Digital drawing:stylus tablet", "Podcast:headphones", "Newspaper:current events news", "Backpack", "Folder:files", "Interactive board:smartboard whiteboard", "Catch Up Day:catch up ketchup catchup make up makeup missing work unfinished work", "Get started:start launch", "Steps:in order directions", "Do this first:priority first", "Timed activity:timer time clock", "Time left:hourglass", "Required work:must do required", "Free choice:choice time treasure", "Choose a path:choice choose", "Explore:compass", "Goal:goals target", "In progress:work in progress", "Try again:retry revise improve", "Brainstorm:ideas idea invent", "Investigate:find observe", "Partner work:partner pairs", "Group work:teamwork teams collaboration group", "Independent work:independent solo", "Teacher led:direct instruction", "Class meeting:meeting carpet rug", "Clean up:cleanup", "Homework:home work", "Continue:resume", "Help:support", "Finished:done trophy", "Due date:calendar", "Extra credit:bonus", "Locked:unlock", "Quiet time:quiet choice", "Creative choice:creative", "Ask a question:question", "Field trip:bus", "Finish line:complete", "Class bell:bell", "Water break:water bottle", "Alphabet:letters abc", "Phonics:sounds", "Handwriting:writing cursive write", "Spelling:spell", "Storytelling:story fiction fairy tale", "Author:essay", "Poetry:poem poems", "Vocabulary:dictionary definitions", "Comics:comic graphic novel", "Library:book report", "Counting:count numbers", "Addition:add plus", "Subtraction:subtract minus", "Multiplication:multiply times tables", "Division:divide", "Fractions:fraction pizza", "Percent:percentage percentages", "Math:calculator algebra equations", "Money:coins", "Measurement:measure length", "Graphs:graph graphing data", "Geometry:shapes", "Probability:chance", "Balance:mass scale", "Angles:angle degrees", "Plants:plant seeds seed grow", "Animals:animal turtle", "Life cycles:butterfly life cycle", "Insects:bee insect", "Human body:heart anatomy", "Genetics:dna traits", "Microscope:microscopes", "Cells:cell", "Fungi:mushroom", "Ecosystems:habitats ecosystem habitat", "Weather:storm clouds rain", "Sun:sunlight", "Volcano:volcanoes", "Dinosaurs:dinosaur", "Fossils:fossil", "Rocks and minerals:rocks geology minerals", "Solar system:planets space astronomy", "Moon:moon phases", "Earth:planet earth", "Oceans:ocean waves", "Magnetism:magnets magnet", "Battery:batteries", "Light:prism rainbow", "Sound:volume pitch", "Temperature:heat thermometer", "Chemistry:lab experiment science", "Atom:atoms matter", "Simple machines:pulley", "Electricity:lightning", "Recycling:recycle conservation", "Geography:globe", "Maps:map mapping", "Ancient Egypt:pyramids", "Ancient Greece:history greek", "United States:usa american", "American history:liberty bell", "Voting:civics government election", "Community:neighborhood", "Exploration:explorers", "Economics:saving savings", "Painting:art paint", "Pottery:clay art ceramics", "Music:music notes rhythm song", "Piano:keyboard music", "Guitar:instrument", "Basketball:pe", "Soccer:physical education", "Running:exercise fitness", "Nutrition:health fruit", "Cooking:recipes", "Bridge:bridges truss", "Tower:towers", "Roller coaster:roller coasters", "Marble run:marble marbles marble runs", "Catapult:catapults", "Ramp:ramps", "Maze:mazes", "Race car:car cars racecar", "Boat:boats", "Paper airplane:airplane airplanes paper airplanes", "Parachute:parachutes", "Solar power:solar panel", "Wind energy:wind turbine", "Gears:gear", "Robotics:robot robots", "Coding:code programming program", "Microcontroller:microbit micro bit", "3D printing:3d printer", "3D pen:3d pens", "Circuits:circuit snap circuits", "Building bricks:lego legos building blocks", "Cardboard:box", "Craft sticks:popsicle sticks", "Straws:straw", "Origami:paper folding", "Yarn:weaving", "Sewing:sew", "Modeling clay:clay", "Magnetic tiles:magna tiles", "Wrench:engineering", "Hammer:build building", "Screwdriver:repair", "Safety goggles:safety", "Drone:drones", "Telescope:stargazing", "Pixel art:pixilart pixels", "Game design:make a game", "Computer mouse:mouse", "Chromebook:laptop computer", "Digital citizenship:internet safety online safety", "Binoculars", "Bug hunt:insect hunt", "Zip line:zipline", "Chain reaction:dominoes rube goldberg", "Hot air balloon", "Rocket", "Gear", "Basketball", "Music", "Star", "Light bulb", "Heart", "Bell", "Rainbow", "Paper plane", "Soccer ball", "Hourglass", "Check mark", "Pencil", "Dice", "Globe", "Calculator", "Writing", "Map", "Binoculars", "Measuring", "Newspaper", "Trophy", "Typing", "Microphone", "Building", "Microscope", "Rocket", "Bridge", "Race car", "Paper plane", "Circuit board", "Robot", "Fossil", "Wrench", "Ketchup", "Headphones", "Checklist", "Clock", "Hand raised", "Class meeting", "Cleaning", "Backpack", "Photography", "Filming", "Pencil", "Chess", "Light bulb", "Cube", "Basketball", "Searching", "Safety goggles", "Star", "Waving", "Finish flag", "Heart", "Kite", "Puzzle", "Drums", "Plant", "Dancing", "Balloon", "Flag", "Gear", "Magic wand", "Happy", "Curious", "Thinking", "Confused", "Proud", "Frustrated", "Worried", "Determined", "Excited", "Calm", "Delighted", "Tired", "Sad", "Need help", "Celebrating", "Cool"];
+const qaSites=[["Google Classroom", "classroom.google.com", "29"], ["Google Docs", "docs.google.com/document docs.new", "0"], ["Google Slides", "docs.google.com/presentation slides.google.com slides.new", "4"], ["Google Forms", "docs.google.com/forms forms.google.com forms.gle", "9"], ["Google Sheets", "docs.google.com/spreadsheets sheets.google.com", "85"], ["Google Drive", "drive.google.com", "28"], ["Google Sites", "sites.google.com", "6"], ["Google Vids", "vids.google.com docs.google.com/videos", "23"], ["Google Earth", "earth.google.com", "108"], ["Google Maps", "maps.google.com google.com/maps", "121"], ["YouTube", "youtube.com youtu.be youtube-nocookie.com", "5"], ["Canva", "canva.com", "15"], ["Kami", "kamiapp.com kami.app", "0"], ["Nearpod", "nearpod.com", "4"], ["Curipod", "curipod.com", "43"], ["Edpuzzle", "edpuzzle.com", "5"], ["Seesaw", "seesaw.me", "2"], ["Schoology", "schoology.com", "29"], ["Canvas", "instructure.com", "28"], ["Padlet", "padlet.com", "18"], ["Kahoot!", "kahoot.it kahoot.com", "9"], ["Blooket", "blooket.com", "11"], ["Gimkit", "gimkit.com", "10"], ["Wayground", "wayground.com quizizz.com", "9"], ["Quizlet", "quizlet.com", "58"], ["BrainPOP", "brainpop.com", "5"], ["ABCya", "abcya.com", "10"], ["PBS KIDS", "pbskids.org", "20"], ["Khan Academy", "khanacademy.org", "7"], ["i-Ready", "i-ready.com", "3"], ["Epic!", "getepic.com", "22"], ["Starfall", "starfall.com", "65"], ["Lexia", "lexiacore5.com lexialearning.com", "7"], ["Raz-Kids", "raz-kids.com kidsa-z.com", "7"], ["ReadWorks", "readworks.org", "7"], ["Newsela", "newsela.com", "26"], ["Book Creator", "bookcreator.com", "2"], ["IXL", "ixl.com", "82"], ["Prodigy", "prodigygame.com", "10"], ["Zearn", "zearn.org", "75"], ["Desmos", "desmos.com", "85"], ["Math Playground", "mathplayground.com", "80"], ["INFOhio", "infohio.org", "22"], ["PebbleGo", "pebblego.com", "12"], ["Britannica School", "britannica.com", "12"], ["World Book", "worldbookonline.com", "22"], ["Nat Geo Kids", "kids.nationalgeographic.com", "91"], ["NASA Space Place", "spaceplace.nasa.gov", "106"], ["NASA", "nasa.gov", "107"], ["PhET", "phet.colorado.edu", "110"], ["Scratch", "scratch.mit.edu", "175"], ["Code.org", "code.org", "155"], ["MakeCode", "makecode.com makecode.microbit.org arcade.makecode.com", "156"], ["Tinkercad", "tinkercad.com", "157"], ["VEXcode VR", "vr.vex.com", "154"], ["LEGO Education", "education.lego.com spike.legoeducation.com", "160"], ["Sphero Edu", "edu.sphero.com", "154"], ["Pixilart", "pixilart.com", "175"], ["Chrome Music Lab", "musiclab.chromeexperiments.com", "132"], ["Wick Editor", "wickeditor.com", "23"]];
+const qaAlias={"30":["catch up day","ketchup day","makeup work","make up work","missing work","unfinished work","catch up","catchup","ketchup"],"1":["pdf"],"4":["slide deck","presentation","slides"],"14":["record audio","voice recording"],"16":["take a photo","evidence"],"65":["phonics alphabet"],"80":["fraction","fractions"],"106":["outer space","space"],"140":["build a bridge","bridges"],"143":["marble run","marble runs","marbles","marble"],"142":["roller coaster","roller coasters"],"10":["video games","video game","game controller","games","game","gaming","controller"],"5":["watch","video","movie","film","tv"],"175":["pixel art","pixel","pixels"],"176":["game design","design a game","make a game"],"154":["robot","robots","robotics"],"160":["lego","legos","building blocks"],"156":["micro bit"],"155":["code","coding","programming"],"7":["read","reading","books"],"77":["take away"],"82":["mathematics"],"159":["circuit","circuits","snap circuits"]};
+const qaNormalize=v=>String(v).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+const qaIndex=new Map();
+const qaRanges=[[30,"Resource Types"],[65,"Classroom Routines"],[75,"Reading & Writing"],[90,"Math"],[120,"Science"],[130,"Social Studies"],[140,"Art, Music & PE"],[185,"STEM & Making"],[200,"Animated"],[236,"Dance Lab BOB"],[245,""],[250,"Animated"],[265,"Faces & Feelings"]];
 function qaIllustrations(){
-  return [
-    ["gamepad","Game controller","Games & video","video game console gaming"],["tv-play","Watch a video","Games & video","tv television movie play"],["youtube","YouTube","Games & video","video"],
-    ...qaProps.map(([id,title,keys])=>[id,title,"Dance Lab BOB",keys]),
-    ["bridge","Bridge","Science & engineering"],["marble","Marble run","Science & engineering"],["rocket","Pixel rocket","Science & engineering"],["hands","Tools","Science & engineering"],["web","Website","Digital skills"],
-    ...STUDENT_WORKSHOP_TOOLS.map(t=>[t.theme,t.name,"BOB apps"]),
-    ...qaSymbols.map(([label])=>["face-"+label,label,"Faces"]),
-    ...qaMotion.map(([label])=>["motion-"+label,label,"Animated"]),
-    ...goalWords.map(([topic,icon,word])=>["word-"+word,word,topic])];
+  if(!qaIndex.size){
+    for(const [n,item] of qaLabels.entries()){
+      const topic=qaRanges.find(([end])=>n<end)?.[1];
+      if(!topic)continue;
+      const [name,keys=""]=item.split(":");
+      const label=n>=200&&n<250?"BOB · "+name:name;
+      const id="ill-"+n;
+      qaIndex.set(id,[id,label,topic,keys+" "+(qaAlias[n]||[]).join(" "),n]);
+    }
+    for(const [id,label,keys] of qaProps)qaIndex.set(id,[id,label,"Dance Lab BOB",keys]);
+    for(const [i,[site,hosts,icon]] of qaSites.entries()){
+      const id="site-"+i;
+      qaIndex.set(id,[id,site,"Websites & Apps",hosts,Number(icon)]);
+    }
+    for(const t of STUDENT_WORKSHOP_TOOLS)qaIndex.set(t.theme,[t.theme,t.name,"THINKamigBOB",t.description||""]);
+  }
+  return [...qaIndex.values()];
+}
+function qaWebsite(raw){
+  try{
+    const url=new URL(raw);
+    if(url.protocol!=="https:")return "";
+    const i=qaSites.findIndex(([,links])=>links.split(" ").some(link=>{
+      const [host,path]=link.split("/");
+      return (url.hostname===host||url.hostname.endsWith("."+host))&&(!path||url.pathname.split("/")[1]===path);
+    }));
+    return i<0?"":"site-"+i;
+  }catch{return ""}
+}
+function qaSuggestion(title,url=""){
+  const site=qaWebsite(url||title);
+  if(site)return site;
+  const words=qaNormalize(title);
+  if(!words)return "";
+  if(/^bob /.test(words)){const bob=qaIllustrations().find(r=>qaNormalize(r[1])===words);if(bob)return bob[0]}
+  const match=" "+words+" ";
+  let best="",score=0;
+  for(const [id,label,topic,keys,n] of qaIllustrations()){
+    if(id.startsWith("site-")||topic==="THINKamigBOB"){
+      if(match.includes(" "+qaNormalize(label)+" ")||(label==="Wayground"&&match.includes(" quizizz ")))return id;
+      continue;
+    }
+    if(n==null||n>=185)continue;
+    for(const term of [label,...(qaAlias[n]||[]),...keys.split(" ")]){
+      const value=qaNormalize(term);
+      if(!value||["a","to","an","up","the","and","do","of","in","make","day","for","first","on","time","work","my","3d","pen","digital","left","s","bit","go","free","take","board","class","paper","how"].includes(value))continue;
+      if(!match.includes(" "+value+" "))continue;
+      const rank=(words===value?1000:0)+value.split(" ").length*100+value.length;
+      if(rank>score){best=id;score=rank}
+    }
+  }
+  return best;
+}
+function qaLibraryArt(value){
+  if(!qaIndex.size)qaIllustrations();
+  const entry=qaIndex.get(value);
+  if(!entry)return "";
+  const [id,label,topic,,n]=entry;
+  if(n==null)return "";
+  const sheet=Math.floor(n/25),side=sheet===10?4:5,slot=n%25;
+  const x=(slot%side)*100/(side-1),y=Math.floor(slot/side)*100/(side-1);
+  const action=topic==="Animated"?" qa-symbol qa-"+(["lift","turn","bounce","sway","glow","glow","bounce","sway","glow","lift","turn","sway","glow","sway","bounce","sway","lift","sway","turn","glow"][n<200?n-185:n-230]):"";
+  const art=`<i aria-hidden="true" class="qa-illustration qa-sheet-${sheet}${action}" style="background-position:${x}% ${y}%"></i>`;
+  if(!value.startsWith("site-"))return art;
+  return `<div class="qa-website" style="--site-color:${["#125573","#70409c","#106653","#ae391c","#354698"][Number(value.slice(5))%5]}">${label==="YouTube"?qaMediaIcon("youtube"):art}<strong>${escapeHtml(label)}</strong></div>`;
 }
 function qaMediaIcon(value){
   const paths={
@@ -2083,20 +2146,9 @@ function qaMediaIcon(value){
   };
   return Object.hasOwn(paths,value)?`<svg aria-hidden="true" viewBox="0 0 100 80" width="108" height="86">${paths[value]}</svg>`:"";
 }
-function qaSuggestion(title){
-  const text=title.toLowerCase();
-  if(/youtube|youtu\.be/.test(text))return "youtube";
-  if(/\b(games?|gaming|controller)\b/.test(text))return "gamepad";
-  if(/\b(video|movie|watch)\b/.test(text))return "tv-play";
-  if(/\bmarble(s)?\b/.test(text))return "marble";
-  if(/\bbridges?\b/.test(text))return "bridge";
-  if(/rocket|pixel art|pixilart/.test(text))return "rocket";
-  for(const [pattern,word] of [[/fraction|pizza/,"fraction"],[/roller coaster/,"motion"],[/poem|story|writing/,"write"],[/reading|book/,"read"],[/robot/,"program"],[/music|song/,"rhythm"],[/plant|seed/,"grow"],[/drawing|sketch/,"draw"]])if(pattern.test(text))return "word-"+word;
-  const match=text.split(/[^a-z]+/).map(w=>goalForms.get(w)).find(i=>i!==undefined);
-  return match===undefined?"":"word-"+goalWords[match][2];
-}
 function qaArt(value){
   if(!value||value==="none")return "";
+  const libraryArt=qaLibraryArt(value);if(libraryArt)return libraryArt;
   const prop=qaProps.findIndex(([id])=>id===value);
   if(prop>=0)return `<i aria-hidden="true" class="qa-bob" style="background-position:${prop%2*100}% ${prop>1?100:0}%"></i>`;
   const media=qaMediaIcon(value);
@@ -2200,9 +2252,9 @@ function quickMarkup(className) {
   #quick-assign .qa-settings select{appearance:auto;width:auto;max-width:100%;background:white;border:2px solid #18657b;font-weight:700;cursor:pointer}
   #quick-assign .qa-settings input{accent-color:#08664f;cursor:pointer}
   #quick-assign form summary{display:list-item;list-style:revert;width:fit-content;padding:9px 13px;background:white;border:1px solid #719ba6;border-radius:9px;margin-bottom:8px}
-  #quick-assign [data-topics]{display:flex;flex-wrap:wrap;gap:5px}
-  #quick-assign [data-topics] button{font-size:.82rem;line-height:1.3;min-height:34px;border-radius:20px;padding:5px 11px}
-  #quick-assign [data-topics] button[aria-pressed=true]{background:#104e62;color:white;border-color:#104e62}
+  #quick-assign :is([data-topics],[data-subjects]){display:flex;flex-wrap:wrap;gap:5px}
+  #quick-assign :is([data-topics],[data-subjects]) button{font-size:.82rem;line-height:1.3;min-height:34px;border-radius:20px;padding:5px 11px}
+  #quick-assign :is([data-topics],[data-subjects]) button[aria-pressed=true]{background:#104e62;color:white;border-color:#104e62}
   #quick-assign [data-art-grid]{display:grid;gap:7px;grid-template-columns:repeat(auto-fill,minmax(min(103px,100%),1fr));grid-auto-rows:max-content;align-content:start;max-height:300px;overflow:auto;padding:3px;align-items:stretch}
   #quick-assign [data-art-grid] button{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:68px auto;justify-items:center;align-content:start;gap:4px;padding:6px;font-size:.8rem;overflow-wrap:anywhere;height:auto;min-height:max-content;max-height:none;white-space:normal}
   #quick-assign [data-art-grid] .qa-thumb,#quick-assign [data-tile-cover]{display:grid;place-items:center;width:100%;height:100%;min-width:0;min-height:0;line-height:1}
@@ -2217,6 +2269,22 @@ function quickMarkup(className) {
   #quick-assign [data-tile-cover]{width:49px;min-width:42px;height:43px;padding:1px;overflow:hidden;background:#ebf6fb}
   #quick-assign [data-tile-cover] .qa-bob{height:36px}
   #quick-assign [data-tile-cover] :is(img,svg,b){display:block;width:100%;height:100%;object-fit:contain;font-size:24px!important}
+  #quick-assign [data-art-grid]{grid-template-columns:repeat(auto-fill,minmax(min(116px,100%),1fr));gap:8px;max-height:340px}
+  #quick-assign .qa-option{position:relative;display:grid;min-width:0}
+  #quick-assign [data-art-grid] button[data-pick]{padding:10px 5px 8px;grid-template-rows:76px auto;width:100%;height:100%;min-height:116px;align-content:start;background:white}
+  #quick-assign [data-art-grid] button[data-pick]:hover{background:#fdf5db;border-color:#b17b15}
+  #quick-assign [data-art-grid] button:is([data-star-pic],[data-forget]){display:grid;place-content:center;grid-template:none;position:absolute;top:2px;right:2px;font:22px/1 system-ui;min-height:28px;height:28px;width:28px;border-radius:50%;padding:0;border:none;background:#fff;color:#526d82}
+  #quick-assign [data-art-grid] button[data-forget]{left:2px;color:#92332a}
+  #quick-assign [data-art-grid] button[data-star-pic][aria-pressed=true]{background:#fff0bd;color:#925900}
+  #quick-assign [data-art-grid] button:is([data-star-pic],[data-forget]):hover{background:#ffeaac}
+  #quick-assign [data-art-grid] .qa-thumb .qa-website{height:64px;width:68px;border-radius:12px}
+  #quick-assign [data-art-grid] .qa-website strong,#quick-assign [data-tile-cover] .qa-website strong{display:none}
+  #quick-assign [data-art-grid] .qa-website :is(.qa-illustration,svg){height:52px;width:52px}
+  #quick-assign [data-tile-cover] .qa-illustration{height:34px}
+  #quick-assign [data-art-grid] .qa-thumb .qa-illustration.qa-symbol{height:53px;font-size:32px}
+  #quick-assign [data-tile-cover] .qa-illustration.qa-symbol{font-size:14px;height:26px}
+  #quick-assign [data-picture-note]:empty{display:none}
+  #quick-assign [data-subjects]{border-top:1px solid #aacad2;padding-top:7px}
   #quick-assign .qa-tile{flex-wrap:wrap}
   #quick-assign .qa-tile strong{min-width:86px}
   @media(max-width:860px){#quick-assign [data-picture-panel]{grid-template-columns:minmax(0,1fr)}}
@@ -2239,7 +2307,7 @@ function quickMarkup(className) {
   <div data-picture-panel hidden>
     <div><strong>Student card preview</strong><div data-card-demo inert></div></div>
     <div class="qa-tools">
-      <div class="qa-line"><button type="button" data-change>Change Image</button><button type="button" data-adjust hidden>Adjust Image</button><button type="button" data-clear>Remove Image</button><button type="button" data-auto>Use BOB’s Suggestion</button></div>
+      <div class="qa-line"><button type="button" data-change>Change Image</button><button type="button" data-keep hidden>Save to My Images on this browser</button><button type="button" data-adjust hidden>Adjust Image</button><button type="button" data-clear>Remove Image</button><button type="button" data-auto>Use BOB’s Suggestion</button></div>
       <div data-crop hidden><label>Zoom<input type="range" min="1" max="5" step=".05" value="1"></label><label>Left / right<input type="range" min="0" max="100" value="50"></label><label>Up / down<input type="range" min="0" max="100" value="50"></label></div>
       <div data-art-options hidden>
         <div class="qa-line"><button type="button" data-photo>Upload Image</button><input type="file" data-photo-file hidden accept="image/jpeg,image/png,image/webp">
@@ -2248,7 +2316,7 @@ function quickMarkup(className) {
         <div data-photo-url hidden class="qa-line"><input class="qa-fill" type="url" aria-label="Website or image address" placeholder="Paste an HTTPS image or website link"><button type="button" data-load>Load image</button></div>
         <div data-viewfinder hidden><video autoplay playsinline muted></video><div class="qa-line"><button type="button" data-snap>Use photo</button><button type="button" data-stop>Cancel camera</button></div></div>
         <div class="qa-line"><strong>BOB’s Picture Library</strong><input class="qa-fill" data-pic-search placeholder="Find a picture" aria-label="Find a picture"></div>
-        <div data-topics role="group" aria-label="Picture topics"></div><div data-art-grid></div>
+        <div data-topics role="group" aria-label="Picture topics"></div><div data-subjects role="group" aria-label="Choose subject" hidden></div><small data-picture-note role="status"></small><div data-art-grid></div>
       </div>
       <div class="qa-line" data-edit-controls hidden><button type="button" data-save-cover class="qa-primary">Save Image</button><button type="button" data-cancel-cover>Cancel</button></div>
     </div>
@@ -2312,6 +2380,7 @@ function mountQuick(classId, teacherId) {
     el("[data-adjust]").hidden=true;el("[data-crop]").hidden=true;
   }
   function showPicture(){
+    el("[data-keep]").hidden=!cover.startsWith("data:image/");
     panel.hidden=!(editing||input.value.trim()||cover||!options.hidden||sheet);
     el("[data-edit-controls]").hidden=!editing;
     mainButton.textContent=sheet?"Assign Sheet Now":"Assign Now";
@@ -2350,34 +2419,120 @@ function mountQuick(classId, teacherId) {
     cleanPicture();bitmap=picture;zoom.value=1;horiz.value=vert.value=50;
     options.hidden=true;el("[data-adjust]").hidden=false;status("");crop();
   }
-  let pictureTopic="All";
   const illustrations=qaIllustrations();
-  const topics=el("[data-topics]");
-  topics.innerHTML=[...new Set(["All","Dance Lab BOB","Games & video","Faces","Animated",...illustrations.map(row=>row[2])])].map(label=>`<button type="button" data-topic="${escapeHtml(label)}">${escapeHtml(label)}</button>`).join("");
-  topics.onclick=e=>{
+  const topics=el("[data-topics]"),grid=el("[data-art-grid]"),findArt=el("[data-pic-search]");
+  let pictureTopic="Suggested";
+  const pictureKey="thinkery-pictures-v1:"+teacherId;
+  let savedPictures={stars:[],recent:[],photos:[]};
+  try{
+    const stored=JSON.parse(localStorage.getItem(pictureKey));
+    if(stored&&["stars","recent","photos"].every(k=>Array.isArray(stored[k]))){
+      stored.photos=stored.photos.filter(p=>Array.isArray(p)&&typeof p[0]==="string"&&typeof p[1]==="string"&&p[1].startsWith("data:image/jpeg;base64,")).slice(0,6);
+      savedPictures=stored;
+    }
+  }catch{}
+  function savePictures(){
+    try{localStorage.setItem(pictureKey,JSON.stringify(savedPictures))}
+    catch{status("This browser is out of picture storage. Your activity can still be assigned.",true)}
+  }
+  function rememberPicture(id){
+    if(!id||id==="none")return;
+    if(/^data:image\/(jpeg|png|webp);base64,/.test(id)){
+      let row=savedPictures.photos.find(p=>p[1]===id);
+      if(!row){
+        row=["photo-"+crypto.randomUUID(),id];
+        savedPictures.photos.unshift(row);
+        savedPictures.photos.length=Math.min(6,savedPictures.photos.length);
+      }
+      id=row[0];
+    }else if(!qaIndex.has(id))return;
+    savedPictures.recent=[id,...savedPictures.recent.filter(x=>x!==id)].slice(0,18);
+    savePictures();
+  }
+  const groups=["Suggested","Favorites","Recently Used","Dance Lab BOB","Animated","Websites & Apps","Resource Types","Classroom Routines","Subjects","STEM & Making","Faces & Feelings","My Images","All"];
+  topics.innerHTML=groups.map(label=>`<button type="button" data-topic="${escapeHtml(label)}">${escapeHtml(label)}</button>`).join("");
+  const subjects=["Reading & Writing","Math","Science","Social Studies","Art, Music & PE"];
+  const subjectRow=el("[data-subjects]");
+  subjectRow.innerHTML=subjects.map(label=>`<button type="button" data-topic="${escapeHtml(label)}">${escapeHtml(label)}</button>`).join("");
+  topics.onclick=subjectRow.onclick=e=>{
     const button=e.target.closest("[data-topic]");
     if(!button)return;
     pictureTopic=button.dataset.topic;
-    el("[data-pic-search]").value="";
+    findArt.value="";
     paintGallery();
   };
-  function paintGallery(){
-    const term=el("[data-pic-search]").value.trim().toLowerCase();
-    for(const button of topics.children)button.setAttribute("aria-pressed",String(button.dataset.topic===pictureTopic));
-    const grid=el("[data-art-grid]");
-    grid.innerHTML=illustrations.filter(([id,label,topic,keys])=>
-      (pictureTopic==="All"||topic===pictureTopic)&&[id,label,topic,keys].join(" ").toLowerCase().includes(term)).map(([id,label])=>
-      `<button type="button" data-pick="${escapeHtml(id)}"><div class="qa-thumb">${qaArt(id)}</div><span>${escapeHtml(label)}</span></button>`).join("")||"No pictures found. Try a different word.";
-    grid.scrollTop=0;
+  function paintGallery(keep=false){
+    const term=qaNormalize(findArt.value);
+    const subject=subjects.includes(pictureTopic);
+    subjectRow.hidden=!(subject||pictureTopic==="Subjects");
+    for(const button of [...topics.children,...subjectRow.children])button.setAttribute("aria-pressed",String(button.dataset.topic===pictureTopic||subject&&button.dataset.topic==="Subjects"));
+    const photos=savedPictures.photos.map(([key,url],i)=>[key,"Image "+(i+1),"My Images","upload",null,url]);
+    const rows=[...illustrations,...photos];
+    const lookup=ids=>ids.map(id=>rows.find(r=>r[0]===id)).filter(Boolean);
+    let choices=rows;
+    let note="";
+    if(term)choices=rows.filter(([id,label,topic,keys])=>{
+      const words=qaNormalize([label,topic,keys].join(" "));
+      return term.split(" ").every(token=>words.includes(token));
+    });
+    else if(pictureTopic==="Suggested"){
+      const title=editing?.title||form.elements.label.value.trim()||input.value;
+      const url=editing?editing.resources?.find(r=>!cardPicture(r))?.url:input.value;
+      const best=qaSuggestion(title,url);
+      const related=qaIndex.get(best)?.[2];
+      const matching=related?rows.filter(r=>r[2]===related).slice(0,4).map(r=>r[0]):[];
+      choices=lookup([...new Set([best,...matching,"ill-0","ill-5","ill-10","ill-30","ill-143","bob-book","bob-science","ill-155","ill-16","ill-22","ill-43","ill-37"])].slice(0,12));
+    }else if(pictureTopic==="Favorites"){choices=lookup(savedPictures.stars);note="Select a star to keep a favorite on this browser."}
+    else if(pictureTopic==="Recently Used"){choices=lookup(savedPictures.recent);note="Pictures you choose on this browser appear here."}
+    else if(pictureTopic==="My Images"){
+      choices=photos;
+      note="Up to six card pictures saved on this browser. Remove a copy here without changing assignments.";
+    }else if(pictureTopic==="Subjects")choices=rows.filter(r=>subjects.includes(r[2]));
+    else if(pictureTopic!=="All")choices=rows.filter(r=>r[2]===pictureTopic||(pictureTopic==="Websites & Apps"&&r[2]==="THINKamigBOB"));
+    el("[data-picture-note]").textContent=(choices.length&&pictureTopic!=="My Images")?"":note||"No pictures found. Try another word.";
+    grid.innerHTML=choices.map(([id,label,topic,keys,n,url])=>{
+      const starred=savedPictures.stars.includes(id);
+      const safe=escapeHtml(id),name=escapeHtml(label);
+      return `<div class="qa-option"><button type="button" data-pick="${safe}" aria-label="${name}"><div class="qa-thumb">${qaArt(url||id)}</div><span>${name}</span></button><button type="button" data-star-pic="${safe}" aria-pressed="${starred}" aria-label="Favorite ${name}" title="Favorite ${name}">${starred?"★":"☆"}</button>${url?`<button type="button" data-forget="${safe}" aria-label="Forget ${name} on this browser">×</button>`:""}</div>`;
+    }).join("");
+    if(!keep)grid.scrollTop=0;
   }
   function choose(){
     options.hidden=!options.hidden;
     if(options.hidden)endCamera();else paintGallery();
     showPicture();
   }
-  el("[data-pic-search]").oninput=()=>{pictureTopic="All";paintGallery()};
+  findArt.oninput=()=>{pictureTopic=findArt.value?"All":"Suggested";paintGallery()};
+  form.addEventListener("input",()=>{if(!options.hidden&&pictureTopic==="Suggested")paintGallery()});
   el("[data-add-cover]").onclick=el("[data-change]").onclick=choose;
-  el("[data-art-grid]").onclick=e=>{const b=e.target.closest("[data-pick]");if(b)usePicture(b.dataset.pick)};
+  grid.onclick=e=>{
+    const button=e.target.closest("button");
+    if(!button)return;
+    const {pick,starPic,forget}=button.dataset;
+    if(pick){
+      const img=savedPictures.photos.find(p=>p[0]===pick);
+      if(img){
+        const token=++request;
+        fetch(img[1]).then(r=>r.blob()).then(blob=>loadPicture(blob,token)).catch(report);
+      }else {rememberPicture(pick);usePicture(pick)}
+      return;
+    }
+    if(forget){
+      savedPictures.photos=savedPictures.photos.filter(p=>p[0]!==forget);
+      savedPictures.recent=savedPictures.recent.filter(key=>key!==forget);
+      savedPictures.stars=savedPictures.stars.filter(key=>key!==forget);
+    }else if(starPic){
+      const pos=savedPictures.stars.indexOf(starPic);
+      if(pos<0)savedPictures.stars.unshift(starPic);else savedPictures.stars.splice(pos,1);
+    }
+    savePictures();paintGallery(true);
+    if(starPic)[...grid.querySelectorAll("[data-star-pic]")].find(b=>b.dataset.starPic===starPic)?.focus({preventScroll:true});
+  };
+  el("[data-keep]").onclick=()=>{
+    if(!cover.startsWith("data:image/"))return;
+    rememberPicture(cover);
+    pictureTopic="My Images";findArt.value="";options.hidden=false;paintGallery();
+  };
   el("[data-adjust]").onclick=()=>{const box=el("[data-crop]");box.hidden=!box.hidden};
   el("[data-auto]").onclick=()=>usePicture("");
   el("[data-clear]").onclick=()=>usePicture("none");
@@ -2437,13 +2592,13 @@ function mountQuick(classId, teacherId) {
   life.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:["data-dashboard-area","hidden"]});
   window.addEventListener("pagehide",endCamera);
   function resetPicture(){
-    pictureTopic="All";el("[data-pic-search]").value="";cleanPicture();cover="";editing=null;sheet=null;sheetBox.hidden=true;options.hidden=true;
+    pictureTopic="Suggested";el("[data-pic-search]").value="";cleanPicture();cover="";editing=null;sheet=null;sheetBox.hidden=true;options.hidden=true;
     form.hidden=false;el("[data-upload]").hidden=false;duration.hidden=false;el("[data-sheet-time]").hidden=true;
     el("[data-photo-url]").hidden=true;photoURL.value="";showPicture();
   }
   function editPicture(card){
     if(sheet||(!editing&&cover)){status("Finish or clear your new picture before editing another card.",true);return}
-    cleanPicture();editing=card;pictureTopic="All";el("[data-pic-search]").value="";cover=coverValue(card.resources);form.hidden=true;el("[data-upload]").hidden=true;
+    cleanPicture();editing=card;pictureTopic="Suggested";el("[data-pic-search]").value="";cover=coverValue(card.resources);form.hidden=true;el("[data-upload]").hidden=true;
     options.hidden=false;paintGallery();showPicture();panel.scrollIntoView({block:"nearest"});
     if(cover.startsWith("data:image/")||cover.startsWith("/api/classrooms/v1/evidence-media?")){
       const token=++request;
@@ -2527,7 +2682,7 @@ function mountQuick(classId, teacherId) {
       if(!c.board&&quickEnd(c.id)!==null){
         const icon=button("",()=>editPicture(c),"Change image for");
         icon.dataset.tileCover="";icon.title="Change Image";
-        const art=coverValue(c.resources)||STUDENT_WORKSHOP_TOOLS.find(t=>c.resources[0]?.url===t.url)?.theme||qaSuggestion(c.title)||(c.resources.length?"web":"hands");
+        const art=coverValue(c.resources)||STUDENT_WORKSHOP_TOOLS.find(t=>c.resources[0]?.url===t.url)?.theme||qaSuggestion(c.title,c.resources[0]?.url)||(c.resources.length?"web":"hands");
         icon.innerHTML=qaArt(art)||"＋";tile.prepend(icon);
       }
       const favorite=button(star?"★":"☆",()=>{
@@ -2726,8 +2881,16 @@ function workshopUrl(value) {
   catch { return ""; }
 }
 function workshopStyles(){
-  return `<style>
+  return `<link rel="stylesheet" href="./styles/thinkery-pictures.css?v=1"><style>
   .qa-bob{display:block;aspect-ratio:1;height:106px;width:auto;max-width:100%;border-radius:12%;background:white url("data:image/webp;base64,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") no-repeat;background-size:200% 200%}
+  .qa-illustration{display:block;aspect-ratio:1;height:100px;max-width:100%;border-radius:12%;background-color:white;background-size:500% 500%;background-repeat:no-repeat}
+  .qa-website{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;height:100%;background:var(--site-color)}
+  .qa-website .qa-illustration{height:66px;border:3px solid white}
+  .qa-website strong{font:800 15px/1.2 system-ui;color:white!important}
+  .qa-website svg{height:60px;background:white;border:3px solid white;border-radius:12px}
+  .iw-art:has(.qa-illustration):not(:has(.qa-website)){background:radial-gradient(ellipse at center,#fff 37%,#ecf8fb 75%,#d6eaf4)!important}
+  .iw-art:has(.qa-website) span,.iw-art:has(.qa-illustration) span{bottom:auto;top:6px;left:5px;font-size:.63rem;padding:3px 6px;max-width:23%;overflow-wrap:anywhere}
+  .iw-art .qa-illustration.qa-symbol{height:86px;font-size:49px}
   .qa-symbol{display:inline-block;font:normal 66px/1.15 system-ui}
   @media(prefers-reduced-motion:no-preference){
     .qa-symbol{animation:var(--qa-motion,none) 2.6s ease-in-out infinite}
@@ -2839,7 +3002,7 @@ function workshopCard(card, tool=null, choice=false, preview=false) {
   const first=resources[0];
   const app=tool||STUDENT_WORKSHOP_TOOLS.find(t=>first?.url&&workshopUrl(t.url)===workshopUrl(first.url));
   const art=cover==="rocket"?"rocket":cover==="marble"?"web":app?.theme||(!first?"hands":/pixilart|space|rocket/i.test(card.title+" "+first.url)?"rocket":"web");
-  const suggested=!choice&&!app&&art!=="rocket"?qaSuggestion(card.title):"";
+  const suggested=!choice&&!app&&!cover?qaSuggestion(card.title,first?.url):"";
   const image=cover?qaArt(cover):suggested?qaArt(suggested):app?`<img alt="" src="./assets/images/workshop-launcher/${app.artwork||app.theme+"-art"}.webp">`:workshopIcon(art,card.title);
   const type=quickSheetId(card)?"Activity Sheet":app?"Bob app":!first?"Hands-on":/docs\.google\.com\/presentation/.test(first.url)?"Slides":first.mediaType==="pdf"?"PDF":"Website";
   const title=escapeHtml(card.title);
@@ -5586,2655 +5749,9 @@ function teacherDashboardView(state) {
             <select id="voice-meter-target" data-voice-meter-target>
               ${VOICE_METER_LEVELS.map((level) => `<option value="${level.key}"${selectedVoiceLevel.key === level.key ? " selected" : ""}>${level.icon} ${level.label}</option>`).join("")}
             </select>
-            <label class="platform-voice-sensitivity" for="voice-meter-sensitivity">Microphone sensitivity <output data-voice-sensitivity-value>${selectedVoiceSensitivity}%</output><input id="voice-meter-sensitivity" type="range" min="50" max="150" step="5" value="${selectedVoiceSensitivity}" data-voice-sensitivity><span><small>Less reactive</small><small>More reactive</small></span></label>
-            <div class="platform-voice-meter" data-voice-meter data-meter-state="green" style="--voice-meter-level: 0%">
-              <div class="platform-voice-meter-scale" aria-hidden="true"><span>Ready</span><span>Close</span><span>Too loud</span></div>
-              <div class="platform-voice-meter-track"><span class="platform-voice-meter-fill"></span></div>
-              <p><strong data-voice-meter-output>0</strong><span aria-hidden="true"> / 100</span></p>
-            </div>
-            <div class="platform-voice-meter-actions">
-              <button type="button" data-action="voice-meter-start">Start Voice Meter</button>
-              <button type="button" data-action="voice-meter-stop" disabled>Stop Voice Meter</button>
-              <button type="button" data-action="open-voice-meter-display">Open Large Class Voice Meter</button>
-            </div>
-            <p data-voice-meter-status role="status">Choose the expected level, then start the meter.</p>
-            <p class="platform-voice-meter-privacy">Audio is analyzed live in this browser and is never recorded or saved.</p>
-            <button class="platform-return-current-plan" type="button" data-action="return-to-current-class-plan">Return to Today’s Class Plan</button>
-          </section>
-          <div data-message-board-home hidden>
-          <section id="teacher-message-board" class="platform-command-card platform-command-card-memo">
-            <p class="platform-command-label">Class communication</p>
-            <h3>Teacher Memo</h3>
-            <form class="platform-teacher-memo-form" data-form="teacher-memo" novalidate>
-              <label for="teacher-memo-editor">Class-wide message or agenda</label>
-              <div class="platform-teacher-memo-toolbar" role="toolbar" aria-label="Format selected memo text">
-                <select data-memo-format="color" aria-label="Selected text color">${TEACHER_MEMO_COLORS.map((value) => `<option value="${value}"${memoState.color === value ? " selected" : ""}>${value.replaceAll("-", " ")}</option>`).join("")}</select>
-                <select data-memo-format="size" aria-label="Selected text size">${TEACHER_MEMO_SIZES.map((value) => `<option value="${value}"${memoState.size === value ? " selected" : ""}>${value.replaceAll("-", " ")}</option>`).join("")}</select>
-                <select data-memo-format="style" aria-label="Selected text style">${TEACHER_MEMO_STYLES.map((value) => `<option value="${value}"${memoState.style === value ? " selected" : ""}>${value.replaceAll("-", " + ")}</option>`).join("")}</select>
-                <button type="button" data-action="apply-memo-format">Apply to Selected Text</button>
-              </div>
-              <div id="teacher-memo-editor" class="platform-teacher-memo-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-describedby="teacher-memo-guidance teacher-memo-count" data-teacher-memo-editor>${memoSegmentsMarkup(memoState)}</div>
-              <textarea name="memo" data-teacher-memo hidden>${memoText}</textarea>
-              <div class="platform-teacher-memo-meta">
-                <small id="teacher-memo-guidance">Plain text for the whole class.</small>
-                <small id="teacher-memo-count"><span data-teacher-memo-count>${memoState.text.length}</span>/${TEACHER_MEMO_MAX_CHARACTERS}</small>
-              </div>
-              <label>Optional image<input type="file" accept="image/*" data-memo-image-file></label>
-              <input type="hidden" name="memoImage" value="${escapeHtml(memoState.image)}">
-              <div class="platform-teacher-memo-actions">
-                <button type="submit">Save Memo</button>
-                <button type="button" data-action="clear-teacher-memo"${memoState.text ? "" : " disabled"}>Clear Memo</button>
-              </div>
-              <p class="platform-error platform-teacher-memo-error" data-teacher-memo-error role="alert" hidden></p>
-              <p class="platform-teacher-memo-status" data-teacher-memo-status data-state="${memoState.text ? "saved" : "empty"}" role="status" aria-live="polite">${memoState.text ? "Saved for refresh and Student Display." : "No memo saved yet."}</p>
-            </form>
-            <div class="platform-teacher-memo-saved">
-              <p class="platform-command-label">Current class message</p>
-              <p data-teacher-memo-saved>${memoState.text ? memoSegmentsMarkup(memoState) : "No class message saved."}</p>
-              ${memoState.image ? `<img class="platform-memo-image-preview" src="${escapeHtml(memoState.image)}" alt="Teacher-added memo visual">` : ""}
-            </div>
-            <div class="platform-message-library" aria-labelledby="message-library-title">
-              <h4 id="message-library-title">Saved Message Library</h4>
-              <label>Message title<input type="text" maxlength="60" data-message-library-title placeholder="Example: Monday warm-up"></label>
-              <button type="button" data-action="save-message-to-library"${hasMemo ? "" : " disabled"}>Save Current Message for Later</button>
-              <p data-message-library-status role="status" aria-live="polite">${savedMessages.length} of 20 messages saved in this browser.</p>
-              <div class="platform-message-library-list">${savedMessages.length ? savedMessages.map((message) => `<article><strong>${escapeHtml(message.title)}</strong><p>${escapeHtml(message.text)}</p><div><button type="button" data-action="use-saved-message" data-message-id="${message.id}">Use Today</button><button type="button" data-action="delete-saved-message" data-message-id="${message.id}">Delete</button></div></article>`).join("") : "<p>No saved messages yet.</p>"}</div>
-            </div>
-            <button class="platform-return-current-plan" type="button" data-action="return-to-current-class-plan">Return to Today’s Class Plan</button>
-          </section>
-          </div>
-          <section id="teacher-evidence-tools" class="platform-optional-dashboard-section platform-visual-zone platform-zone-review" data-optional-dashboard-section hidden>
-          <div class="platform-workspace-heading">
-            <p class="platform-command-label">Student work</p>
-            <h2>Launch and review evidence</h2>
-            <p>Start an evidence activity, then review protected visual submissions.</p>
-            <button type="button" data-action="close-optional-dashboard-section">Close Evidence Tools</button>
-            <button class="platform-return-current-plan" type="button" data-action="return-to-current-class-plan">Return to Today’s Class Plan</button>
-          </div>
-          <section id="teacher-evidence-launch" class="platform-command-card platform-evidence-launch-card" aria-labelledby="evidence-launch-title">
-            <p class="platform-command-label">Evidence 2.0 pilot foundation</p>
-            <h3 id="evidence-launch-title">Launch Evidence to Students</h3>
-            <p>Publish <strong>${escapeHtml(currentEvidenceActivity())}</strong> to the local fictional pilot. The runtime key authorizes this launch but is never saved by the browser.</p>
-            <label for="evidence-teacher-runtime-key">Local pilot teacher key</label>
-            <input id="evidence-teacher-runtime-key" type="password" autocomplete="off" data-evidence-teacher-key placeholder="Paste the memory-only key">
-            <button type="button" data-action="evidence-teacher-launch">Launch Fictional Evidence Pilot</button>
-            <p data-evidence-launch-status role="status" aria-live="polite">Start the local evidence pilot service, then launch. No real student accounts are connected.</p>
-            <h4>Live Evidence Inbox</h4>
-    <p>Refresh to retrieve protected fictional visual evidence from the configured teacher-owned Drive folder.</p>
-            ${teacherLiveEvidenceMarkup()}
-          </section>
-          <section class="platform-command-card platform-teacher-evidence-card" aria-labelledby="teacher-evidence-review-title">
-            ${teacherEvidenceReviewMarkup()}
-          </section>
-          </section>
-            </div>
-          </details>
-        </div>
-      </section>
-    </div>
-    <section id="platform-student-timer-display" class="platform-student-timer-display ${studentDisplayClass}" role="dialog" aria-modal="true" aria-labelledby="${showStudentTimer ? "student-timer-title" : "student-message-title"}" tabindex="-1" hidden>
-      <p class="platform-student-display-brand">THINKamigBOB</p>
-      <div class="platform-student-engineering-time" data-student-engineering-time${showStudentTimer ? "" : " hidden"}>
-        <h2 id="student-timer-title" data-timer-phase-name>${escapeHtml(timerVisualState.phase?.name ?? "Today's Engineering Time")}</h2>
-        <div class="platform-student-round-timer" data-timer-ring data-active-phases="${timerVisualState.phase ? "true" : "false"}" style="${timerRingStyle(timerVisualState)}">
-          <output data-timer-remaining data-timer-phase-color="${timerVisualState.phase?.color ?? "default"}">${formatLessonTime(timerState.remainingSeconds)}</output>
-        </div>
-        <p class="platform-timer-warning" data-timer-warning role="status" aria-live="polite"${timerVisualState.fiveMinuteWarning ? "" : " hidden"}>Five minutes until cleanup or the ending activity.</p>
-      </div>
-      <aside class="platform-student-voice-meter" data-student-voice-meter data-voice-meter data-meter-state="green" style="--voice-meter-level: 0%" aria-label="Classroom voice level" hidden>
-        <p>${selectedVoiceLevel.icon} ${escapeHtml(selectedVoiceLevel.label)}</p>
-        <div class="platform-voice-meter-track"><span class="platform-voice-meter-fill"></span></div>
-        <output data-voice-meter-output>0</output>
-      </aside>
-      <div class="platform-student-display-image-slot" data-student-image-slot hidden></div>
-      <div class="platform-student-memo" data-student-memo data-memo-color="${memoState.color}" data-memo-size="${memoState.size}" data-memo-style="${memoState.style}"${showStudentMemo ? "" : " hidden"}>
-        <h3 id="student-message-title">Class Message</h3>
-        <p data-student-memo-text>${memoSegmentsMarkup(memoState)}</p>
-        ${memoState.image ? `<img class="platform-student-memo-image" src="${escapeHtml(memoState.image)}" alt="Teacher-added class message visual">` : ""}
-      </div>
-      <div class="platform-student-mission" data-student-mission${showStudentMission ? "" : " hidden"}>
-        <h3 id="student-mission-title">Today's Mission</h3>
-        <img class="platform-automatic-mission-visual" src="${escapeHtml(missionVisual.src)}" alt="${escapeHtml(missionVisual.alt)}">
-        <h4 data-student-mission-title>${escapeHtml(missionState.title)}</h4>
-        <p data-student-mission-focus${missionState.focus === missionState.title ? " hidden" : ""}>${escapeHtml(missionState.focus)}</p>
-        <p data-student-mission-builder>Builder: ${builderAvailable ? "Available today" : "Not part of today's mission"}</p>
-        <p data-student-mission-workshop>Workshop: ${workshopAvailable ? "Available today" : "Not part of today's mission"}</p>
-        <p class="platform-missions-first-reminder">${MISSIONS_FIRST_REMINDER}</p>
-      </div>
-      <aside class="platform-smartboard-tool platform-amig-anchor-chart" data-smartboard-tool="amig" hidden style="left: 8%; top: 7%; width: min(58rem, 80vw);">
-        <header data-smartboard-drag-handle><strong>AMIG — How We Learn in STEM</strong><button type="button" data-action="close-smartboard-tool" aria-label="Close AMIG Anchor Chart">×</button></header>
-        <div class="platform-amig-anchor-intro"><b>AMIG</b><span>Ask <i aria-hidden="true">•</i> Make <i aria-hidden="true">•</i> Improve <i aria-hidden="true">•</i> Grow</span></div>
-        <div class="platform-amig-cycle" aria-label="AMIG learning cycle moves clockwise from Ask to Make to Improve to Grow">
-          <span class="platform-amig-cycle-ring" aria-hidden="true"></span>
-          <p class="platform-amig-cycle-center"><strong>STEM</strong><span>Learning Cycle</span></p>
-          <ol class="platform-amig-anchor-steps">
-            <li data-amig-step="ask"><b>A</b><div><h3>Ask</h3><p>Notice and wonder.</p></div></li>
-            <li data-amig-step="make"><b>M</b><div><h3>Make</h3><p>Build and try.</p></div></li>
-            <li data-amig-step="improve"><b>I</b><div><h3>Improve</h3><p>Test and make it better.</p></div></li>
-            <li data-amig-step="grow"><b>G</b><div><h3>Grow</h3><p>Share and try again.</p></div></li>
-          </ol>
-        </div>
-        <p class="platform-amig-anchor-reminder">Every try helps your ideas grow.</p>
-        ${smartboardToolSwitcherMarkup()}<span class="platform-smartboard-resize-handle" data-smartboard-resize-handle aria-label="Resize AMIG Anchor Chart"></span>
-      </aside>
-      <aside class="platform-smartboard-tool" data-smartboard-tool="timer" data-timer-view="${presentationTimerViewMode()}" hidden style="left: 3%; top: 12%;"><header data-smartboard-drag-handle><strong>Timer</strong><button type="button" data-action="close-smartboard-tool" aria-label="Close Timer tool">×</button></header><div class="platform-timer-view-choice" role="group" aria-label="Timer face for today"><button type="button" data-action="timer-view-mode" data-timer-view-mode="regular" aria-pressed="${presentationTimerViewMode() === "regular"}">Solid Color</button><button type="button" data-action="timer-view-mode" data-timer-view-mode="pomodoro" aria-pressed="${presentationTimerViewMode() === "pomodoro"}">Pomodoro Wheel</button></div><small data-timer-view-status>${presentationTimerViewMode() === "pomodoro" ? "Showing today’s Pomodoro wheel." : "Showing today’s solid-color timer."}</small><div class="platform-floating-timer-face"><output class="platform-smartboard-timer" data-timer-remaining>${formatLessonTime(timerState.remainingSeconds)}</output></div><div class="platform-floating-timer-controls"><button type="button" data-action="timer-subtract-minute">− 1 min</button><button type="button" data-action="timer-add-minute">+ 1 min</button><button type="button" data-action="timer-pause">Pause</button><button type="button" data-action="timer-end">Stop</button><button type="button" data-action="timer-start-or-resume">Start</button><button type="button" data-action="timer-reset">Reset</button></div>${smartboardToolSwitcherMarkup()}<span class="platform-smartboard-resize-handle" data-smartboard-resize-handle aria-label="Resize Timer window"></span></aside>
-      <aside class="platform-smartboard-tool platform-activity-side-timer" data-smartboard-tool="activity-timer" hidden style="right: 4%; top: 14%;"><header data-smartboard-drag-handle><strong>Activity Side Timer</strong><button type="button" data-action="close-smartboard-tool" aria-label="Close Activity Side Timer">×</button></header><p class="platform-activity-side-timer-note">Independent timer — the class timer keeps running.</p><output data-activity-side-timer-output>${formatLessonTime(currentActivitySideTimer().remainingSeconds)}</output><p data-activity-side-timer-status>Ready for a class activity</p><div class="platform-activity-side-timer-presets"><button type="button" data-action="activity-side-timer-set" data-activity-minutes="1">1 min</button><button type="button" data-action="activity-side-timer-set" data-activity-minutes="3">3 min</button><button type="button" data-action="activity-side-timer-set" data-activity-minutes="5">5 min</button><button type="button" data-action="activity-side-timer-set" data-activity-minutes="10">10 min</button></div><label>Custom minutes<input type="number" min="1" max="60" value="5" data-activity-side-timer-minutes></label><button type="button" data-action="activity-side-timer-set">Set Custom Time</button><div class="platform-activity-side-timer-controls"><button type="button" data-action="activity-side-timer-start">Start</button><button type="button" data-action="activity-side-timer-pause" disabled>Pause</button><button type="button" data-action="activity-side-timer-reset">Reset</button></div>${smartboardToolSwitcherMarkup()}<span class="platform-smartboard-resize-handle" data-smartboard-resize-handle aria-label="Resize Activity Side Timer"></span></aside>
-      <aside class="platform-smartboard-tool" data-smartboard-tool="message" hidden style="right: 3%; top: 12%;"><header data-smartboard-drag-handle><strong>Quick Message</strong><button type="button" data-action="close-smartboard-tool" aria-label="Close Message tool">×</button></header><div class="platform-smartboard-message" data-student-memo-text>${memoState.text ? memoSegmentsMarkup(memoState) : "No message is ready yet."}</div>${smartboardToolSwitcherMarkup()}<span class="platform-smartboard-resize-handle" data-smartboard-resize-handle aria-label="Resize Message window"></span></aside>
-      <aside class="platform-smartboard-tool" data-smartboard-tool="stopwatch" hidden style="left: 35%; top: 18%;"><header data-smartboard-drag-handle><strong>Stopwatch</strong><button type="button" data-action="close-smartboard-tool" aria-label="Close Stopwatch tool">×</button></header><output class="platform-smartboard-timer" data-stopwatch-output>${formatLessonTime(stopwatchSeconds)}</output><div><button type="button" data-action="stopwatch-start">Start</button><button type="button" data-action="stopwatch-pause">Pause</button><button type="button" data-action="stopwatch-reset">Reset</button></div>${smartboardToolSwitcherMarkup()}<span class="platform-smartboard-resize-handle" data-smartboard-resize-handle aria-label="Resize Stopwatch window"></span></aside>
-      <aside class="platform-smartboard-tool platform-smartboard-voice-tool" data-smartboard-tool="voice" hidden style="right: 16%; top: 18%;"><header data-smartboard-drag-handle><strong>Voice Meter</strong><button type="button" data-action="close-smartboard-tool" aria-label="Close Voice Meter tool">×</button></header><label class="platform-smartboard-voice-choice">Choose the voice level<select data-voice-meter-target aria-label="Expected voice level on the classroom Voice Meter">${VOICE_METER_LEVELS.map((level) => `<option value="${level.key}"${selectedVoiceLevel.key === level.key ? " selected" : ""}>${level.icon} ${level.label}</option>`).join("")}</select></label><p data-large-voice-level-label>${selectedVoiceLevel.icon} ${escapeHtml(selectedVoiceLevel.label)}</p><div class="platform-voice-meter" data-voice-meter data-meter-state="green" style="--voice-meter-level: 0%"><div class="platform-voice-meter-track"><span class="platform-voice-meter-fill"></span></div><output data-voice-meter-output>0</output></div><div><button type="button" data-action="voice-meter-start">Start</button><button type="button" data-action="voice-meter-stop" disabled>Pause</button><button type="button" data-action="open-voice-meter-display">Full Screen</button></div>${smartboardToolSwitcherMarkup()}<span class="platform-smartboard-resize-handle" data-smartboard-resize-handle aria-label="Resize Voice Meter window"></span></aside>
-      ${namePickerMarkup(classRoster)}
-      <aside class="platform-smartboard-tool platform-floating-whiteboard" data-smartboard-tool="whiteboard" hidden style="left: 8%; top: 8%; width: min(46rem, 82vw); height: min(34rem, 72vh);"><header data-smartboard-drag-handle><strong>Whiteboard</strong><button type="button" data-action="close-smartboard-tool" aria-label="Close Whiteboard window">×</button></header><div class="platform-floating-whiteboard-board">${floatingWhiteboard ? `<img src="${escapeHtml(floatingWhiteboard.displayImage || floatingWhiteboard.image)}" alt="Latest whiteboard: ${escapeHtml(floatingWhiteboard.title)}">` : `<p>Your whiteboard will appear here. Open the full board to draw.</p>`}</div><div class="platform-floating-whiteboard-functions"><button type="button" data-action="open-whiteboard">Open Full Whiteboard and Tools</button></div>${smartboardToolSwitcherMarkup()}<span class="platform-smartboard-resize-handle" data-smartboard-resize-handle aria-label="Resize Whiteboard window"></span></aside>
-      <details class="platform-smartboard-tool-tray" aria-label="Smartboard presentation tools"><summary>Tools</summary><div class="platform-smartboard-tool-options"><button type="button" data-action="toggle-smartboard-tool" data-smartboard-tool-name="amig">AMIG Chart</button><button type="button" data-action="toggle-smartboard-tool" data-smartboard-tool-name="timer">Class Timer</button><button type="button" data-action="toggle-smartboard-tool" data-smartboard-tool-name="activity-timer">Activity Side Timer</button><button type="button" data-action="toggle-smartboard-tool" data-smartboard-tool-name="stopwatch">Stopwatch</button><button type="button" data-action="toggle-smartboard-tool" data-smartboard-tool-name="message">Message</button><button type="button" data-action="toggle-smartboard-tool" data-smartboard-tool-name="voice">Voice Meter</button><button type="button" data-action="toggle-smartboard-tool" data-smartboard-tool-name="names">Name Picker</button><button type="button" data-action="toggle-smartboard-tool" data-smartboard-tool-name="whiteboard">Whiteboard</button><button type="button" class="platform-smartboard-reset-tools" data-action="reset-smartboard-tools">Reset Positions</button></div></details>
-    </section>
-    <aside class="platform-floating-voice-bob" data-voice-bob data-meter-state="green" data-corner="${classroomBobCorners()[floatingBobCornerIndex % classroomBobCorners().length]}" data-idle-set="${floatingBobIdleSet}" role="img" aria-label="Bob is calm and happy."${classroomBobVisibleOn(standaloneClassroomDisplayRequested() ? "classroom" : "teacher") ? "" : " hidden"}><span data-voice-bob-message>Bob is calm and happy.</span></aside>
-    <section id="platform-large-voice-meter-display" class="platform-large-voice-meter-display" data-voice-display-mode="${readVoiceMeterDisplayMode()}" role="dialog" aria-modal="true" aria-labelledby="large-voice-meter-title" tabindex="-1" hidden>
-      <p class="platform-student-display-brand">THINKamigBOB</p>
-      <h2 id="large-voice-meter-title">Classroom Voice Meter</h2>
-      <p class="platform-large-voice-target" data-large-voice-level-label>${selectedVoiceLevel.icon} ${escapeHtml(selectedVoiceLevel.label)}</p>
-      <p class="platform-large-voice-prediction" data-voice-prediction>🤫 Independent work pattern</p>
-      <label class="platform-large-voice-selector">Meter view<select data-voice-meter-display-mode><option value="basic"${readVoiceMeterDisplayMode() === "basic" ? " selected" : ""}>Basic volume</option><option value="prediction"${readVoiceMeterDisplayMode() === "prediction" ? " selected" : ""}>Predicted learning type + threshold</option></select></label>
-      <label class="platform-large-voice-selector">Change expected voice level
-        <select data-voice-meter-target aria-label="Expected voice level on large display">
-          ${VOICE_METER_LEVELS.map((level) => `<option value="${level.key}"${selectedVoiceLevel.key === level.key ? " selected" : ""}>${level.icon} ${level.label}</option>`).join("")}
-        </select>
-      </label>
-      <label class="platform-large-voice-selector platform-voice-sensitivity">Microphone sensitivity <output data-voice-sensitivity-value>${selectedVoiceSensitivity}%</output><input type="range" min="50" max="150" step="5" value="${selectedVoiceSensitivity}" data-voice-sensitivity><span><small>Less reactive</small><small>More reactive</small></span></label>
-      <div class="platform-large-voice-meter" data-voice-meter data-meter-state="green" style="--voice-meter-level: 0%; --voice-threshold: ${selectedVoiceActivity.target}%">
-        <div class="platform-large-voice-bob-panel"><div class="platform-large-voice-bob" data-voice-bob data-meter-state="green" role="img" aria-label="Bob is calm and happy."></div><strong data-voice-bob-message>Bob is calm and happy.</strong></div>
-        <div class="platform-large-voice-reading"><div class="platform-large-voice-scale" aria-hidden="true"><span>Ready</span><span>Getting loud</span><span>Too loud</span></div><div class="platform-voice-meter-track"><span class="platform-voice-meter-fill"></span><i class="platform-voice-threshold-marker" title="Expected threshold"></i></div><output data-voice-meter-output aria-label="Current classroom voice level">0</output></div>
-      </div>
-      <div class="platform-large-voice-controls" aria-label="Large Voice Meter controls">
-        <button type="button" data-action="voice-meter-start">Start Voice Meter</button>
-        <button type="button" data-action="voice-meter-stop" data-meter-stop-message="Voice Meter paused. Press Start Voice Meter to resume." disabled>Pause Voice Meter</button>
-        <button type="button" data-action="close-voice-meter-display">Close Class Voice Meter</button>
-      </div>
-    </section>
-    ${classroomWhiteboardMarkup({ classRecord, className, teacherClasses: teacherClassOptions(state.teacherId), savedWhiteboards })}
-  `, {
-    title: "Today",
-    signedIn: true,
-    teacherContext: { teacherName, className, periodLabel },
-  });
-}
-
-function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = [], savedWhiteboards = [], student = false } = {}) {
-  return `
-    <section id="platform-classroom-whiteboard" class="platform-classroom-whiteboard" data-page-dock="left"${student ? " data-student-whiteboard" : ""} role="dialog" aria-modal="true" aria-labelledby="classroom-whiteboard-title" tabindex="-1" hidden>
-      <header class="platform-whiteboard-header">
-        <h2 id="classroom-whiteboard-title"><span class="platform-whiteboard-title-mark" aria-hidden="true">BOB</span>Whiteboard</h2>
-        <div class="platform-whiteboard-header-actions"><button type="button" data-action="whiteboard-toggle-controls" aria-expanded="true">Hide Menus</button><button type="button" data-action="close-whiteboard">Close Whiteboard</button></div>
-      </header>
-      <button class="platform-whiteboard-exit-presentation" type="button" data-action="whiteboard-exit-presentation" hidden>Exit Presentation</button>
-      ${student ? "" : '<section class="platform-whiteboard-review-overlay" data-whiteboard-review hidden aria-label="Whiteboard class work"></section>'}
-      <label class="platform-whiteboard-page-dock-control">Pages<select data-whiteboard-page-dock aria-label="Page thumbnails position"><option value="left">Show left</option><option value="right">Show right</option><option value="hidden">Hide</option></select></label>
-      <nav class="platform-whiteboard-quick-actions" aria-label="Whiteboard menus">
-        <button type="button" data-action="whiteboard-undo" title="Undo"><span aria-hidden="true">↶</span><small>Undo</small></button>
-        <button type="button" data-action="whiteboard-redo" title="Redo"><span aria-hidden="true">↷</span><small>Redo</small></button>
-        <details class="platform-whiteboard-quick-menu" data-whiteboard-primary-tool="select"><summary><span aria-hidden="true">➤</span><small>Select</small></summary><div data-whiteboard-select-panel>
-          <button type="button" data-action="whiteboard-tool-select" data-whiteboard-quick-tool="select" aria-pressed="true">Select and move</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="lasso-select">Lasso parts to keep or remove</button>
-        </div></details>
-        <details class="platform-whiteboard-quick-menu" data-whiteboard-primary-tool="text"><summary data-action="whiteboard-activate-text"><span aria-hidden="true">T</span><small>Text Box</small></summary><div data-whiteboard-text-panel><label>Font<select data-whiteboard-text-font><option value="Arial">Arial</option><option value="Verdana">Verdana</option><option value="Courier New">Courier</option><option value="Comic Sans MS">Comic Sans</option><option value="School Cursive">School Cursive</option></select></label><div class="platform-whiteboard-font-examples" aria-label="Font examples"><button type="button" data-action="whiteboard-choose-text-font" data-text-font="Arial" style="font-family:Arial">Arial — Aa Bb Cc</button><button type="button" data-action="whiteboard-choose-text-font" data-text-font="Verdana" style="font-family:Verdana">Verdana — Aa Bb Cc</button><button type="button" data-action="whiteboard-choose-text-font" data-text-font="Courier New" style="font-family:'Courier New'">Courier — Aa Bb Cc</button><button type="button" data-action="whiteboard-choose-text-font" data-text-font="Comic Sans MS" style="font-family:'Comic Sans MS'">Comic Sans — Aa Bb Cc</button><button type="button" data-action="whiteboard-choose-text-font" data-text-font="School Cursive" style="font-family:'School Cursive'">School Cursive — Aa Bb Cc</button></div><label>Font color<input type="color" data-whiteboard-text-color value="#12384d"></label><button type="button" data-action="whiteboard-format-text" data-text-command="bold" aria-pressed="false"><b>Bold</b> (Ctrl+B)</button><button type="button" data-action="whiteboard-format-text" data-text-command="italic" aria-pressed="false"><i>Italic</i> (Ctrl+I)</button><button type="button" data-action="whiteboard-format-text" data-text-command="underline" aria-pressed="false"><u>Underline</u> (Ctrl+U)</button></div></details>
-        <details class="platform-whiteboard-quick-menu"><summary><span aria-hidden="true">▧</span><small>Image</small></summary><div data-whiteboard-image-panel></div></details>
-        <details class="platform-whiteboard-quick-menu"><summary><span aria-hidden="true">□○△</span><small>Shapes</small></summary><div data-whiteboard-shapes-panel>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="rectangle">Rectangle</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="ellipse">Circle or oval</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="triangle">Triangle</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="diamond">Diamond</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="pentagon">Pentagon</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="hexagon">Hexagon</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="star">Star</button>
-        </div></details>
-        <details class="platform-whiteboard-quick-menu"><summary><span aria-hidden="true">╱</span><small>Line</small></summary><div data-whiteboard-line-panel>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="line">Line</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="arrow">Arrow</button>
-          <label>Line thickness<input type="range" data-whiteboard-line-size min="2" max="32" value="6"><output data-whiteboard-line-size-output>6</output></label>
-        </div></details>
-        <details class="platform-whiteboard-quick-menu"><summary><span class="platform-whiteboard-color-chip" data-whiteboard-color-chip style="--whiteboard-selected-color:#12384d" aria-hidden="true"></span><small>Color</small></summary><div data-whiteboard-color-panel><button type="button" data-action="whiteboard-eyedropper">◉ Eyedropper — match a screen color</button></div></details>
-        <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="fill" title="Fill a closed shape with the selected color"><span class="platform-whiteboard-paint-can-icon" data-whiteboard-paint-can-icon style="--whiteboard-selected-color:#12384d" aria-hidden="true"><svg viewBox="0 0 28 24"><path class="platform-whiteboard-paint-can-body" d="M5 8h15l-2 12H7L5 8Z"/><path d="M4 7h17M7 8c0-7 11-7 11 0M20 12l4 4 2-2-4-4"/></svg></span><small>Paint Can</small></button>
-        <details class="platform-whiteboard-quick-menu"><summary><span aria-hidden="true">▤</span><small>Background</small></summary><div class="platform-whiteboard-background-panel"><fieldset class="platform-whiteboard-background-presets"><legend>Slide background presets</legend>
-          <button type="button" data-action="whiteboard-apply-background" data-background-preset="#ffffff"><span style="background:#ffffff" aria-hidden="true"></span>White</button>
-          <button type="button" data-action="whiteboard-apply-background" data-background-preset="#fff4df"><span style="background:#fff4df" aria-hidden="true"></span>Cream</button>
-          <button type="button" data-action="whiteboard-apply-background" data-background-preset="#e5f2ff"><span style="background:#e5f2ff" aria-hidden="true"></span>Pale blue</button>
-          <button type="button" data-action="whiteboard-apply-background" data-background-preset="#e4f5ee"><span style="background:#e4f5ee" aria-hidden="true"></span>Mint</button>
-        </fieldset><label>Background type<select data-whiteboard-background-type><option value="white">Plain white</option><option value="solid">Solid color</option><option value="gradient">Gradient</option><option value="image">Image</option></select></label><label>First color<input type="color" data-whiteboard-background-color-1 value="#ffffff"></label><label>Second gradient color<input type="color" data-whiteboard-background-color-2 value="#d8edf5"></label><label>Background image<input type="file" data-whiteboard-background-image accept="image/*"></label><button type="button" data-action="whiteboard-apply-background">Apply Background</button></div></details>
-        <details class="platform-whiteboard-quick-menu" data-whiteboard-primary-tool="pen"><summary><span aria-hidden="true">✎</span><small>Pen</small></summary><div data-whiteboard-pen-panel>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="pen">Pen</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="calligraphy">Calligraphy pen</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="brush">Brush strokes</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="highlighter">Highlighter</button>
-        </div></details>
-        <details class="platform-whiteboard-quick-menu"><summary><span aria-hidden="true">⌫</span><small>Erase</small></summary><div>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="eraser">Eraser</button>
-          <label>Eraser thickness<input type="range" data-whiteboard-eraser-size min="12" max="140" value="40"><output data-whiteboard-eraser-size-output>40</output></label>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="erase-object">Erase object</button>
-        </div></details>
-        <details class="platform-whiteboard-quick-menu"><summary>3D Workshop</summary><div data-whiteboard-3d-workshop>
-          <section class="platform-whiteboard-3d-section" aria-label="Turn a flat shape into 3D">
-            <strong>Turn a flat shape into 3D</strong>
-            <p>Select a flat shape on the board, then click <b>Make 3D</b>. Adjust <b>Depth</b> to see how far it extends.</p>
-            <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="pull-3d" disabled>Make 3D</button>
-            <label>Depth<input type="range" data-whiteboard-3d-depth min="10" max="120" value="24"><output data-whiteboard-3d-depth-output>24</output></label>
-          </section>
-          <section class="platform-whiteboard-3d-section" aria-label="Add a 3D solid">
-            <strong>Add a 3D solid</strong>
-            <p>Choose a solid below, then drag on the board to draw it.</p>
-            <div class="platform-whiteboard-solid-grid">
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="cube">Cube</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="rectangular-prism">Rectangular prism</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="triangular-prism">Triangular prism</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="hexagonal-prism">Hexagonal prism</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="cylinder">Cylinder</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="cone">Cone</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="pyramid">Pyramid</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="sphere">Sphere</button>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="hemisphere">Hemisphere</button>
-            </div>
-          </section>
-          <details class="platform-whiteboard-face-settings"><summary>Face Colors</summary>
-          <fieldset class="platform-whiteboard-face-colors"><legend>3D face colors</legend><label>Front<input type="color" data-whiteboard-3d-front-color value="#287da0"></label><label>Side<input type="color" data-whiteboard-3d-side-color value="#f0a52b"></label><label>Top or back<input type="color" data-whiteboard-3d-top-color value="#55a875"></label></fieldset>
-          <button type="button" data-action="whiteboard-apply-all-3d-face-colors">Apply all face colors</button>
-          </details>
-        </div></details>
-        <details class="platform-whiteboard-quick-menu" data-whiteboard-measure-menu><summary><span aria-hidden="true">↔</span><small>Measure</small></summary><div data-whiteboard-measure-panel>
-          <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="laser-dimension">Laser measure — select 2 points</button>
-        </div></details>
-        <details class="platform-whiteboard-quick-menu"><summary><span aria-hidden="true">☺</span><small>Emoji</small></summary><div data-whiteboard-emoji-panel></div></details>
-        <details class="platform-whiteboard-quick-menu" data-whiteboard-more-menu><summary><span aria-hidden="true">•••</span><small>More</small></summary><div class="platform-whiteboard-more-panel" data-whiteboard-more-panel><button type="button" data-action="whiteboard-open-pixel-studio">▦ Pixel Studio</button><button type="button" data-action="whiteboard-remove-selection-background" title="Remove the background from the selected image">Remove Background</button></div></details>
-        <button type="button" data-action="whiteboard-keyboard-help" title="Show keyboard and Chromebook shortcuts"><span aria-hidden="true">?</span><small>Help</small></button>
-      </nav>
-      <aside class="platform-whiteboard-tool-rail" aria-label="Whiteboard drawing tools"></aside>
-      <div class="platform-whiteboard-controls" data-whiteboard-controls>
-      <div class="platform-whiteboard-library" aria-label="Saved whiteboards">
-        <label class="platform-whiteboard-library-primary">Board name<input type="text" data-whiteboard-title maxlength="60" placeholder="Example: Monday warm-up"></label>
-        <label class="platform-whiteboard-library-primary">Save board for<select data-whiteboard-class><option value="all">All classes</option>${teacherClasses.map((item) => `<option value="${escapeHtml(item.id)}"${item.id === classRecord?.id ? " selected" : ""}>${escapeHtml(item.displayName)}</option>`).join("")}</select></label>
-        <label class="platform-whiteboard-library-primary">Schedule<select data-whiteboard-schedule-type><option value="none">No schedule</option><option value="weekly">Repeats weekly</option><option value="date">Specific date</option></select></label>
-        <label data-whiteboard-weekday-label hidden>Day<select data-whiteboard-day>${WEEKDAYS.map((day) => `<option value="${day}">${day}</option>`).join("")}</select></label>
-        <label data-whiteboard-date-label hidden>Date<input type="date" data-whiteboard-date></label>
-        <label class="platform-whiteboard-display-option"><input type="checkbox" data-whiteboard-student-display> Automatically show this board on the Student Display when its schedule begins</label>
-        <button type="button" data-action="whiteboard-save-named">Save Board</button>
-        ${student ? "" : '<label class="platform-whiteboard-library-primary">Import PDF<input type="file" accept=".pdf,application/pdf" data-whiteboard-pdf></label><label class="platform-whiteboard-library-primary">Import PowerPoint<input type="file" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" data-whiteboard-pptx></label><label class="platform-whiteboard-library-primary">Import Word (.docx)<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" data-whiteboard-docx></label>'}
-        <label class="platform-whiteboard-saved-list">Saved boards and templates<select data-whiteboard-saved><option value="">Choose a saved board</option>${savedWhiteboards.map((board) => `<option value="${escapeHtml(board.id)}">${escapeHtml(board.title)} · ${escapeHtml(whiteboardScheduleLabel(board))}${board.studentDisplay ? " · Student Display" : ""}</option>`).join("")}</select></label>
-        <button type="button" data-action="whiteboard-load">Open Saved Board</button>
-        <button type="button" data-action="whiteboard-delete">Delete Current Whiteboard</button>
-      </div>
-      ${classRecord ? `<details class="platform-whiteboard-assignments" data-whiteboard-assignments data-class-id="${escapeHtml(classRecord.id)}">
-        <summary class="platform-panel-summary"><strong>Assign or open a whiteboard</strong> <span class="platform-panel-summary-context">· ${escapeHtml(className)}</span></summary>
-        <div class="platform-whiteboard-assignment-actions">
-          <button type="button" data-action="whiteboard-save-assignment">Assign</button>
-          <button type="button" data-action="whiteboard-list-assignments">Load existing assignments</button>
-          <label>Existing assignment<select data-whiteboard-assignment-picker disabled><option value="">Choose an assignment</option></select></label>
-          <button type="button" data-action="whiteboard-open-assignment" disabled>Open Assigned Whiteboard</button>
-          <button type="button" data-action="whiteboard-review-assignment" disabled>Review Class Work</button>
-          ${whiteboardAssignmentLifecycleButtons()}
-        </div>
-        <p data-whiteboard-assignment-status role="status"></p>
-      </details>` : ""}
-      <div class="platform-whiteboard-toolbar" role="toolbar" aria-label="Whiteboard drawing tools">
-        <label>Graph paper<select data-whiteboard-grid><option value="plain">Plain white</option><option value="inch">Inches</option><option value="cm">Centimeters</option><option value="mm">Millimeters</option></select></label>
-        <label>Ruler<select data-whiteboard-ruler><option value="none">No ruler</option><option value="english">English ruler — inches</option><option value="metric">Metric ruler — centimeters</option></select></label>
-        <button type="button" data-action="whiteboard-quick-tool" data-whiteboard-quick-tool="ruler-adjust">Adjust Ruler — Move, rotate, or extend ruler</button>
-        <label>Ruler markings<select data-whiteboard-ruler-sides><option value="both">Both sides</option><option value="top">One side</option></select></label>
-        <label class="platform-whiteboard-compare-unit" data-whiteboard-compare-unit><span>“This is the same as…” unit</span><select data-whiteboard-dimension-compare disabled aria-label="Choose another unit for the selected measurement"><option value="mm">Millimeters</option><option value="cm">Centimeters</option><option value="m">Meters</option><option value="in">Inches</option><option value="ft">Feet</option><option value="yd">Yards</option></select></label>
-        <label>Zoom<input type="range" data-whiteboard-zoom min="50" max="300" step="25" value="100"><output data-whiteboard-zoom-output>100%</output></label>
-        <select data-whiteboard-tool hidden aria-hidden="true" tabindex="-1">
-          ${["select", "lasso-select", "eraser", "erase-object", "fill", "pen", "calligraphy", "brush", "highlighter", "line", "arrow", "rectangle", "ellipse", "triangle", "diamond", "pentagon", "hexagon", "star", "cube", "rectangular-prism", "triangular-prism", "hexagonal-prism", "cylinder", "cone", "pyramid", "sphere", "hemisphere", "pull-3d", "text", "emoji-stamp", "laser-dimension", "ruler-adjust"].map((tool) => `<option value="${tool}"${tool === "select" ? " selected" : ""}>${tool}</option>`).join("")}
-        </select>
-        <span class="platform-whiteboard-lasso-actions" data-whiteboard-lasso-actions hidden><strong>Selected image actions</strong><button type="button" data-action="whiteboard-download-selection">Download Selection PNG</button></span>
-        <label>Color<input type="color" data-whiteboard-color value="#12384d"></label>
-        <label data-whiteboard-emoji-label>Choose an emoji<select data-whiteboard-emoji aria-label="Choose an emoji stamp">${WHITEBOARD_EMOJI_STAMPS.map((group) => `<optgroup label="${escapeHtml(group.category)}">${group.emojis.map(([emoji, name]) => `<option value="${emoji}">${emoji} ${escapeHtml(name)}</option>`).join("")}</optgroup>`).join("")}</select></label>
-        <label>Line size<input type="range" data-whiteboard-size min="2" max="32" value="6"><output data-whiteboard-size-output>6</output></label>
-        <label>Text background<select data-whiteboard-text-background><option value="transparent">Transparent</option><option value="white">White</option><option value="black">Black</option><option value="highlight-yellow">Yellow highlighter</option><option value="highlight-green">Green highlighter</option><option value="highlight-pink">Pink highlighter</option><option value="highlight-blue">Blue highlighter</option></select></label>
-        <label>Cursive writing lines<select data-whiteboard-cursive-lines><option value="none">No lines</option><option value="wide">Wide ruled</option><option value="practice">Handwriting practice — 3 lines</option></select></label>
-        <label>Cursive Coach<select data-whiteboard-cursive-coach><option value="off">Off</option><option value="letter">Model strokes after typing</option></select></label>
-        <label class="platform-whiteboard-touch-practice-choice"><input type="checkbox" data-whiteboard-touch-practice> Let the student write this word by touch after typing</label>
-        <label>Image<input type="file" data-whiteboard-image accept="image/*"></label>
-        <span class="platform-whiteboard-youtube-control"><p>Find a video on YouTube, copy its link, then paste it here.</p><label>YouTube video link<input type="url" data-whiteboard-youtube-url placeholder="Paste a youtube.com or youtu.be link"></label><button type="button" data-action="whiteboard-paste-youtube">Paste Copied Link</button><button type="button" data-action="whiteboard-add-youtube">Add Video</button></span>
-        <span class="platform-whiteboard-object-actions" role="group" aria-label="Selected object actions">
-          <button type="button" data-action="whiteboard-copy">Copy</button><button type="button" data-action="whiteboard-paste">Paste</button><button type="button" data-action="whiteboard-duplicate">Duplicate</button><span class="platform-whiteboard-push-help-wrap" hidden><button type="button" data-action="whiteboard-push-2d">Back to 2D</button><span class="platform-whiteboard-push-help" data-whiteboard-push-help role="status" hidden>Select the 3D shape, then use this button to return it to its original 2D shape.</span></span><button type="button" data-action="whiteboard-rotate-left">Rotate left</button><button type="button" data-action="whiteboard-rotate-right">Rotate right</button>
-        </span>
-        <button type="button" data-action="whiteboard-export">Export PNG</button>
-        <button type="button" data-action="whiteboard-clear">Clear</button>
-      </div>
-      </div>
-      <aside class="platform-whiteboard-pages" data-whiteboard-pages aria-label="Whiteboard pages"><div class="platform-whiteboard-page-heading"><button type="button" data-action="whiteboard-page-previous" title="Previous page">‹</button><span data-whiteboard-page-count>1 / 1</span><button type="button" data-action="whiteboard-page-next" title="Next page">›</button><button type="button" class="platform-whiteboard-add-page" data-action="whiteboard-page-add" aria-label="Add blank page" title="Add blank page">+</button></div><button type="button" data-action="whiteboard-slide-actions" title="Shift + arrow selects slides. Alt + arrow moves selected slides.">Slide actions</button><div data-whiteboard-page-tabs></div><button type="button" data-action="whiteboard-page-add">+ Add Page</button><button type="button" data-action="whiteboard-page-rename">Rename</button><span class="platform-whiteboard-page-rename" data-whiteboard-page-rename hidden><label>Page name<input type="text" data-whiteboard-page-name maxlength="40"></label><button type="button" data-action="whiteboard-page-rename-save">Save</button><button type="button" data-action="whiteboard-page-rename-cancel">Cancel</button></span><span class="platform-whiteboard-page-order"><button type="button" data-action="whiteboard-page-left" title="Move page left">← Move</button><button type="button" data-action="whiteboard-page-right" title="Move page right">Move →</button></span><button type="button" data-action="whiteboard-page-delete">Delete Page</button></aside><div class="platform-whiteboard-surface"><canvas data-whiteboard-canvas data-whiteboard-pointer="select" tabindex="0" aria-label="Teacher classroom whiteboard drawing surface"></canvas></div>
-      ${student ? `<div class="platform-whiteboard-save-state"><span data-student-whiteboard-save role="status"></span> <button type="button" data-action="student-save-whiteboard">Save Now</button></div>` : ""}
-      <div class="platform-whiteboard-slide-menu" data-whiteboard-slide-menu role="group" aria-label="Slide actions" hidden>
-        <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="copy" data-teacher-slide-action>Copy slides</button>
-        <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="paste" data-teacher-slide-action>Paste slides here</button>
-        <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="duplicate" data-teacher-slide-action>Duplicate slides</button>
-        <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="blank" data-teacher-slide-action>Copy to a blank whiteboard</button>
-        <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="pdf">Download PDF</button>
-        <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="png">Download PNG</button>
-        <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="gif">Download GIF</button>
-        <details><summary>Print</summary>
-          <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="print-1">1 slide per page</button>
-          <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="print-2">2 slides per page</button>
-          <button type="button" data-action="whiteboard-slide-operation" data-slide-operation="print-4">4 slides per page</button>
-        </details>
-      </div>
-      <p class="platform-whiteboard-status" data-whiteboard-status role="status" aria-live="polite">Drawings are saved in this browser session.</p>
-      <div class="platform-whiteboard-context-menu" data-whiteboard-context-menu role="menu" hidden><button type="button" role="menuitem" data-action="whiteboard-copy-image">Copy Image</button><button type="button" role="menuitem" data-action="whiteboard-cut-image">Cut Image</button><button type="button" role="menuitem" data-action="whiteboard-paste-image">Paste Image</button> ${WHITEBOARD_GROUP_COMMANDS.map(([command, label]) => `<button type="button" role="menuitem" data-action="whiteboard-${command}-objects" disabled>${label}</button>`).join("")}<button type="button" role="menuitem" data-action="whiteboard-close-context-menu">Cancel</button></div>
-      <aside class="platform-whiteboard-keyboard-help" data-whiteboard-keyboard-help role="dialog" aria-modal="true" aria-labelledby="whiteboard-keyboard-help-title" hidden>
-        <div>
-          <h3 id="whiteboard-keyboard-help-title">Whiteboard keyboard help</h3>
-          <p>First click an object so its blue selection box and corner handles appear. Then use one of these commands.</p>
-          <p><strong>Students:</strong> use the Chromebook <kbd>Ctrl</kbd> commands. <strong>Teachers:</strong> use <kbd>Ctrl</kbd> on Chromebook or Windows, or <kbd>Command</kbd> on Mac.</p>
-          <dl>
-            <div><dt>Copy</dt><dd><kbd>Ctrl</kbd> + <kbd>C</kbd> on student Chromebooks, teacher Chromebooks, or Windows<br><kbd>Command</kbd> + <kbd>C</kbd> on Mac</dd></div>
-            <div><dt>Paste</dt><dd><kbd>Ctrl</kbd> + <kbd>V</kbd> or <kbd>Command</kbd> + <kbd>V</kbd></dd></div>
-            <div><dt>Cut</dt><dd><kbd>Ctrl</kbd> + <kbd>X</kbd> or <kbd>Command</kbd> + <kbd>X</kbd></dd></div>
-            <div><dt>Duplicate</dt><dd><kbd>Ctrl</kbd> + <kbd>D</kbd> or <kbd>Command</kbd> + <kbd>D</kbd></dd></div>
-            <div><dt>Select multiple objects</dt><dd>Drag from an empty spot or hold <kbd>Shift</kbd> while clicking objects.</dd></div>
-            <div><dt>Delete</dt><dd><kbd>Backspace</kbd> or <kbd>Delete</kbd></dd></div>
-          </dl>
-          <p>Use Edit for common editing commands. Right-click an image for image-specific commands.</p>
-          <button type="button" data-action="whiteboard-close-keyboard-help">Close Help</button>
-        </div>
-      </aside>
-      ${student ? `<aside class="platform-bob-skill-prompt" data-bob-skill-prompt hidden>
-        <button type="button" data-action="bob-skill-open" aria-expanded="false">Ask BOB · Radius</button>
-        <div data-bob-skill-content hidden>
-          <p data-bob-skill-explanation></p>
-          <button type="button" data-action="bob-skill-try">Try a question</button>
-          <form data-form="bob-skill-question" hidden>
-            <label><span data-bob-skill-question></span><input name="answer" type="number" min="0" required></label>
-            <button type="submit">Check Answer</button>
-            <button type="button" data-action="bob-skill-hint">Hint</button>
-            <label><input type="checkbox" name="snapshot"> Save a picture of this shape to my passport</label>
-            <p data-bob-skill-feedback role="status"></p>
-          </form>
-        </div>
-      </aside>` : ""}
-      <p class="platform-whiteboard-measurement-help" data-whiteboard-measurement-help>
-        <strong>BOB’s tip</strong> Select the red measurement line, then choose another unit below.
-      </p>
-      <div class="platform-whiteboard-clear-confirmation" data-whiteboard-clear-confirmation role="alertdialog" aria-modal="true" aria-labelledby="whiteboard-clear-title" hidden>
-        <div><h3 id="whiteboard-clear-title">Clear the current slide?</h3><p>This removes the objects on this slide. Its background and the other slides stay in place.</p><button type="button" data-action="whiteboard-keep">Keep slide</button><button type="button" data-action="whiteboard-confirm-clear">Clear slide</button></div>
-      </div>
-      <div class="platform-whiteboard-lasso-confirmation" data-whiteboard-lasso-confirmation role="dialog" aria-modal="true" aria-labelledby="whiteboard-lasso-title" hidden>
-        <div><h3 id="whiteboard-lasso-title">What would you like to do with this cutout?</h3><p>Use the cutout as a separate image, delete it, or replace it with a surrounding color sampled by the eyedropper.</p><button type="button" data-action="whiteboard-lasso-cancel">Cancel</button><button type="button" data-action="whiteboard-lasso-delete">Delete Cutout</button><button type="button" data-action="whiteboard-lasso-fill">Replace Cutout with Matched Color</button><button type="button" data-action="whiteboard-lasso-use">Use Cutout Image</button></div>
-      </div>
-      <div class="platform-pixel-studio" data-pixel-studio role="dialog" aria-modal="true" aria-labelledby="pixel-studio-title" hidden>
-        <div class="platform-pixel-studio-panel"><header><div><p class="platform-command-label">Whiteboard creative tool</p><h3 id="pixel-studio-title">Pixel Studio</h3><p>Draw a sprite, turn a selected image into pixels, practice color-bit coding, or animate frames.</p><p><strong>GIF from a website:</strong> copy the GIF or its image address, then press Ctrl+V or Command+V here. If the website blocks copying, download it and use Upload GIF.</p></div><button type="button" data-action="pixel-close" aria-label="Close Pixel Studio">×</button></header>
-          <nav class="platform-pixel-project-actions" aria-label="Pixel project file actions"><button type="button" data-action="pixel-new-project">New Pixel Project</button><button type="button" data-action="pixel-save-project">Save Project</button><label>Open Project<input type="file" data-pixel-project-file accept="application/json,.json"></label></nav>
-          <div class="platform-pixel-status" role="status" aria-live="polite"><span data-pixel-status>Pixel Studio is ready.</span><a data-pixel-gif-fallback href="#" target="_blank" rel="noopener" hidden>Open the GIF address to download it</a></div>
-          <div class="platform-pixel-levels" role="group" aria-label="Pixel Studio learning level"><button type="button" data-action="pixel-level" data-pixel-level="starter"><strong>Starter</strong><span>1-bit · 8×8</span></button><button type="button" data-action="pixel-level" data-pixel-level="creator" aria-pressed="true"><strong>Creator</strong><span>4-bit · 16×16</span></button><button type="button" data-action="pixel-level" data-pixel-level="advanced"><strong>Advanced</strong><span>8-bit · 64×64</span></button><button type="button" data-action="pixel-level" data-pixel-level="full-color"><strong>Full Color</strong><span>24-bit · 64×64</span></button></div>
-          <div class="platform-pixel-studio-controls"><label>Exact grid size<select data-pixel-size><option value="8">8 × 8</option><option value="16" selected>16 × 16</option><option value="24">24 × 24</option><option value="32">32 × 32</option><option value="64">64 × 64</option></select></label><label>Exact color mode<select data-pixel-bits><option value="1">1-bit · 2 colors</option><option value="2">2-bit · 4 colors</option><option value="4" selected>4-bit · 16 colors</option><option value="8">8-bit · 256 colors</option><option value="24">Full Color · millions of colors</option></select></label><label>Pixel color<input type="color" data-pixel-color value="#12384d"></label><output data-pixel-code>Color code: 0000</output><button type="button" data-action="pixel-eyedropper">Eyedropper</button><button type="button" data-action="pixel-random-palette">Random Color Palette</button><div class="platform-pixel-image-convert"><button type="button" data-action="pixel-from-image">Pixelate Selected Whiteboard Image</button><small>First close Pixel Studio, click a pasted or uploaded image on the whiteboard, then reopen Pixel Studio and choose this button.</small></div><label class="platform-pixel-gif-upload">Upload a GIF file<input type="file" data-pixel-gif accept="image/gif"></label><div class="platform-pixel-gif-address"><label>GIF web address<input type="url" data-pixel-gif-url placeholder="Paste the GIF image address here"></label><button type="button" data-action="pixel-load-gif-url">Open GIF Address</button></div><button type="button" data-action="pixel-paste-gif">Read GIF from Clipboard</button><label class="platform-pixel-advanced-import"><input type="checkbox" data-pixel-import-more> Import up to 48 GIF frames instead of the recommended 12 (may run more slowly)</label><button type="button" data-action="pixel-clear">Clear Current Frame</button></div><section class="platform-pixel-palette" aria-labelledby="pixel-palette-title"><div><h4 id="pixel-palette-title">Color-bit palette</h4><p data-pixel-palette-help>Select any color code to draw. Use its color box to change that color everywhere in the animation.</p></div><div data-pixel-palette></div></section>
-          <div class="platform-pixel-photo-option"><button type="button" data-action="pixel-photo-open" aria-expanded="false">Create a Still Image from One GIF Frame</button><small>Optional—the imported GIF remains a bit-based editable animation unless you choose this.</small></div><div class="platform-pixel-photo-tools" data-pixel-photo-tools hidden><div><h4>Optional still image</h4><p>Choose one frame under Animation frames, then select how that single frame should look.</p></div><label>Image treatment<select data-pixel-photo-treatment><option value="natural">Natural</option><option value="smooth">Smooth</option><option value="vivid">Vivid</option></select></label><button type="button" data-action="pixel-photo-board">Add This Frame as an Image</button><button type="button" data-action="pixel-photo-download">Download This Frame as PNG</button></div>
-          <div class="platform-pixel-studio-workspace"><canvas data-pixel-canvas width="512" height="512" aria-label="Pixel drawing grid"></canvas><aside><h4>Animation frames</h4><div data-pixel-frames></div><button type="button" data-action="pixel-add-frame">+ Add Frame</button><button type="button" data-action="pixel-duplicate-frame">Duplicate Frame</button><button type="button" data-action="pixel-move-frame-left">Move Frame Earlier</button><button type="button" data-action="pixel-move-frame-right">Move Frame Later</button><button type="button" data-action="pixel-delete-frame">Delete Frame</button><label>Frame speed<input type="range" data-pixel-speed min="100" max="1200" step="100" value="400"><output data-pixel-speed-output>0.4 sec</output></label><canvas data-pixel-preview width="192" height="192" aria-label="Animated pixel preview"></canvas></aside></div>
-          <footer><p data-pixel-export-note>PNG keeps all project colors. GIF supports no more than 256 colors per frame.</p><button type="button" data-action="pixel-add-board">Add Sprite to Whiteboard</button><button type="button" data-action="pixel-download-png">Download Full-Color PNG</button><button type="button" data-action="pixel-download-gif">Download Animated GIF</button><button type="button" data-action="pixel-close">Done</button></footer>
-        </div>
-      </div>
-      <div class="platform-whiteboard-question" data-whiteboard-dimension-question role="dialog" aria-modal="true" aria-labelledby="whiteboard-dimension-question-title" hidden>
-        <div><h3 id="whiteboard-dimension-question-title">Label this CAD measurement</h3><p>The two points are ready. Add the information students need.</p><p class="platform-whiteboard-measurement-tip" data-whiteboard-measurement-tip role="status" hidden></p>
-          <label>What are you measuring?<select data-whiteboard-dimension-label><option value="Length">Length</option><option value="Width">Width</option><option value="Height">Height</option><option value="Diameter">Diameter</option><option value="Radius">Radius</option><option value="Spacing">Spacing</option><option value="custom">Add my own answer</option></select></label>
-          <label data-whiteboard-dimension-custom-label hidden>Your label<input type="text" data-whiteboard-dimension-custom maxlength="50" placeholder="Example: Bridge span"></label>
-          <label>Measurement unit<select data-whiteboard-dimension-unit><option value="in">Inches</option><option value="cm">Centimeters</option><option value="mm">Millimeters</option></select></label>
-          <div><button type="button" data-action="whiteboard-dimension-cancel">Cancel</button><button type="button" data-action="whiteboard-dimension-save">Add CAD Dimension</button></div>
-        </div>
-      </div>
-    </section>
-  `;
-}
-
-function teacherClassesView(state) {
-  const teacher = getTeacherById(state.teacherId);
-  const classRecord = currentTeacherClass(state.teacherId);
-  ensureClassSetupProfile(classRecord?.id);
-  const teacherName = teacher?.displayName ?? (productionIdentityConfig.enabled ? "Signed-in Teacher" : "Preview Teacher");
-  const className = classRecord?.displayName ?? "Class not selected";
-  const periodLabel = classRecord?.periodLabel ?? "Period not selected";
-  return shell(`
-    <div class="platform-command-layout platform-command-layout-no-sidebar platform-class-management-layout">
-      <main class="platform-class-management" aria-labelledby="class-management-title">
-        <section class="platform-teacher-overview platform-class-management-intro platform-visual-zone platform-zone-settings">
-          <div>
-            <p class="platform-command-label">Teacher workspace</p>
-            <h2 id="class-management-title">Manage Classes</h2>
-            <p>Choose a class to edit its roster, sign-in, schedule, or reflection settings.</p>
-          </div>
-        </section>
-        <nav class="platform-manage-class-flow" aria-label="Class settings sections">
-          <a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-existing-class"><span>1</span><strong>Existing Class Settings</strong><small>Manage roster and sign-in</small></a>
-          <a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-schedule"><span>2</span><strong>Schedule &amp; Reflection</strong><small>Set times and weekly logs</small></a>
-          <a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-sharing"><span>3</span><strong>Reuse Setup</strong><small>Copy to other classes</small></a>
-          <a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-setup-tools"><span>4</span><strong>Connections</strong><small>Optional safeguards</small></a>
-        </nav>
-        <section id="teacher-existing-class" class="platform-command-card platform-classroom-setup platform-manage-step" aria-labelledby="teacher-existing-class-title">
-          <div class="platform-manage-step-heading"><span aria-hidden="true">1</span><div><h3 id="teacher-existing-class-title" tabindex="-1">Existing Class Settings</h3></div></div>
-          <label class="platform-existing-class-picker">Class to edit${teacherClassSelectMarkup(state.teacherId)}</label>
-          ${classRosterPanelMarkup(classRecord) || (classRecord ? "" : "<p>No classes yet. Open Create a New Class below to get started.</p>")}
-          <a class="platform-button platform-button-secondary" href="./picture-login-preview.html" target="_blank" rel="noopener">Preview Bob’s Secret Picture</a>
-        </section>
-        ${classTimerScheduleMarkup(classRecord?.id)}
-        <div class="platform-manage-reflection">${weeklyReflectionTeacherMarkup(classRecord?.id)}<a class="platform-button platform-button-secondary platform-back-to-today" href="#${ROUTES.TEACHER_DASHBOARD}">← Back to Today</a></div>
-        <div id="teacher-class-sharing" tabindex="-1">${classSetupSharingMarkup(state.teacherId, "manage")}</div>
-        <details class="platform-manage-advanced" id="teacher-setup-tools">
-          <summary><span><b>4</b><strong>Connections &amp; Safeguards</strong></span><small>Optional school setup for Drive and evidence policies</small></summary>
-          <div class="platform-today-primary-grid platform-class-management-setup">${teacherSetupMarkup()}</div>
-          <a class="platform-button platform-button-secondary platform-back-to-today" href="#${ROUTES.TEACHER_DASHBOARD}">← Back to Today</a>
-        </details>
-        ${productionIdentityConfig.enabled && archivedTeacherClasses.length ? `<details class="platform-manage-advanced">
-          <summary><strong>Archived Classes</strong></summary>
-          ${archivedTeacherClasses.map((item) => `<form data-form="restore-archived-class" data-class-id="${escapeHtml(item.id)}"><strong>${escapeHtml(item.displayName)}</strong> <button type="submit">Restore Class</button><p role="status"></p></form>`).join("")}
-        </details>` : ""}
-        ${classroomSetupMarkup()}
-      </main>
-    </div>
-  `, {
-    title: "Manage Classes",
-    eyebrow: "Teacher workspace",
-    subtitle: "Classroom setup and student access.",
-    signedIn: true,
-    teacherContext: { teacherName, className, periodLabel },
-  });
-}
-
-function studentTwoWeekCalendarMarkup(state, preview = false) {
-  const today = new Date();
-  today.setHours(12, 0, 0, 0);
-  const thisWeekStart = new Date(today);
-  thisWeekStart.setDate(today.getDate() - ((today.getDay() + 6) % 7));
-  const pastWeekStart = new Date(thisWeekStart);
-  pastWeekStart.setDate(thisWeekStart.getDate() - 7);
-  const evidence = preview ? [] : evidenceFoundation.timeline(state);
-  const todayWork = evidence.filter((item) => /^(?:Today|Saved just now)/i.test(item.time));
-  const yesterdayWork = evidence.filter((item) => /^Yesterday/i.test(item.time));
-  const sameDay = (left, right) => left.toDateString() === right.toDateString();
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  const calendarDays = [];
-  const weekMarkup = (label, start) => `<div class="platform-student-calendar-week"><h3>${label}</h3><div class="platform-student-calendar-days">${Array.from({ length: 5 }, (_, index) => {
-    const date = new Date(start);
-    date.setDate(start.getDate() + index);
-    const isToday = sameDay(date, today);
-    const dayWork = isToday ? todayWork : sameDay(date, yesterday) ? yesterdayWork : [];
-    const activities = [...new Set(dayWork.map((item) => item.activity).filter(Boolean))];
-    const hasWork = activities.length > 0;
-    const symbol = isToday ? "TODAY" : hasWork ? "SAVED" : "—";
-    const meaning = isToday ? (hasWork ? "Today, work saved" : "Today") : hasWork ? "Work saved" : "No saved work";
-    const dateLabel = date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-    const activityLabel = hasWork ? activities.join(", ") : "No saved work";
-    calendarDays.push(`${dateLabel}. ${hasWork ? `Main activity: ${activityLabel}` : activityLabel}.`);
-    return `<button class="platform-student-calendar-day${isToday ? " is-today" : ""}" type="button" data-action="open-student-calendar-day" data-calendar-date="${escapeHtml(dateLabel)}" data-calendar-activity="${escapeHtml(activityLabel)}" data-calendar-work="${hasWork}" data-calendar-today="${isToday}" data-calendar-url="#student-todays-activities" aria-label="${escapeHtml(dateLabel)}: ${meaning}${hasWork ? `. Main activity: ${activityLabel}. Select to open activity choices.` : ""}"><strong>${escapeHtml(date.toLocaleDateString(undefined, { weekday: "short" }))}</strong><span>${date.getDate()}</span><b aria-hidden="true">${symbol}</b></button>`;
-  }).join("")}</div></div>`;
-  const weeks = `${weekMarkup("Past Week", pastWeekStart)}${weekMarkup("This Week", thisWeekStart)}`;
-  const defaultDate = new Date(today);
-  if (today.getDay() === 0 || today.getDay() === 6) { defaultDate.setTime(thisWeekStart.getTime()); defaultDate.setDate(thisWeekStart.getDate() + 4); }
-  const defaultWork = sameDay(defaultDate, today) ? todayWork : sameDay(defaultDate, yesterday) ? yesterdayWork : [];
-  const defaultActivity = defaultWork.map((item) => item.activity).find(Boolean) || "No saved work";
-  const defaultSymbol = sameDay(defaultDate, today) ? "TODAY" : defaultWork.length ? "SAVED" : "—";
-  const defaultDateLabel = defaultDate.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
-  return `<section class="platform-student-calendar platform-student-zone platform-student-zone-history" aria-labelledby="student-calendar-title"><h2 id="student-calendar-title">Mission Ledger</h2><p class="platform-student-calendar-key"><span>Today</span><span>Saved</span><span>None</span></p><p class="platform-sr-only">${escapeHtml(calendarDays.join(" "))}</p><div class="platform-student-calendar-weeks">${weeks}</div><div class="platform-student-calendar-detail" data-student-calendar-detail role="status"><strong>${defaultSymbol} ${escapeHtml(defaultDateLabel)}</strong><span>${escapeHtml(defaultActivity)}</span><a href="#student-todays-activities" data-student-calendar-activity-link${defaultActivity === "No saved work" ? " hidden" : ""}>Reopen Mission</a></div></section>`;
-}
-
-function studentBobNameMarkup(state) {
-  if ((!productionIdentityConfig.enabled && state.studentId !== "student-today-preview") || state.studentId === "student-preview-1") return "";
-  return `<details class="platform-student-bob-name" data-student-bob-name>
-    <summary>Choose or change my Bob Name</summary>
-    <p>Choose from three random Bob Names or use your roster name. Your teacher approves changes after you have a Bob Name.</p>
-    <div class="platform-actions">
-      <button type="button" data-action="generate-student-bob-name">Show Me Three Bob Names</button>
-      <button type="button" data-action="save-student-bob-name">Use My Roster Name</button>
-    </div>
-    <div class="platform-actions" data-student-bob-choices></div>
-    <p data-student-bob-status role="status"></p>
-  </details>`;
-}
-
-function studentMissionRouteMarkup(stops) {
-  return `<section class="platform-student-quest-map" aria-labelledby="student-quest-map-title">
-    <div class="platform-student-quest-map-heading">
-      <h2 id="student-quest-map-title">Mission Route</h2>
-    </div>
-    <nav class="platform-student-quest-path" data-stop-count="${stops.length}" aria-label="Mission steps in order">
-      ${stops.map(({ icon, title, target, description, locked }, index) => `
-        <a class="platform-student-quest-stop${locked ? " is-prompt-locked" : ""}"
-          data-mission-stop="${icon}" href="#${locked ? "reflection-check-title" : target}"
-          data-action="open-student-quest-step"${locked ? ' data-prompt-locked="true"' : ""}>
-          ${stops.length > 1 ? `<span class="platform-student-quest-number">${index + 1}</span>` : ""}
-          <img class="platform-student-quest-icon" src="./assets/images/student-path/${icon}-brass-badge.png" alt="">
-          <strong>${title}</strong><small>${locked ? "🔒 Finish Looksee first" : description}</small>
-        </a>`).join("")}
-    </nav>
-  </section>`;
-}
-
-function studentDashboardView(state, { previewClass } = {}) {
-  if (!previewClass) weeklyReflections.recordStudentVisit(state.classId, state.studentId);
-  const student = getStudentById(state.studentId);
-  const classRecord = previewClass ?? getClassById(state.classId);
-  const classResourceState = classResourceSharing.read(state.classId);
-  const activeClassResources = classResourceState.activeResources;
-  const assignedResearch = readTeacherAssignedResearch(state.classId);
-  const reflectionStatus = weeklyReflections.status(state.classId, state.studentId);
-  const captainLogObligations = weeklyReflections.captainLogObligations(state.classId, state.studentId);
-  const classroomTools = activeClassroomTools(state.classId);
-  const quickCards=activityDirections.read(state.classId).cards.filter(c=>quickEnd(c.id)!==null && quickVisible(c));
-  // Keep The Thinkery reachable even before the first live assignment arrives.
-  const showWorkshop = true;
-  const promptGate = !previewClass && classroomTools.reflection && captainLogObligations.due;
-  const backupActive = classroomTools.backup && isUsingBackupAssignment(state) && backupAssignments.get(state.classId)?.status === "released";
-  const evidencePromptGate = promptGate && !backupActive;
-  const routeStops = [
-    { visible: classroomTools.directions, target: "current-goal-title", description: "See today’s goals" },
-    { visible: showWorkshop, target: "student-todays-activities", description: "Open activities and tools", locked: promptGate },
-    { visible: true, target: "evidence-connections-title", description: "Add photos, videos, and other evidence", locked: evidencePromptGate },
-    { visible: classroomTools.reflection, target: "reflection-check-title", description: "Answer your reflection prompt" },
-  ].map((stop, index) => ({ ...MISSION_STEPS[index], ...stop })).filter(({ visible }) => visible);
-  const stepNumber = (target) => routeStops.findIndex((stop) => stop.target === target) + 1;
-  const logStepNumber = stepNumber("reflection-check-title");
-  const timerState = currentScheduledLessonTimerState();
-  const timerVisual = presentationTimerVisualState(timerState);
-  const timerPhase = timerVisual.active ? timerVisual.phase : null;
-  const activityWindowStart = reflectionActivityWindowStart(new Date());
-  const sharedResourceActivities = (classResourceState.history ?? [])
-    .filter((entry) => Number(entry.sharedAt) >= activityWindowStart && Number(entry.sharedAt) <= Date.now())
-    .map((entry) => entry.title);
-  const teacherActivities = [...new Set([
-    ...weeklyReflections.activities(state.classId).map((entry) => entry.title),
-    ...sharedResourceActivities,
-    ...quickCards.map(c=>c.title),
-    ...activeClassResources.map((resource) => resource.title),
-    todaysMission.read().title,
-  ].filter(Boolean))];
-  const reflectionOptions = (options) => `<option value="">Choose one</option>${options.map((option) => `<option value="${escapeHtml(option)}">${escapeHtml(option)}</option>`).join("")}`;
-  const assignedReflection = classroomTools.reflection && studentReflectionMarkup(reflectionStatus, teacherActivities, reflectionOptions, state.classId, state.studentId, logStepNumber);
-  const finishMarkup = assignedReflection || `<section class="platform-student-finish platform-student-zone platform-student-zone-review op-panel op-log platform-student-trail-stop platform-student-trail-stop-right" aria-labelledby="reflection-check-title">${optionalHeading(logStepNumber,true)}<div class="op-card"><h3>Your Week</h3><p>No Looksee prompt is assigned right now.</p></div></section>`;
-  const rawStudentName = previewClass ? "Sample Student" : productionStudentDisplayLabel || student?.displayName || "Student";
-  const studentName = escapeHtml(rawStudentName);
-  const className = escapeHtml(classRecord?.displayName ?? "STEM Class");
-  return shell(`
-    <div class="platform-student-home">
-      ${state.studentId === "student-preview-1" ? `<aside class="platform-student-preview-banner"><div><strong>Student Preview — No Sign-In Code</strong><p>You are viewing fictional student Ada Rivera in Preview STEM Class. Work completed here is only preview data in this browser.</p></div><a class="platform-button platform-button-secondary" href="#${ROUTES.WELCOME}">Exit Student Preview</a></aside>` : ""}
-      ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
-      ${productionIdentityConfig.enabled && !previewClass && state.studentId !== "student-preview-1" ? `<student-bob-studio data-room="${escapeHtml(state.classId)}" data-student="${escapeHtml(state.studentId)}"></student-bob-studio>` : ""}
-      ${studentMissionRouteMarkup(routeStops)}
-      ${!previewClass && state.studentId !== "student-preview-1" ? `<dialog data-student-whiteboard-permission aria-labelledby="whiteboard-permission-title">
-        <h3 id="whiteboard-permission-title">Did the teacher tell you to open this?</h3>
-        <form method="dialog" class="platform-actions">
-          <button value="no" autofocus>No</button><button value="yes">Yes</button>
-        </form>
-      </dialog>
-      ${classroomWhiteboardMarkup({ student: true })}` : ""}
-      ${studentBobNameMarkup(state)}
-      ${(previewClass || productionIdentityConfig.enabled) && state.studentId !== "student-preview-1" ? `<details class="platform-student-recovery" data-student-recovery-setup${studentRecoverySavedOnThisBrowser(state.studentId) ? "" : " open"}>
-        <summary>Set Up Sign-In Recovery</summary>
-        <form data-form="save-student-recovery">
-          <p>Choose an answer for each question. Your teacher can help you reset your sign-in if you forget both methods.</p>
-          ${studentRecoveryQuestionsMarkup()}
-          <button type="submit">Save My Answers</button>
-          <p data-recovery-status role="status"></p>
-        </form>
-      </details>` : ""}
-      <div class="platform-student-header-tools">
-        ${previewClass ? "" : studentClassLimerickMarkup(state.classId)}
-        <aside${classroomTools.timer ? "" : " hidden"} class="platform-student-pomodoro-status" data-student-pomodoro-status aria-live="polite">
-          <span class="platform-student-pomodoro-dot" data-student-pomodoro-color="${timerPhase?.color ?? "default"}" aria-hidden="true"></span>
-          <div><strong data-student-pomodoro-phase>${escapeHtml(timerPhase?.name ?? "Today’s Engineering Time")}</strong><small>Current class phase</small></div>
-          <b data-student-pomodoro-time>${formatLessonTime(timerState.remainingSeconds)}</b>
-        </aside>
-      </div>
-
-      ${classroomTools.backup ? backupAssignmentStudentMarkup(state) : ""}
-
-      ${skillPassportMarkup(state)}
-
-      <section${classroomTools.directions ? "" : " hidden"} class="platform-student-goal op-panel platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-left" aria-labelledby="current-goal-title">
-        ${optionalHeading(1)}
-        <div class="op-card"><h3>Today’s Goals</h3>
-        ${missionSettings(state.classId).goals
-          ? illustratedGoals(missionSettings(state.classId).goals)
-          : previewClass ? "<p>No mission goal has been shared yet.</p>" : '<div data-pb002j-current-goal><p class="platform-student-empty-state">Checking your goal…</p></div>'}
-        </div>
-        ${classroomTools.directions ? weeklyEvidenceMarkup(state, Boolean(previewClass)) : ""}
-        <div${classroomTools.reflection ? "" : " hidden"} class="platform-student-captains-log-brief" data-captains-log-obligation="${promptGate ? "due" : "clear"}">
-          <h3>Looksee</h3><strong>${reflectionStatus.remaining} prompt${reflectionStatus.remaining === 1 ? "" : "s"} left this week</strong>
-          <p>${promptGate ? captainLogObligations.choiceDue ? `Choose and finish ${captainLogObligations.choiceDue} prompt${captainLogObligations.choiceDue === 1 ? "" : "s"} today.` : "A prompt from a day you attended still needs to be finished." : reflectionStatus.remaining ? "Watch the class phase. Complete a prompt during the yellow phase or final 10 minutes." : "Your Looksee is complete for this week."}</p>
-          ${reflectionStatus.remaining ? `<button type="button" data-action="start-due-captains-log">Start Looksee</button>` : ""}
-        </div>
-      </section>
-
-      <a${showWorkshop && classroomTools.directions ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to The Thinkery"><span>Next: The Thinkery</span><b aria-hidden="true">↘</b></a>
-
-      ${showWorkshop ? todaysLessonStudentMarkup(state.classId, state.studentId, assignedResearch, promptGate, classroomTools, stepNumber("student-todays-activities"),!previewClass && state.studentId!=="student-preview-1") : ""}
-
-      <a${showWorkshop ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-left" href="#evidence-connections-title" aria-label="Go to Evidence Vault"><span>Next: Evidence Vault</span><b aria-hidden="true">↙</b></a>
-
-      <section class="platform-student-show ev platform-student-zone platform-student-zone-tools platform-student-trail-stop platform-student-trail-stop-left${evidencePromptGate ? " is-captains-log-locked" : ""}" aria-labelledby="evidence-connections-title" data-evidence-foundation${evidencePromptGate ? " aria-disabled=\"true\"" : ""}>
-        ${evidencePromptGate ? `<p class="platform-student-prompt-gate">🔒 Finish your Looksee prompt before adding evidence.</p>` : ""}
-        ${vaultHeading(stepNumber("evidence-connections-title"))}
-        ${evidenceCaptureMarkup(state, Boolean(previewClass))}
-        ${classroomTools.directions ? "" : weeklyEvidenceMarkup(state, Boolean(previewClass))}
-      </section>
-
-      <a${classroomTools.reflection ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#reflection-check-title" aria-label="Go to Looksee"><span>Next: Looksee</span><b aria-hidden="true">↘</b></a>
-
-      ${classroomTools.reflection ? finishMarkup : ""}
-
-      <aside class="platform-student-captains-log-reminder" data-student-captains-log-reminder data-captains-log-due="${promptGate ? "true" : "false"}" role="dialog" aria-labelledby="captains-log-reminder-title" hidden>
-        <h2 id="captains-log-reminder-title">Looksee time</h2>
-        <p>${classroomTools.reflection ? reflectionStatus.remaining : 0} prompt${reflectionStatus.remaining === 1 ? " is" : "s are"} still needed this week. Start the prompt that is due.</p>
-        <div><button type="button" data-action="start-due-captains-log">Start Looksee</button><button type="button" data-action="dismiss-captains-log-reminder">Not yet</button></div>
-      </aside>
-      <aside class="platform-student-captains-log-wrap-warning" data-student-captains-log-wrap-warning role="status" hidden><strong>About 6 minutes left</strong><span>Finish your answer and Bob’s questions.</span></aside>
-
-      <details class="platform-student-later">
-        <summary>Archive Room</summary>
-        <p>Calendar and saved work</p>
-        ${studentTwoWeekCalendarMarkup(state, Boolean(previewClass))}
-      <section class="platform-stem-work platform-student-zone platform-student-zone-work" aria-labelledby="stem-work-title">
-        <div class="platform-student-section-heading">
-          <p class="platform-student-section-label">Saved work</p>
-          <h2 id="stem-work-title">My STEM Work</h2>
-          <p>Open current or past work.</p>
-        </div>
-        <div class="platform-stem-work-layout">
-          <section class="platform-stem-work-section platform-stem-work-current" aria-labelledby="current-work-title">
-            <p class="platform-stem-work-label">Continue Current Work</p>
-            <h3 id="current-work-title">Current Work</h3>
-            <div class="platform-project-card-container" aria-labelledby="current-work-title">
-              <p class="platform-student-empty-state">You do not have current work to continue yet.</p>
-              <p>When a project is ready, you can return to it here.</p>
-            </div>
-          </section>
-          <section class="platform-stem-work-history" aria-labelledby="work-history-title">
-            <div class="platform-stem-work-history-heading">
-              <p class="platform-stem-work-label">Your engineering journey</p>
-              <h3 id="work-history-title">Look Back at Your Work</h3>
-            </div>
-            <div class="platform-stem-work-history-layout">
-              <section class="platform-stem-work-section platform-stem-work-recent" aria-labelledby="recent-work-title">
-                <p class="platform-stem-work-label">Recently active</p>
-                <h4 id="recent-work-title">Recent Work</h4>
-                <div class="platform-project-card-container" aria-labelledby="recent-work-title">
-                  <p class="platform-student-empty-state">Your recent engineering work will appear here when it is available.</p>
-                </div>
-              </section>
-              <section class="platform-stem-work-section platform-stem-work-previous" aria-labelledby="previous-work-title">
-                <p class="platform-stem-work-label">Earlier projects</p>
-                <h4 id="previous-work-title">Previous Work</h4>
-                <div class="platform-project-card-container" aria-labelledby="previous-work-title">
-                  <p class="platform-student-empty-state">Your earlier engineering work will appear here when it is available.</p>
-                </div>
-              </section>
-            </div>
-          </section>
-        </div>
-      </section>
-      </details>
-    </div>
-  `, { title: "Bobiscool", eyebrow: "My class", signedIn: !previewClass, preview: Boolean(previewClass) });
-}
-
-function viewForRoute(route, state) {
-  switch (route) {
-    case ROUTES.TEACHER_LOGIN: return teacherLoginView();
-    case ROUTES.TEACHER_CREATE: return teacherCreateView();
-    case ROUTES.TEACHER_RECOVERY: return teacherRecoveryView();
-    case ROUTES.TEACHER_DASHBOARD: return teacherDashboardView(state);
-    case ROUTES.TEACHER_CLASSES: return teacherClassesView(state);
-    case ROUTES.STUDENT_ENTRY: return studentEntryView();
-    case ROUTES.STUDENT_ROSTER: return studentRosterView(state);
-    case ROUTES.STUDENT_IDENTIFIER: return studentIdentifierView(state);
-    case ROUTES.STUDENT_DASHBOARD: return studentDashboardView(state);
-    default: return welcomeView();
-  }
-}
-
-function showFormError(form, message) {
-  const error = form.querySelector("[data-error]");
-  if (!error) return;
-  error.textContent = message;
-  error.hidden = false;
-  error.focus?.();
-}
-
-function playTimerSound(sound, customAudio = "") {
-  if (!sound || sound === "None") return;
-  if (sound === "Bird Chirping") {
-    try {
-      const player = new Audio(BIRD_CHIRPING_SOUND_URL);
-      player.volume = 0.75;
-      void player.play();
-    } catch { /* Visual transitions remain available without browser audio. */ }
-    return;
-  }
-  if (sound === "Cardinal") {
-    try {
-      const player = new Audio(CARDINAL_SOUND_URL);
-      player.volume = 0.75;
-      void player.play();
-    } catch { /* Visual transitions remain available without browser audio. */ }
-    return;
-  }
-  if (sound === "Guitar Loop — Time Ending") {
-    try {
-      const player = new Audio(GUITAR_LOOP_SOUND_URL);
-      player.volume = 0.75;
-      void player.play();
-    } catch { /* Visual transitions remain available without browser audio. */ }
-    return;
-  }
-  if (sound === "Choir — Heavenly Transition") {
-    try {
-      const player = new Audio(CHOIR_TRANSITION_SOUND_URL);
-      player.volume = 0.75;
-      void player.play();
-    } catch { /* Visual transitions remain available without browser audio. */ }
-    return;
-  }
-  if (sound === "Drum Loop") {
-    try {
-      const player = new Audio(DRUM_LOOP_SOUND_URL);
-      player.volume = 0.75;
-      void player.play();
-    } catch { /* Visual transitions remain available without browser audio. */ }
-    return;
-  }
-  if (sound === "Trap Loop Drums") {
-    try {
-      const player = new Audio(TRAP_LOOP_DRUMS_SOUND_URL);
-      player.volume = 0.75;
-      void player.play();
-    } catch { /* Visual transitions remain available without browser audio. */ }
-    return;
-  }
-  if (sound === "Soft Piano") {
-    try {
-      const player = new Audio(SOFT_PIANO_SOUND_URL);
-      player.volume = 0.75;
-      void player.play();
-    } catch { /* Visual transitions remain available without browser audio. */ }
-    return;
-  }
-  if (sound === "Custom Upload" && customAudio) {
-    try {
-      const player = new Audio(customAudio);
-      player.volume = 0.85;
-      void player.play();
-    } catch { /* Visual transitions remain available without browser audio. */ }
-    return;
-  }
-}
-
-function openStudentTimerPopout() {
-  if (studentTimerPopout && !studentTimerPopout.closed) {
-    studentTimerPopout.focus();
-    syncStudentTimerPopout();
-    return;
-  }
-  studentTimerPopout = window.open("", "thinkamigbob-student-timer", "popup=yes,width=460,height=540,resizable=yes");
-  if (!studentTimerPopout) return;
-  studentTimerPopout.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Student Timer · THINKamigBOB</title><style>
-    *{box-sizing:border-box}html{color-scheme:dark;background:#142936}body{min-height:100vh;margin:0;display:grid;place-items:center;padding:clamp(8px,2.5vmin,18px);color:#fff;background:radial-gradient(circle at 50% 40%,#1f5268 0,#142936 68%);font-family:Arial,sans-serif;text-align:center;overflow:hidden}
-    main{display:grid;justify-items:center;gap:clamp(5px,2vmin,14px);width:100%}p,h1{margin:0}.brand{color:#b9dce8;font-size:clamp(.72rem,2vmin,.9rem);font-weight:800;letter-spacing:.08em}.phase{font-size:clamp(1rem,4.5vmin,2.2rem)}
-    .ring{position:relative;display:grid;width:min(84vw,66vh);aspect-ratio:1;place-items:center;border-radius:50%;background:#24779a;box-shadow:0 1rem 3rem #0008}
-    .ring[data-active-phases="true"]{background:conic-gradient(from -90deg,#454f55 0 var(--timer-elapsed),transparent var(--timer-elapsed) 100%),conic-gradient(from -90deg,#17698e 0 var(--timer-main-start),#2d7d5b var(--timer-main-start) var(--timer-warning-start),#d4a017 var(--timer-warning-start) var(--timer-red-start),#b94a45 var(--timer-red-start) 100%)}
-    .ring:before{position:absolute;inset:12%;border:2px solid #ffffff40;border-radius:50%;background:#142936;content:""}.time{position:relative;z-index:1;color:#fff;font-size:clamp(3rem,14vmin,8rem);font-weight:800;font-variant-numeric:tabular-nums}.warning{padding:.5rem .7rem;border:2px solid #c28b12;border-radius:.55rem;background:#704500d1;font-size:clamp(.75rem,2.5vmin,1rem);font-weight:800}.warning[hidden]{display:none}.resize-hint{color:#b9dce8;font-size:clamp(.65rem,1.8vmin,.8rem);font-weight:700}
-  </style></head><body><main><p class="brand">THINKamigBOB</p><h1 class="phase">Today's Engineering Time</h1><div class="ring" data-active-phases="false"><output class="time">00:00</output></div><p class="warning" hidden>Five minutes until cleanup or the ending activity.</p><p class="resize-hint">Drag any corner of this window to resize the timer.</p></main></body></html>`);
-  studentTimerPopout.document.close();
-  syncStudentTimerPopout();
-}
-
-function syncStudentTimerPopout() {
-  if (!studentTimerPopout || studentTimerPopout.closed) return;
-  const state = currentScheduledLessonTimerState();
-  const scheduled = classTimerSchedule.readEffective().pomodoroEnabled ? presentationTimerVisualState(state) : currentTimerVisualState(state);
-  const phase = scheduled.active ? scheduled.phase : null;
-  const documentRef = studentTimerPopout.document;
-  const phaseName = documentRef.querySelector(".phase");
-  const time = documentRef.querySelector(".time");
-  const warning = documentRef.querySelector(".warning");
-  const ring = documentRef.querySelector(".ring");
-  if (phaseName) phaseName.textContent = phase?.name ?? "Today's Engineering Time";
-  if (time) time.textContent = formatLessonTime(state.remainingSeconds);
-  if (warning) warning.hidden = !scheduled.fiveMinuteWarning;
-  if (ring) {
-    ring.dataset.activePhases = phase ? "true" : "false";
-    ring.style.setProperty("--timer-elapsed", `${scheduled.elapsedPercent ?? 0}%`);
-    ring.style.setProperty("--timer-main-start", `${scheduled.mainStartPercent ?? 20}%`);
-    ring.style.setProperty("--timer-warning-start", `${scheduled.warningStartPercent ?? 70}%`);
-    ring.style.setProperty("--timer-red-start", `${scheduled.redStartPercent ?? 80}%`);
-  }
-}
-
-function syncClassroomPresentationWindow() {
-  if (!classroomPresentationWindow || classroomPresentationWindow.closed) return;
-  const documentRef = classroomPresentationWindow.document;
-  const timer = currentScheduledLessonTimerState();
-  const visual = presentationTimerVisualState(timer);
-  documentRef.querySelectorAll("[data-timer-remaining]").forEach((output) => { output.textContent = formatLessonTime(timer.remainingSeconds); });
-  documentRef.querySelectorAll("[data-timer-phase-name]").forEach((label) => { label.textContent = visual.phase?.name ?? "Today's Engineering Time"; });
-  documentRef.querySelectorAll("[data-timer-state]").forEach((label) => { label.textContent = timer.status; });
-  documentRef.querySelectorAll("[data-timer-ring]").forEach((ring) => {
-    ring.dataset.activePhases = visual.phase ? "true" : "false";
-    ring.style.setProperty("--timer-elapsed", `${visual.elapsedPercent ?? 0}%`);
-    ring.style.setProperty("--timer-main-start", `${visual.mainStartPercent ?? 20}%`);
-    ring.style.setProperty("--timer-warning-start", `${visual.warningStartPercent ?? 70}%`);
-    ring.style.setProperty("--timer-red-start", `${visual.redStartPercent ?? 80}%`);
-  });
-  documentRef.querySelectorAll("[data-timer-warning]").forEach((warning) => { warning.hidden = !visual.fiveMinuteWarning; });
-  documentRef.querySelectorAll("[data-student-memo-text]").forEach((element) => { element.innerHTML = teacherMemo.read().text ? memoSegmentsMarkup(teacherMemo.read()) : "No message is ready yet."; });
-  const memoState = teacherMemo.read();
-  const selectedMode = studentDisplayMode.read({ hasMemo: Boolean(memoState.text || todaysMission.read().title) });
-  const showTimer = selectedMode !== STUDENT_DISPLAY_MODES.MESSAGE;
-  const showMemo = Boolean(memoState.text) && selectedMode !== STUDENT_DISPLAY_MODES.TIMER;
-  const studentDisplay = documentRef.querySelector("#platform-second-window-display");
-  const studentTimer = documentRef.querySelector("[data-student-engineering-time]");
-  const studentMemo = documentRef.querySelector("[data-student-memo]");
-  const imageSlot = documentRef.querySelector("[data-student-image-slot]");
-  let studentImage = documentRef.querySelector(".platform-student-memo-image");
-  if (memoState.image && !studentImage && studentMemo) {
-    studentImage = documentRef.createElement("img");
-    studentImage.className = "platform-student-memo-image";
-    studentImage.alt = "Teacher whiteboard shared with students";
-  }
-  if (studentImage && memoState.image) studentImage.src = memoState.image;
-  if (studentImage && !memoState.image) studentImage.remove();
-  if (studentTimer) studentTimer.hidden = !showTimer;
-  if (studentMemo) studentMemo.hidden = !showMemo;
-  if (studentDisplay) {
-    studentDisplay.classList.toggle("platform-student-display-combined", showTimer && showMemo);
-    studentDisplay.classList.toggle("platform-student-display-message-only", !showTimer && showMemo);
-    studentDisplay.classList.toggle("platform-student-display-timer-only", showTimer && !showMemo);
-  }
-  if (studentImage && studentMemo) {
-    (showTimer && imageSlot ? imageSlot : studentMemo).append(studentImage);
-    if (imageSlot) imageSlot.hidden = !showTimer;
-  }
-  const mission = todaysMission.read();
-  documentRef.querySelectorAll("[data-student-mission-title]").forEach((element) => { element.textContent = mission.title; });
-  documentRef.querySelectorAll("[data-student-mission-focus]").forEach((element) => { element.textContent = mission.focus; });
-  const liveVoice = Number(document.querySelector("[data-voice-meter-output]")?.textContent ?? 0);
-  const activity = readVoiceMeterActivity();
-  const prediction = predictedLearningType(liveVoice);
-  documentRef.querySelectorAll("[data-voice-meter]").forEach((meter) => { meter.style.setProperty("--voice-meter-level", `${liveVoice}%`); meter.style.setProperty("--voice-threshold", `${activity.target}%`); meter.dataset.meterState = voiceMeterState(liveVoice, activity.target); meter.querySelector("[data-voice-meter-output]")?.replaceChildren(String(liveVoice)); });
-  documentRef.querySelectorAll("[data-voice-prediction]").forEach((label) => { label.textContent = `${prediction.icon} ${prediction.label}`; });
-  documentRef.querySelectorAll("[data-voice-display-mode]").forEach((element) => { element.dataset.voiceDisplayMode = readVoiceMeterDisplayMode(); });
-  syncPresentationTimerViewControls(documentRef);
-}
-
-function openClassroomPresentationWindow() {
-  if (classroomPresentationWindow && !classroomPresentationWindow.closed) {
-    classroomPresentationWindow.focus();
-    syncClassroomPresentationWindow();
-    return;
-  }
-  syncStudentDisplayPresentation();
-  const source = document.querySelector("#platform-student-timer-display");
-  if (!source) return;
-  const classroomUrl = new URL(window.location.href);
-  classroomUrl.searchParams.set("classroomDisplay", "1");
-  classroomPresentationWindow = window.open(classroomUrl.href, "thinkamigbob-classroom-view");
-  const status = document.querySelector("[data-classroom-window-status]");
-  if (!classroomPresentationWindow) {
-    if (status) status.textContent = "The Classroom Display was blocked. Allow new tabs for this platform, then try again.";
-    return;
-  }
-  classroomPresentationWindow.addEventListener("load", () => syncClassroomPresentationWindow(), { once: true });
-  if (status) status.textContent = "Classroom Display opened in a separate browser tab or window.";
-  return;
-  const clone = source.cloneNode(true);
-  clone.hidden = false;
-  clone.id = "platform-second-window-display";
-  const stylesheetLinks = [...document.querySelectorAll('link[rel="stylesheet"]')]
-    .map((link) => link.href)
-    .filter(Boolean)
-    .map((href) => `<link rel="stylesheet" href="${escapeHtml(href)}">`)
-    .join("");
-  classroomPresentationWindow = window.open("", "thinkamigbob-classroom-view");
-
-  if (!classroomPresentationWindow) { if (status) status.textContent = "The Classroom Display was blocked. Allow new tabs for this platform, then try again."; return; }
-  classroomPresentationWindow.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Classroom View · THINKamigBOB</title>${stylesheetLinks}<style>html,body{margin:0;min-height:100%;overflow:hidden}#platform-second-window-display{display:grid!important}</style></head><body class="platform-app"><details class="platform-classroom-window-controls" aria-label="Classroom Display window controls"><summary>Display</summary><div class="platform-classroom-window-options"><button type="button" data-action="fullscreen-classroom-display">Full Screen</button><details class="platform-classroom-split-control"><summary>Split Screen</summary><div><label>Webpage address<input type="url" data-classroom-companion-url inputmode="url" placeholder="Paste a webpage link"></label><button type="button" data-action="split-screen-classroom-display">Show Side by Side</button></div></details><span data-classroom-display-layout-status role="status"></span></div></details>${clone.outerHTML}</body></html>`);
-  classroomPresentationWindow.document.close();
-  const screenOptionsSummary = classroomPresentationWindow.document.querySelector(".platform-classroom-window-controls > summary");
-  if (screenOptionsSummary) screenOptionsSummary.textContent = "Screen Options";
-  const exitPresentationButton = classroomPresentationWindow.document.createElement("button");
-  exitPresentationButton.type = "button";
-  exitPresentationButton.className = "platform-classroom-exit-presentation";
-  exitPresentationButton.dataset.action = "exit-classroom-fullscreen";
-  exitPresentationButton.textContent = "Exit Full Screen";
-  exitPresentationButton.hidden = true;
-  classroomPresentationWindow.document.body.append(exitPresentationButton);
-  installSmartboardToolGestures(classroomPresentationWindow.document);
-  classroomPresentationWindow.document.addEventListener("change", (event) => {
-    const voiceTarget = event.target.closest("[data-voice-meter-target]");
-    if (!voiceTarget) return;
-    const mainVoiceTarget = document.querySelector("[data-voice-meter-target]");
-    if (!mainVoiceTarget) return;
-    mainVoiceTarget.value = voiceTarget.value;
-    mainVoiceTarget.dispatchEvent(new Event("change", { bubbles: true }));
-    syncClassroomPresentationWindow();
-  });
-  classroomPresentationWindow.document.addEventListener("click", (event) => {
-    const action = event.target.closest("[data-action]");
-    if (!action) return;
-    if (handleNamePickerAction(action, classroomPresentationWindow.document)) return;
-    if (handleActivitySideTimerAction(action)) return;
-    if (action.dataset.action === "toggle-smartboard-tool") {
-      const tool = classroomPresentationWindow.document.querySelector(`[data-smartboard-tool="${action.dataset.smartboardToolName}"]`);
-      if (tool) {
-        tool.hidden = !tool.hidden;
-        if (!tool.hidden) {
-          bringSmartboardToolForward(tool);
-          keepSmartboardToolsOnScreen(classroomPresentationWindow.document);
-        }
-      }
-    }
-    if (action.dataset.action === "reset-smartboard-tools") resetSmartboardToolPositions(classroomPresentationWindow.document);
-    if (action.dataset.action === "fullscreen-classroom-display") void toggleClassroomDisplayFullscreen(action);
-    if (action.dataset.action === "exit-classroom-fullscreen") void exitClassroomDisplayFullscreen(action.ownerDocument);
-    if (action.dataset.action === "split-screen-classroom-display") {
-      if (classroomPresentationWindow.document.fullscreenElement) void classroomPresentationWindow.document.exitFullscreen();
-      const layoutStatus = classroomPresentationWindow.document.querySelector("[data-classroom-display-layout-status]");
-      const rawAddress = classroomPresentationWindow.document.querySelector("[data-classroom-companion-url]")?.value.trim() || "";
-      let webpageUrl = "";
-      try {
-        const candidate = new URL(/^https?:\/\//i.test(rawAddress) ? rawAddress : `https://${rawAddress}`);
-        if (!['http:', 'https:'].includes(candidate.protocol)) throw new Error("Unsupported webpage address");
-        webpageUrl = candidate.href;
-      } catch {
-        if (layoutStatus) layoutStatus.textContent = "Paste a complete webpage address first.";
-        return;
-      }
-      if (classroomCompanionWindow && !classroomCompanionWindow.closed) classroomCompanionWindow.location.href = webpageUrl;
-      else classroomCompanionWindow = classroomPresentationWindow.open(webpageUrl, "thinkamigbob-classroom-companion", "popup=yes,width=900,height=760,resizable=yes");
-      if (!classroomCompanionWindow) {
-        if (layoutStatus) layoutStatus.textContent = "The webpage window was blocked. Allow pop-ups, then try again.";
-        return;
-      }
-      const displayScreen = classroomPresentationWindow.screen;
-      const screenLeft = Number(displayScreen.availLeft || 0);
-      const screenTop = Number(displayScreen.availTop || 0);
-      const screenWidth = Number(displayScreen.availWidth || displayScreen.width || 1200);
-      const screenHeight = Number(displayScreen.availHeight || displayScreen.height || 760);
-      const halfWidth = Math.floor(screenWidth / 2);
-      try {
-        classroomPresentationWindow.moveTo(screenLeft, screenTop);
-        classroomPresentationWindow.resizeTo(halfWidth, screenHeight);
-        classroomCompanionWindow.moveTo(screenLeft + halfWidth, screenTop);
-        classroomCompanionWindow.resizeTo(screenWidth - halfWidth, screenHeight);
-        classroomCompanionWindow.focus();
-        classroomPresentationWindow.focus();
-        if (layoutStatus) layoutStatus.textContent = "Classroom Display and webpage are side by side.";
-      } catch {
-        if (layoutStatus) layoutStatus.textContent = "The webpage is open. Use the smartboard window controls to place both windows side by side.";
-      }
-    }
-    if (action.dataset.action === "popout-smartboard-tool") openSmartboardToolPopout(action.closest("[data-smartboard-tool]"));
-    if (action.dataset.action === "fullscreen-smartboard-tool") {
-      const tool = action.closest("[data-smartboard-tool]");
-      toggleSmartboardToolMaximized(tool);
-    }
-    if (action.dataset.action === "close-smartboard-tool") action.closest("[data-smartboard-tool]").hidden = true;
-    if (action.dataset.action === "timer-start") lessonTimer.start();
-    if (action.dataset.action === "timer-start-or-resume") lessonTimer.read().status === LESSON_TIMER_STATES.PAUSED ? lessonTimer.resume() : lessonTimer.start();
-    if (action.dataset.action === "timer-pause") lessonTimer.pause();
-    if (action.dataset.action === "timer-resume") lessonTimer.resume();
-    if (action.dataset.action === "timer-end") lessonTimer.end();
-    if (action.dataset.action === "timer-reset") lessonTimer.reset();
-    if (action.dataset.action === "timer-subtract-minute") lessonTimer.subtractMinute();
-    if (action.dataset.action === "timer-add-minute") lessonTimer.addMinute();
-    if (action.dataset.action === "timer-view-mode") setPresentationTimerViewMode(action.dataset.timerViewMode);
-    if (action.dataset.action === "stopwatch-start" && stopwatchInterval === null) stopwatchInterval = window.setInterval(() => { stopwatchSeconds += 1; document.querySelectorAll("[data-stopwatch-output]").forEach((output) => { output.textContent = formatLessonTime(stopwatchSeconds); }); classroomPresentationWindow?.document.querySelectorAll("[data-stopwatch-output]").forEach((output) => { output.textContent = formatLessonTime(stopwatchSeconds); }); }, 1000);
-    if (action.dataset.action === "stopwatch-pause" && stopwatchInterval !== null) { window.clearInterval(stopwatchInterval); stopwatchInterval = null; }
-    if (action.dataset.action === "stopwatch-reset") { if (stopwatchInterval !== null) window.clearInterval(stopwatchInterval); stopwatchInterval = null; stopwatchSeconds = 0; classroomPresentationWindow.document.querySelectorAll("[data-stopwatch-output]").forEach((output) => { output.textContent = formatLessonTime(0); }); }
-    if (action.dataset.action === "voice-meter-start") void startVoiceMeter();
-    if (action.dataset.action === "voice-meter-stop") stopVoiceMeter("Voice Meter paused.");
-    if (action.dataset.action === "open-whiteboard") document.querySelector('[data-action="open-whiteboard"]')?.click();
-    syncLessonTimerPresentation();
-  });
-  classroomPresentationWindow.document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
-    event.preventDefault();
-    classroomPresentationWindow.close();
-    classroomPresentationWindow = null;
-    if (status) status.textContent = "Classroom Display closed.";
-  });
-  syncClassroomPresentationWindow();
-  applyClassroomBobDisplay();
-  const scheduledPost = scheduledDoNowForClass(currentDoNowClassId());
-  if (scheduledPost) showDoNow(scheduledPost);
-  else if (readLiveDoNow()) syncDoNowPresentation();
-  classroomPresentationWindow.focus();
-  if (status) status.textContent = "Classroom Display opened in a separate browser tab or window.";
-}
-
-function standaloneClassroomDisplayRequested() {
-  return new URLSearchParams(window.location.search).get("classroomDisplay") === "1";
-}
-
-function enterStandaloneClassroomDisplayMode() {
-  if (!standaloneClassroomDisplayRequested()) return;
-  const display = document.querySelector("#platform-student-timer-display");
-  if (!display) return;
-  display.hidden = false;
-  document.body.classList.add("platform-standalone-classroom-display");
-  if (!document.querySelector(".platform-classroom-window-controls")) {
-    const controls = document.createElement("div");
-    controls.className = "platform-classroom-window-controls";
-    controls.setAttribute("aria-label", "Classroom Display screen options");
-    controls.innerHTML = '<strong>Screen Options</strong><button type="button" data-action="fullscreen-classroom-display">Full Screen</button><span data-classroom-display-layout-status role="status"></span>';
-    controls.querySelector('[data-action="fullscreen-classroom-display"]').addEventListener("click", (event) => {
-      event.stopPropagation();
-      void toggleClassroomDisplayFullscreen(event.currentTarget);
-    });
-    root.append(controls);
-  }
-  if (!document.querySelector(".platform-classroom-bob-screen-toggle")) {
-    const toggle = document.createElement("div");
-    toggle.className = "platform-classroom-bob-screen-toggle";
-    toggle.innerHTML = classroomBobScreenToggle("classroom");
-    root.append(toggle);
-  }
-  if (!document.querySelector(".platform-classroom-exit-presentation")) {
-    const exit = document.createElement("button");
-    exit.type = "button";
-    exit.className = "platform-classroom-exit-presentation";
-    exit.dataset.action = "exit-classroom-fullscreen";
-    exit.textContent = "Exit Full Screen";
-    exit.hidden = true;
-    exit.addEventListener("click", (event) => {
-      event.stopPropagation();
-      void exitClassroomDisplayFullscreen(event.currentTarget.ownerDocument);
-    });
-    root.append(exit);
-  }
-  installSmartboardToolPopoutButtons(document);
-  syncLessonTimerPresentation();
-}
-
-function syncLessonTimerPresentation() {
-  const state = currentScheduledLessonTimerState();
-  const scheduled = classTimerSchedule.readEffective().pomodoroEnabled ? presentationTimerVisualState(state) : currentTimerVisualState(state);
-  const phase = scheduled.active ? scheduled.phase : null;
-  const presentationScheduled = presentationTimerVisualState(state);
-  const presentationPhase = presentationScheduled.active ? presentationScheduled.phase : null;
-  const appState = session.read();
-  if (appState.role === PLATFORM_ROLES.TEACHER && state.status === LESSON_TIMER_STATES.RUNNING) {
-    const classId = currentTeacherClass(appState.teacherId)?.id;
-    const released = classId && (classResourceSharing.release(classId, "class-start").ok || (phase?.color && classResourceSharing.release(classId, phase.color).ok));
-    if (released) {
-      const region = document.querySelector("[data-class-resource-teacher]");
-      if (region) region.outerHTML = classResourceTeacherMarkup(classId);
-    }
-  }
-  const sounds = classTimerSchedule.readEffective();
-  const phaseKey = phase?.key ?? null;
-  if (lastTimerPhaseKey !== null && phaseKey !== lastTimerPhaseKey) {
-    if (phaseKey === "warning") playTimerSound(sounds.yellowSound, sounds.yellowCustomAudio);
-    if (phaseKey === "ending") playTimerSound(sounds.redSound, sounds.redCustomAudio);
-  }
-  if (lastTimerStatus !== null && lastTimerStatus !== LESSON_TIMER_STATES.COMPLETE && state.status === LESSON_TIMER_STATES.COMPLETE) {
-    playTimerSound(sounds.endSound, sounds.endCustomAudio);
-  }
-  lastTimerPhaseKey = phaseKey;
-  lastTimerStatus = state.status;
-  document.querySelectorAll("[data-timer-remaining]").forEach((element) => {
-    element.textContent = formatLessonTime(state.remainingSeconds);
-    element.dataset.timerPhaseColor = phase?.color ?? "default";
-  });
-  document.querySelectorAll("[data-timer-phase-name]").forEach((element) => {
-    element.textContent = phase?.name ?? "Today's Engineering Time";
-  });
-  document.querySelectorAll("[data-timer-warning]").forEach((element) => {
-    element.hidden = !scheduled.fiveMinuteWarning;
-  });
-  document.querySelectorAll("#platform-student-timer-display [data-timer-phase-name]").forEach((element) => {
-    element.textContent = presentationPhase?.name ?? "Today's Engineering Time";
-  });
-  document.querySelectorAll("#platform-student-timer-display [data-timer-warning]").forEach((element) => {
-    element.hidden = !presentationScheduled.fiveMinuteWarning;
-  });
-  document.querySelectorAll("#platform-student-timer-display [data-timer-remaining]").forEach((element) => {
-    element.dataset.timerPhaseColor = presentationPhase?.color ?? "default";
-  });
-  document.querySelectorAll("[data-timer-ring]").forEach((element) => {
-    element.dataset.activePhases = presentationPhase ? "true" : "false";
-    element.style.setProperty("--timer-elapsed", `${presentationScheduled.elapsedPercent ?? 0}%`);
-    element.style.setProperty("--timer-main-start", `${presentationScheduled.mainStartPercent ?? 20}%`);
-    element.style.setProperty("--timer-warning-start", `${presentationScheduled.warningStartPercent ?? 70}%`);
-    element.style.setProperty("--timer-red-start", `${presentationScheduled.redStartPercent ?? 80}%`);
-  });
-  document.querySelectorAll("[data-timer-state]").forEach((element) => {
-    element.textContent = state.status;
-  });
-  document.querySelectorAll("[data-current-plan-timer]").forEach((element) => {
-    element.textContent = `${state.status} · ${formatLessonTime(state.remainingSeconds)}`;
-  });
-  document.querySelectorAll("[data-student-pomodoro-status]").forEach((element) => {
-    const studentPhase = presentationPhase ?? phase;
-    const phaseName = element.querySelector("[data-student-pomodoro-phase]");
-    const phaseTime = element.querySelector("[data-student-pomodoro-time]");
-    const phaseDot = element.querySelector("[data-student-pomodoro-color]");
-    if (phaseName) phaseName.textContent = studentPhase?.name ?? "Today’s Engineering Time";
-    if (phaseTime) phaseTime.textContent = formatLessonTime(state.remainingSeconds);
-    if (phaseDot) phaseDot.dataset.studentPomodoroColor = studentPhase?.color ?? "default";
-  });
-  if (appState.role === PLATFORM_ROLES.STUDENT) {
-    const reminder = document.querySelector("[data-student-captains-log-reminder]");
-    const yellowOrFinalTen = state.status === LESSON_TIMER_STATES.RUNNING && (presentationPhase?.key === "warning" || phase?.key === "warning" || state.remainingSeconds <= 600);
-    if (reminder?.dataset.captainsLogDue === "true" && yellowOrFinalTen && reminder.dataset.dismissed !== "true") reminder.hidden = false;
-    const wrapWarning = document.querySelector("[data-student-captains-log-wrap-warning]");
-    const logOpen = Boolean(document.querySelector(".platform-student-reflection-form[open]"));
-    if (wrapWarning) wrapWarning.hidden = !(logOpen && state.status === LESSON_TIMER_STATES.RUNNING && state.remainingSeconds <= 360 && state.remainingSeconds > 0);
-  }
-
-  const controlRules = {
-    "timer-start": state.status === LESSON_TIMER_STATES.READY,
-    "timer-start-or-resume": state.status === LESSON_TIMER_STATES.READY || state.status === LESSON_TIMER_STATES.PAUSED,
-    "timer-pause": state.status === LESSON_TIMER_STATES.RUNNING,
-    "timer-resume": state.status === LESSON_TIMER_STATES.PAUSED,
-    "timer-reset": state.status !== LESSON_TIMER_STATES.READY,
-    "timer-end": state.status === LESSON_TIMER_STATES.RUNNING || state.status === LESSON_TIMER_STATES.PAUSED,
-    "timer-subtract-minute": state.status === LESSON_TIMER_STATES.RUNNING || state.status === LESSON_TIMER_STATES.PAUSED,
-    "timer-add-minute": (state.status === LESSON_TIMER_STATES.RUNNING || state.status === LESSON_TIMER_STATES.PAUSED) &&
-      state.remainingSeconds <= MAX_LESSON_MINUTES * 60 - 60,
-  };
-  Object.entries(controlRules).forEach(([action, enabled]) => {
-    document.querySelectorAll(`[data-action="${action}"]`).forEach((button) => { button.disabled = !enabled; });
-    if (classroomPresentationWindow && !classroomPresentationWindow.closed) {
-      classroomPresentationWindow.document.querySelectorAll(`[data-action="${action}"]`).forEach((button) => { button.disabled = !enabled; });
-    }
-  });
-
-  const durationInput = document.querySelector("[data-timer-duration]");
-  const durationButton = document.querySelector("[data-timer-set]");
-  const durationLocked = state.status === LESSON_TIMER_STATES.RUNNING || state.status === LESSON_TIMER_STATES.PAUSED;
-  if (durationInput) durationInput.disabled = durationLocked;
-  if (durationButton) durationButton.disabled = durationLocked;
-  syncPresentationTimerViewControls();
-  syncStudentTimerPopout();
-  syncClassroomPresentationWindow();
-  syncActivitySideTimerPresentation();
-}
-
-function syncTeacherMemoPresentation() {
-  const state = teacherMemo.read();
-  const field = document.querySelector("[data-teacher-memo]");
-  const count = document.querySelector("[data-teacher-memo-count]");
-  const clearButton = document.querySelector('[data-action="clear-teacher-memo"]');
-  const saved = document.querySelector("[data-teacher-memo-saved]");
-  const editor = document.querySelector("[data-teacher-memo-editor]");
-  if (field) field.value = state.text;
-  if (editor) editor.innerHTML = memoSegmentsMarkup(state);
-  if (count) count.textContent = String(state.text.length);
-  if (clearButton) clearButton.disabled = !state.text;
-  if (saved) saved.innerHTML = state.text ? memoSegmentsMarkup(state) : "No class message saved.";
-  document.querySelectorAll("[data-student-memo-text]").forEach((element) => { element.innerHTML = state.text ? memoSegmentsMarkup(state) : "No message is ready yet."; });
-  const studentMemo = document.querySelector("[data-student-memo]");
-  let studentImage = document.querySelector(".platform-student-memo-image");
-  if (state.image && !studentImage && studentMemo) {
-    studentImage = document.createElement("img");
-    studentImage.className = "platform-student-memo-image";
-    studentImage.alt = "Teacher-added class message visual";
-    studentMemo.append(studentImage);
-  }
-  if (studentImage && state.image) studentImage.src = state.image;
-  if (studentImage && !state.image) studentImage.remove();
-  document.querySelectorAll("[data-student-memo]").forEach((element) => {
-    element.dataset.memoColor = state.color;
-    element.dataset.memoSize = state.size;
-    element.dataset.memoStyle = state.style;
-  });
-  syncStudentDisplayPresentation();
-  updateCurrentClassPlanSummary();
-}
-
-function memoEditorSegments(editor) {
-  const defaults = teacherMemo.read();
-  const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
-  const segments = [];
-  while (walker.nextNode()) {
-    const text = walker.currentNode.textContent ?? "";
-    if (!text) continue;
-    const format = { color: defaults.color, size: defaults.size, style: defaults.style };
-    let winningPriority = -1;
-    let ancestor = walker.currentNode.parentElement;
-    while (ancestor && ancestor !== editor) {
-      const priority = Number(ancestor.dataset.memoPriority ?? 0);
-      if (priority >= winningPriority && ancestor.dataset.memoColor) {
-        format.color = ancestor.dataset.memoColor;
-        format.size = ancestor.dataset.memoSize ?? format.size;
-        format.style = ancestor.dataset.memoStyle ?? format.style;
-        winningPriority = priority;
-      }
-      ancestor = ancestor.parentElement;
-    }
-    const previous = segments.at(-1);
-    if (previous && previous.color === format.color && previous.size === format.size && previous.style === format.style) previous.text += text;
-    else segments.push({ text, ...format });
-  }
-  return segments;
-}
-
-function applyMemoFormatToSelection() {
-  const editor = document.querySelector("[data-teacher-memo-editor]");
-  const selection = window.getSelection();
-  if (!editor) return false;
-  const liveRange = selection?.rangeCount ? selection.getRangeAt(0) : null;
-  const range = liveRange && !selection.isCollapsed && editor.contains(liveRange.commonAncestorContainer)
-    ? liveRange
-    : memoSelectionRange?.cloneRange();
-  if (!range || range.collapsed) return false;
-  if (!editor.contains(range.commonAncestorContainer)) return false;
-  const wrapper = document.createElement("span");
-  wrapper.dataset.memoColor = document.querySelector('[data-memo-format="color"]')?.value ?? "white";
-  wrapper.dataset.memoSize = document.querySelector('[data-memo-format="size"]')?.value ?? "extra-large";
-  wrapper.dataset.memoStyle = document.querySelector('[data-memo-format="style"]')?.value ?? "bold";
-  memoFormatRevision += 1;
-  wrapper.dataset.memoPriority = String(memoFormatRevision);
-  wrapper.append(range.extractContents());
-  range.insertNode(wrapper);
-  selection.removeAllRanges();
-  memoSelectionRange = null;
-  const hidden = document.querySelector("[data-teacher-memo]");
-  if (hidden) hidden.value = editor.innerText.slice(0, TEACHER_MEMO_MAX_CHARACTERS);
-  return true;
-}
-
-function missionAvailabilityText(value) {
-  return value === TODAYS_MISSION_AVAILABILITY.AVAILABLE
-    ? "Available today"
-    : "Not part of today's mission";
-}
-
-function missionFocusValue(form) {
-  const choice = form.elements.focusChoice?.value ?? "";
-  return choice === CUSTOM_MISSION_FOCUS ? (form.elements.focus?.value ?? "") : choice;
-}
-
-function syncMissionFocusChoice(form) {
-  const choice = form.elements.focusChoice?.value ?? "";
-  const custom = form.querySelector("[data-mission-custom-focus]");
-  if (custom) custom.hidden = choice !== CUSTOM_MISSION_FOCUS;
-}
-
-function syncTodaysMissionPresentation() {
-  const state = todaysMission.read();
-  const hasMission = Boolean(state.title);
-  const clearButton = document.querySelector('[data-action="clear-todays-mission"]');
-  const saved = document.querySelector("[data-todays-mission-saved]");
-  const values = {
-    "[data-todays-mission-saved-title]": state.title,
-    "[data-todays-mission-saved-focus]": state.focus,
-    "[data-todays-mission-saved-builder]": `Builder: ${missionAvailabilityText(state.builder)}`,
-    "[data-todays-mission-saved-workshop]": `Workshop: ${missionAvailabilityText(state.workshop)}`,
-    "[data-student-mission-title]": state.title,
-    "[data-student-mission-focus]": state.focus,
-    "[data-student-mission-builder]": `Builder: ${missionAvailabilityText(state.builder)}`,
-    "[data-student-mission-workshop]": `Workshop: ${missionAvailabilityText(state.workshop)}`,
-  };
-  if (clearButton) clearButton.disabled = !hasMission;
-  if (saved) saved.hidden = !hasMission;
-  Object.entries(values).forEach(([selector, text]) => {
-    const element = document.querySelector(selector);
-    if (element) element.textContent = hasMission ? text : "";
-  });
-  const studentFocus = document.querySelector("[data-student-mission-focus]");
-  if (studentFocus) studentFocus.hidden = !hasMission || state.focus === state.title;
-  syncStudentDisplayPresentation();
-}
-
-function syncStudentDisplayPresentation() {
-  const hasMemo = Boolean(teacherMemo.read().text);
-  const hasMission = Boolean(todaysMission.read().title);
-  const hasMessageContent = hasMemo || hasMission;
-  const selectedMode = studentDisplayMode.read({ hasMemo: hasMessageContent });
-  const showTimer = selectedMode !== STUDENT_DISPLAY_MODES.MESSAGE;
-  const showMemo = hasMemo && selectedMode !== STUDENT_DISPLAY_MODES.TIMER;
-  const showMission = hasMission && selectedMode !== STUDENT_DISPLAY_MODES.TIMER;
-  const showMessage = showMemo || showMission;
-  const display = document.querySelector("#platform-student-timer-display");
-  const timer = document.querySelector("[data-student-engineering-time]");
-  const memo = document.querySelector("[data-student-memo]");
-  const mission = document.querySelector("[data-student-mission]");
-  const imageSlot = document.querySelector("[data-student-image-slot]");
-  const studentImage = display?.querySelector(".platform-student-memo-image");
-  if (timer) timer.hidden = !showTimer;
-  if (memo) memo.hidden = !showMemo;
-  if (mission) mission.hidden = !showMission;
-  if (display) {
-    display.classList.toggle("platform-student-display-combined", showTimer && showMessage);
-    display.classList.toggle("platform-student-display-message-only", !showTimer && showMessage);
-    display.classList.toggle("platform-student-display-timer-only", showTimer && !showMessage);
-    display.setAttribute("aria-labelledby", showTimer
-      ? "student-timer-title"
-      : showMission ? "student-mission-title" : "student-message-title");
-    const combined = showTimer && showMessage;
-    if (studentImage && imageSlot && memo) {
-      (combined ? imageSlot : memo).append(studentImage);
-      imageSlot.hidden = !combined;
-    } else if (imageSlot) {
-      imageSlot.hidden = true;
-    }
-  }
-  document.querySelectorAll("[data-presentation-mode]").forEach((control) => {
-    control.setAttribute("aria-pressed", String(control.dataset.presentationMode === selectedMode));
-    if (control.dataset.presentationMode === STUDENT_DISPLAY_MODES.MESSAGE) {
-      control.disabled = !hasMessageContent;
-    }
-  });
-  window.requestAnimationFrame(fitStudentMemoPresentation);
-}
-
-function fitStudentMemoPresentation() {
-  const display = document.querySelector("#platform-student-timer-display:not([hidden])");
-  const memo = display?.querySelector("[data-student-memo]:not([hidden])");
-  const text = memo?.querySelector("[data-student-memo-text]");
-  const image = memo?.querySelector(".platform-student-memo-image");
-  if (!display || !memo || !text) return;
-  const combined = display.classList.contains("platform-student-display-combined");
-  memo.style.maxHeight = combined ? "38vh" : "78vh";
-  if (image) image.style.maxHeight = combined ? "16vh" : "38vh";
-  const textLength = text.textContent?.length ?? 0;
-  let fontSize = Math.min(combined ? window.innerHeight * 0.055 : window.innerHeight * 0.11, combined ? 48 : 112);
-  if (textLength > 120) fontSize *= 0.62;
-  else if (textLength > 70) fontSize *= 0.76;
-  text.style.fontSize = `${Math.max(20, fontSize)}px`;
-  for (let attempts = 0; attempts < 24 && memo.scrollHeight > memo.clientHeight; attempts += 1) {
-    fontSize -= 2;
-    text.style.fontSize = `${Math.max(18, fontSize)}px`;
-  }
-}
-
-function manageLessonTimerPresentation(route) {
-  if (lessonTimerPresentationInterval !== null) {
-    window.clearInterval(lessonTimerPresentationInterval);
-    lessonTimerPresentationInterval = null;
-  }
-  if (route !== ROUTES.TEACHER_DASHBOARD) return;
-  syncLessonTimerPresentation();
-  lessonTimerPresentationInterval = window.setInterval(syncLessonTimerPresentation, 250);
-}
-
-function restoreLessonTimerDisplay(route, state) {
-  const isAuthorizedTeacherDashboard = route === ROUTES.TEACHER_DASHBOARD
-    && state.role === PLATFORM_ROLES.TEACHER;
-  if (!isAuthorizedTeacherDashboard) {
-    if (state.role !== PLATFORM_ROLES.TEACHER) storeLessonTimerDisplayOpen(false);
-    return false;
-  }
-  if (!lessonTimerDisplayIsStoredOpen()) return false;
-  const display = document.querySelector("#platform-student-timer-display");
-  if (!display) return false;
-  display.hidden = false;
-  return true;
-}
-
-function readTimerAudioFile(file) {
-  if (!file || !file.size) return Promise.resolve("");
-  if (!String(file.type).startsWith("audio/")) return Promise.reject(new Error("audio-type"));
-  if (file.size > 750 * 1024) return Promise.reject(new Error("audio-size"));
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.addEventListener("load", () => resolve(String(reader.result ?? "")), { once: true });
-    reader.addEventListener("error", () => reject(new Error("audio-read")), { once: true });
-    reader.readAsDataURL(file);
-  });
-}
-
-async function handleSubmit(event) {
-  const form = event.target.closest("form[data-form]");
-  if (!form) return;
-  event.preventDefault();
-  const data = new FormData(form);
-  if (form.dataset.form === "teacher-research-link-bank") {
-    const title = String(data.get("title") || "").trim(), topic = String(data.get("topic") || "").trim(), parsed = parseTeacherAssignedResearchLinks(data.get("links")), status = form.querySelector("[data-research-bank-status]");
-    if (!title) { if (status) status.textContent = "Enter a title for this link group."; return; }
-    if (!parsed.ok) { if (status) status.textContent = `${parsed.reason}. Use a complete secure address beginning with https://.`; return; }
-    if (!parsed.links.length) { if (status) status.textContent = "Add at least one approved link to this group."; return; }
-    const groups = readTeacherResearchLinkBank();
-    if (groups.length >= 24) { if (status) status.textContent = "The link bank is full. Delete an older group before adding another."; return; }
-    groups.unshift({ id: `research-${Date.now()}`, title: title.slice(0, 80), topic: topic.slice(0, 140), links: parsed.links });
-    writeTeacherResearchLinkBank(groups);
-    render();
-    return;
-  }
-  if (form.dataset.form === "teacher-assigned-research") {
-    const state = session.read(), classId = currentTeacherClass(state.teacherId)?.id, topic = String(data.get("topic") || "").trim(), parsed = parseTeacherAssignedResearchLinks(data.get("links")), status = form.querySelector("[data-assigned-research-status]");
-    if (!classId || !topic) { if (status) status.textContent = "Enter a research topic before saving."; return; }
-    if (!parsed.ok) { if (status) status.textContent = `${parsed.reason}. Use a complete secure address beginning with https://.`; return; }
-    if (!parsed.links.length) { if (status) status.textContent = "Add at least one approved link before saving."; return; }
-    writeTeacherAssignedResearch(classId, { topic: topic.slice(0, 140), links: parsed.links });
-    if (status) status.textContent = `${parsed.links.length} approved link${parsed.links.length === 1 ? "" : "s"} saved in this browser for the current class.`;
-    return;
-  }
-  if(form.dataset.form==="tinkering-access"){
-    const classId=currentTeacherClass(session.read().teacherId)?.id;
-    if(!classId||form.dataset.saving)return;
-    const open=event.submitter?.value==="open",selected=selectedTinkerRule(form);
-    const status=form.querySelector("[data-rule-status]");
-    if(!open&&!selected){status.textContent="Select at least one requirement or choose another access option.";return}
-    const settings=missionSettings(classId);
-    const override=old=>"open:"+classroomToolsDate()+":"+decodeTinker(old??"anytime").mode;
-    const patch=open?{machinesStart:override(settings.machinesStart),sidePathsStart:override(settings.sidePathsStart)}:{machinesStart:selected,sidePathsStart:selected};
-    form.dataset.saving="1";
-    const controls=[...form.elements];
-    controls.forEach(el=>el.disabled=true);
-    status.textContent="Saving…";
-    try{
-      const ok=await saveMissionSettings(classId,patch);
-      if(!ok)throw Error();
-      const current=session.read();
-      if(productionIdentityConfig.enabled&&current.teacherId!=="teacher-preview-1"){
-        const result=await classroomLesson.workspace({classId,since:Date.now()});
-        if(!result.ok||!result.settings||["machinesStart","sidePathsStart"].some(key=>(result.settings[key]??"anytime")!==patch[key])){
-          status.textContent="Couldn’t confirm this rule for your class. Check Student View before using it.";
-          return;
-        }
-      }
-      status.textContent=activeClassroomTools(classId).extras?(open?"Unlocked for today. The saved rule returns tomorrow.":selected==="anytime"?"Tinkerings are open.":"Rule saved for this class."):"Rule saved. Enable Tinkerings in Student access to show them.";
-    }catch{status.textContent="Couldn’t save this rule. Try again."}
-    finally{controls.forEach(el=>el.disabled=false);delete form.dataset.saving}
-    return;
-  }
-  if (form.dataset.form === "classroom-tools") {
-    const state = session.read();
-    const current = currentTeacherClass(state.teacherId);
-    if (!current || form.dataset.saving) return;
-    form.dataset.saving = "true";
-    const status = form.querySelector("[data-classroom-tools-status]");
-    const buttons = form.querySelectorAll('button[type="submit"]');
-    buttons.forEach((button) => { button.disabled = true; });
-    const previous = activeClassroomTools(current.id);
-    const chooserId = form.closest("details").id;
-    const selected = Object.fromEntries(Array.from(form.querySelectorAll('input[name="tool"]'), input => [input.value, input.checked]));
-    const tools = { ...previous, ...selected };
-    const delta = changes(previous, tools);
-    const date = classroomToolsDate();
-    const useDefault = event.submitter?.value === "defaults";
-    const priorDefaults = missionSettings(current.id).classroomTools?.defaults ?? previous;
-    const classroomTools = { today: { date, tools }, ...(useDefault ? { defaults: { ...priorDefaults, ...selected } } : {}) };
-    const allowed = new Set(teacherClassOptions(state.teacherId).map(({ id }) => id));
-    const targets = [...new Set([current.id, ...data.getAll("targetClass")])].filter((id) => allowed.has(id));
-    const results = await Promise.all(targets.map((id) => saveMissionSettings(id, { classroomTools }).catch(() => false)));
-    if (!form.isConnected) return;
-    if (results[0]) {
-      render();
-      const chooser = document.getElementById(chooserId);
-      chooser.open = true;
-      chooser.querySelector("[data-classroom-tools-status]").textContent = results.every(Boolean)
-        ? targets.length === 1 ? "Saved for this class." : `Saved for ${targets.length} classes.`
-        : `Saved for ${results.filter(Boolean).length} of ${targets.length} classes. Try again to update the others.`;
-      chooser.querySelector("summary")?.focus();
-      if (targets.length === 1) {
-        const keys = Object.keys(delta);
-        const labels = CLASSROOM_TOOLS.filter(([key]) => keys.includes(key)).map(([key, label]) => (delta[key] ? "On · " : "Off · ") + label);
-        offerActivitySharing(current.id, labels.join(", ") || "Classroom tool selections", async target => {
-          const settings = await targetSettings(target);
-          const next = keys.length ? { ...activeClassroomTools(target), ...delta } : { ...activeClassroomTools(target), ...selected };
-          const defaults = { ...normalizeClassroomTools(settings.classroomTools?.defaults ?? next), ...(keys.length ? delta : selected) };
-          return saveMissionSettings(target, { classroomTools: { today: { date, tools: next }, ...(useDefault ? { defaults } : {}) } });
-        }, { removal: Object.values(delta).includes(false) });
-      }
-    } else {
-      delete form.dataset.saving;
-      buttons.forEach((button) => { button.disabled = false; });
-      status.textContent = results.some(Boolean) ? "Some other classes were saved. This class could not be saved. Try again." : "Couldn’t save these choices. Try again.";
-    }
-    return;
-  }
-  if (form.dataset.form === "weekly-reflection-requirement") {
-    const state = session.read();
-    const classId = currentTeacherClass(state.teacherId)?.id;
-    const result = weeklyReflections.setRequirement(classId, Number(data.get("required")));
-    const status = form.querySelector("[data-weekly-reflection-teacher-status]");
-    if (result.ok) offerActivitySharing(classId, "Required reflections · " + result.required, target => weeklyReflections.setRequirement(target, result.required).ok, { removal: !result.required });
-    if (status) status.textContent = result.ok ? `Saved: ${result.required} response${result.required === 1 ? "" : "s"} required this week.` : "Choose a requirement from 0 to 5.";
-    return;
-  }
-  if (["teacher-mission-tools", "teacher-evidence-activity", "teacher-side-paths"].includes(form.dataset.form)) {
-    const classId = currentTeacherClass(session.read().teacherId)?.id;
-    const button = form.querySelector('[type="submit"]');
-    if (button.disabled) return;
-    button.disabled = true;
-    const pathsForm = form.dataset.form === "teacher-side-paths";
-    const patch = pathsForm ? { sidePaths: data.getAll("sidePathActivity") }
-      : form.dataset.form === "teacher-mission-tools" ? { tools: data.getAll("tool") }
-        : { activity: String(data.get("activity") ?? "").trim() };
-    const prior = missionSettings(classId);
-    const saved = await saveMissionSettings(classId, patch);
-    if (!form.isConnected) return;
-    button.disabled = false;
-    const status = form.querySelector("[data-mission-settings-status]");
-    status.textContent = saved
-      ? pathsForm ? `${patch.sidePaths.length} activities released to this class.` : "Saved for this class."
-      : "Couldn’t save for this class. Try again.";
-    if (saved) document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
-    if (saved && form.dataset.form === "teacher-evidence-activity") {
-      offerActivitySharing(classId, patch.activity || "Clear evidence label", target => saveMissionSettings(target, patch), { removal: !patch.activity });
-    } else if (saved) {
-      offerActivitySharing(classId, pathsForm ? "Side path selections" : "Auxiliary machine selections",
-        async target => {
-          const other = await targetSettings(target);
-          const key = pathsForm ? "sidePaths" : "tools";
-          const fallback = pathsForm ? [] : STUDENT_WORKSHOP_TOOLS.map(item => item.theme);
-          const delta = changes(prior, patch);
-          if (key in delta) delta[key] = mergeChoices(prior[key] ?? fallback, patch[key], other[key] ?? fallback);
-          return saveMissionSettings(target, Object.keys(delta).length ? delta : patch);
-        }, { removal: true });
-    }
-    return;
-  }
-  if (form.dataset.form === "bob-skill-question") {
-    const passport = currentSkillPassport();
-    const challenge = currentBobRadiusChallenge();
-    const feedback = form.querySelector("[data-bob-skill-feedback]");
-    if (!passport || !challenge) return;
-    const answer = String(data.get("answer") ?? "").trim();
-    if (!answer || Number(answer) !== challenge.question.answer) {
-      feedback.textContent = "Try again. Use the hint if you need it.";
-      return;
-    }
-    let snapshot = "";
-    if (data.has("snapshot")) {
-      try { snapshot = bobRadiusSnapshot(challenge); } catch {}
-    }
-    const result = passport.earn(challenge.question, answer, snapshot);
-    feedback.textContent = result.ok ? "Correct! Radius & Diameter stamp saved to your Skill Passport."
-      : "Correct! This browser couldn’t save the stamp.";
-    if (result.ok && data.has("snapshot") && !snapshot) feedback.textContent += " The shape picture couldn’t be saved.";
-    const passportPanel = document.querySelector("[data-skill-passport]");
-    if (result.ok && passportPanel) passportPanel.outerHTML = skillPassportMarkup(session.read());
-    return;
-  }
-  if (form.dataset.form === "attach-lesson-assignment") {
-    const classId = currentTeacherClass(session.read().teacherId)?.id;
-    const panel = form.closest("[data-lesson-assignment-type]");
-    const type = panel.dataset.lessonAssignmentType;
-    const cardElement = panel.closest("[data-direction-card-id]");
-    const card = activityDirections.read(classId).cards.find(({ id }) => id === cardElement.dataset.directionCardId);
-    if (!card || form.dataset.saving) return;
-    const status = form.querySelector("[data-lesson-assignment-status]");
-    const classroomUrl = form.elements.classroomUrl?.value.trim() ?? "";
-    const picker = form.elements.assignment;
-    const removing = event.submitter?.value === "remove";
-    let resource;
-    if (!removing && classroomUrl) {
-      if (!/^https:\/\/classroom\.google\.com\/[^\s]+$/i.test(classroomUrl)) {
-        status.textContent = "Paste a link from classroom.google.com.";
-        return;
-      }
-      resource = { mediaType: "webpage", title: "Google Classroom Assignment", url: classroomUrl };
-    } else if (!removing && picker.value) {
-      resource = { mediaType: "webpage", title: picker.selectedOptions[0].textContent,
-        url: `./?lesson-${type}=${encodeURIComponent(picker.value)}` };
-    } else if (!removing) {
-      status.textContent = "Choose an assigned activity first.";
-      return;
-    }
-    const oldLink = card.resources.find(({ url }) => lessonAssignmentReference(url)?.type === type ||
-      (type === "google" && url.startsWith("https://classroom.google.com/")));
-    const resources = card.resources.filter((item) => item !== oldLink);
-    if (resource) resources.push(resource);
-    if (resources.length > 8) { status.textContent = "A lesson step can have up to eight resources."; return; }
-    form.dataset.saving = "true";
-    status.textContent = "Saving activity link…";
-    let result;
-    try { result = await saveLessonStepToService(classId, { ...card, resources }); }
-    catch { result = { ok: false }; }
-    delete form.dataset.saving;
-    if (!result.ok) { status.textContent = "Couldn’t save the activity link. Try again."; return; }
-    activityDirections.saveCard(classId, { ...card, resources });
-    updateCurrentClassPlanSummary(classId);
-    if (!form.isConnected) return;
-    const region = form.closest("[data-activity-directions-teacher]");
-    region.outerHTML = activityDirectionsTeacherMarkup(classId);
-    document.querySelector("[data-lesson-priority-status]").textContent = removing ? "Activity link removed." : "Activity link saved.";
-    document.querySelector(`[data-direction-card-id="${CSS.escape(card.id)}"] [data-lesson-assignment-type="${type}"] > summary`)?.focus();
-    if (resource) offerLessonStepSharing(classId, { ...card, resources });
-    else if (oldLink) offerStepChange(classId, card, "Remove " + oldLink.title + " from", other => ({
-      ...other, resources: other.resources.filter(item => !(item.title === oldLink.title &&
-        (item.url === oldLink.url || lessonAssignmentReference(item.url)?.type === type))),
-    }));
-    return;
-  }
-  if (form.dataset.form === "import-google-assignments") {
-    const panel = form.closest("[data-teacher-google-assignments]");
-    const state = googleAssignmentImports.get(panel);
-    const input = String(data.get("assignmentExport") || "");
-    if (state?.sending) return;
-    const driveType = String(data.get("driveType") || "");
-    const sheetExport = /^\s*\{/.test(input);
-    const parsed = sheetExport ? matchGoogleAssignmentImport(input, state?.roster ?? [])
-      : !driveType && input.includes("https://drive.google.com/open?")
-        ? { error: "Choose Google Docs or Google Slides so the Drive links open in the right editor." }
-        : matchDriveAssignmentPaste(input, state?.roster ?? [], driveType);
-    const review = form.querySelector("[data-google-assignment-matches]");
-    const send = form.querySelector('[data-action="send-google-assignment-batch"]');
-    googleAssignmentImports.set(panel, { ...state, parsed, input, driveType });
-    if (parsed.error) {
-      review.textContent = parsed.error;
-      send.hidden = true;
-      return;
-    }
-    if (parsed.rows) {
-      const selected = new Set(parsed.rows.map(({ file }) => file));
-      const setAside = [...parsed.issues, ...parsed.files.filter((file) => !selected.has(file)).map((file) => ({
-        name: file.name, message: file.copy ? "Extra copy" : "No unique match",
-      }))];
-      review.innerHTML = `<label>Assignment title<input name="driveTitle" list="copied-google-titles" maxlength="100" value="${escapeHtml(parsed.title)}" required></label>
-        <p role="status" data-drive-match-count></p>
-        <ul class="platform-drive-match-list">${parsed.rows.map(({ name, file }, rowIndex) =>
-          `<li><label><strong>${escapeHtml(name)}</strong>
-            <select data-drive-match="${rowIndex}"><option value="">Choose a file</option>
-              ${parsed.files.map((choice, index) => `<option value="${index}"${choice === file ? " selected" : ""}>${escapeHtml(choice.name)}</option>`).join("")}
-            </select></label><a data-drive-match-link target="_blank" rel="noopener noreferrer" hidden>Check file</a></li>`).join("")}</ul>
-        ${setAside.length ? `<details><summary>Files set aside in the suggested matches (${setAside.length})</summary>
-          <ul>${setAside.map(({ name, message }) => `<li>${escapeHtml(name)} · ${escapeHtml(message)}</li>`).join("")}</ul></details>` : ""}`;
-      syncDriveAssignmentReview(form, parsed);
-      return;
-    }
-    review.innerHTML = `<p><strong>${escapeHtml(parsed.title)}</strong> · ${parsed.matches.length} matched in this class</p>
-      ${parsed.matches.length ? `<ul>${parsed.matches.map(({ name, url }) => `<li>${escapeHtml(name)} · <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Check copy</a></li>`).join("")}</ul>` : ""}
-      ${parsed.issues.length ? `<details><summary>${parsed.issues.length} rows will be skipped</summary><ul>${parsed.issues.map(({ name, message }) =>
-        `<li>${escapeHtml(name || "Unnamed row")} · ${escapeHtml(message)}</li>`).join("")}</ul></details>` : ""}`;
-    send.disabled = false;
-    send.hidden = !parsed.matches.length;
-    return;
-  }
-  if (form.dataset.form === "assign-google-file") {
-    const panel = form.closest("[data-teacher-google-assignments]");
-    const status = panel.querySelector("[data-google-assignment-status]");
-    const url = googleAssignmentUrl(data.get("url"));
-    if (!url) { status.textContent = "Paste the link to the student’s individual Google file."; return; }
-    const button = form.querySelector('[type="submit"]');
-    if (button.disabled) return;
-    button.disabled = true;
-    const result = await classroomLesson.saveWorkspace({
-      kind: "google-assignment", classId: panel.dataset.classId,
-      studentId: data.get("studentId"), title: data.get("title"), url,
-    });
-    if (!panel.isConnected) return;
-    button.disabled = false;
-    status.textContent = result.ok ? "Assignment added to that student’s dashboard."
-      : result.status === 409 ? "That link is already assigned or this student is no longer in the class."
-        : "The assignment couldn’t be saved.";
-    if (result.ok) {
-      form.elements.url.value = "";
-      offerGoogleTitle(panel.dataset.classId, data.get("title"));
-      await loadTeacherGoogleAssignments(panel);
-    }
-    return;
-  }
-  if (form.dataset.form === "rename-evidence") {
-    const state = session.read();
-    const title = String(data.get("label") || "").trim();
-    const { evidenceId: id, evidenceClass: classId } = form.dataset;
-    const status = form.querySelector('[role="status"]');
-    if (!title) { status.textContent = "Enter a label first."; return; }
-    const button = form.querySelector('button[type="submit"]');
-    if (button.disabled) return;
-    button.disabled = true;
-    const saved = classId ? (await classroomLesson.saveWorkspace({ kind: "rename-evidence", id, evidenceClassId: classId, title })).ok
-      : evidenceFoundation.rename(state, id, title);
-    if (!form.isConnected || evidenceAccountKey(session.read()) !== evidenceAccountKey(state)) return;
-    button.disabled = false;
-    if (!saved) { status.textContent = "The label couldn’t save. Try again."; return; }
-    const entry = evidenceArchive.get(evidenceAccountKey(state))?.entries.find((entry) => entry.id === id && entry.classId === classId);
-    if (entry) entry.title = title;
-    form.closest("li").querySelector("[data-evidence-label]").textContent = title;
-    status.textContent = "Label saved.";
-    const gallery = document.querySelector("[data-weekly-evidence]");
-    if (gallery) gallery.outerHTML = weeklyEvidenceMarkup(state);
-  root.querySelector(".iw")?.checkEvidence?.();
-    return;
-  }
-  if (form.dataset.form === "captains-log-plan") {
-    const state = session.read();
-    const classId = currentTeacherClass(state.teacherId)?.id;
-    const promptId = String(data.get("promptId") || "custom");
-    const selected = [...CAPTAINS_LOG_PRESET_PROMPTS, ...weeklyReflections.captainLogLibrary()].find((item) => item.id === promptId);
-    const prompt = promptId === "custom" ? String(data.get("prompt") || "").trim() : String(selected?.prompt || data.get("prompt") || "").trim();
-    const result = weeklyReflections.saveCaptainLogPlan(classId, { promptId, prompt, week: Number(data.get("week")), schedule: data.get("schedule"), required: Number(data.get("required")) });
-    if (result.ok && data.get("saveToLibrary") === "on") weeklyReflections.saveCaptainLogPrompt(prompt);
-    const status = form.querySelector("[data-captains-log-status]");
-    if (status) status.textContent = result.ok ? `Saved: Week ${result.plan.week} · ${result.plan.schedule} · ${result.plan.required} log${result.plan.required === 1 ? "" : "s"} this week.` : "Add a prompt and choose a week, day, and number of logs.";
-    if (result.ok) {
-      render();
-      offerActivitySharing(classId, "Looksee · Week " + result.plan.week, target => weeklyReflections.saveCaptainLogPlan(target, result.plan).ok);
-    }
-    return;
-  }
-  if (form.dataset.form === "captains-log-week-plan") {
-    const state = session.read(), classId = currentTeacherClass(state.teacherId)?.id, days = {};
-    CAPTAINS_LOG_WEEKDAYS.forEach((day) => {
-      const promptId = String(data.get(`promptId-${day}`) || "custom");
-      const selected = [...CAPTAINS_LOG_PRESET_PROMPTS, ...weeklyReflections.captainLogLibrary()].find((item) => item.id === promptId);
-      const prompt = promptId === "custom" ? String(data.get(`prompt-${day}`) || "").trim() : String(selected?.prompt || data.get(`prompt-${day}`) || "").trim();
-      days[day] = { enabled: data.get(`enabled-${day}`) === "on", promptId: promptId === "custom" ? `custom-${data.get("week")}-${day.toLowerCase()}` : promptId, prompt, assignment: String(data.get(`assignment-${day}`) || day) };
-      if (data.get(`save-${day}`) === "on") weeklyReflections.saveCaptainLogPrompt(prompt);
-    });
-    const requestedGoal = Number(data.get("required"));
-    const result = weeklyReflections.saveCaptainLogWeekPlan(classId, { week: Number(data.get("week")), days, required: requestedGoal });
-    const status = form.querySelector("[data-captains-log-status]");
-    if (status) status.textContent = result.ok ? `Saved: students complete ${result.plan.required} of ${CAPTAINS_LOG_WEEKDAYS.filter((day) => days[day].enabled).length} available Looksee prompts in Week ${result.plan.week}.` : result.reason === "goal-exceeds-prompts" ? `Add more prompts or lower the weekly goal. Students cannot complete ${requestedGoal} different logs with fewer available prompts.` : result.reason === "goal-below-assigned" ? "Raise the weekly goal or change some assigned-day prompts to student choices." : "Every selected prompt needs text.";
-    if (result.ok) {
-      const shared = await saveMissionSettings(classId, { plans: { [result.plan.week]: result.plan }, activeWeek: currentRotationWeek(classId) });
-      if (shared) offerActivitySharing(classId, "Looksee · Replace week " + result.plan.week, async target => {
-        if (!await saveMissionSettings(target, { plans: { [result.plan.week]: result.plan } })) return false;
-        return weeklyReflections.saveCaptainLogWeekPlan(target, result.plan).ok;
-      }, { removal: true });
-      if (status && !shared) status.textContent = "Saved in this browser. Sharing with students failed. Try saving again.";
-      if (shared && form.isConnected && classId) document.querySelector(".platform-teacher-mission-route").outerHTML = teacherMissionRouteMarkup(classId);
-    }
-    return;
-  }
-  if (form.dataset.form === "weekly-reflection") {
-    const state = session.read();
-    const activityChoice = String(data.get("activityChoice") ?? "");
-    if (form.dataset.coachingReady !== "true") {
-      if (!form.checkValidity()) { form.reportValidity(); return; }
-      const questions = captainLogCoachingQuestions({ explanation: data.get("explanation"), progress: data.get("progress"), improved: data.get("improved") }, { elapsedSeconds: Math.max(0, (Date.now() - Number(form.dataset.coachingStartedAt || Date.now())) / 1000) });
-      const region = form.querySelector("[data-bob-coaching]");
-      const list = form.querySelector("[data-bob-coaching-questions]");
-      if (list) list.innerHTML = questions.map((item, index) => `<label data-coaching-question data-dok="${item.dok}" data-question="${escapeHtml(item.question)}"><strong>${index + 1}. ${escapeHtml(item.question)}</strong><textarea name="followUp" minlength="5" maxlength="300" required></textarea></label>`).join("");
-      if (region) region.hidden = false;
-      form.dataset.coachingReady = "true";
-      const submitButton = form.querySelector("[data-weekly-reflection-submit]");
-      if (submitButton) submitButton.textContent = "Submit Looksee";
-      region?.scrollIntoView({ behavior: "smooth", block: "center" });
-      region?.querySelector("textarea")?.focus({ preventScroll: true });
-      return;
-    }
-    if (!form.checkValidity()) { form.reportValidity(); return; }
-    const followUps = [...form.querySelectorAll("[data-coaching-question]")].map((label) => ({ dok: Number(label.dataset.dok), question: label.dataset.question, answer: label.querySelector("textarea")?.value }));
-    const submitButton = form.querySelector("[data-weekly-reflection-submit]");
-    if (submitButton?.disabled) return;
-    const result = weeklyReflections.submit(state.classId, state.studentId, {
-      activity: activityChoice === "__other__" ? data.get("activityOther") : activityChoice,
-      promptId: data.get("promptId"),
-      progress: data.get("progress"),
-      explanation: data.get("explanation"),
-      improved: data.get("improved"),
-      badge: data.get("badge"),
-      help: data.get("help"),
-      helpOther: data.get("helpOther"),
-      rating: data.get("rating"),
-      followUps,
-    });
-    if (!result.ok) {
-      const error = form.querySelector("[data-weekly-reflection-error]");
-      if (error) { error.hidden = false; error.textContent = "Choose an answer for every question and explain your learning with at least 10 characters."; }
-      return;
-    }
-    if (submitButton) submitButton.disabled = true;
-    root.querySelector(".iw")?.refreshTinkerings?.();
-    const response = weeklyReflections.responses(state.classId, state.studentId).at(-1);
-    const plan = weeklyReflections.captainLogWeekPlan(state.classId);
-    const prompt = Object.values(plan.days).find((day) => day.promptId === response.promptId)?.prompt;
-    const synced = await syncMissionWork(state, {
-      id: `log-${startOfLocalWeek(Date.now())}-${String(response.promptId || "prompt").replace(/[^\w-]/g, "-")}`,
-      kind: "captains-log", savedAt: Date.parse(response.submittedAt), response, activity: response.activity, prompt,
-    });
-    if (form.isConnected) {
-      if (synced) render();
-      else {
-        const error = form.querySelector("[data-weekly-reflection-error]");
-        if (error) { error.hidden = false; error.textContent = "Your log was saved here. It will be shared when the classroom service reconnects."; }
-      }
-    }
-    return;
-  }
-  if (form.dataset.form === "find-production-class") {
-    const classCode = String(data.get("classCode") ?? "").trim();
-    if (!classCode) return showFormError(form, "Enter the class code your teacher gave you.");
-    const button = form.querySelector('button[type="submit"]');
-    if (button.disabled) return;
-    button.disabled = true;
-    const result = await productionIdentity.studentSignInRoster(classCode);
-    button.disabled = false;
-    if (!form.isConnected) return;
-    if (!result.ok) return showFormError(form, result.status === 429
-      ? "Too many requests. Wait a minute and try again."
-      : "That class couldn’t be opened. Check your class code or ask your teacher.");
-    form.outerHTML = studentSignInRosterMarkup(result.value.roster, classCode);
-    document.querySelector("[data-entry-student-picker]")?.focus();
-    return;
-  }
-  if (form.dataset.form === "save-student-recovery") {
-    const status = form.querySelector("[data-recovery-status]");
-    const answers = recoveryAnswers(data);
-    const button = form.querySelector("button");
-    if (button.disabled) return;
-    if (!validRecoveryAnswers(answers)) { status.textContent = "Choose all three answers."; return; }
-    button.disabled = true;
-    const result = await productionIdentity.studentRecovery({ answers }, "PATCH");
-    button.disabled = false;
-    status.textContent = result.ok ? "Your recovery answers are saved." : "Couldn’t save your answers. Try again.";
-    if (result.ok) {
-      try { window.localStorage.setItem(`thinkamigbob.recovery-ready.${session.read().studentId}`, "yes"); } catch {}
-      form.reset();
-    }
-    return;
-  }
-  if (form.dataset.form === "production-student-entry") {
-    if (data.get("mode") === "code") void submitProductionStudentEntry(form, data);
-    else void submitStudentPicture(form, data);
-    return;
-  }
-  if (form.dataset.form === "backup-assignment") {
-    const classId = currentTeacherClass(session.read().teacherId)?.id;
-    if (!classId || !backupAssignments.has(classId)) return;
-    const title = String(data.get("title") ?? "").trim();
-    const directions = String(data.get("directions") ?? "").trim();
-    const url = String(data.get("url") ?? "").trim();
-    const status = form.querySelector("[data-backup-status]");
-    if (!title || !directions || title.length > 100 || directions.length > 2000) {
-      status.textContent = "Enter an activity name and directions.";
-      return;
-    }
-    if (url && (!/^https?:$/i.test(URL.parse(url)?.protocol ?? "") || url.length > 2000)) {
-      status.textContent = "Enter a complete https:// or http:// link, or leave it blank.";
-      return;
-    }
-    const button = form.querySelector('button[type="submit"]');
-    if (button.disabled) return;
-    button.disabled = true;
-    const step = {
-      id: backupAssignmentId(classId),
-      title,
-      directions,
-      status: data.has("available") ? "released" : "draft",
-      resources: url ? [{ type: "link", title: "Activity resource", url }] : [],
-      order: 0,
-    };
-    try {
-      const result = await classroomLesson.saveStep({ classId, step });
-      if (!result.ok) {
-        status.textContent = "The assignment could not be saved. Try again.";
-        return;
-      }
-      const saved = lessonStepFromService(result.step);
-      backupAssignments.set(classId, saved);
-      updateCurrentClassPlanSummary(classId);
-      offerActivitySharing(classId, title, async (target) => {
-        const copy = await classroomLesson.saveStep({ classId: target, step: { ...step, id: backupAssignmentId(target) } });
-        if (copy.ok) backupAssignments.set(target, lessonStepFromService(copy.step));
-        return copy.ok;
-      });
-      status.textContent = saved.status === "released" ? "Saved and available to this class." : "Saved and hidden from students.";
-    } catch {
-      status.textContent = "The assignment could not be saved. Check your connection and try again.";
-    } finally {
-      button.disabled = false;
-    }
-    return;
-  }
-  if (form.dataset.form === "restore-archived-class") {
-    const button = form.querySelector("button");
-    if (button.disabled) return;
-    button.disabled = true;
-    const result = await productionIdentity.updateClassRoster(form.dataset.classId, { operation: "restore-class" });
-    if (result.ok) {
-      preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
-      setProductionTeacherClasses(result.value.classrooms, form.dataset.classId);
-      activateClassSetup(form.dataset.classId);
-      render();
-    } else {
-      button.disabled = false;
-      form.querySelector('[role="status"]').textContent = "The class could not be restored. Try refreshing.";
-    }
-    return;
-  }
-  if (form.dataset.form === "class-roster-change") {
-    const panel = form.closest("[data-class-roster]");
-    const operation = event.submitter?.value || (form.dataset.studentId ? "edit" : "");
-    if (!panel || !operation || panel.dataset.busy) return;
-    if (operation === "remove" && !window.confirm("Remove this student from the active class roster and sign them out? You can restore their roster entry later.")) return;
-    if (operation === "replace-class-code" && !window.confirm("Replace this class code? Students will need the new code the next time they sign in.")) return;
-    if (operation === "set-code" && !window.confirm("Change this student’s private code? They will be signed out.")) return;
-    if (operation === "offer-sign-in-choice-in-all-classes" && !window.confirm("Let students in all your active classes choose a private code or Secret Picture each time?")) return;
-    if (operation === "archive-class" && !window.confirm("Archive this class and sign its students out? You can restore it later.")) return;
-    if (operation === "move-student" && !data.get("destinationClassId")) {
-      form.elements.destinationClassId.focus();
-      return;
-    }
-    if (operation === "move-student" && !window.confirm("Move this student to the selected class and sign them out of the original class?")) return;
-    const picture = [0, 1, 2].map((index) => data.get(`picture-${index}`));
-    if (operation === "set-picture" && picture.some((value) => value === null)) {
-      panel.querySelector("[data-roster-status]").textContent = "Choose a costume, pet, and place before saving.";
-      return;
-    }
-    if (operation === "reset-code" && !window.confirm("Replace this student's private code and clear their Secret Picture? They will be signed out.")) return;
-    const button = event.submitter;
-    if (button) button.disabled = true;
-    panel.dataset.busy = "true";
-    const result = await productionIdentity.updateClassRoster(panel.dataset.classId, {
-      operation,
-      studentId: form.dataset.studentId,
-      requestId: data.get("requestId"),
-      ...(operation === "move-student" ? { destinationClassId: data.get("destinationClassId"), moveCurrentYearWork: data.has("moveCurrentYearWork") } : {}),
-      ...(operation === "save-existing-class-code" ? { classCode: data.get("existingClassCode") } : {}),
-      ...(operation === "set-code" ? { studentCode: data.get("newStudentCode") } : {}),
-      ...(operation === "set-picture" ? { picture: picture.map(Number) } : {}),
-      name: data.get("name"),
-      bobName: data.get("bobName"),
-      signInName: data.get("signInName"),
-      pictureLoginEnabled: ["on", "picture"].includes(data.get("pictureLogin")),
-      ...(operation === "settings" ? { pictureRequired: data.get("pictureLogin") === "picture", switchBobEnabled: data.has("switchBobEnabled") } : {}),
-    });
-    delete panel.dataset.busy;
-    if (button) button.disabled = false;
-    if (!panel.isConnected) return;
-    if (!result.ok) {
-      const messages = {
-        "duplicate-roster-name": "That roster name or Bob Name is already used by an active student in this class.",
-        "classroom-roster-full": "This class has reached its 40-student limit.",
-        "invalid-roster-name": "Enter a roster name of 1–40 characters. A Bob Name is optional.",
-        "duplicate-private-code": "That code is already assigned in this class.",
-        "invalid-private-code": "Enter exactly three digits, such as 073.",
-        "class-code-not-recognized": "That code does not match the current class code.",
-        "picture-settings-invalid": "Choose a costume, pet, and place and check that Secret Picture is enabled.",
-        "invalid-classroom-settings": "Enter a class name of 2–80 characters.",
-        "roster-change-conflict": "The roster changed while you were working. Reopen the roster and try again.",
-        "bob-name-request-changed": "This request changed or was already reviewed. Reopen the roster before trying again.",
-      };
-      panel.querySelector("[data-roster-status]").textContent = messages[result.reason] || "The classroom change could not be saved. Try reopening the roster.";
-      return;
-    }
-    if (operation === "archive-class") {
-      preserveCurrentClassSetup(panel.dataset.classId);
-      setProductionTeacherClasses(result.value.classrooms);
-      activateClassSetup(currentTeacherClass(session.read().teacherId)?.id);
-      render();
-      return;
-    }
-    const { roster, issued, assignedBobNames } = result.value;
-    const current = productionTeacherClasses.find((item) => item.id === roster.classId);
-    if (current) {
-      current.name = roster.name;
-      current.displayName = roster.name;
-      current.pictureLoginEnabled = roster.pictureLoginEnabled;
-      current.classCode = roster.classCode;
-      document.querySelectorAll("[data-current-class-code]").forEach((element) => {
-        element.outerHTML = currentClassCodeMarkup(current);
-      });
-      current.studentLabels = roster.students.filter((student) => student.active).map((student) => roster.signInName === "bob" ? student.bobName || student.name : student.name);
-      document.querySelectorAll("[data-current-teacher-class] option").forEach((option) => {
-        if (option.value === roster.classId) option.textContent = teacherClassLabel(current);
-      });
-    }
-    const message = operation === "assign-class-bob-names"
-      ? assignedBobNames ? `Assigned ${assignedBobNames} Bob ${assignedBobNames === 1 ? "Name" : "Names"}.` : "No students needed a Bob Name."
-      : operation === "move-student" ? "Student moved to the selected class."
-        : operation === "offer-sign-in-choice-in-all-classes" ? "Students in all your active classes can now choose a code or picture." : "Classroom changes saved.";
-    if (operation === "settings") {
-      const delta = {};
-      if (form.elements.pictureLogin.value !== Array.from(form.elements.pictureLogin.options).find(o => o.defaultSelected)?.value) {
-        delta.pictureLoginEnabled = roster.pictureLoginEnabled;
-        delta.pictureRequired = roster.pictureRequired;
-      }
-      if (form.elements.switchBobEnabled.checked !== form.elements.switchBobEnabled.defaultChecked) delta.switchBobEnabled = roster.switchBobEnabled;
-      if (Object.keys(delta).length) offerActivitySharing(roster.classId, "Class sign-in settings", async target => {
-        const current = await productionIdentity.classRoster(target);
-        if (!current.ok) return false;
-        const { name, signInName, pictureLoginEnabled, pictureRequired } = current.value.roster;
-        return (await productionIdentity.updateClassRoster(target, { operation: "settings", name, signInName, pictureLoginEnabled, pictureRequired, ...delta })).ok;
-      }, { removal: true });
-    }
-    panel.querySelector("[data-class-roster-content]").innerHTML = classRosterDetailsMarkup(roster, issued, message);
-    return;
-  }
-  if (form.dataset.form === "production-classroom-setup") {
-    void submitProductionClassroom(form, data);
-    return;
-  }
-  if (form.dataset.form === "evidence-governance") {
-    const result = evidenceGovernance.save({ retention: data.get("retention"), deletionAuthority: data.get("deletionAuthority"), recovery: data.get("recovery"), exportRule: data.get("exportRule") });
-    const error = form.querySelector("[data-evidence-governance-error]");
-    const status = form.querySelector("[data-evidence-governance-status]");
-    if (!result.ok) {
-      if (status) status.textContent = "";
-      if (error) { error.hidden = false; error.textContent = result.reason === "storage-unavailable" ? "The draft could not be saved in this browser." : "Choose every governance safeguard before saving the draft."; }
-      return;
-    }
-    if (error) { error.hidden = true; error.textContent = ""; }
-    if (status) { status.dataset.state = "saved"; status.textContent = "Governance draft saved for this browser session. It is not an enforced policy."; }
-    renderGovernanceSimulation();
-    return;
-  }
-  if (form.dataset.form === "governance-simulation-request") {
-    const result = evidenceGovernanceSimulation.submit({ evidenceId: data.get("evidenceId"), evidenceLabel: data.get("evidenceLabel"), reason: data.get("reason"), exportOffered: data.get("exportOffered") === "yes" });
-    if (!result.ok) {
-      const error = document.querySelector("[data-governance-simulation-error]");
-      if (error) { error.hidden = false; error.textContent = result.reason === "export-required" ? "Confirm that an export was offered before submitting." : result.reason === "reason-required" ? "Add a reason for the request." : "The fictional request could not be saved in this browser."; }
-      return;
-    }
-    renderGovernanceSimulation();
-    return;
-  }
-  if (form.dataset.form === "governance-simulation-decision") {
-    const result = evidenceGovernanceSimulation.decide({ decision: data.get("decision"), reviewer: data.get("reviewer"), note: data.get("note") });
-    if (!result.ok) {
-      const error = document.querySelector("[data-governance-simulation-error]");
-      if (error) { error.hidden = false; error.textContent = result.reason === "reviewer-required" ? "Add a fictional reviewer label." : result.reason === "note-required" ? "Add a decision note." : "Choose Approve or Reject to complete the simulation."; }
-      return;
-    }
-    renderGovernanceSimulation();
-    return;
-  }
-  if (form.dataset.form === "google-connection-preview") {
-    const result = googleConnectionPreview.connect({ teacherConfirmed: data.get("teacherConfirmed") === "yes", studentBoundaryConfirmed: data.get("studentBoundaryConfirmed") === "yes" });
-    if (!result.ok) {
-      const error = document.querySelector("[data-google-connection-preview-error]");
-      if (error) { error.hidden = false; error.textContent = result.reason === "teacher-confirmation-required" ? "Confirm that the teacher authorizes the connection." : "Confirm that students will not use Google accounts or Drive permissions."; }
-      return;
-    }
-    renderGoogleConnectionPreview();
-    return;
-  }
-  if (form.dataset.form === "evidence-drive-setup") {
-    const result = evidenceDriveSetup.prepare({ folderName: data.get("folderName"), privacyConfirmed: data.get("privacyConfirmed") === "yes" });
-    const error = form.querySelector("[data-evidence-drive-error]");
-    const status = form.querySelector("[data-evidence-drive-status]");
-    if (!result.ok) {
-      if (error) {
-        error.hidden = false;
-        error.textContent = result.reason === "privacy-confirmation-required" ? "Confirm the classroom privacy boundary before preparing the connection." : result.reason === "storage-unavailable" ? "Setup could not be saved in this browser." : "Enter a folder name from 3 to 80 characters.";
-      }
-      return;
-    }
-    if (error) { error.hidden = true; error.textContent = ""; }
-    if (status) {
-      status.dataset.state = "prepared";
-      status.textContent = `Future setup prepared for “${result.value.folderName}.” Production administrator OAuth is still required.`;
-    }
-    return;
-  }
-
-  if (form.dataset.form === "pb002j-teacher-connect" || form.dataset.form === "pb002j-configuration") {
-    void pb002jClasswide.handleSubmit(form);
-    return;
-  }
-
-  if (form.dataset.form === "teacher-login") {
-    const teacher = validateTeacherCredentials(data.get("email"), data.get("password"));
-    if (!teacher) return showFormError(form, "The email or password is not valid for this development preview.");
-    session.signInTeacher(teacher.id);
-    return navigate(ROUTES.TEACHER_DASHBOARD);
-  }
-
-  if (form.dataset.form === "student-entry") {
-    const classCode = String(data.get("classCode") ?? "").trim();
-    if (!classCode) return showFormError(form, "Enter your class code to continue.");
-    const classRecord = findClassByCode(classCode);
-    if (!classRecord) return showFormError(form, "That class code could not be found. Check the code and try again.");
-    session.beginStudentEntry(classRecord.id);
-    return navigate(ROUTES.STUDENT_ROSTER);
-  }
-
-  if (form.dataset.form === "student-identifier") {
-    const state = session.read();
-    const identifier = String(data.get("identifier") ?? "").trim();
-    if (!identifier) return showFormError(form, "Enter your private identifier to continue.");
-    const student = validateStudentIdentifier(state.pendingClassId, state.pendingStudentId, identifier);
-    if (!student) return showFormError(form, "That private identifier is not valid. Check it and try again.");
-    session.signInStudent(state.pendingClassId, student.id);
-    return navigate(ROUTES.STUDENT_DASHBOARD);
-  }
-
-  if (form.dataset.form === "lesson-timer-duration") {
-    const result = lessonTimer.setDuration(data.get("duration"));
-    const error = form.querySelector("[data-timer-error]");
-    if (!result.ok) {
-      if (error) {
-        error.textContent = `Enter a whole number from ${MIN_LESSON_MINUTES} to ${MAX_LESSON_MINUTES} minutes.`;
-        error.hidden = false;
-      }
-      return;
-    }
-    if (error) {
-      error.textContent = "";
-      error.hidden = true;
-    }
-    syncLessonTimerPresentation();
-  }
-
-  if (form.dataset.form === "class-timer-schedule") {
-    const phaseNames = data.getAll("phaseName");
-    const phaseStarts = data.getAll("phaseStart");
-    const existingSchedule = classTimerSchedule.read();
-    let customAudio;
-    try {
-      customAudio = {
-        yellowCustomAudio: await readTimerAudioFile(data.get("yellowSoundFile")) || existingSchedule.yellowCustomAudio,
-        redCustomAudio: await readTimerAudioFile(data.get("redSoundFile")) || existingSchedule.redCustomAudio,
-        endCustomAudio: await readTimerAudioFile(data.get("endSoundFile")) || existingSchedule.endCustomAudio,
-      };
-    } catch (error) {
-      const message = error.message === "audio-size" ? "Keep each custom sound at 750 KB or smaller." : "Choose a valid audio file for each custom sound.";
-      const output = form.querySelector("[data-class-timer-schedule-error]");
-      if (output) { output.textContent = message; output.hidden = false; }
-      return;
-    }
-    const selectedSounds = [String(data.get("yellowSound")), String(data.get("redSound")), String(data.get("endSound"))];
-    if (selectedSounds.some((sound, index) => sound === "Custom Upload" && !Object.values(customAudio)[index])) {
-      const output = form.querySelector("[data-class-timer-schedule-error]");
-      if (output) { output.textContent = "Upload an audio file before choosing Custom Upload."; output.hidden = false; }
-      return;
-    }
-    const previousSchedule = classTimerSchedule.read();
-    const result = classTimerSchedule.save({
-      enabled: data.get("enabled") === "yes",
-      weekdays: data.getAll("weekdays"),
-      startTime: String(data.get("startTime") ?? ""),
-      durationMinutes: Number(data.get("durationMinutes")),
-      timeZone: String(data.get("timeZone") ?? ""),
-      yellowSound: String(data.get("yellowSound") ?? "None"),
-      redSound: String(data.get("redSound") ?? "None"),
-      endSound: String(data.get("endSound") ?? "None"),
-      ...customAudio,
-      pomodoroEnabled: data.get("pomodoroEnabled") === "yes",
-      phases: [
-        { name: phaseNames[0], startMinute: Number(phaseStarts[0]) },
-        { name: phaseNames[1], startMinute: Number(phaseStarts[1]) },
-        { name: phaseNames[2], startMinute: Number(phaseStarts[2]) },
-        { name: phaseNames[3], startMinute: Number(phaseStarts[3]) },
-      ],
-    });
-    const error = form.querySelector("[data-class-timer-schedule-error]");
-    if (!result.ok) {
-      if (error) {
-        error.textContent = result.reason === "weekdays-required"
-          ? "Choose at least one weekday when automatic timing is on."
-          : result.reason === "invalid-time-zone" ? "Choose a valid time zone."
-            : result.reason === "invalid-phases" ? "Use minute 0 for blue, choose green before the final five-minute gold warning, and start red before class ends."
-              : "The schedule could not be saved.";
-        error.hidden = false;
-      }
-      return;
-    }
-    const activeSchedule = classTimerSchedule.activeOccurrence();
-    const previewIgnoresScheduleClock = session.read().teacherId === "teacher-preview-1" && !classroomDemoModeIsEnabled();
-    if (activeSchedule.active && !previewIgnoresScheduleClock) {
-      const timerResult = lessonTimer.startScheduled(activeSchedule.durationMinutes, activeSchedule.remainingSeconds);
-      if (timerResult.ok) classTimerSchedule.markApplied(activeSchedule.occurrence);
-    } else {
-      lessonTimer.setDuration(result.schedule.durationMinutes);
-    }
-    const classId = currentTeacherClass(session.read().teacherId)?.id;
-    if (classId && data.has("rotationWeek")) saveCurrentRotationWeek(classId, data.get("rotationWeek"));
-    preserveCurrentClassSetup(classId);
-    syncLessonTimerPresentation();
-    render();
-    offerTimerChange(previousSchedule, result.schedule);
-    return;
-  }
-
-  if (form.dataset.form === "timer-today-override") {
-    const durationMinutes = Number(data.get("durationMinutes"));
-    const starts = data.getAll("phaseStart").map(Number);
-    const base = classTimerSchedule.readEffective();
-    const phases = base.phases.map((phase, index) => ({ ...phase, startMinute: index === 0 ? 0 : starts[index - 1] }));
-    const result = classTimerSchedule.saveTodayOverride({ durationMinutes, phases, pomodoroEnabled: true });
-    const error = form.querySelector("[data-timer-today-error]");
-    if (!result.ok) {
-      if (error) { error.textContent = "Use increasing phase start minutes that occur before today’s timer ends."; error.hidden = false; }
-      return;
-    }
-    const active = classTimerSchedule.activeOccurrence();
-    const current = lessonTimer.read();
-    if (active.active) lessonTimer.startScheduled(active.durationMinutes, active.remainingSeconds);
-    else if (current.status === LESSON_TIMER_STATES.RUNNING || current.status === LESSON_TIMER_STATES.PAUSED) {
-      const elapsed = current.durationSeconds - current.remainingSeconds;
-      lessonTimer.startScheduled(durationMinutes, Math.max(1, durationMinutes * 60 - elapsed));
-    } else lessonTimer.setDuration(durationMinutes);
-    render();
-    const classId = currentTeacherClass(session.read().teacherId)?.id;
-    const override = { date: classroomToolsDate(), durationMinutes, phases, pomodoroEnabled: true };
-    offerActivitySharing(classId, "Today’s timer · " + durationMinutes + " minutes", target => {
-      sessionStorage.setItem("timer-override." + target, JSON.stringify(override));
-      return true;
-    });
-    sessionStorage.setItem("timer-override." + classId, JSON.stringify(override));
-    return;
-  }
-
-  if (form.dataset.form === "teacher-memo") {
-    const editor = form.querySelector("[data-teacher-memo-editor]");
-    const text = editor?.innerText.slice(0, TEACHER_MEMO_MAX_CHARACTERS) ?? data.get("memo");
-    const result = teacherMemo.save(text, {
-      segments: editor ? memoEditorSegments(editor) : undefined,
-      image: data.get("memoImage"),
-    });
-    const error = form.querySelector("[data-teacher-memo-error]");
-    const status = form.querySelector("[data-teacher-memo-status]");
-    if (!result.ok) {
-      if (status) status.textContent = "";
-      if (error) {
-        error.textContent = result.reason === "too-long"
-          ? `Keep the class message to ${TEACHER_MEMO_MAX_CHARACTERS} characters or fewer.`
-          : "Enter a class message before saving.";
-        error.hidden = false;
-      }
-      return;
-    }
-    if (error) {
-      error.textContent = "";
-      error.hidden = true;
-    }
-    syncTeacherMemoPresentation();
-    offerDisplayChange("memo", teacherMemo.read(), "Class message");
-    if (status) {
-      status.dataset.state = "saved";
-      status.textContent = "Saved for refresh and Student Display.";
-    }
-  }
-
-  if (form.dataset.form === "todays-mission") {
-    const goal = String(data.get("title") ?? "").trim();
-    const result = todaysMission.save({
-      title: goal,
-      focus: goal,
-      builder: form.elements.builder.checked ? TODAYS_MISSION_AVAILABILITY.AVAILABLE : TODAYS_MISSION_AVAILABILITY.NOT_PART,
-      workshop: form.elements.workshop.checked ? TODAYS_MISSION_AVAILABILITY.AVAILABLE : TODAYS_MISSION_AVAILABILITY.NOT_PART,
-    });
-    const error = form.querySelector("[data-todays-mission-error]");
-    const status = form.querySelector("[data-todays-mission-status]");
-    const messages = {
-      "missing-title": "Enter a mission title before saving.",
-      "title-too-long": "Keep the mission title to 80 characters or fewer.",
-      "missing-focus": "Enter a short classroom focus before saving.",
-      "focus-too-long": "Keep the classroom focus to 180 characters or fewer.",
-      "missing-builder": "Choose whether Builder is part of today's mission.",
-      "missing-workshop": "Choose whether Workshop is part of today's mission.",
-    };
-    if (!result.ok) {
-      if (status) status.textContent = "";
-      if (error) {
-        error.textContent = messages[result.reason] ?? "Today's Mission could not be saved.";
-        error.hidden = false;
-      }
-      return;
-    }
-    if (error) {
-      error.textContent = "";
-      error.hidden = true;
-    }
-    const state = session.read();
-    const classId = currentTeacherClass(state.teacherId)?.id;
-    if (classId) weeklyReflections.recordActivity(classId, result.state.title);
-    offerDisplayChange("mission", todaysMission.read(), "Today’s mission");
-    syncTodaysMissionPresentation();
-    if (status) {
-      status.dataset.state = "saved";
-      status.textContent = "Today’s Plan is saved for this class and Student Display.";
-    }
-  }
-}
-
-async function submitProductionStudentEntry(form, data) {
-  const classCode = String(data.get("classCode") || "").trim();
-  const studentCode = String(data.get("studentCode") || "").trim();
-  const studentId = data.get("studentId");
-  if (!studentId || !studentCode) return showFormError(form, "Choose your name and enter your private code.");
-  const button = form.querySelector('button[type="submit"]');
-  if (button.disabled) return;
-  button.disabled = true;
-  const result = await productionIdentity.studentEntry({ classCode, studentCode, studentId });
-  button.disabled = !form.elements.studentId.value;
-  if (!form.isConnected || form.elements.studentId.value !== studentId) return;
-  if (!result.ok) return showFormError(form, result.status === 429 ? "Too many attempts. Wait a minute and try again."
-    : "Sign-in didn’t work. Check your name and code. Ask your teacher if you need a new code.");
-  studentRedirect(result.value.redirect);
-}
-
-async function submitStudentPicture(form, data) {
-  const mode = data.get("mode");
-  const classCode = String(data.get("classCode") || "").trim();
-  const studentId = data.get("studentId");
-  const studentCode = String(data.get("studentCode") || "").trim();
-  const fields = [0, 1, 2].map((index) => data.get(`picture-${index}`));
-  if (!studentId || (mode === "setup" && !studentCode) || fields.some((value) => value === null)) {
-    return showFormError(form, "Choose your name and pick a costume, a pet, and a place. For setup, enter your private code too.");
-  }
-  const button = form.querySelector('button[type="submit"]');
-  if (button.disabled) return;
-  button.disabled = true;
-  const result = await productionIdentity.studentPictureEntry({ mode, classCode, studentId, studentCode: mode === "setup" ? studentCode : "", picture: fields.map(Number) });
-  button.disabled = !form.elements.studentId.value;
-  if (!form.isConnected || form.elements.studentId.value !== studentId) return;
-  if (result.ok) {
-    studentRedirect(result.value.redirect);
-    return;
-  }
-  const message = result.status === 429 ? "Too many attempts. Wait a minute and try again."
-    : result.status === 401 ? (mode === "setup" ? "Picture setup did not work. Check your code and ask whether your teacher turned it on." : "Picture sign-in did not work. Check your choices or use your private code to reset the picture.")
-    : "Picture sign-in is unavailable. You can still use your private code.";
-  showFormError(form, message);
-}
-
-function rosterPasteError(result) {
-  if (result.reason === "name-order") return "Choose which name comes first.";
-  if (result.reason === "student-count") return "Paste 1–40 students, one per line.";
-  return `Check line ${result.row}. Include the student’s first and last name.`;
-}
-
-function clearGeneratedClassBobNames(event) {
-  if (!event.target.matches('.platform-create-class-flow [name="rosterPaste"], .platform-create-class-flow [name="rosterOrder"]')) return;
-  const form = event.target.form;
-  const preview = form.querySelector("[data-new-class-bob-names]");
-  preview.replaceChildren();
-  preview.hidden = true;
-  form.querySelector("[data-roster-paste-status]").textContent = "";
-}
-
-root.addEventListener("input", clearGeneratedClassBobNames);
-root.addEventListener("change", clearGeneratedClassBobNames);
-root.addEventListener("change",event=>{
-  const form=event.target.closest('form[data-form="tinkering-access"]');
-  if(!form)return;
-  form.querySelector(".tk-require").hidden=form.elements.startRule.value!=="requirements";
-  form.querySelector("[data-rule-status]").textContent=selectedTinkerRule(form)?"Choose Save rule to apply changes.":"Choose at least one requirement.";
-});
-
-async function submitProductionClassroom(form, data) {
-  const name = String(data.get("name") || "").trim();
-  const formatted = formatPastedRoster(data.get("rosterPaste"), data.get("rosterOrder"));
-  if (!formatted.ok) return showFormError(form, rosterPasteError(formatted));
-  const editedLabels = data.getAll("generatedRosterName");
-  const bobNames = data.getAll("generatedBobName").map((value) => String(value).trim());
-  const parsed = parseStudentLabels((editedLabels.length ? editedLabels : formatted.labels).join("\n"));
-  if (name.length < 2) return showFormError(form, "Enter a class name.");
-  if (!parsed.ok) {
-    const messages = { "student-count": "Enter 1–40 student labels, one per line.", "student-label-too-long": "Keep each student label to 80 characters or fewer.", "duplicate-student-label": "Two students have the same roster name. Select Create Bob Names, then add a second last-name letter or middle initial to distinguish them." };
-    return showFormError(form, messages[parsed.reason]);
-  }
-  const signInMethod = data.get("signInMethod");
-  const button = form.querySelector('button[type="submit"]');
-  if (button.disabled) return;
-  button.disabled = true;
-  const result = await productionIdentity.createClassroom({
-    name, studentLabels: parsed.labels, bobNames: bobNames.length ? bobNames : undefined, signInMethod,
-  });
-  button.disabled = false;
-  if (!result.ok) return showFormError(form, result.reason === "duplicate-roster-name"
-    ? "Each roster name and Bob Name must be unique in this class."
-    : "The classroom could not be created. Check your settings and try again.");
-  preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
-  oneTimeClassroomCodes = result.value.classroom;
-  const { classId, name: className, students } = oneTimeClassroomCodes;
-  const newClass = { classId, name: className, classCode: oneTimeClassroomCodes.classCode, studentLabels: students.map((student) => student.displayLabel) };
-  setProductionTeacherClasses([newClass, ...productionTeacherClasses, ...archivedTeacherClasses], classId);
-  activateClassSetup(classId);
-  backupAssignments.set(classId, null);
-  render();
-  document.querySelector("#classroom-code-sheet-title")?.focus();
-}
-
-async function launchEvidencePilot() {
-  const status = document.querySelector("[data-evidence-launch-status]");
-  const keyInput = document.querySelector("[data-evidence-teacher-key]");
-  evidenceTeacherRuntimeKey = keyInput?.value.trim() || evidenceTeacherRuntimeKey;
-  if (status) status.textContent = "Launching the fictional evidence activity…";
-  const result = await evidenceUploadClient.publishLaunch({ teacherKey: evidenceTeacherRuntimeKey, activity: currentEvidenceActivity() });
-  if (keyInput) keyInput.value = "";
-  if (status) status.textContent = result.ok
-    ? `Launched: ${result.launch.activity}. Fictional students can now save Photo and Screenshot evidence to the pilot Drive folder.`
-    : `Launch not completed (${result.reason}). Check that the local pilot service is running and paste its current teacher key.`;
-}
-
-function renderTeacherLiveEvidence() {
-  const region = document.querySelector("[data-live-evidence-inbox]");
-  if (region) region.outerHTML = teacherLiveEvidenceMarkup();
-}
-
-async function refreshTeacherLiveEvidence() {
-  const keyInput = document.querySelector("[data-evidence-teacher-key]");
-  evidenceTeacherRuntimeKey = keyInput?.value.trim() || evidenceTeacherRuntimeKey;
-  teacherLiveEvidenceNotice = "Checking the protected fictional evidence inbox…";
-  renderTeacherLiveEvidence();
-  const result = await evidenceUploadClient.listEvidence({ teacherKey: evidenceTeacherRuntimeKey });
-  if (!result.ok) {
-    teacherLiveEvidenceNotice = `Live evidence unavailable (${result.reason}). Paste the current memory-only teacher key and try again.`;
-    renderTeacherLiveEvidence();
-    return;
-  }
-  teacherLiveEvidence = result.evidence;
-  if (teacherLiveEvidencePreviewUrl) URL.revokeObjectURL(teacherLiveEvidencePreviewUrl);
-  teacherLiveEvidencePreviewUrl = "";
-  teacherLiveEvidenceSelection = teacherLiveEvidence[0]?.id || "";
-  teacherLiveEvidenceNotice = teacherLiveEvidence.length
-    ? `${teacherLiveEvidence.length} persistent fictional submission${teacherLiveEvidence.length === 1 ? "" : "s"} loaded from the teacher-owned Drive.`
-    : "No fictional image submissions were found in the configured Drive folder.";
-  renderTeacherLiveEvidence();
-}
-
-async function openTeacherLiveEvidence(evidenceId) {
-  teacherLiveEvidenceSelection = evidenceId;
-  if (teacherLiveEvidencePreviewUrl) URL.revokeObjectURL(teacherLiveEvidencePreviewUrl);
-  teacherLiveEvidencePreviewUrl = "";
-  teacherLiveEvidenceNotice = "Loading the protected visual preview…";
-  renderTeacherLiveEvidence();
-  const result = await evidenceUploadClient.loadEvidencePreview({ teacherKey: evidenceTeacherRuntimeKey, evidenceId });
-  teacherLiveEvidenceNotice = result.ok ? "Protected fictional visual evidence loaded." : `Visual preview unavailable (${result.reason}).`;
-  if (result.ok) teacherLiveEvidencePreviewUrl = URL.createObjectURL(result.blob);
-  renderTeacherLiveEvidence();
-  document.querySelector(".platform-live-evidence-preview")?.focus();
-}
-
-function isCameraEvidence(type) {
-  return type === EVIDENCE_TYPES.PHOTO || type === EVIDENCE_TYPES.VIDEO;
-}
-
-function releaseEvidenceCamera() {
-  const camera = evidenceCamera;
-  evidenceCamera = null;
-  if (!camera) return;
-  clearTimeout(camera.timer);
-  if (camera.recorder?.state === "recording") camera.recorder.stop();
-  camera.stream?.getTracks().forEach((track) => track.stop());
-}
-
-function resetEvidenceDraft(type) {
-  releaseEvidenceCamera();
-  if (evidenceDraft?.previewUrl) URL.revokeObjectURL(evidenceDraft.previewUrl);
-  evidenceDraft = type ? { type, detail: "", fileName: "", file: null, previewUrl: "", hasSelection: false } : null;
-}
-
-function stageEvidenceFile(file, type) {
-  const image = file.type.startsWith("image/");
-  const video = file.type.startsWith("video/");
-  if (!type) type = image ? EVIDENCE_TYPES.PHOTO : video ? EVIDENCE_TYPES.VIDEO : EVIDENCE_TYPES.MORE;
-  if ((type === EVIDENCE_TYPES.VIDEO && !video) || ([EVIDENCE_TYPES.PHOTO, EVIDENCE_TYPES.SCREENSHOT].includes(type) && !image)) {
-    const error = document.querySelector("[data-evidence-error]");
-    if (error) {
-      error.hidden = false;
-      error.textContent = type === EVIDENCE_TYPES.VIDEO ? "Choose a video file." : "Choose an image file.";
-    }
-    return;
-  }
-  resetEvidenceDraft(type);
-  evidenceNotice = "";
-  evidenceDraft.fileName = file.name;
-  evidenceDraft.file = file;
-  evidenceDraft.detail = `${file.name} · ${Math.max(1, Math.round(file.size / 1024))} KB`;
-  evidenceDraft.previewUrl = URL.createObjectURL(file);
-  evidenceDraft.hasSelection = true;
-  renderEvidenceFoundation();
-  document.querySelector("#evidence-capture-title")?.focus({ preventScroll: true });
-}
-
-async function openEvidenceCamera() {
-  releaseEvidenceCamera();
-  const panel = document.querySelector("[data-evidence-camera]");
-  const draft = evidenceDraft;
-  if (!panel || !draft || panel.closest('[aria-disabled="true"]')) return;
-  const video = panel.querySelector("video");
-  const status = panel.querySelector("[data-evidence-camera-status]");
-  const capture = panel.querySelector('[data-action="evidence-camera-capture"]');
-  const retry = panel.querySelector('[data-action="evidence-camera-open"]');
-  const camera = { video, capture, status, draft, retry };
-  evidenceCamera = camera;
-  capture.hidden = true;
-  retry.disabled = true;
-  status.textContent = "Opening camera…";
-  try {
-    const recording = draft.type === EVIDENCE_TYPES.VIDEO;
-    if (!navigator.mediaDevices?.getUserMedia || (recording && !window.MediaRecorder)) {
-      status.textContent = recording ? "Live recording is unavailable here. Choose a video file." : "Live camera is unavailable here. Choose a photo file.";
-      releaseEvidenceCamera();
-      retry.disabled = false;
-      return;
-    }
-    const videoSettings = { facingMode: { ideal: "environment" } };
-    let stream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: videoSettings, audio: recording });
-    } catch (error) {
-      // A missing or blocked microphone should not prevent a video-only recording.
-      if (!recording || evidenceCamera !== camera || !panel.isConnected ||
-          !["NotAllowedError", "NotFoundError", "NotReadableError"].includes(error.name)) throw error;
-      stream = await navigator.mediaDevices.getUserMedia({ video: videoSettings, audio: false });
-    }
-    if (evidenceCamera !== camera || !panel.isConnected || panel.closest('[aria-disabled="true"]')) {
-      stream.getTracks().forEach((track) => track.stop());
-      return;
-    }
-    camera.stream = stream;
-    video.srcObject = stream;
-    video.hidden = false;
-    await video.play();
-    if (evidenceCamera !== camera) return;
-    status.textContent = recording
-      ? stream.getAudioTracks().length ? "Record up to 30 seconds." : "Microphone unavailable. You can record up to 30 seconds without sound."
-      : "Camera ready. Select Take Photo.";
-    capture.hidden = false;
-    retry.hidden = true;
-    retry.disabled = false;
-  } catch (error) {
-    if (evidenceCamera !== camera) return;
-    releaseEvidenceCamera();
-    video.hidden = true;
-    retry.hidden = false;
-    retry.disabled = false;
-    status.textContent = error.name === "NotAllowedError"
-      ? "Camera access is blocked. Allow the camera in your browser’s site settings, then try again or choose a file."
-      : "The camera couldn’t start. Open it again or choose a file.";
-  }
-}
-
-function captureEvidenceMedia() {
-  const camera = evidenceCamera;
-  if (!camera?.stream || !camera.video.videoWidth) return;
-  const { video, draft, capture, status, retry } = camera;
-  if (draft.type === EVIDENCE_TYPES.PHOTO) {
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext("2d").drawImage(video, 0, 0);
-    canvas.toBlob((blob) => {
-      if (evidenceCamera === camera && blob) stageEvidenceFile(new File([blob], `Photo-${Date.now()}.jpg`, { type: "image/jpeg" }), draft.type);
-    }, "image/jpeg", 0.9);
-    return;
-  }
-
-  if (camera.recorder?.state === "recording") {
-    camera.recorder.stop();
-    return;
-  }
-  try {
-    const chunks = [];
-    const recorder = new MediaRecorder(camera.stream);
-    camera.recorder = recorder;
-    recorder.addEventListener("dataavailable", (event) => { if (event.data.size) chunks.push(event.data); });
-    recorder.addEventListener("stop", () => {
-      if (evidenceCamera !== camera) return;
-      const mime = recorder.mimeType || chunks[0]?.type || "video/webm";
-      if (chunks.length) {
-        const extension = mime.startsWith("video/mp4") ? "mp4" : "webm";
-        stageEvidenceFile(new File(chunks, `Video-${Date.now()}.${extension}`, { type: mime }), draft.type);
-      } else {
-        releaseEvidenceCamera();
-        capture.hidden = true;
-        video.hidden = true;
-        retry.hidden = false;
-        status.textContent = "No video was captured. Open the camera again or choose a video file.";
-      }
-    }, { once: true });
-    recorder.addEventListener("error", () => {
-      if (evidenceCamera !== camera) return;
-      releaseEvidenceCamera();
-      capture.hidden = true;
-      video.hidden = true;
-      retry.hidden = false;
-      status.textContent = "Recording stopped unexpectedly. Open the camera again or choose a video file.";
-    }, { once: true });
-    recorder.start();
-    capture.textContent = "Stop Recording";
-    status.textContent = "Recording…";
-    camera.timer = setTimeout(() => {
-      if (recorder.state === "recording") recorder.stop();
-    }, 30000);
-  } catch {
-    status.textContent = "Recording could not start. Try again or choose a video file.";
-  }
-}
-
-async function createEvidenceThumbnail(draft) {
-  const isVideo = draft.file?.type.startsWith("video/");
-  if (!isVideo && !draft.file?.type.startsWith("image/")) return "";
-  const media = document.createElement(isVideo ? "video" : "img");
-  const url = URL.createObjectURL(draft.file);
-  try {
-    await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error("Preview timed out")), 2500);
-      media.addEventListener(isVideo ? "loadeddata" : "load", () => {
-        clearTimeout(timeout);
-        resolve();
-      }, { once: true });
-      media.addEventListener("error", () => {
-        clearTimeout(timeout);
-        reject(new Error("Preview unavailable"));
-      }, { once: true });
-      if (isVideo) {
-        media.preload = "auto";
-        media.muted = true;
-        media.playsInline = true;
-      }
-      media.src = url;
-    });
-    const width = isVideo ? media.videoWidth : media.naturalWidth;
-    const height = isVideo ? media.videoHeight : media.naturalHeight;
-    if (!width || !height) return "";
-    const scale = Math.min(1, 240 / Math.max(width, height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(width * scale));
-    canvas.height = Math.max(1, Math.round(height * scale));
-    canvas.getContext("2d").drawImage(media, 0, 0, canvas.width, canvas.height);
-    const thumbnail = canvas.toDataURL("image/jpeg", 0.65);
-    return thumbnail.length <= 22000 ? thumbnail : canvas.toDataURL("image/jpeg", 0.35);
-  } catch {
-    return "";
-  } finally {
-    media.removeAttribute("src");
-    if (isVideo) media.load();
-    URL.revokeObjectURL(url);
-  }
-}
-
-async function saveEvidenceDraft() {
-  const draft = evidenceDraft;
-  const state = session.read();
-  const activity = currentEvidenceActivity();
-  const error = document.querySelector("[data-evidence-error]");
-  const isLinked = [EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft?.type);
-  const projectUrl = isLinked ? evidenceProjectUrl(document.querySelector("[data-evidence-project-url]")?.value, draft.type) : "";
-  const projectTitle = document.querySelector("[data-evidence-project-title]")?.value.trim();
-  const detail = isLinked ? projectUrl : draft?.type === EVIDENCE_TYPES.REFLECTION ? draft.detail : draft?.fileName;
-  if (isLinked && !projectUrl) {
-    if (error) { error.hidden = false; error.textContent = "Paste a valid HTTPS link to your saved project."; }
-    return;
-  }
-  if (!draft || !String(detail || "").trim()) {
-    if (error) { error.hidden = false; error.textContent = "Add evidence before saving."; }
-    return;
-  }
-  const label = document.querySelector("[data-evidence-label-input]")?.value.trim();
+            <label class="platform-voice-sens
+... 202694 bytes omitted ...
+Selector("[data-evidence-label-input]")?.value.trim();
   const isAttachment = draft.type === EVIDENCE_TYPES.MORE;
   const storageReady = missionWorkspaceByClass.get(state.classId)?.evidenceMediaAvailable === true;
   if (productionIdentityConfig.enabled && state.studentId !== "student-preview-1" && isAttachment && !storageReady) {
