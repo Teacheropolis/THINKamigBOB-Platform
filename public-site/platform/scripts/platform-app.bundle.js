@@ -1260,7 +1260,7 @@ function mountDashboard(root2, teacherId, classId, selectWork, target) {
   };
   const extras = [".platform-workshop-start-settings", '[data-lesson-builder="research"]', '[data-lesson-builder="backup"]'];
   const controls = {
-    students: [["Extra activities", extras[0]], ["Approved research", extras[1]], ["Backup activity", extras[2]], ["Looksee", "#teacher-mission-captains-log"]],
+    students: [["Tinkerings", extras[0]], ["Approved research", extras[1]], ["Backup activity", extras[2]], ["Looksee", "#teacher-mission-captains-log"]],
     share: [["Open classroom display", "open-classroom-presentation-window"], ["Class message", "open-message-board-quick"], ["Whiteboard", "open-whiteboard"], ["Timer settings", "#teacher-timer-card"], ["Share resources", "#teacher-todays-resources"]],
     data: []
   };
@@ -2826,7 +2826,7 @@ var CLASSROOM_TOOLS = Object.freeze([
   ["message", "Show a message on the smartboard", "Smartboard", "Message controls and Classroom Display"],
   ["timer", "Use a class timer", "Teacher Page and Smartboard", "Start, pause, and end the class timer"],
   ["reflection", "Looksee", "Student Hub", "Show reflection prompts and reminders"],
-  ["extras", "Offer extra activities", "Student Hub", "Selected Side Paths and Auxiliary Machines"],
+  ["extras", "Tinkerings", "Student Hub", "Show optional side quests and apps"],
   ["backup", "Have a backup activity ready", "Student Hub", "A saved and released independent activity"]
 ]);
 var PINNABLE_CLASSROOM_TOOLS = Object.freeze([
@@ -6747,7 +6747,7 @@ function currentClassPlanSummary(classId) {
     ...tools.directions ? ["Today\u2019s Spark"] : [],
     ...steps.length ? ["Lesson steps"] : [],
     ...tools.extras ? STUDENT_WORKSHOP_TOOLS.filter(({ theme }) => selectedTools.includes(theme)).map(({ name }) => name) : [],
-    ...tools.extras && settings.sidePaths?.length ? ["Side Paths"] : [],
+    ...tools.extras && settings.sidePaths?.length ? ["Tinkerings"] : [],
     ...tools.backup && backup?.status === "released" ? ["Backup Activity"] : [],
     ...tools.reflection ? ["Looksee"] : [],
     ...google.length ? ["Google Assignments"] : [],
@@ -7497,13 +7497,24 @@ function directionResourceEditorRow(resource = { mediaType: "image", url: "" }) 
   return `<div class="platform-direction-resource-row"><label>Type<select name="resourceType">${Object.entries(labels).map(([value, label]) => `<option value="${value}"${resource.mediaType === value ? " selected" : ""}>${label}</option>`).join("")}</select></label><label>Student-facing title<input name="resourceTitle" maxlength="100" placeholder="Example: Bridge design slides" value="${escapeHtml2(resource.title || "")}"></label><label>Link or platform address<input name="resourceUrl" type="text" placeholder="https://\u2026 or ../index.html" value="${escapeHtml2(resource.url || "")}"></label><label>Website launch<select name="resourceLaunchMode">${launchModeOptions(resource)}</select></label><button type="button" data-activity-preview>Preview activity</button><div class="platform-direction-actions"><button type="button" data-action="move-direction-resource" data-offset="-1" aria-label="Move resource up">\u2191</button><button type="button" data-action="move-direction-resource" data-offset="1" aria-label="Move resource down">\u2193</button><button type="button" data-action="remove-direction-resource">Remove</button></div></div>`;
 }
 var WORKSHOP_START_OPTIONS = {
-  anytime: "Start anytime",
-  "after-starred": "Start after you finish the starred activities",
-  "teacher-signal": "Start when your teacher says to start"
+  anytime: "Anytime",
+  "after-thinkering": "After finishing a Thinkering",
+  "after-evidence": "After saving evidence today",
+  "teacher-signal": "Locked until I open them",
+  "after-starred": "After finishing all starred activities"
 };
-function workshopStartSelect(classId, group) {
-  const selected = missionSettings(classId)[group] ?? "anytime";
-  return `<label>When students may start<select name="startRule">${Object.entries(WORKSHOP_START_OPTIONS).map(([value, label]) => `<option value="${value}"${value === selected ? " selected" : ""}>${label}</option>`).join("")}</select></label>`;
+function tinkeringSettings(classId) {
+  const settings = missionSettings(classId);
+  const apps = settings.machinesStart ?? "anytime", paths = settings.sidePathsStart ?? "anytime";
+  const mixed = apps !== paths;
+  return `<form data-form="tinkering-access" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px;border-radius:14px;background:#e6f6f1;color:#103b39">
+    <label>When can students open Tinkerings?
+    <select name="startRule" required>${mixed ? '<option value="" selected disabled>Different rules for apps and side quests</option>' : ""}
+    ${Object.entries(WORKSHOP_START_OPTIONS).filter(([key2]) => key2 !== "after-starred" || [apps, paths].includes(key2)).map(([key2, label]) => `<option value="${key2}"${!mixed && apps === key2 ? " selected" : ""}>${label}</option>`).join("")}</select></label>
+    <button type="submit">Save rule</button><button type="submit" value="open" formnovalidate>Open now</button>
+    <small>Students mark a Thinkering finished themselves. Evidence unlocks when they save work in the Evidence Vault. Open now switches both groups to Anytime.</small>
+    <strong data-rule-status role="status">${activeClassroomTools(classId).extras ? "" : "To show Tinkerings, enable them in Student access."}</strong>
+  </form>`;
 }
 function lessonCardsInPlanOrder(classId, cards) {
   const positions = new Map((missionSettings(classId).lessonOrder ?? []).map((id, index) => [id, index]));
@@ -7750,7 +7761,7 @@ function quickMarkup(className) {
   </details></form>
   <div class="qa-line"><button type="button" data-upload>Choose file</button><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden><small class="qa-fill">Or drop a PDF or image here to assign a class whiteboard until paused.</small></div>
   <output role="status" aria-live="polite"></output>
-  <strong data-count>Assigned now</strong><div class="qa-list" data-live></div>
+  <strong data-count>Today\u2019s Thinkerings</strong><div class="qa-list" data-live></div>
   <div class="qa-line"><input type="search" class="qa-fill" placeholder="Search activities" aria-label="Search activities">
   <select aria-label="Activity library" data-filter>${["All activities", "My Activities", "Favorites", "Recent", "Hands-on", "Bob apps", "Side Paths", "Files"].map((x) => `<option>${x}</option>`).join("")}</select></div>
   <div class="qa-list" data-library></div>
@@ -7881,7 +7892,7 @@ function mountQuick(classId, teacherId) {
       if (!on) b.className = "qa-primary";
       (on ? live : library).append(tile);
     }
-    el("[data-count]").textContent = "Assigned now \xB7 " + live.childElementCount;
+    el("[data-count]").textContent = "Today\u2019s Thinkerings \xB7 " + live.childElementCount;
     if (!live.childElementCount) live.textContent = "No activities assigned yet.";
     if (!library.childElementCount) library.textContent = "No matching activities. Use \u2606 to save favorites.";
     if (filter.value === "All activities" && !query) {
@@ -8024,6 +8035,23 @@ function watchQuickAssignments(state) {
       if (!active() || !result.ok || !Array.isArray(result.steps)) return;
       cards = result.steps.map(lessonStepFromService);
       draw();
+      const panel2 = target.closest(".iw");
+      if (!panel2) return;
+      const response = await classroomLesson.workspace({ since: Date.now() });
+      if (!active() || !response.ok || !response.settings || !panel2) return;
+      const snapshot = missionWorkspaceByClass.get(state.classId);
+      if (!snapshot?.settings) return;
+      const keys = ["tools", "sidePaths", "machinesStart", "sidePathsStart", "classroomTools"];
+      const next = { ...snapshot.settings };
+      for (const key2 of keys) next[key2] = response.settings[key2];
+      const fingerprint = (x) => JSON.stringify([x.tools, x.sidePaths, x.machinesStart, x.sidePathsStart, x.classroomTools?.defaults?.extras, x.classroomTools?.today?.tools?.extras, x.classroomTools?.today?.date]);
+      if (fingerprint(next) === fingerprint(snapshot.settings)) return;
+      missionWorkspaceByClass.set(state.classId, { ...snapshot, settings: next });
+      const temp = document.createElement("template");
+      temp.innerHTML = todaysLessonStudentMarkup(state.classId, state.studentId, readTeacherAssignedResearch(state.classId), false, activeClassroomTools(state.classId), 1, false);
+      panel2.querySelector(".iw-choices").replaceWith(temp.content.querySelector(".iw-choices"));
+      syncWorkshopChoices(panel2);
+      installStudentReadAloudControls();
     } catch {
     } finally {
       pending = false;
@@ -8048,12 +8076,19 @@ function workshopStyles() {
   #student-todays-activities.iw .iw-head{display:flex;align-items:center;gap:14px;border-radius:14px;padding:10px 20px;background:linear-gradient(110deg,#0b2d44,#155265);border-bottom:4px solid #e9b54e}
   #student-todays-activities.iw .iw-head img{width:clamp(56px,7vw,80px);height:auto}
   #student-todays-activities.iw .iw-head h2{color:#fff7de;font:800 clamp(1.4rem,3vw,2.25rem)/1.2 "Roboto Slab",Georgia,serif;margin:0;text-shadow:none}
-  #student-todays-activities.iw .iw-head .iw-subtitle{margin:4px 0 0;color:#ffe19a;font:600 clamp(.92rem,1.55vw,1.16rem)/1.35 Lexend,system-ui,sans-serif;text-wrap:balance}
   #student-todays-activities.iw .iw-head small{display:block;color:#ffe19a;letter-spacing:.12em;font-size:.78rem;font-weight:800;text-transform:uppercase}
-  #student-todays-activities.iw .iw-group{display:grid;gap:12px;min-width:0;padding:0;border:0;box-shadow:none;background:none}
   #student-todays-activities.iw .iw-heading {display:flex;align-items:center;gap:10px;font:800 clamp(1.1rem,2vw,1.38rem)/1.25 Lexend,system-ui,sans-serif;color:#113952;margin:0;text-shadow:none}
-  .iw-heading:before{content:"";display:block;width:7px;height:1.3em;background:#2278a0;border-radius:5px}
-  .iw-choices .iw-heading:before{background:#188367}
+  #student-todays-activities.iw .iw-group{display:grid;gap:12px;min-width:0;box-shadow:none;padding:clamp(10px,1.5vw,18px);border-radius:18px;border:1px solid #bdd9e9;background:#edf7ff;--tk-color:#155779}
+  #student-todays-activities.iw .iw-choices{background:#e7f7ef;border-color:#aed7c7;--tk-color:#08634c}
+  #student-todays-activities.iw .iw-heading{color:var(--tk-color);margin:0}
+  #student-todays-activities.iw .tk-caption{display:flex;align-items:center;gap:12px}
+  #student-todays-activities.iw .tk-icon{display:grid;place-items:center;background:white;border:2px solid var(--tk-color);border-radius:14px;width:46px;height:46px;flex:none;font-size:1.65rem}
+  #student-todays-activities.iw .tk-caption p{font-weight:500;margin:2px 0 0;color:#234657}
+  #student-todays-activities.iw .tk-lock{background:white;color:#164336;font-weight:650;margin:0;padding:14px;border-radius:12px}
+  #student-todays-activities.iw [data-tk-finish],.iw-sample [data-tk-demo] button{justify-self:start;border:none;background:#135679;color:#fff;font:700 1rem/1.3 Lexend,system-ui,sans-serif;border-radius:12px;padding:12px 16px;cursor:pointer}
+  .iw-sample [data-tk-demo]{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;font:600 1rem Lexend,system-ui,sans-serif;color:#143852}
+  .iw-sample [data-tk-demo] select{font:inherit;padding:8px;border-radius:8px;color:#143852;max-width:100%}
+  .iw-sample [data-tk-demo] [hidden]{display:none!important}
   .iw-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));align-items:stretch}
   #student-todays-activities .iw-card[data-art=hands] .iw-art svg{max-width:100%}
   .iw-grid:empty{display:none}
@@ -8132,20 +8167,102 @@ function workshopCard(card, tool = null, choice = false) {
 function quickStudentMarkup(cards) {
   return cards.map((card) => workshopCard(card)).join("");
 }
+function tinkeringLock(rule, finished, evidence) {
+  switch (rule) {
+    case "anytime":
+      return "";
+    case "after-thinkering":
+      return finished ? "" : "Finish a Thinkering to open these extras.";
+    case "after-starred":
+      return finished ? "" : "Finish your starred Thinkerings to open these extras.";
+    case "after-evidence":
+      return evidence ? "" : "Save your work in the Evidence Vault today to open these extras.";
+    default:
+      return "Your teacher will open these extras when it\u2019s time.";
+  }
+}
+function tinkeringGroup(label, content, rule = "anytime") {
+  if (!content) return "";
+  return `<div data-tk-rule="${escapeHtml2(rule)}">
+    <p class="tk-lock" role="status" hidden></p>
+    <div data-tk-content${rule === "anytime" ? "" : " hidden"}>${content}</div>
+    <span hidden data-tk-label>${label}</span>
+  </div>`;
+}
+function savedEvidenceToday(state) {
+  const now = Date.now(), start = new Date(now).setHours(0, 0, 0, 0);
+  return [...evidenceFoundation.currentWeek(state), ...archiveItems(state)].some((item) => (!item.classId || item.classId === state.classId) && item.savedAt >= start && item.savedAt <= now);
+}
+function mountTinkerings(panel2, state = null) {
+  if (!panel2) return;
+  const key2 = () => JSON.stringify(["thinkery-finished", state?.classId, state?.studentId]);
+  let done = "", evidence = false;
+  if (state) {
+    try {
+      done = sessionStorage.getItem(key2()) || "";
+    } catch {
+    }
+    evidence = savedEvidenceToday(state);
+  }
+  const button = panel2.querySelector("[data-tk-finish]");
+  if (!button) return;
+  function update() {
+    const finished = done === classroomToolsDate();
+    let needsDone = false, starred = false;
+    for (const group of panel2.querySelectorAll("[data-tk-rule]")) {
+      const rule = group.dataset.tkRule;
+      group.hidden = !group.querySelector("[data-choice-url]:not([hidden]),[data-student-side-paths]");
+      if (group.hidden) continue;
+      const reason = tinkeringLock(rule, finished, evidence);
+      const notice = group.querySelector(".tk-lock");
+      notice.hidden = !reason;
+      notice.textContent = reason ? "\u{1F512} " + group.querySelector("[data-tk-label]").textContent + " \xB7 " + reason : "";
+      group.querySelector("[data-tk-content]").hidden = !!reason;
+      needsDone ||= rule === "after-thinkering" || rule === "after-starred";
+      starred ||= rule === "after-starred";
+    }
+    button.hidden = !needsDone || !finished && !panel2.querySelector(".iw-assigned :is(.iw-card,[data-student-google-assignments]:not([hidden]),[data-student-whiteboard-launch]:not([hidden]),.platform-assigned-research)");
+    button.setAttribute("aria-pressed", String(finished));
+    button.textContent = finished ? "\u2713 Finished \xB7 Undo" : starred ? "I finished my starred Thinkerings" : "I finished a Thinkering";
+  }
+  button.addEventListener("click", () => {
+    done = done === classroomToolsDate() ? "" : classroomToolsDate();
+    if (state) try {
+      sessionStorage.setItem(key2(), done);
+    } catch {
+    }
+    update();
+  });
+  panel2.refreshTinkerings = update;
+  panel2.checkEvidence = (saved) => {
+    evidence = state ? savedEvidenceToday(state) : saved;
+    update();
+  };
+  update();
+}
 function syncWorkshopChoices(workshop) {
   if (!workshop) return;
   const assigned = new Set([...workshop.querySelectorAll(".iw-assigned [data-activity-url],.iw-assigned a[href]")].map((el) => workshopUrl(el.dataset.activityUrl || el.href)));
   for (const card of workshop.querySelectorAll("[data-choice-url]")) card.hidden = assigned.has(card.dataset.choiceUrl);
   const choices = workshop.querySelector(".iw-choices");
+  workshop.refreshTinkerings?.();
   if (choices) choices.hidden = !choices.querySelector("[data-choice-url]:not([hidden]),[data-student-side-paths]");
 }
-function workshopPanel({ assignmentContent, choices, paths = "", locked = false, step: step2 = "", rule = "" }) {
+function workshopPanel({ assignmentContent, choices, paths = "", locked = false, step: step2 = "", rule = "anytime", pathRule = "anytime" }) {
   return `<section class="iw platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? ' aria-disabled="true"' : ""}>
     ${workshopStyles()}
-    <div class="iw-head"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div><small>${step2 ? "Step " + step2 + " \xB7 " : ""}Bobiscool</small><h2 id="student-todays-lesson-title">The Thinkery</h2><p class="iw-subtitle">Today\u2019s Thinkerings</p></div></div>
+    <div class="iw-head"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div><small>${step2 ? "Step " + step2 + " \xB7 " : ""}Bobiscool</small><h2 id="student-todays-lesson-title">The Thinkery</h2></div></div>
     ${locked ? '<p class="platform-student-prompt-gate">Finish your Looksee before starting an activity.</p>' : ""}
-    <section class="iw-group iw-assigned"><h3 class="iw-heading">Assigned by My Teacher</h3>${assignmentContent}<p class="iw-empty">No assignments right now.</p></section>
-    <section class="iw-group iw-choices" ${!choices && !paths ? "hidden" : ""}><h3 class="iw-heading">My Activity Choices</h3>${rule}<div class="iw-grid">${choices}</div>${paths}</section>
+    <section class="iw-group iw-assigned">
+      <div class="tk-caption"><span class="tk-icon" aria-hidden="true">\u{1F9E0}</span><div><h3 class="iw-heading">Today\u2019s Thinkerings</h3><p>Choose your learning activity.</p></div></div>
+      ${assignmentContent}<p class="iw-empty">No Thinkerings assigned right now.</p>
+      <button type="button" data-tk-finish hidden>I finished a Thinkering</button>
+    </section>
+    <section class="iw-group iw-choices" ${!choices && !paths ? "hidden" : ""}>
+      <div class="tk-caption"><span class="tk-icon" aria-hidden="true">\u2699\uFE0F</span><div><h3 class="iw-heading">Tinkerings</h3><p>Explore something extra. These side quests are optional.</p></div></div>
+      ${tinkeringGroup("Apps", choices && `<div class="iw-grid">${choices}</div>`, rule)}
+      ${tinkeringGroup("Side quests", paths, pathRule)}
+    </section>
   </section>`;
 }
 function workshopApps(selected) {
@@ -8162,7 +8279,29 @@ function renderWorkshopExample() {
     quickInput("https://zap.thinkamigbob.com/", "Zap the Back", "Remove the background from a picture of your invention.")
   ];
   root.innerHTML = `<main class="iw-sample" id="platform-main"><nav class="iw-sample-nav"><strong>Student preview \xB7 Sample class</strong><a href="./?vault=sample">View Evidence Vault \u2192</a><a href="./#/preview/teacher">Try Quick Add as a teacher \u2192</a></nav>
+  <div data-tk-demo><label for="tk-test">Try a teacher rule</label><select id="tk-test">${Object.entries(WORKSHOP_START_OPTIONS).filter(([key2]) => key2 !== "after-starred").map(([key2, label]) => `<option value="${key2}">${label}</option>`).join("")}</select>
+  <button type="button" hidden>Open now</button><span role="status"></span></div>
   ${workshopPanel({ assignmentContent: '<div class="iw-grid" data-quick-student>' + quickStudentMarkup(cards) + "</div>", choices: workshopApps(["builder", "dance", "studio"]) })}</main>`;
+  const panel2 = root.querySelector(".iw"), select = root.querySelector("#tk-test"), demo = root.querySelector("[data-tk-demo]"), button = demo.querySelector("button");
+  mountTinkerings(panel2);
+  const apply = () => {
+    for (const group of panel2.querySelectorAll("[data-tk-rule]")) group.dataset.tkRule = select.value;
+    panel2.checkEvidence(false);
+    button.hidden = !["after-evidence", "teacher-signal"].includes(select.value);
+    button.textContent = select.value === "after-evidence" ? "Simulate saving evidence" : "Open now";
+    demo.querySelector("span").textContent = "";
+  };
+  select.onchange = apply;
+  button.onclick = () => {
+    if (select.value === "after-evidence") {
+      panel2.checkEvidence(true);
+      button.hidden = true;
+    } else {
+      select.value = "anytime";
+      apply();
+    }
+    demo.querySelector("span").textContent = "Tinkerings are open.";
+  };
 }
 function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, className) {
   const readiness = classReadiness(classId);
@@ -8179,7 +8318,8 @@ function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, 
             <div class="platform-actions"><button type="button" data-action="save-class-readiness" aria-label="Save Today\u2019s Plan Setting">Save Plan</button></div>
             <div class="platform-todays-mission-confirmation" data-readiness-no-mission-confirmation hidden role="dialog" aria-modal="true" aria-labelledby="readiness-no-mission-title"><div class="platform-todays-mission-confirmation-panel"><h4 id="readiness-no-mission-title">Remove today\u2019s mission?</h4><p>The selected mission is <strong data-readiness-current-mission>${escapeHtml2(missionState.title || "No mission selected")}</strong>. Are you sure you want no mission for this class today?</p><div class="platform-todays-mission-confirmation-actions"><button type="button" data-action="keep-readiness-mission">Keep Selected Mission</button><button type="button" data-action="confirm-readiness-no-mission">Use No Mission Today</button></div></div></div>
           </form><section hidden class="platform-workshop-start-settings" aria-labelledby="workshop-start-title">
-      <h3 id="workshop-start-title">When Extra Activities May Start</h3>
+      <h3 id="workshop-start-title">Tinkerings \xB7 Optional side quests</h3>
+      ${tinkeringSettings(classId)}
       ${teacherAuxiliaryMachinesMarkup(classId)}
       ${teacherSidePathsMarkup(classId)}
     </section><details hidden data-lesson-builder="research"><summary>Approved Research</summary>${assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, className)}</details>${backupAssignmentTeacherMarkup(classId)}</div></section>`;
@@ -8277,10 +8417,10 @@ function installSidePathNavigation(page) {
 function teacherSidePathsMarkup(classId) {
   const released = new Set(missionSettings(classId).sidePaths ?? []);
   return `<section id="teacher-side-paths" class="platform-teacher-side-paths" aria-labelledby="teacher-side-paths-title">
-    <h3 id="teacher-side-paths-title" tabindex="-1">Side Paths</h3>
+    <h3 id="teacher-side-paths-title" tabindex="-1">Side quests</h3>
     <p>Choose an activity to preview its directions. Check an entire path or individual activities, then release your selection to this class.</p>
     <form data-form="teacher-side-paths">
-      ${workshopStartSelect(classId, "sidePathsStart")}
+
       ${SIDE_PATH_CATALOG.map(({ id, name, activities }) => `<details class="platform-side-path-group" data-side-path-group="${id}">
           <summary class="platform-panel-summary"><strong>${escapeHtml2(name)} Side Path</strong> <small class="platform-panel-summary-context" data-side-path-count>${activities.filter(([key2]) => released.has(sidePathActivityKey(id, key2))).length} / ${activities.length} selected</small></summary>
           <div class="platform-side-path-options">
@@ -8295,7 +8435,7 @@ function teacherSidePathsMarkup(classId) {
             </fieldset>
           </div>
         </details>`).join("")}
-      <button type="submit">Release Selected Side Paths</button>
+      <button type="submit">Save side quests</button>
       <p data-mission-settings-status role="status">${released.size} activities released to this class.</p>
     </form>
   </section>`;
@@ -8322,11 +8462,10 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked,
   const quick = activityDirections.read(classId).cards.filter((c) => quickEnd(c.id) !== null && quickVisible(c));
   const planned = activityDirections.releasedForStudents(classId).some((c) => quickEnd(c.id) === null);
   const choices = tools.extras ? workshopApps(selectedTools) : "";
-  const paths = tools.extras && catalogSidePaths || sidePathLaunches ? `<div><h4 id="student-side-paths-title">Side Paths</h4>
-    <p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).sidePathsStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>
+  const paths = tools.extras && (catalogSidePaths || sidePathLaunches) ? `<div><h4 id="student-side-paths-title">Side quests</h4>
     ${tools.extras && catalogSidePaths ? `<div data-student-side-paths>${catalogSidePaths}</div>` : ""}
     ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : ""}</div>` : "";
-  const rule = choices ? `<p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).machinesStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>` : "";
+  const { machinesStart: rule, sidePathsStart: pathRule } = missionSettings(classId);
   const assignmentContent = `<div data-quick-student class="iw-grid" aria-live="polite">${quickStudentMarkup(quick)}</div>
     ${planned ? activityDirectionsStudentMarkup(classId) : ""}
     ${classResourceSharing.resourcesForStudent(classId, studentId).some((r) => r.type !== "Side Path") ? classResourceStudentMarkup(classId, studentId) : ""}
@@ -8338,7 +8477,7 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked,
         <p data-student-whiteboard-launch-status role="status"></p>
       </section>` : ""}
     ${researchMarkup}`;
-  return workshopPanel({ assignmentContent, choices, paths, locked, step: stepNumber, rule });
+  return workshopPanel({ assignmentContent, choices, paths, locked, step: stepNumber, rule, pathRule });
 }
 function captainsLogStudentWeekMarkup(classId, studentId) {
   const plan = weeklyReflections.captainLogWeekPlan(classId);
@@ -8471,6 +8610,7 @@ async function loadEvidenceArchive(state, next = null) {
 function renderEvidenceLogEntries(state) {
   const gallery = document.querySelector("[data-weekly-evidence]");
   if (gallery) gallery.outerHTML = weeklyEvidenceMarkup(state);
+  root.querySelector(".iw")?.checkEvidence?.();
   const region = document.querySelector("[data-evidence-log-entries]");
   if (!region) return;
   const expanded = new Set([...region.querySelectorAll("details[open][data-evidence-folder]")].map((node) => node.dataset.evidenceFolder));
@@ -9659,13 +9799,13 @@ function teacherMissionRouteMarkup(classId) {
 function teacherAuxiliaryMachinesMarkup(classId) {
   const selected = missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
   return `<section aria-labelledby="teacher-auxiliary-machines-title">
-    <h3 id="teacher-auxiliary-machines-title">Auxiliary Machines</h3>
-    <p>Check which machines students can open from The Thinkery.</p>
+    <h3 id="teacher-auxiliary-machines-title">Optional apps</h3>
+    <p>Choose the apps students can explore as Tinkerings.</p>
     <form data-form="teacher-mission-tools">
-      ${workshopStartSelect(classId, "machinesStart")}
+
       <div class="platform-teacher-machine-grid">${STUDENT_WORKSHOP_TOOLS.map(({ name, theme }) => `<label><input type="checkbox" name="tool" value="${theme}"${selected.includes(theme) ? " checked" : ""}>
           <img src="./assets/images/workshop-launcher/${theme}-title.webp" alt="${escapeHtml2(name)}"></label>`).join("")}</div>
-      <button type="submit">Save Auxiliary Machines</button>
+      <button type="submit">Save optional apps</button>
       <p data-mission-settings-status role="status"></p>
     </form>
   </section>`;
@@ -9950,7 +10090,7 @@ function showTodaysStudentPreview() {
     resource.after(link);
   });
   preview.content.querySelectorAll("button").forEach((button) => {
-    const supported = button.closest("[data-evidence-foundation], [data-student-bob-name]") || button.matches('[data-action="start-due-captains-log"], [data-action="toggle-backup-assignment"], [data-action="open-assigned-research"]') || button.matches("[data-activity-launch]") && button.closest(activities) || button.type === "submit" && button.closest('[data-form="weekly-reflection"], [data-form="save-student-recovery"]');
+    const supported = button.closest("[data-tk-finish], [data-evidence-foundation], [data-student-bob-name]") || button.matches('[data-action="start-due-captains-log"], [data-action="toggle-backup-assignment"], [data-action="open-assigned-research"]') || button.matches("[data-activity-launch]") && button.closest(activities) || button.type === "submit" && button.closest('[data-form="weekly-reflection"], [data-form="save-student-recovery"]');
     if (!supported) button.disabled = true;
   });
   syncWorkshopChoices(preview.content.querySelector(".iw"));
@@ -10042,11 +10182,16 @@ function showTodaysStudentPreview() {
   frame.addEventListener("load", () => {
     const page = frame.contentDocument;
     if (!page?.querySelector("[data-demo-student-dashboard]") || !timer.check()) return;
+    const panel2 = page.querySelector(".iw");
+    mountTinkerings(panel2);
     unmount = mountStudentEvidenceDemo({
       document: page,
       types: EVIDENCE_TYPES,
       projectUrl: evidenceProjectUrl,
-      renderMarkup: (demo) => evidenceCaptureMarkup(state, true, demo),
+      renderMarkup: (demo) => {
+        panel2?.checkEvidence?.(demo.items.length > 0);
+        return evidenceCaptureMarkup(state, true, demo);
+      },
       isActive: timer.check
     });
     mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices });
@@ -11872,6 +12017,36 @@ async function handleSubmit(event) {
     if (status2) status2.textContent = `${parsed.links.length} approved link${parsed.links.length === 1 ? "" : "s"} saved in this browser for the current class.`;
     return;
   }
+  if (form.dataset.form === "tinkering-access") {
+    const classId = currentTeacherClass(session.read().teacherId)?.id;
+    const rule = event.submitter?.value === "open" ? "anytime" : data.get("startRule");
+    if (!classId || !Object.hasOwn(WORKSHOP_START_OPTIONS, rule) || form.dataset.saving) return;
+    const status2 = form.querySelector("[data-rule-status]");
+    form.dataset.saving = "1";
+    const select = form.querySelector("select");
+    select.disabled = true;
+    status2.textContent = "Saving\u2026";
+    try {
+      const ok = await saveMissionSettings(classId, { machinesStart: rule, sidePathsStart: rule });
+      if (!ok) throw Error();
+      const current2 = session.read();
+      if (productionIdentityConfig.enabled && current2.teacherId !== "teacher-preview-1") {
+        const result = await classroomLesson.workspace({ classId, since: Date.now() });
+        if (!result.ok || !result.settings || ["machinesStart", "sidePathsStart"].some((key2) => (result.settings[key2] ?? "anytime") !== rule)) {
+          status2.textContent = "Couldn\u2019t confirm this rule for your class. Check Student View before using it.";
+          return;
+        }
+      }
+      select.value = rule;
+      status2.textContent = activeClassroomTools(classId).extras ? rule === "anytime" ? "Tinkerings are open." : "Rule saved for this class." : "Rule saved. Enable Tinkerings in Student access to show them.";
+    } catch {
+      status2.textContent = "Couldn\u2019t save this rule. Try again.";
+    } finally {
+      select.disabled = false;
+      delete form.dataset.saving;
+    }
+    return;
+  }
   if (form.dataset.form === "classroom-tools") {
     const state = session.read();
     const current2 = currentTeacherClass(state.teacherId);
@@ -11935,7 +12110,7 @@ async function handleSubmit(event) {
     if (button.disabled) return;
     button.disabled = true;
     const pathsForm = form.dataset.form === "teacher-side-paths";
-    const patch = pathsForm ? { sidePaths: data.getAll("sidePathActivity"), sidePathsStart: data.get("startRule") } : form.dataset.form === "teacher-mission-tools" ? { tools: data.getAll("tool"), machinesStart: data.get("startRule") } : { activity: String(data.get("activity") ?? "").trim() };
+    const patch = pathsForm ? { sidePaths: data.getAll("sidePathActivity") } : form.dataset.form === "teacher-mission-tools" ? { tools: data.getAll("tool") } : { activity: String(data.get("activity") ?? "").trim() };
     const prior = missionSettings(classId);
     const saved = await saveMissionSettings(classId, patch);
     if (!form.isConnected) return;
@@ -12141,6 +12316,7 @@ async function handleSubmit(event) {
     status2.textContent = "Label saved.";
     const gallery = document.querySelector("[data-weekly-evidence]");
     if (gallery) gallery.outerHTML = weeklyEvidenceMarkup(state);
+    root.querySelector(".iw")?.checkEvidence?.();
     return;
   }
   if (form.dataset.form === "captains-log-plan") {
@@ -13195,6 +13371,7 @@ async function saveEvidenceDraft() {
   renderEvidenceFoundation();
   const gallery = document.querySelector("[data-weekly-evidence]");
   if (gallery) gallery.outerHTML = weeklyEvidenceMarkup(state);
+  root.querySelector(".iw")?.checkEvidence?.();
 }
 function updateVoiceMeterPresentation(value) {
   const threshold = readVoiceMeterActivity().target;
@@ -21259,6 +21436,7 @@ function render() {
     mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, setTeacherStudentWorkView, pendingScrollTarget);
     mountQuick(currentTeacherClass(state.teacherId)?.id, state.teacherId);
   }
+  if (allowedRoute === ROUTES.STUDENT_DASHBOARD) mountTinkerings(root.querySelector(".iw"), state);
   watchQuickAssignments(allowedRoute === ROUTES.STUDENT_DASHBOARD ? state : null);
   window.clearInterval(studentWhiteboardAssignmentTimer);
   const studentLaunch = root.querySelector("[data-student-whiteboard-launch]");
