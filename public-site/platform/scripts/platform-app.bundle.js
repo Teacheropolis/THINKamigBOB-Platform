@@ -724,7 +724,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     validate();
     if (current2 !== active) return false;
     if (!canCaptureEvidence?.()) {
-      el("status").textContent = "Open Evidence Vault to finish unsaved work or complete the required Captain\u2019s Log first.";
+      el("status").textContent = "Open Evidence Vault to finish unsaved work or complete the required Looksee first.";
       return false;
     }
     return true;
@@ -1260,7 +1260,7 @@ function mountDashboard(root2, teacherId, classId, selectWork, target) {
   };
   const extras = [".platform-workshop-start-settings", '[data-lesson-builder="research"]', '[data-lesson-builder="backup"]'];
   const controls = {
-    students: [["Extra activities", extras[0]], ["Approved research", extras[1]], ["Backup activity", extras[2]], ["Captain\u2019s Log", "#teacher-mission-captains-log"]],
+    students: [["Extra activities", extras[0]], ["Approved research", extras[1]], ["Backup activity", extras[2]], ["Looksee", "#teacher-mission-captains-log"]],
     share: [["Open classroom display", "open-classroom-presentation-window"], ["Class message", "open-message-board-quick"], ["Whiteboard", "open-whiteboard"], ["Timer settings", "#teacher-timer-card"], ["Share resources", "#teacher-todays-resources"]],
     data: []
   };
@@ -2822,10 +2822,10 @@ function validRecoveryAnswers(answers) {
 
 // platform/scripts/classroom-tools.mjs
 var CLASSROOM_TOOLS = Object.freeze([
-  ["directions", "Show directions to students", "Student Hub", "Mission Briefing and released lesson steps"],
+  ["directions", "Mission Briefing", "Student Hub", "Show today\u2019s goals and weekly evidence"],
   ["message", "Show a message on the smartboard", "Smartboard", "Message controls and Classroom Display"],
   ["timer", "Use a class timer", "Teacher Page and Smartboard", "Start, pause, and end the class timer"],
-  ["reflection", "Ask for a reflection", "Student Hub", "Captain\u2019s Log"],
+  ["reflection", "Looksee", "Student Hub", "Show reflection prompts and reminders"],
   ["extras", "Offer extra activities", "Student Hub", "Selected Side Paths and Auxiliary Machines"],
   ["backup", "Have a backup activity ready", "Student Hub", "A saved and released independent activity"]
 ]);
@@ -6735,7 +6735,7 @@ function currentClassPlanSummary(classId) {
   const settings = missionSettings(classId);
   const tools = activeClassroomTools(classId);
   const selectedTools = settings.tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
-  const steps = lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId).filter((c) => quickEnd(c.id) === null ? tools.directions : quickVisible(c)));
+  const steps = lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId).filter((c) => quickEnd(c.id) === null || quickVisible(c)));
   const backup = backupAssignments.get(classId);
   const assignments = classroomPlanAssignments.get(classId);
   const google = assignments?.google ?? [];
@@ -6744,11 +6744,12 @@ function currentClassPlanSummary(classId) {
   const latestBoard = [...localBoards, ...whiteboards].sort((a, b) => (b.savedAt ?? b.assignedAt ?? 0) - (a.savedAt ?? a.assignedAt ?? 0))[0];
   const access = [
     ...resources.map(({ type }) => type),
+    ...tools.directions ? ["Mission Briefing"] : [],
     ...steps.length ? ["Lesson steps"] : [],
     ...tools.extras ? STUDENT_WORKSHOP_TOOLS.filter(({ theme }) => selectedTools.includes(theme)).map(({ name }) => name) : [],
     ...tools.extras && settings.sidePaths?.length ? ["Side Paths"] : [],
     ...tools.backup && backup?.status === "released" ? ["Backup Activity"] : [],
-    ...tools.reflection ? ["Captain\u2019s Log"] : [],
+    ...tools.reflection ? ["Looksee"] : [],
     ...google.length ? ["Google Assignments"] : [],
     ...whiteboards.length ? ["Whiteboard Assignments"] : []
   ];
@@ -7924,8 +7925,6 @@ function mountQuick(classId, teacherId) {
       const end = clock();
       if (!original || quickEnd(original.id) !== end) card.id = "quick-" + end + "-" + crypto.randomUUID();
     }
-    if (on && planned && !activeClassroomTools(classId).directions && missionSettings(classId).classroomTools?.defaults?.directions === false)
-      throw Error("Enable directions under Student access to release planned steps.");
     if (!current2()) return;
     if (onlineClass()) {
       const order = cards.findIndex((x) => x.id === card.id);
@@ -8143,7 +8142,7 @@ function workshopPanel({ assignmentContent, choices, paths = "", locked = false,
   return `<section class="iw platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? ' aria-disabled="true"' : ""}>
     ${workshopStyles()}
     <div class="iw-head"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div><small>${step2 ? "Step " + step2 + " \xB7 " : ""}Bobiscool</small><h2 id="student-todays-lesson-title">Inventor\u2019s Workshop</h2></div></div>
-    ${locked ? '<p class="platform-student-prompt-gate">Finish your Captain\u2019s Log before starting an activity.</p>' : ""}
+    ${locked ? '<p class="platform-student-prompt-gate">Finish your Looksee before starting an activity.</p>' : ""}
     <section class="iw-group iw-assigned"><h3 class="iw-heading">Assigned by My Teacher</h3>${assignmentContent}<p class="iw-empty">No assignments right now.</p></section>
     <section class="iw-group iw-choices" ${!choices && !paths ? "hidden" : ""}><h3 class="iw-heading">My Activity Choices</h3>${rule}<div class="iw-grid">${choices}</div>${paths}</section>
   </section>`;
@@ -8320,7 +8319,7 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked,
   const selectedTools = missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
   const researchMarkup = assignedResearch.topic || assignedResearch.links.length ? `<section class="platform-assigned-research platform-assigned-research-student" aria-labelledby="assigned-research-student-title"><p class="platform-student-section-label">Teacher links</p><h3 id="assigned-research-student-title">Research</h3>${assignedResearch.topic ? `<p>${escapeHtml2(assignedResearch.topic)}</p>` : ""}${assignedResearch.links.length ? `<div class="platform-assigned-research-links">${assignedResearch.links.map((link) => `<button type="button" data-action="open-assigned-research" data-research-url="${escapeHtml2(link.url)}">${escapeHtml2(link.title)}</button>`).join("")}</div>` : ""}</section>` : "";
   const quick = activityDirections.read(classId).cards.filter((c) => quickEnd(c.id) !== null && quickVisible(c));
-  const planned = tools.directions && activityDirections.releasedForStudents(classId).some((c) => quickEnd(c.id) === null);
+  const planned = activityDirections.releasedForStudents(classId).some((c) => quickEnd(c.id) === null);
   const choices = tools.extras ? workshopApps(selectedTools) : "";
   const paths = tools.extras && catalogSidePaths || sidePathLaunches ? `<div><h4 id="student-side-paths-title">Side Paths</h4>
     <p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).sidePathsStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>
@@ -8393,7 +8392,7 @@ function studentReflectionMarkup(reflectionStatus, teacherActivities, reflection
   const weekMap = captainsLogStudentWeekMarkup(classId, studentId);
   const promptChoice = choices.length > 1 ? `<label class="platform-student-prompt-choice">Choose a prompt<select name="promptId" required><option value="">Choose one</option>${choices.map((item) => `<option value="${escapeHtml2(item.promptId)}">${escapeHtml2(item.prompt)}</option>`).join("")}</select></label>` : `<input type="hidden" name="promptId" value="${escapeHtml2(choices[0]?.promptId ?? plan.promptId)}"><p class="platform-captains-log-prompt"><strong>${escapeHtml2(choices[0]?.prompt ?? plan.prompt)}</strong></p>`;
   const availableToday = weeklyReflections.captainLogAvailableToday(classId) && choices.length;
-  return `<section class="platform-student-reflection platform-student-reflection-inline platform-student-zone platform-student-zone-review platform-student-trail-stop platform-student-trail-stop-right" data-reflection-state="${reflectionStatus.state}" aria-labelledby="reflection-check-title"><p class="platform-student-section-label">Step ${stepNumber}</p><div class="platform-student-step-heading"><img src="./assets/images/student-path/captains-log-brass-badge.png" alt=""><h2 id="reflection-check-title">Captain\u2019s Log</h2></div><p class="platform-student-status" data-weekly-reflection-status>${reflectionStatus.remaining === 0 ? `Done! ${reflectionStatus.completed} finished this week.` : `Exit ticket \xB7 ${reflectionStatus.remaining} left this week \xB7 Due ${escapeHtml2(dueLabel)}.`}</p>${weekMap}${reflectionStatus.remaining === 0 ? "" : availableToday ? `<details class="platform-student-reflection-form"><summary>Open Captain\u2019s Log</summary><form data-form="weekly-reflection" data-coaching-started-at="${Date.now()}" novalidate>${promptChoice}<label for="weekly-reflection-activity">Activity Worked On Today</label><select id="weekly-reflection-activity" name="activityChoice" required><option value="">Choose an activity</option>${teacherActivities.map((activity) => `<option value="${escapeHtml2(activity)}">${escapeHtml2(activity)}</option>`).join("")}<option value="__other__">Other activity \u2014 type my own</option></select><label data-reflection-other-activity hidden>Type the activity name<input name="activityOther" maxlength="120"></label><label for="weekly-reflection-progress">Mission Progress</label><select id="weekly-reflection-progress" name="progress" required>${reflectionOptions(REFLECTION_PROGRESS_OPTIONS)}</select><label for="weekly-reflection-response">Your answer</label><textarea id="weekly-reflection-response" name="explanation" minlength="10" maxlength="500" required></textarea><button class="platform-reflection-speech-button" type="button" data-action="reflection-dictate" aria-pressed="false">Speak Answer</button><button class="platform-reflection-speech-stop" type="button" data-action="reflection-dictate-stop" hidden>Stop Speaking</button><p class="platform-reflection-speech-status" data-reflection-speech-status role="status">Type or speak.</p><label>Did you improve your idea?<select name="improved" required>${reflectionOptions(REFLECTION_IMPROVEMENT_OPTIONS)}</select></label><label>Badge<select name="badge" required>${reflectionOptions(REFLECTION_BADGE_OPTIONS)}</select></label><label>Need help next class?<select name="help" required>${reflectionOptions(REFLECTION_HELP_OPTIONS)}</select></label><label>Could you help someone?<select name="helpOther" required>${reflectionOptions(REFLECTION_HELP_OTHER_OPTIONS)}</select></label><label>How did it go?<select name="rating" required>${reflectionOptions(REFLECTION_ACTIVITY_RATING_OPTIONS)}</select></label><section class="platform-bob-coaching" data-bob-coaching hidden aria-labelledby="bob-coaching-title"><h3 id="bob-coaching-title">Bob\u2019s Next Questions</h3><p>Show a little more of your thinking.</p><div data-bob-coaching-questions></div></section><button type="submit" data-weekly-reflection-submit>Continue with Bob</button><p class="platform-error" data-weekly-reflection-error role="alert" hidden></p></form></details>` : `<p class="platform-student-status">No Captain\u2019s Log is due today. Check the plan above for your next prompt.</p>`}</section>`;
+  return `<section class="platform-student-reflection platform-student-reflection-inline platform-student-zone platform-student-zone-review op-panel op-log platform-student-trail-stop platform-student-trail-stop-right" data-reflection-state="${reflectionStatus.state}" aria-labelledby="reflection-check-title">${optionalHeading(stepNumber, true)}<p class="platform-student-status" data-weekly-reflection-status>${reflectionStatus.remaining === 0 ? `Done! ${reflectionStatus.completed} finished this week.` : `Exit ticket \xB7 ${reflectionStatus.remaining} left this week \xB7 Due ${escapeHtml2(dueLabel)}.`}</p>${weekMap}${reflectionStatus.remaining === 0 ? "" : availableToday ? `<details class="platform-student-reflection-form"><summary>Open Looksee</summary><form data-form="weekly-reflection" data-coaching-started-at="${Date.now()}" novalidate>${promptChoice}<label for="weekly-reflection-activity">Activity Worked On Today</label><select id="weekly-reflection-activity" name="activityChoice" required><option value="">Choose an activity</option>${teacherActivities.map((activity) => `<option value="${escapeHtml2(activity)}">${escapeHtml2(activity)}</option>`).join("")}<option value="__other__">Other activity \u2014 type my own</option></select><label data-reflection-other-activity hidden>Type the activity name<input name="activityOther" maxlength="120"></label><label for="weekly-reflection-progress">Mission Progress</label><select id="weekly-reflection-progress" name="progress" required>${reflectionOptions(REFLECTION_PROGRESS_OPTIONS)}</select><label for="weekly-reflection-response">Your answer</label><textarea id="weekly-reflection-response" name="explanation" minlength="10" maxlength="500" required></textarea><button class="platform-reflection-speech-button" type="button" data-action="reflection-dictate" aria-pressed="false">Speak Answer</button><button class="platform-reflection-speech-stop" type="button" data-action="reflection-dictate-stop" hidden>Stop Speaking</button><p class="platform-reflection-speech-status" data-reflection-speech-status role="status">Type or speak.</p><label>Did you improve your idea?<select name="improved" required>${reflectionOptions(REFLECTION_IMPROVEMENT_OPTIONS)}</select></label><label>Badge<select name="badge" required>${reflectionOptions(REFLECTION_BADGE_OPTIONS)}</select></label><label>Need help next class?<select name="help" required>${reflectionOptions(REFLECTION_HELP_OPTIONS)}</select></label><label>Could you help someone?<select name="helpOther" required>${reflectionOptions(REFLECTION_HELP_OTHER_OPTIONS)}</select></label><label>How did it go?<select name="rating" required>${reflectionOptions(REFLECTION_ACTIVITY_RATING_OPTIONS)}</select></label><section class="platform-bob-coaching" data-bob-coaching hidden aria-labelledby="bob-coaching-title"><h3 id="bob-coaching-title">Bob\u2019s Next Questions</h3><p>Show a little more of your thinking.</p><div data-bob-coaching-questions></div></section><button type="submit" data-weekly-reflection-submit>Continue with Bob</button><p class="platform-error" data-weekly-reflection-error role="alert" hidden></p></form></details>` : `<p class="platform-student-status">No Looksee prompt is due today. Check the plan above for your next prompt.</p>`}</section>`;
 }
 function captainsLogPlannerMarkup(classId) {
   const editorWeek = captainLogEditorWeek(classId), activeWeek = currentRotationWeek(classId);
@@ -8411,7 +8410,7 @@ function captainsLogPlannerMarkup(classId) {
   }).join("");
   const enabledCount = CAPTAINS_LOG_WEEKDAYS.filter((day) => plan.days[day].enabled).length;
   const assignedCount = CAPTAINS_LOG_WEEKDAYS.filter((day) => plan.days[day].enabled && (plan.days[day].assignment ?? day) !== "Daily student choice").length;
-  return `<section class="platform-command-card platform-captains-log-planner" aria-labelledby="captains-log-planner-title" data-captains-log-editor-week="${editorWeek}"><p class="platform-command-label">Exit tickets</p><h3 id="captains-log-planner-title">Plan the Captain\u2019s Log</h3><p>Each class keeps seven separate five-day plans. Editing a future week does not change what students see.</p><div class="platform-captains-log-week-controls"><label>Edit plan for<select data-captains-log-editor-week>${CAPTAINS_LOG_PRESET_PROMPTS.map((item) => `<option value="${item.week}"${editorWeek === item.week ? " selected" : ""}>Week ${item.week}</option>`).join("")}</select></label><p><strong>Students are on Week ${activeWeek}.</strong> Change the Current Rotation Week in Class Setup.</p></div><form data-form="captains-log-week-plan" novalidate><input type="hidden" name="week" value="${editorWeek}"><div class="platform-captains-log-weekly-goal"><label>Weekly Goal<strong>Students complete</strong><span><select name="required" data-captains-log-required>${[0, 1, 2, 3, 4, 5].map((count) => `<option value="${count}"${required === count ? " selected" : ""}>${count}</option>`).join("")}</select> different Captain\u2019s Logs this week.</span></label><p data-captains-log-summary><strong>${required} required \xB7 ${enabledCount} prompts available</strong><span>${assignedCount} assigned to specific days \xB7 ${enabledCount - assignedCount} student choices</span></p></div><div class="platform-captains-log-days">${dayRows}</div><button type="submit">Save Week ${editorWeek} Plan</button><p data-captains-log-status role="status">Week ${editorWeek}: ${enabledCount} Captain\u2019s Log${enabledCount === 1 ? "" : "s"} planned.${editorWeek === activeWeek ? " This is the class\u2019s current rotation week." : ` Students are currently on Week ${activeWeek}.`}</p></form>${otherClasses.length ? `<details class="platform-captains-log-copy"><summary>Copy Week ${editorWeek} to other classes</summary><fieldset><legend>Copy to</legend>${otherClasses.map((item) => `<label><input type="checkbox" data-captains-log-copy-target value="${escapeHtml2(item.id)}"> ${escapeHtml2(item.periodLabel || item.displayName)}${item.periodLabel ? ` \u2014 ${escapeHtml2(item.displayName)}` : ""}</label>`).join("")}</fieldset><button type="button" data-action="copy-captains-log-week">Copy Week ${editorWeek} Plan</button><p data-captains-log-copy-status role="status">Choose one or more classes.</p></details>` : ""}${library.length ? `<details class="platform-captains-log-library"><summary>My Prompt Library (${library.length})</summary>${library.map((item) => `<div><span>${escapeHtml2(item.prompt)}</span><button type="button" data-action="delete-captains-log-prompt" data-prompt-id="${escapeHtml2(item.id)}">Delete</button></div>`).join("")}</details>` : ""}</section>`;
+  return `<section class="platform-command-card platform-captains-log-planner" aria-labelledby="captains-log-planner-title" data-captains-log-editor-week="${editorWeek}"><p class="platform-command-label">Exit tickets</p><h3 id="captains-log-planner-title">Plan Looksee</h3><p>Each class keeps seven separate five-day plans. Editing a future week does not change what students see.</p><div class="platform-captains-log-week-controls"><label>Edit plan for<select data-captains-log-editor-week>${CAPTAINS_LOG_PRESET_PROMPTS.map((item) => `<option value="${item.week}"${editorWeek === item.week ? " selected" : ""}>Week ${item.week}</option>`).join("")}</select></label><p><strong>Students are on Week ${activeWeek}.</strong> Change the Current Rotation Week in Class Setup.</p></div><form data-form="captains-log-week-plan" novalidate><input type="hidden" name="week" value="${editorWeek}"><div class="platform-captains-log-weekly-goal"><label>Weekly Goal<strong>Students complete</strong><span><select name="required" data-captains-log-required>${[0, 1, 2, 3, 4, 5].map((count) => `<option value="${count}"${required === count ? " selected" : ""}>${count}</option>`).join("")}</select> different Looksee prompts this week.</span></label><p data-captains-log-summary><strong>${required} required \xB7 ${enabledCount} prompts available</strong><span>${assignedCount} assigned to specific days \xB7 ${enabledCount - assignedCount} student choices</span></p></div><div class="platform-captains-log-days">${dayRows}</div><button type="submit">Save Week ${editorWeek} Plan</button><p data-captains-log-status role="status">Week ${editorWeek}: ${enabledCount} Looksee prompt${enabledCount === 1 ? "" : "s"} planned.${editorWeek === activeWeek ? " This is the class\u2019s current rotation week." : ` Students are currently on Week ${activeWeek}.`}</p></form>${otherClasses.length ? `<details class="platform-captains-log-copy"><summary>Copy Week ${editorWeek} to other classes</summary><fieldset><legend>Copy to</legend>${otherClasses.map((item) => `<label><input type="checkbox" data-captains-log-copy-target value="${escapeHtml2(item.id)}"> ${escapeHtml2(item.periodLabel || item.displayName)}${item.periodLabel ? ` \u2014 ${escapeHtml2(item.displayName)}` : ""}</label>`).join("")}</fieldset><button type="button" data-action="copy-captains-log-week">Copy Week ${editorWeek} Plan</button><p data-captains-log-copy-status role="status">Choose one or more classes.</p></details>` : ""}${library.length ? `<details class="platform-captains-log-library"><summary>My Prompt Library (${library.length})</summary>${library.map((item) => `<div><span>${escapeHtml2(item.prompt)}</span><button type="button" data-action="delete-captains-log-prompt" data-prompt-id="${escapeHtml2(item.id)}">Delete</button></div>`).join("")}</details>` : ""}</section>`;
 }
 function weeklyReflectionTeacherMarkup(classId) {
   const required = weeklyReflections.requirement(classId);
@@ -8561,6 +8560,60 @@ function screenshotGuideMarkup() {
         Check your picture, then click <b>Save Evidence</b>.
       </li>
     </ol>`;
+}
+var optionalSample = ["briefing", "looksee"].find((k) => new URLSearchParams(location.search).get(k) === "sample");
+function optionalHeading(step2, log = false) {
+  const icon = log ? "captains-log" : "mission-briefing";
+  return `<style>
+  .op-panel.op-panel{--ink:#112f53;--accent:#226496;--wash:#edf6fd;--student-zone-color:var(--accent);--student-zone-soft:var(--wash);background:linear-gradient(115deg,#fff 10%,var(--wash))!important;color:#15354a;box-sizing:border-box;min-width:0;border:1px solid #c6d4dd;border-top:7px solid var(--accent)!important;border-radius:22px;padding:clamp(12px,2vw,24px);box-shadow:0 6px 20px #102f451a;font:500 1rem/1.45 Lexend,system-ui,sans-serif}
+  .op-panel.op-log{--ink:#482039;--accent:#8e3655;--wash:#fff3f3}
+  .op-panel.op-panel:not([hidden]){display:grid;gap:15px;grid-template-columns:minmax(0,1fr)}
+  .op-panel[hidden],.op-panel [hidden]{display:none!important}
+  .op-panel .op-banner{display:flex;align-items:center;gap:14px;padding:10px clamp(10px,2vw,20px);background:linear-gradient(110deg,var(--ink),var(--accent));border-radius:14px;border-bottom:4px solid #e9b54e}
+  .op-panel .op-banner img{width:clamp(48px,7vw,80px);height:auto}
+  .op-panel .op-banner h2{font:800 clamp(1.28rem,3vw,2.25rem)/1.2 "Roboto Slab",Georgia,serif;color:#fff7de;margin:0;text-shadow:none}
+  .op-panel .op-banner small{display:block;font-size:clamp(.62rem,1.6vw,.78rem);letter-spacing:.12em;font-weight:800;text-transform:uppercase;color:#ffe19a}
+  .op-panel.op-panel > :is(.op-card,.platform-weekly-evidence,.platform-captains-log-week-map,.platform-student-captains-log-brief,details,.platform-student-status){background:white;color:#15354a;padding:clamp(12px,1.6vw,20px);margin:0;border:1px solid #cbd9e1;border-radius:14px;min-width:0;overflow-wrap:anywhere}
+  .op-panel.op-panel h3,.op-panel.op-panel details>summary{font:800 1.2rem/1.3 Lexend,system-ui,sans-serif;color:#12364a;border-left:6px solid var(--accent);padding-left:10px;margin:0 0 10px;background:none}
+  .op-panel .op-card ul{margin:0;padding-left:1.4em}
+  .op-panel .op-card li::marker{color:var(--accent)}
+  .op-panel .op-card li+li{margin-top:8px}
+  .op-panel .op-card p:last-child{margin-bottom:0}
+  .op-panel.op-panel details>summary{cursor:pointer;margin:0}
+  .op-panel.op-panel button:not([disabled]){border-radius:10px;background:var(--accent);color:white;border:0;font-weight:700;padding:11px 16px;cursor:pointer}
+  .op-panel.op-panel button:hover{background:var(--ink)}
+  .op-panel.op-panel :is(textarea,select){width:100%;max-width:100%;min-width:0;box-sizing:border-box;background:#fff;color:#15354a;border:1px solid #8aa2b3;padding:10px;border-radius:9px;font:inherit}
+  .op-panel textarea{min-height:110px}
+  .op-sample{max-width:1110px;margin:auto;padding:16px}
+  body:has(.op-sample){background:#e7eff3;margin:0}
+  .op-sample nav{display:flex;align-items:center;flex-wrap:wrap;gap:14px;padding:0 4px 14px;font:700 1rem Lexend,system-ui,sans-serif;color:#15354a}
+  .op-sample nav strong{margin-right:auto}
+  .op-sample a{color:#174f70}
+  </style><div class="op-banner"><img src="./assets/images/student-path/${icon}-brass-badge.png" alt=""><div><small>Step ${step2} \xB7 BOBISCOOL</small><h2 id="${log ? "reflection-check-title" : "current-goal-title"}">${log ? "Looksee" : "Mission Briefing"}</h2></div></div>`;
+}
+function renderOptionalExample() {
+  const log = optionalSample === "looksee", main = document.createElement("main");
+  main.className = "op-sample";
+  main.innerHTML = `<nav><strong>Student preview \xB7 Sample class</strong>
+    <a href="?briefing=sample">Mission Briefing</a><a href="?workshop=sample">Inventor\u2019s Workshop</a><a href="?vault=sample">Evidence Vault</a><a href="?looksee=sample">Looksee</a></nav>
+    <section class="op-panel ${log ? "op-log" : ""}">${optionalHeading(log ? 4 : 1, log)}
+    ${log ? `<div class="op-card"><h3>Your Week</h3><strong>1 of 2 prompts complete</strong> \xB7 One left this week</div>
+      <form class="op-card"><h3>Bridge Challenge</h3>
+      <label for="sample-answer">What did you change after your first test? How did it help your bridge?</label>
+      <p><textarea id="sample-answer" required placeholder="At first, my bridge\u2026"></textarea></p>
+      <button>Finish practice reflection</button><p role="status">Practice only. Your answer clears when you leave.</p></form>` : `<div class="op-card"><h3>Today\u2019s Goals</h3>${missionGoalsMarkup(["Build a paper bridge that spans the gap between two books.", "Test how many coins it holds. Change one thing and test again.", "Save a photo of your strongest design in the Evidence Vault."])}</div>
+      ${weeklyEvidenceMarkup({}, true)}
+      <div class="op-card"><h3>Looksee</h3><p>One prompt left this week.</p><a href="?looksee=sample">Start Looksee \u2192</a></div>`}
+    </section>`;
+  root.style.display = "none";
+  root.after(main);
+  main.querySelector("form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    main.querySelector(".op-card strong").parentElement.textContent = "2 of 2 prompts complete";
+    e.currentTarget.querySelector("[role=status]").textContent = "Practice complete. Your answer stays on this page only.";
+    e.currentTarget.querySelector("button").disabled = true;
+    main.querySelector("textarea").readOnly = true;
+  });
 }
 var vaultSample = new URLSearchParams(location.search).get("vault") === "sample";
 function vaultHeading(step2) {
@@ -9072,7 +9125,7 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
     </div>` : ""}
     ${destinations.length ? `<details><summary>Move to Another Class</summary>
       <label>Destination class<select name="destinationClassId"><option value="">Choose a class</option>${destinations.map((item) => `<option value="${escapeHtml2(item.id)}">${escapeHtml2(teacherClassLabel(item))}</option>`).join("")}</select></label>
-      <label><input type="checkbox" name="moveCurrentYearWork" checked> Move this school year\u2019s Evidence Vault and Captain\u2019s Log records</label>
+      <label><input type="checkbox" name="moveCurrentYearWork" checked> Move this school year\u2019s Evidence Vault and Looksee records</label>
       <small>For a new school year, clear this checkbox so the work stays in the original class.</small>
       <button type="submit" name="operation" value="move-student">Move Student</button>
     </details>` : ""}
@@ -9275,7 +9328,7 @@ function classTimerScheduleMarkup(classId = "class-preview-1", { showBackToToday
   return `<section id="teacher-class-schedule" class="platform-classroom-setup platform-class-timer-schedule platform-manage-step" aria-labelledby="class-timer-schedule-title" data-manage-step="2">
     <div class="platform-manage-step-heading"><span aria-hidden="true">2</span><div><p class="platform-command-label">Set it once</p><h3 id="class-timer-schedule-title">Class Schedule</h3><p>Choose when this class meets. Detailed timer options are available below.</p></div></div>
     <form data-form="class-timer-schedule" novalidate>
-      <label class="platform-current-rotation-week"><strong>Current Rotation Week</strong><select name="rotationWeek" data-current-rotation-week>${CAPTAINS_LOG_PRESET_PROMPTS.map((item) => `<option value="${item.week}"${rotationWeek === item.week ? " selected" : ""}>Week ${item.week}</option>`).join("")}</select><small>Captain\u2019s Log and student activities follow this class week automatically.</small></label>
+      <label class="platform-current-rotation-week"><strong>Current Rotation Week</strong><select name="rotationWeek" data-current-rotation-week>${CAPTAINS_LOG_PRESET_PROMPTS.map((item) => `<option value="${item.week}"${rotationWeek === item.week ? " selected" : ""}>Week ${item.week}</option>`).join("")}</select><small>Looksee and student activities follow this class week automatically.</small></label>
       <label class="platform-evidence-drive-confirmation"><input type="checkbox" name="enabled" value="yes"${schedule.enabled ? " checked" : ""}> Automatically run the timer on scheduled school days.</label>
       <fieldset><legend>Weekdays</legend>${WEEKDAYS.map((day) => `<label><input type="checkbox" name="weekdays" value="${day}"${schedule.weekdays.includes(day) ? " checked" : ""}> ${day}</label>`).join("")}</fieldset>
       <label>Class start time<input type="time" name="startTime" value="${schedule.startTime}" required></label>
@@ -9564,7 +9617,7 @@ var MISSION_STEPS = [
   { id: "teacher-mission-briefing", icon: "mission-briefing", title: "Mission Briefing" },
   { id: "teacher-mission-workshop", icon: "inventors-workshop", title: "Inventor\u2019s Workshop" },
   { id: "teacher-mission-evidence", icon: "evidence-vault", title: "Evidence Vault" },
-  { id: "teacher-mission-captains-log", icon: "captains-log", title: "Captain\u2019s Log" }
+  { id: "teacher-mission-captains-log", icon: "captains-log", title: "Looksee" }
 ];
 var selectedTeacherMissionStep = MISSION_STEPS[0].id;
 function teacherMissionStepHeading(index) {
@@ -9717,19 +9770,19 @@ function missionWorkReviewMarkup(classId) {
   const remaining = progress?.filter((student) => student.completed < required) ?? [];
   const kind = state?.filter === "captains-log" ? "captains-log" : "evidence";
   return `<section data-mission-work-review data-class-id="${escapeHtml2(classId)}" aria-labelledby="teacher-mission-data-title">
-    <h3 id="teacher-mission-data-title" tabindex="-1">Student Evidence &amp; Captain\u2019s Log Data</h3>
+    <h3 id="teacher-mission-data-title" tabindex="-1">Student Evidence &amp; Looksee Data</h3>
     <div class="platform-actions">
       <button type="button" data-action="load-mission-data" data-kind="evidence" aria-pressed="${kind === "evidence"}">Evidence</button>
-      <button type="button" data-action="load-mission-data" data-kind="captains-log" aria-pressed="${kind === "captains-log"}">Captain\u2019s Log Data</button>
+      <button type="button" data-action="load-mission-data" data-kind="captains-log" aria-pressed="${kind === "captains-log"}">Looksee Data</button>
       <button type="button" data-action="load-mission-data" data-kind="${kind}" data-offset="${state?.offset ?? 0}">Refresh</button>
     </div>
     ${kind === "captains-log" && progress ? `<p><strong>${remaining.length} of ${progress.length} students still need to finish this week.</strong></p>
       ${remaining.length ? `<ul>${remaining.map((student) => `<li>${escapeHtml2(student.student)} \xB7 ${student.completed} of ${required} complete</li>`).join("")}</ul>` : ""}` : ""}
     <p data-mission-work-status role="status">${state?.unavailable ? "The classroom service could not be reached." : !state?.work ? "Choose a view to load class data." : state.work.length ? "" : "No student entries in this view yet."}</p>
     ${kind === "evidence" && state?.work?.length ? "<p>Use \u2191 and \u2193 to review entries, or Tab to move through the list and its links.</p>" : ""}
-    ${state?.work?.length ? `<ul class="platform-mission-work-list" aria-label="${kind === "evidence" ? "Student evidence entries" : "Captain\u2019s Log entries"}">${state.work.map((row) => `<li><button type="button" data-action="open-mission-work"${kind === "evidence" ? ' data-mission-evidence-row aria-expanded="false"' : ""} data-entry-id="${escapeHtml2(row.id)}" data-student-id="${escapeHtml2(row.studentId)}">
+    ${state?.work?.length ? `<ul class="platform-mission-work-list" aria-label="${kind === "evidence" ? "Student evidence entries" : "Looksee entries"}">${state.work.map((row) => `<li><button type="button" data-action="open-mission-work"${kind === "evidence" ? ' data-mission-evidence-row aria-expanded="false"' : ""} data-entry-id="${escapeHtml2(row.id)}" data-student-id="${escapeHtml2(row.studentId)}">
         ${kind === "evidence" ? '<span class="platform-mission-work-thumbnail" data-mission-inline-preview></span>' : ""}
-        <span><strong>${escapeHtml2(row.student)}</strong> \xB7 ${escapeHtml2(row.title || row.activity || "Captain\u2019s Log")}
+        <span><strong>${escapeHtml2(row.student)}</strong> \xB7 ${escapeHtml2(row.title || row.activity || "Looksee")}
         <small>${escapeHtml2(new Date(row.savedAt).toLocaleString())}</small></span>
       </button>${kind === "evidence" ? '<div data-mission-inline-link></div><div data-mission-video hidden></div><div class="platform-mission-inline-detail" data-mission-inline-detail tabindex="-1" hidden></div>' : ""}</li>`).join("")}</ul>` : ""}
     <div class="platform-actions">
@@ -9787,7 +9840,7 @@ function missionWorkThumbnailMarkup(entry) {
 function missionWorkDetailMarkup(entry) {
   const preview = missionWorkThumbnailMarkup(entry);
   const projectLink = evidenceProjectLinkMarkup(entry);
-  return `<h4>${escapeHtml2(entry.title || entry.prompt || "Captain\u2019s Log")}</h4>
+  return `<h4>${escapeHtml2(entry.title || entry.prompt || "Looksee")}</h4>
     <p>${escapeHtml2(entry.activity || "No activity set")} \xB7 ${escapeHtml2(new Date(entry.savedAt).toLocaleString())}</p>
     ${preview}${projectLink}
     ${entry.type && !preview && !projectLink && !entry.detail ? `<p>${escapeHtml2(entry.type)} \xB7 no preview available</p>` : ""}
@@ -9802,7 +9855,7 @@ function activeClassroomTools(classId) {
   const settings = missionSettings(classId);
   const backup = backupAssignments.get(classId);
   return resolveClassroomTools(settings.classroomTools, classroomToolsDate(), {
-    directions: Boolean(settings.goals?.length || activityDirections.releasedForStudents(classId).some((c) => quickEnd(c.id) === null)),
+    directions: Boolean(settings.goals?.length),
     message: Boolean(teacherMemo.read().text),
     timer: classTimerSchedule.readEffective().enabled,
     reflection: Boolean(Object.keys(settings.plans ?? {}).length),
@@ -10008,7 +10061,7 @@ function showTodaysStudentPreview() {
       onEvidence: () => {
         const link = page.querySelector('.platform-student-quest-map a[href="about:srcdoc#evidence-connections-title"]');
         if (link) unmountCastle?.showTool(link.dataset.missionStop);
-        else window.alert("Finish your Captain\u2019s Log first.");
+        else window.alert("Finish your Looksee first.");
       },
       onHelp: () => window.alert("Practice mode: ask your teacher for help. No message is sent from this preview.")
     });
@@ -10027,7 +10080,7 @@ function showTodaysStudentPreview() {
         if (!response.reportValidity()) return;
         const status2 = page.createElement("p");
         status2.setAttribute("role", "status");
-        status2.textContent = "Captain\u2019s Log saved in this demo.";
+        status2.textContent = "Looksee saved in this demo.";
         const written = page.createElement("p");
         written.textContent = response.value.trim();
         event.target.replaceWith(status2, written);
@@ -10875,7 +10928,7 @@ function studentMissionRouteMarkup(stops) {
           data-action="open-student-quest-step"${locked ? ' data-prompt-locked="true"' : ""}>
           ${stops.length > 1 ? `<span class="platform-student-quest-number">${index + 1}</span>` : ""}
           <img class="platform-student-quest-icon" src="./assets/images/student-path/${icon}-brass-badge.png" alt="">
-          <strong>${title2}</strong><small>${locked ? "\u{1F512} Finish Captain\u2019s Log first" : description}</small>
+          <strong>${title2}</strong><small>${locked ? "\u{1F512} Finish Looksee first" : description}</small>
         </a>`).join("")}
     </nav>
   </section>`;
@@ -10896,7 +10949,7 @@ function studentDashboardView(state, { previewClass } = {}) {
   const backupActive = classroomTools.backup && isUsingBackupAssignment(state) && backupAssignments.get(state.classId)?.status === "released";
   const evidencePromptGate = promptGate && !backupActive;
   const routeStops = [
-    { visible: classroomTools.directions, target: "current-goal-title", description: "See today\u2019s directions" },
+    { visible: classroomTools.directions, target: "current-goal-title", description: "See today\u2019s goals" },
     { visible: showWorkshop, target: "student-todays-activities", description: "Open activities and tools", locked: promptGate },
     { visible: true, target: "evidence-connections-title", description: "Add photos, videos, and other evidence", locked: evidencePromptGate },
     { visible: classroomTools.reflection, target: "reflection-check-title", description: "Answer your reflection prompt" }
@@ -10916,8 +10969,8 @@ function studentDashboardView(state, { previewClass } = {}) {
     todaysMission.read().title
   ].filter(Boolean))];
   const reflectionOptions = (options) => `<option value="">Choose one</option>${options.map((option) => `<option value="${escapeHtml2(option)}">${escapeHtml2(option)}</option>`).join("")}`;
-  const assignedReflection = studentReflectionMarkup(reflectionStatus, teacherActivities, reflectionOptions, state.classId, state.studentId, logStepNumber);
-  const finishMarkup = assignedReflection || `<section class="platform-student-finish platform-student-zone platform-student-zone-review platform-student-trail-stop platform-student-trail-stop-right" aria-labelledby="reflection-check-title"><p class="platform-student-section-label">Step ${logStepNumber}</p><div class="platform-student-step-heading"><img src="./assets/images/student-path/captains-log-brass-badge.png" alt=""><h2 id="reflection-check-title">Captain\u2019s Log</h2></div><p>Mission complete for today!</p></section>`;
+  const assignedReflection = classroomTools.reflection && studentReflectionMarkup(reflectionStatus, teacherActivities, reflectionOptions, state.classId, state.studentId, logStepNumber);
+  const finishMarkup = assignedReflection || `<section class="platform-student-finish platform-student-zone platform-student-zone-review op-panel op-log platform-student-trail-stop platform-student-trail-stop-right" aria-labelledby="reflection-check-title">${optionalHeading(logStepNumber, true)}<div class="op-card"><h3>Your Week</h3><p>No Looksee prompt is assigned right now.</p></div></section>`;
   const rawStudentName = previewClass ? "Sample Student" : productionStudentDisplayLabel || student?.displayName || "Student";
   const studentName = escapeHtml2(rawStudentName);
   const className = escapeHtml2(classRecord?.displayName ?? "STEM Class");
@@ -10957,15 +11010,16 @@ function studentDashboardView(state, { previewClass } = {}) {
 
       ${skillPassportMarkup(state)}
 
-      <section${classroomTools.directions ? "" : " hidden"} class="platform-student-goal platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-left" aria-labelledby="current-goal-title">
-        <p class="platform-student-section-label">Step 1</p>
-        <div class="platform-student-step-heading"><img src="./assets/images/student-path/mission-briefing-brass-badge.png" alt=""><h2 id="current-goal-title">Mission Briefing</h2></div>
+      <section${classroomTools.directions ? "" : " hidden"} class="platform-student-goal op-panel platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-left" aria-labelledby="current-goal-title">
+        ${optionalHeading(1)}
+        <div class="op-card"><h3>Today\u2019s Goals</h3>
         ${missionSettings(state.classId).goals ? missionGoalsMarkup(missionSettings(state.classId).goals) : previewClass ? "<p>No mission goal has been shared yet.</p>" : '<div data-pb002j-current-goal><p class="platform-student-empty-state">Checking your goal\u2026</p></div>'}
+        </div>
         ${classroomTools.directions ? weeklyEvidenceMarkup(state, Boolean(previewClass)) : ""}
         <div${classroomTools.reflection ? "" : " hidden"} class="platform-student-captains-log-brief" data-captains-log-obligation="${promptGate ? "due" : "clear"}">
-          <strong>Captain\u2019s Log: ${reflectionStatus.remaining} prompt${reflectionStatus.remaining === 1 ? "" : "s"} left this week</strong>
-          <p>${promptGate ? captainLogObligations.choiceDue ? `Choose and finish ${captainLogObligations.choiceDue} prompt${captainLogObligations.choiceDue === 1 ? "" : "s"} today.` : "A prompt from a day you attended still needs to be finished." : reflectionStatus.remaining ? "Watch the class phase. Complete a prompt during the yellow phase or final 10 minutes." : "Your Captain\u2019s Log is complete for this week."}</p>
-          ${reflectionStatus.remaining ? `<button type="button" data-action="start-due-captains-log">Start Captain\u2019s Log</button>` : ""}
+          <h3>Looksee</h3><strong>${reflectionStatus.remaining} prompt${reflectionStatus.remaining === 1 ? "" : "s"} left this week</strong>
+          <p>${promptGate ? captainLogObligations.choiceDue ? `Choose and finish ${captainLogObligations.choiceDue} prompt${captainLogObligations.choiceDue === 1 ? "" : "s"} today.` : "A prompt from a day you attended still needs to be finished." : reflectionStatus.remaining ? "Watch the class phase. Complete a prompt during the yellow phase or final 10 minutes." : "Your Looksee is complete for this week."}</p>
+          ${reflectionStatus.remaining ? `<button type="button" data-action="start-due-captains-log">Start Looksee</button>` : ""}
         </div>
       </section>
 
@@ -10976,20 +11030,20 @@ function studentDashboardView(state, { previewClass } = {}) {
       <a${showWorkshop ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-left" href="#evidence-connections-title" aria-label="Go to Evidence Vault"><span>Next: Evidence Vault</span><b aria-hidden="true">\u2199</b></a>
 
       <section class="platform-student-show ev platform-student-zone platform-student-zone-tools platform-student-trail-stop platform-student-trail-stop-left${evidencePromptGate ? " is-captains-log-locked" : ""}" aria-labelledby="evidence-connections-title" data-evidence-foundation${evidencePromptGate ? ' aria-disabled="true"' : ""}>
-        ${evidencePromptGate ? `<p class="platform-student-prompt-gate">\u{1F512} Finish the Captain\u2019s Log that is due before adding evidence.</p>` : ""}
+        ${evidencePromptGate ? `<p class="platform-student-prompt-gate">\u{1F512} Finish your Looksee prompt before adding evidence.</p>` : ""}
         ${vaultHeading(stepNumber("evidence-connections-title"))}
         ${evidenceCaptureMarkup(state, Boolean(previewClass))}
         ${classroomTools.directions ? "" : weeklyEvidenceMarkup(state, Boolean(previewClass))}
       </section>
 
-      <a${classroomTools.reflection ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#reflection-check-title" aria-label="Go to Captain\u2019s Log"><span>Next: Captain\u2019s Log</span><b aria-hidden="true">\u2198</b></a>
+      <a${classroomTools.reflection ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#reflection-check-title" aria-label="Go to Looksee"><span>Next: Looksee</span><b aria-hidden="true">\u2198</b></a>
 
       ${classroomTools.reflection ? finishMarkup : ""}
 
       <aside class="platform-student-captains-log-reminder" data-student-captains-log-reminder data-captains-log-due="${promptGate ? "true" : "false"}" role="dialog" aria-labelledby="captains-log-reminder-title" hidden>
-        <h2 id="captains-log-reminder-title">Captain\u2019s Log time</h2>
+        <h2 id="captains-log-reminder-title">Looksee time</h2>
         <p>${classroomTools.reflection ? reflectionStatus.remaining : 0} prompt${reflectionStatus.remaining === 1 ? " is" : "s are"} still needed this week. Start the prompt that is due.</p>
-        <div><button type="button" data-action="start-due-captains-log">Start Captain\u2019s Log</button><button type="button" data-action="dismiss-captains-log-reminder">Not yet</button></div>
+        <div><button type="button" data-action="start-due-captains-log">Start Looksee</button><button type="button" data-action="dismiss-captains-log-reminder">Not yet</button></div>
       </aside>
       <aside class="platform-student-captains-log-wrap-warning" data-student-captains-log-wrap-warning role="status" hidden><strong>About 6 minutes left</strong><span>Finish your answer and Bob\u2019s questions.</span></aside>
 
@@ -12100,7 +12154,7 @@ async function handleSubmit(event) {
     if (status2) status2.textContent = result.ok ? `Saved: Week ${result.plan.week} \xB7 ${result.plan.schedule} \xB7 ${result.plan.required} log${result.plan.required === 1 ? "" : "s"} this week.` : "Add a prompt and choose a week, day, and number of logs.";
     if (result.ok) {
       render();
-      offerActivitySharing(classId, "Captain\u2019s Log \xB7 Week " + result.plan.week, (target) => weeklyReflections.saveCaptainLogPlan(target, result.plan).ok);
+      offerActivitySharing(classId, "Looksee \xB7 Week " + result.plan.week, (target) => weeklyReflections.saveCaptainLogPlan(target, result.plan).ok);
     }
     return;
   }
@@ -12116,10 +12170,10 @@ async function handleSubmit(event) {
     const requestedGoal = Number(data.get("required"));
     const result = weeklyReflections.saveCaptainLogWeekPlan(classId, { week: Number(data.get("week")), days, required: requestedGoal });
     const status2 = form.querySelector("[data-captains-log-status]");
-    if (status2) status2.textContent = result.ok ? `Saved: students complete ${result.plan.required} of ${CAPTAINS_LOG_WEEKDAYS.filter((day) => days[day].enabled).length} available Captain\u2019s Logs in Week ${result.plan.week}.` : result.reason === "goal-exceeds-prompts" ? `Add more prompts or lower the weekly goal. Students cannot complete ${requestedGoal} different logs with fewer available prompts.` : result.reason === "goal-below-assigned" ? "Raise the weekly goal or change some assigned-day prompts to student choices." : "Every selected prompt needs text.";
+    if (status2) status2.textContent = result.ok ? `Saved: students complete ${result.plan.required} of ${CAPTAINS_LOG_WEEKDAYS.filter((day) => days[day].enabled).length} available Looksee prompts in Week ${result.plan.week}.` : result.reason === "goal-exceeds-prompts" ? `Add more prompts or lower the weekly goal. Students cannot complete ${requestedGoal} different logs with fewer available prompts.` : result.reason === "goal-below-assigned" ? "Raise the weekly goal or change some assigned-day prompts to student choices." : "Every selected prompt needs text.";
     if (result.ok) {
       const shared = await saveMissionSettings(classId, { plans: { [result.plan.week]: result.plan }, activeWeek: currentRotationWeek(classId) });
-      if (shared) offerActivitySharing(classId, "Captain\u2019s Log \xB7 Replace week " + result.plan.week, async (target) => {
+      if (shared) offerActivitySharing(classId, "Looksee \xB7 Replace week " + result.plan.week, async (target) => {
         if (!await saveMissionSettings(target, { plans: { [result.plan.week]: result.plan } })) return false;
         return weeklyReflections.saveCaptainLogWeekPlan(target, result.plan).ok;
       }, { removal: true });
@@ -12143,7 +12197,7 @@ async function handleSubmit(event) {
       if (region) region.hidden = false;
       form.dataset.coachingReady = "true";
       const submitButton2 = form.querySelector("[data-weekly-reflection-submit]");
-      if (submitButton2) submitButton2.textContent = "Submit Captain\u2019s Log";
+      if (submitButton2) submitButton2.textContent = "Submit Looksee";
       region?.scrollIntoView({ behavior: "smooth", block: "center" });
       region?.querySelector("textarea")?.focus({ preventScroll: true });
       return;
@@ -21014,7 +21068,7 @@ ${title2}`)) return;
     }
   }
   if (action.dataset.action === "delete-captains-log-prompt") {
-    if (window.confirm("Delete this Captain\u2019s Log prompt from My Library?")) {
+    if (window.confirm("Delete this Looksee prompt from My Library?")) {
       weeklyReflections.deleteCaptainLogPrompt(action.dataset.promptId);
       render();
     }
@@ -21748,7 +21802,7 @@ root.addEventListener("change", async (event) => {
         return saveProfileFields(target, { rotationWeek: week });
       });
       const status2 = rotationWeek.closest("form")?.querySelector("[data-class-timer-schedule-status]");
-      if (status2) status2.textContent = `Current Rotation Week saved as Week ${week}. Captain\u2019s Log and student activities now follow Week ${week}.`;
+      if (status2) status2.textContent = `Current Rotation Week saved as Week ${week}. Looksee and student activities now follow Week ${week}.`;
     }
     return;
   }
@@ -22712,7 +22766,7 @@ root.addEventListener("input", (event) => {
   }
 });
 window.addEventListener("hashchange", () => {
-  if (vaultSample) return;
+  if (vaultSample || optionalSample) return;
   stopVoiceMeter();
   render();
 });
@@ -22883,7 +22937,7 @@ document.addEventListener("change", (event) => {
   if (state?.parsed?.rows) syncDriveAssignmentReview(select.form, state.parsed);
 });
 document.addEventListener("paste", (event) => {
-  if (vaultSample) return;
+  if (vaultSample || optionalSample) return;
   const target = event.target;
   if (target.matches?.('[data-form="import-google-assignments"] textarea') && event.clipboardData) {
     const plain = event.clipboardData.getData("text/plain");
@@ -23016,14 +23070,15 @@ var activityPlayer = installActivityPlayer({
   },
   onEvidence: () => {
     const link = root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]');
-    if (!link) return window.alert("Finish your required Captain\u2019s Log before adding evidence.");
+    if (!link) return window.alert("Finish your required Looksee before adding evidence.");
     if (!openHubTask(link.dataset.missionStop)) link.click();
   },
   onHelp: () => {
     if (!openHubTask("")) window.alert("Ask your teacher for help. Your activity will be ready to resume.");
   }
 });
-if (vaultSample) renderVaultExample();
+if (optionalSample) renderOptionalExample();
+else if (vaultSample) renderVaultExample();
 else if (workshopExample) renderWorkshopExample();
 else void startPlatform();
 function captainLogEditorWeek(classId) {
