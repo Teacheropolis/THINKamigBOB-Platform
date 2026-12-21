@@ -2040,6 +2040,10 @@ function quickVisible(card) {
 function quickKey(card) {
   return JSON.stringify([card.title, card.resources.map(r => r.url), card.directions]);
 }
+const evidenceRequest="Add your work to the Evidence Vault when you finish.";
+function asksForEvidence(card){
+  return (card.directions||"").trimEnd().endsWith(evidenceRequest);
+}
 function quickInput(raw, name = "", notes = "", evidence = false) {
   const value = raw.trim();
   if (!value) throw Error("Type an activity name or paste a website link.");
@@ -2054,7 +2058,7 @@ function quickInput(raw, name = "", notes = "", evidence = false) {
   const title = name.trim() || (url ? (url.hostname === "docs.google.com" && url.pathname.startsWith("/presentation/") ? "Google Slides" : url.hostname.replace(/^www\./i,"")) : value);
   if (title.length > 100) throw Error("Use a title of 100 characters or fewer.");
   const directions = (notes.trim() || (url ? "Open the activity below." : "Follow your teacher’s directions for this activity.")) +
-    (evidence ? " Add your work to the Evidence Vault when you finish." : "");
+    (evidence ? " "+evidenceRequest : "");
   return {title, directions, resources:url ? [{title, url:url.href, mediaType:"webpage", launchMode:"external"}] : []};
 }
 function quickMarkup(className) {
@@ -2129,13 +2133,13 @@ function mountQuick(classId, teacherId) {
   let favorites = new Set(), busy = false;
   try { favorites = new Set(JSON.parse(localStorage.getItem(prefKey) || "[]")); } catch {}
   let expiryTimer;
-  const clock = () => {
+  const clock = (start=Date.now()) => {
     const occurrence=classTimerSchedule.activeOccurrence();
     const seconds=duration.value==="class" ? (occurrence.active ? occurrence.remainingSeconds : classTimerSchedule.readEffective().durationMinutes*60) : Number(duration.value)*60;
     el("[data-duration]").textContent=seconds ? Math.ceil(seconds/60)+" min" : "Until removed";
-    return seconds ? Date.now()+seconds*1000 : 0;
+    return seconds ? start+seconds*1000 : 0;
   };
-  duration.onchange=clock;
+  duration.onchange=()=>clock();
   const catalog = [
     ...STUDENT_WORKSHOP_TOOLS.map(tool=>({...quickInput(tool.url,tool.name,tool.description),group:"Bob apps"})),
     ...SIDE_PATH_CATALOG.flatMap(path=>path.activities.map(([,title,slide,directions,url])=>({
@@ -2174,6 +2178,8 @@ function mountQuick(classId, teacherId) {
       const end=quickEnd(c.id);
       const detail=document.createElement("small");detail.style.display="block";
       detail.textContent=on&&end?"Until "+new Date(end).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):c.group||(c.resources.length?"Activity":"Hands-on");
+      if(on&&end===0)detail.textContent="Until removed";
+      if(asksForEvidence(c))detail.textContent+=" · Evidence requested";
       title.append(detail); tile.append(title);
       const button=(label,action,accessible)=>{
         const b=document.createElement("button");b.type="button";b.textContent=label;b.disabled=busy;
@@ -2215,14 +2221,20 @@ function mountQuick(classId, teacherId) {
       status(c.title+(on?" resumed.":" paused."));return;
     }
     const cards=activityDirections.read(classId).cards;
-    if(on&&cards.some(x=>quickVisible(x)&&quickKey(x)===quickKey(c)))throw Error("Already assigned to this class.");
     const original=cards.find(x=>x.id===c.id);
     const planned=original && quickEnd(original.id)===null;
-    const card={...c,status:on?"released":"draft",updatedAt:Date.now(),releasedAt:on?Date.now():null};
+    const assignedAt=Date.now();
+    const card={...c,status:on?"released":"draft",updatedAt:assignedAt,releasedAt:on?assignedAt:null};
     if(on&&!planned){
-      const end=clock();
+      if(form.elements.proof.checked&&!asksForEvidence(card)){
+        const updated=(card.directions||"").trimEnd()+" "+evidenceRequest;
+        if(updated.length>2000)throw Error("Shorten the directions to include the evidence request.");
+        card.directions=updated;
+      }
+      const end=clock(assignedAt);
       if(!original || quickEnd(original.id)!==end)card.id="quick-"+end+"-"+crypto.randomUUID();
     }
+    if(on&&cards.some(x=>quickVisible(x)&&quickKey(x)===quickKey(card)))throw Error("Already assigned to this class.");
     if(!current())return;
     if(onlineClass()){
       const order=cards.findIndex(x=>x.id===card.id);
@@ -2285,7 +2297,7 @@ function watchQuickAssignments(state) {
   function draw(){
     if(!active())return;
     const quick=cards.filter(c=>quickEnd(c.id)!==null && quickVisible(c));
-    const next=JSON.stringify(quick.map(c=>[c.id,c.title,c.directions,c.resources]));
+    const next=JSON.stringify(quick.map(c=>[c.id,c.releasedAt,c.title,c.directions,c.resources]));
     if(next===last)return;
     last=next;
     target.innerHTML=quickStudentMarkup(quick);
@@ -2353,6 +2365,10 @@ function workshopStyles(){
   .iw-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));align-items:stretch}
   #student-todays-activities .iw-card[data-art=hands] .iw-art svg{max-width:100%}
   .iw-grid:empty{display:none}
+  #student-todays-activities .iw-info{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+  #student-todays-activities .iw-info span{display:inline-flex;gap:6px;align-items:center;border-radius:9px;padding:6px 9px;font:700 .91rem/1.25 Lexend,system-ui,sans-serif;color:#103f5b;background:#e3f1fa}
+  #student-todays-activities .iw-info .iw-proof{color:#241903;background:#ffdc78}
+  #student-todays-activities .iw-info svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   #student-todays-activities .iw-card {display:flex;flex-direction:column;min-width:0;overflow:hidden;position:relative;border-radius:16px;border:1px solid #bed1d6;box-shadow:0 3px 0 #d2dfe0;background:white;margin:0;padding:0}
   #student-todays-activities .iw-art {display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#d6eff7,#a7d4e6);height:116px;position:relative;overflow:hidden}
   #student-todays-activities .iw-art img{display:block;height:100%;width:100%;object-fit:contain;border:0;margin:0;padding:0;max-height:none;background:none}
@@ -2407,6 +2423,20 @@ function workshopIcon(kind, title) {
   const web=`<g stroke="#163e5b" stroke-width="4" stroke-linejoin="round"><rect x="53" y="12" width="114" height="83" rx="9" fill="#fffdf4"/><path d="M53 32h114"/><circle cx="110" cy="63" r="24" fill="#8ddfd6"/><ellipse cx="110" cy="63" rx="11" ry="24" fill="none"/><path d="M86 63h48M90 49h40M90 77h40"/><path d="m138 63 34 17-13 4 8 13-8 5-8-14-9 10z" fill="#ffce65"/></g><circle cx="65" cy="22" r="3.5" fill="#ec7451"/><circle cx="76" cy="22" r="3.5" fill="#f6bc35"/><circle cx="87" cy="22" r="3.5" fill="#329582"/>`;
   return `<svg aria-hidden="true" viewBox="0 0 220 112" width="228" height="116">${kind==="rocket"?pixel:kind==="hands"?(/bridge/i.test(title)?bridge:tools):web}</svg>`;
 }
+function assignmentInfo(card){
+  const end=quickEnd(card.id),start=Number(card.releasedAt);
+  const requested=asksForEvidence(card);
+  let timing="";
+  if(end===0)timing="Until removed";
+  else if(end>0&&Number.isFinite(new Date(end).getTime())){
+    const minutes=start>0&&start<end?Math.ceil((end-start)/60000):0;
+    const until=new Date(end).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+    timing=(minutes?minutes+" min · ":"")+"Until "+until;
+  }
+  if(!timing&&!requested)return "";
+  return `<div class="iw-info">${timing?`<span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg>${escapeHtml(timing)}</span>`:""}
+    ${requested?'<span class="iw-proof"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>Save evidence</span>':""}</div>`;
+}
 function workshopCard(card, tool=null, choice=false) {
   const resources=card.resources||[];
   const first=resources[0];
@@ -2425,7 +2455,7 @@ function workshopCard(card, tool=null, choice=false) {
     `<details><summary class="iw-go"><span>Start →</span><b>Close directions</b></summary><p>${directions}</p></details>`;
   return `<article class="iw-card" data-art="${art}"${choice?` data-choice-url="${escapeHtml(workshopUrl(first.url))}"`:""}>
     <div class="iw-art">${image}<span>${type}</span></div>
-    <div class="iw-body"><h4>${title}</h4><p>${first?directions:"Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
+    <div class="iw-body"><h4>${title}</h4>${choice?"":assignmentInfo(card)}<p>${first?directions:"Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
 }
 function quickStudentMarkup(cards){
   return cards.map(card=>workshopCard(card)).join("");
@@ -2545,11 +2575,15 @@ function workshopApps(selected){
   },t,true)).join("");
 }
 function renderWorkshopExample(){
+  const start=Date.now();
   const cards=[
-    {title:"Bridge Challenge",directions:"Use 12 craft sticks and tape to span two books. Test your bridge with pennies, then take a photo for the Evidence Vault.",resources:[]},
+    quickInput("Bridge Challenge","","Use 12 craft sticks and tape to span two books. Test your bridge with pennies, then take a photo.",true),
     quickInput("https://www.pixilart.com/draw","Pixel Art Rocket","Use five colors to design a rocket for your mission."),
-    quickInput("https://zap.thinkamigbob.com/","Zap the Back","Remove the background from a picture of your invention.")
-  ];
+    quickInput("https://zap.thinkamigbob.com/","Zap the Back","Remove the background from a picture of your invention.",true)
+  ].map((card,index)=>{
+    const minutes=[40,20,0][index];
+    return {...card,releasedAt:start,id:"quick-"+(minutes?start+minutes*60000:0)+"-sample-"+index};
+  });
   root.innerHTML=`<main class="iw-sample" id="platform-main"><nav class="iw-sample-nav"><strong>Student preview · Sample class</strong><a href="./?vault=sample">View Evidence Vault →</a><a href="./#/preview/teacher">Try Quick Add as a teacher →</a></nav>
   ${tinkeringControls("all-task-evidence",true)}
   ${workshopPanel({assignmentContent:'<div class="iw-grid" data-quick-student>'+quickStudentMarkup(cards)+'</div>',choices:workshopApps(["builder","dance","studio"])})}</main>`;
