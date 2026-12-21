@@ -1,5 +1,4 @@
 import {castles} from './shared-signin.mjs';
-import {installHomeActivityDock} from './activity-player.mjs';
 const castle='https://bobiscool.thinkamigbob.com';
 let current;
 export function openHubTask(id) { if (!current) return false; current.show(id); return true; }
@@ -30,9 +29,8 @@ export function mountHub(root,state,identity,leave,launchActivity){
  @media(max-width:520px){#hubBar{font-size:15px;gap:8px}#hubBar button{font-size:14px;padding:10px}}
  </style><div id="hubWait"><p>Opening Bobiscool…</p><div hidden><button type="button">Try again</button> <button type="button">Sign out</button></div></div>
  <div id="hubBar" hidden><button type="button">← Back to Bobiscool</button><span></span></div>
- <div id="classCastleShell"><div data-home-activity-mount></div><iframe id="classCastle" title="Bobiscool class home" src="${castle}/?classroom=1"></iframe></div>`;
+ <div id="classCastleShell"><iframe id="classCastle" title="Bobiscool class home" src="${castle}/?classroom=1"></iframe></div>`;
  const shell=view.querySelector('#classCastleShell');
- const dock=installHomeActivityDock({root,mount:view.querySelector('[data-home-activity-mount]'),launch:launchActivity});
  const frame=view.querySelector('iframe'),bar=view.querySelector('#hubBar'),wait=view.querySelector('#hubWait');
  let active='',peer,ready=false,checking=false,previous='';
  const control=new AbortController(),{signal}=control;
@@ -44,8 +42,6 @@ export function mountHub(root,state,identity,leave,launchActivity){
    items.set(id,{label:locked?'Reflection':el.querySelector('strong').textContent,locked,target:root.querySelector(el.getAttribute('href'))});
   }
   items.set('lookbook',{label:'My Lookbook',target:root.querySelector('.platform-student-later')});
-  const board=root.querySelector('[data-student-whiteboard-launch]:not([hidden])');
-  if(board)items.set('board',{label:'Whiteboard',target:board});
   const backup=root.querySelector('[data-student-backup]');
   if(backup)items.set('backup',{label:'Backup activity',target:backup});
   items.set('more',{label:'More tools'});
@@ -125,10 +121,10 @@ export function mountHub(root,state,identity,leave,launchActivity){
  document.addEventListener('visibilitychange',verify,{signal});
  function dispose(){
   clearInterval(poll);clearTimeout(delayed);observer.disconnect();control.abort();
-  castles.delete(peer);dock.dispose();root.inert=false;view.remove();current=null;
+  castles.delete(peer);root.inert=false;view.remove();current=null;
   document.documentElement.classList.remove('in-castle','in-tool');
  }
- current={key,dispose,show,refresh(){update();dock.refresh();show(active,false)}};
+ current={key,dispose,show,refresh(){update();show(active,false)}};
  document.body.append(view);show('');
 }
 
@@ -140,7 +136,6 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, lau
  const status=toolbar.querySelector('[data-castle-status]');
  const fallback=toolbar.querySelector('[data-castle-fallback]');
  const dashboard=page.querySelector('[data-demo-student-dashboard]');
- const dock=installHomeActivityDock({root:dashboard,mount:toolbar,launch:launchActivity});
  const entry=page.querySelector('[data-demo-student-entry]');
  const control=new AbortController(), {signal}=control;
  let ready=false,home=true,failed=false,timeout;
@@ -163,7 +158,7 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, lau
  }
  function showHome(){
   if(!isActive())return;
-  home=true;dock.show(true);resetTool();
+  home=true;resetTool();
   entry.hidden=true;dashboard.hidden=false;demoFrame.hidden=true;
   previewFrame.hidden=!supportsSafeFrame;
   status.textContent=ready?'Sample Student · Practice only':!supportsSafeFrame?'Interactive castle preview is unavailable in this browser. Practice the tools below.':previewDeployment?'The preview deployment cannot connect to the live castle. Practice the student tools below.':failed?'The castle has not connected. You can still practice the student tools below.':'Opening Bobiscool…';
@@ -172,7 +167,7 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, lau
  function showTool(id){
   if(!isActive()||!tasks.has(id))return;
   const task=tasks.get(id);
-  home=false;dock.show(false);resetTool();entry.hidden=true;dashboard.hidden=false;
+  home=false;resetTool();entry.hidden=true;dashboard.hidden=false;
   demoFrame.hidden=false;previewFrame.hidden=true;
   page.documentElement.setAttribute('data-preview-tool','');
   for(const node of dashboard.querySelectorAll('.platform-student-home > *')){
@@ -188,7 +183,7 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, lau
  }
  function showEntry(){
   if(!isActive())return;
-  home=false;dock.show(false);resetTool();previewFrame.hidden=true;demoFrame.hidden=false;
+  home=false;resetTool();previewFrame.hidden=true;demoFrame.hidden=false;
   page.querySelector('[data-action="demo-first-sign-in"]').click();
   status.textContent='Practice sign-in · Sample Student only';
   fallback.hidden=true;
@@ -245,7 +240,7 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, lau
   },6500);
  }
  const dispose=()=>{
-  control.abort();observe.disconnect();clearTimeout(timeout);dock.dispose();
+  control.abort();observe.disconnect();clearTimeout(timeout);
   previewFrame.hidden=true;previewFrame.removeAttribute('src');
   toolbar.hidden=true;fallback.replaceChildren();resetTool();
  };
