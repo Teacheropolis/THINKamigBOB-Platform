@@ -1583,7 +1583,7 @@ function todaysGoalInputsMarkup(classId) {
   const automatic = automaticGoalsForClass(classId);
   const savedGoals = missionSettings(classId).goals;
   const goals = (savedGoals ?? (profile.todayGoalsMode === "custom" ? profile.todayGoals ?? [] : automatic)).map(iCanGoal).filter(Boolean);
-  return `<div class="platform-quick-goals" data-quick-goals data-goals-mode="${profile.todayGoalsMode === "custom" ? "custom" : "automatic"}"><div><h4>Today’s “I Can” Goals</h4><p>${profile.todayGoalsMode === "custom" ? "Teacher-edited student goals" : "Suggested automatically from the class grade, mission goal, and selected activities"}</p><p class="platform-quick-goals-timeline"><strong>Suggested timeline:</strong> ${escapeHtml(timeline.summary)}<br><small>${timeline.duration === timeline.classMinutes ? `Based on the selected ${timeline.classMinutes}-minute class duration.` : `Your class duration is ${timeline.classMinutes} minutes. The suggested timeline uses a minimum of ${timeline.duration} minutes.`} To change it, go to <a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-schedule">Manage Classes → Class Schedule</a> and edit <strong>Class duration in minutes</strong>.</small></p></div><div data-quick-goal-list>${goals.length ? goals.map((goal, index) => `<label>I Can Goal ${index + 1}<span><input name="todayGoal" maxlength="90" value="${escapeHtml(goal)}"><button type="button" data-action="delete-quick-goal" aria-label="Delete I Can goal ${index + 1}">Delete</button></span></label>`).join("") : `<p data-no-quick-goals>No goal is currently assigned.</p>`}</div><button type="button" data-action="add-quick-goal">+ Add an I Can Goal</button></div>`;
+  return `<div class="platform-quick-goals" data-quick-goals data-goals-mode="${profile.todayGoalsMode === "custom" ? "custom" : "automatic"}"><div><h4>Today’s “I Can” Goals</h4><a href="./?words=sample" target="_blank" rel="noopener">Goal Word Library ↗</a><p>${profile.todayGoalsMode === "custom" ? "Teacher-edited student goals" : "Suggested automatically from the class grade, mission goal, and selected activities"}</p><p class="platform-quick-goals-timeline"><strong>Suggested timeline:</strong> ${escapeHtml(timeline.summary)}<br><small>${timeline.duration === timeline.classMinutes ? `Based on the selected ${timeline.classMinutes}-minute class duration.` : `Your class duration is ${timeline.classMinutes} minutes. The suggested timeline uses a minimum of ${timeline.duration} minutes.`} To change it, go to <a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-schedule">Manage Classes → Class Schedule</a> and edit <strong>Class duration in minutes</strong>.</small></p></div><div data-quick-goal-list>${goals.length ? goals.map((goal, index) => `<label>I Can Goal ${index + 1}<span><input name="todayGoal" maxlength="90" value="${escapeHtml(goal)}"><button type="button" data-action="delete-quick-goal" aria-label="Delete I Can goal ${index + 1}">Delete</button></span></label>`).join("") : `<p data-no-quick-goals>No goal is currently assigned.</p>`}</div><button type="button" data-action="add-quick-goal">+ Add an I Can Goal</button></div>`;
 }
 
 function blankClassSchedule() {
@@ -2950,7 +2950,7 @@ function screenshotGuideMarkup() {
     </ol>`;
 }
 
-const optionalSample=["briefing","looksee"].find(k=>new URLSearchParams(location.search).get(k)==="sample");
+const optionalSample=["briefing","looksee","words"].find(k=>new URLSearchParams(location.search).get(k)==="sample");
 function optionalHeading(step,log=false){
   const icon=log?"captains-log":"mission-briefing";
   return `<style>
@@ -2984,14 +2984,14 @@ function renderOptionalExample(){
   const log=optionalSample==="looksee", main=document.createElement("main");
   main.className="op-sample";
   main.innerHTML=`<nav><strong>Student preview · Sample class</strong>
-    <a href="?briefing=sample">Today’s Spark</a><a href="?workshop=sample">The Thinkery</a><a href="?vault=sample">Evidence Vault</a><a href="?looksee=sample">Looksee</a></nav>
+    <a href="?words=sample">Goal Word Library</a><a href="?briefing=sample">Today’s Spark</a><a href="?workshop=sample">The Thinkery</a><a href="?vault=sample">Evidence Vault</a><a href="?looksee=sample">Looksee</a></nav>
     <section class="op-panel ${log?"op-log":""}">${optionalHeading(log?4:1,log)}
     ${log?`<div class="op-card"><h3>Your Week</h3><strong>1 of 2 prompts complete</strong> · One left this week</div>
       <form class="op-card"><h3>Bridge Challenge</h3>
       <label for="sample-answer">What did you change after your first test? How did it help your bridge?</label>
       <p><textarea id="sample-answer" required placeholder="At first, my bridge…"></textarea></p>
       <button type="submit">Finish practice reflection</button><p role="status">Practice only. Your answer clears when you leave.</p></form>`:
-      `<div class="op-card"><h3>Today’s Goals</h3>${missionGoalsMarkup(["Build a paper bridge that spans the gap between two books.","Test how many coins it holds. Change one thing and test again.","Save a photo of your strongest design in the Evidence Vault."])}</div>
+      `<div class="op-card"><h3>Today’s Goals</h3>${illustratedGoals(["Build a paper bridge that spans the gap between two books.","Test how many coins it holds. Change one thing and test again.","Save a photo of your strongest design in the Evidence Vault."])}</div>
       ${weeklyEvidenceMarkup({},true)}
       <div class="op-card"><h3>Looksee</h3><p>One prompt left this week.</p><a href="?looksee=sample">Start Looksee →</a></div>`}
     </section>`;
@@ -4024,6 +4024,220 @@ function handleNamePickerAction(action, documentRef = document) {
     }, 1050);
   }
   return true;
+}
+
+const goalWords=[["Thinking", "🔎", "identify", "Find it and tell what it is.", ["identified", "identifying", "identifies"]  ],
+  ["Thinking", "🔍", "observe", "Look closely. Notice the details.", ["observed", "observing", "observation", "observations", "notice"]  ],
+  ["Thinking", "⚖️", "compare", "Tell what is alike and what is different.", ["comparing", "compared", "comparison"]  ],
+  ["Thinking", "↔️", "contrast", "Tell how things are different.", ["contrasting", "contrasted"]  ],
+  ["Thinking", "🔮", "predict", "Use clues to say what may happen next.", ["predicted", "predicting", "prediction", "predictions"]  ],
+  ["Thinking", "💭", "infer", "Use clues and what you know to figure something out.", ["inference", "inferences", "inferring"]  ],
+  ["Thinking", "🧩", "analyze", "Look at the parts to see how they fit together.", ["analyzed", "analyzing", "analysis"]  ],
+  ["Thinking", "🗂️", "classify", "Put things in groups by what they have in common.", ["classifying", "classified", "sort", "sorting", "sorted"]  ],
+  ["Thinking", "🔢", "sequence", "Put things in the order they happen.", ["sequencing"]  ],
+  ["Thinking", "🧐", "evaluate", "Use what you know to decide how well something works.", ["evaluating", "evaluation"]  ],
+  ["Thinking", "💡", "brainstorm", "Think of many ideas before choosing one.", ["brainstorming"]  ],
+  ["Thinking", "🎯", "goal", "What you are working toward.", ["goals"]  ],
+  ["Thinking", "🪞", "reflect", "Think back on what you did and learned.", ["reflection", "reflecting", "reflections"]  ],
+  ["Thinking", "🛤️", "choose", "Pick one of the options.", ["choice", "choices", "choosing", "chose"]  ],
+  ["Thinking", "🧠", "solve", "Find a way to answer a question or fix a problem.", ["solving", "solved"]  ],
+  ["Thinking", "✅", "check", "Look again to see if it works or makes sense.", ["checking", "checked"]  ],
+  ["Reading & writing", "📖", "read", "Look at the words and think about what they mean.", ["reading"]  ],
+  ["Reading & writing", "✏️", "write", "Put your ideas into words on paper or on a screen.", ["writing", "written", "wrote"]  ],
+  ["Reading & writing", "🗣️", "explain", "Tell how or why in your own words.", ["explaining", "explained", "explanation"]  ],
+  ["Reading & writing", "💬", "describe", "Tell what something is like. Use details.", ["describing", "description", "described"]  ],
+  ["Reading & writing", "📌", "summarize", "Tell the most important parts in a few words.", ["summary", "summarizing"]  ],
+  ["Reading & writing", "📚", "research", "Look for facts in sources you can trust.", ["researching"]  ],
+  ["Reading & writing", "❝", "quote", "Use the exact words someone wrote or said.", ["quotation", "quoting", "quotes"]  ],
+  ["Reading & writing", "🔗", "cite", "Tell where your information came from.", ["citing", "cited"]  ],
+  ["Reading & writing", "📝", "revise", "Change your work to make your ideas clearer.", ["revision", "revising", "revised"]  ],
+  ["Reading & writing", "🔤", "edit", "Fix mistakes in spelling, grammar, or punctuation.", ["editing", "edited"]  ],
+  ["Reading & writing", "🖍️", "illustrate", "Draw a picture that helps explain an idea.", ["illustrating", "illustration", "illustrations"]  ],
+  ["Reading & writing", "🏷️", "label", "Add a name to a picture or part.", ["labels", "labeling", "labeled"]  ],
+  ["Reading & writing", "⭐", "main idea", "The most important thing a text tells you.", ["central idea"]  ],
+  ["Reading & writing", "🔬", "detail", "A small part that tells you more.", ["details"]  ],
+  ["Reading & writing", "📣", "claim", "An idea you say is true and can support.", ["claims"]  ],
+  ["Reading & writing", "🧾", "evidence", "Facts, examples, or work that show how you know.", []  ],
+  ["Reading & writing", "🔦", "reason", "Why you think something or why it happened.", ["reasons"]  ],
+  ["Reading & writing", "📕", "character", "A person or creature in a story.", ["characters"]  ],
+  ["Reading & writing", "🏞️", "setting", "Where and when a story happens.", []  ],
+  ["Reading & writing", "📜", "source", "Where a fact, picture, or idea came from.", ["sources"]  ],
+  ["Math", "🔢", "count", "Find how many there are.", ["counting", "counted"]  ],
+  ["Math", "➕", "add", "Put amounts together to find the total.", ["addition", "adding", "added"]  ],
+  ["Math", "➖", "subtract", "Take away or find how far apart two numbers are.", ["subtraction", "subtracting"]  ],
+  ["Math", "✖️", "multiply", "Find the total in equal groups.", ["multiplication", "multiplying"]  ],
+  ["Math", "➗", "divide", "Split into equal groups or find how many groups fit.", ["division", "dividing"]  ],
+  ["Math", "🧮", "calculate", "Use math to find an answer.", ["calculating", "calculation"]  ],
+  ["Math", "🤔", "estimate", "Find an answer that is close enough using what you know.", ["estimating", "estimation"]  ],
+  ["Math", "📏", "measure", "Find out how long, heavy, or large something is using a unit.", ["measuring", "measured", "measurement", "measurements"]  ],
+  ["Math", "📊", "graph", "Show numbers in a picture so you can compare them.", ["graphs", "graphing", "bar graph"]  ],
+  ["Math", "📈", "data", "Information you collect, such as counts or measurements.", []  ],
+  ["Math", "🍕", "fraction", "A number that shows equal parts of a whole.", ["fractions"]  ],
+  ["Math", "🟰", "equal", "The same amount or value.", ["equals", "equally"]  ],
+  ["Math", "⚖️", "equation", "A math sentence showing two amounts are equal.", ["equations"]  ],
+  ["Math", "🔁", "pattern", "Something that repeats or changes by a rule.", ["patterns"]  ],
+  ["Math", "🔲", "area", "How much space a flat shape covers.", []  ],
+  ["Math", "🧵", "perimeter", "The distance all the way around a shape.", []  ],
+  ["Math", "📐", "angle", "The opening between two rays that meet.", ["angles"]  ],
+  ["Math", "📦", "volume", "How much space a solid takes up.", []  ],
+  ["Math", "🎲", "probability", "How likely something is to happen.", []  ],
+  ["Math", "📏", "length", "How far something goes from end to end.", ["lengths"]  ],
+  ["Science & engineering", "📝", "plan", "Decide what you will do before you start.", ["planning", "planned", "plans"]  ],
+  ["Science & engineering", "📐", "design", "Plan how something will look and work.", ["designing", "designed", "designs"]  ],
+  ["Science & engineering", "🧱", "build", "Put parts together to make something.", ["building", "built", "construct", "constructing"]  ],
+  ["Science & engineering", "🛠️", "create", "Make something new.", ["creating", "created", "make", "making"]  ],
+  ["Science & engineering", "🧪", "test", "Try it and see what happens.", ["testing", "tested", "tests"]  ],
+  ["Science & engineering", "🔧", "improve", "Change something to help it work better.", ["improving", "improved", "improvement", "improvements"]  ],
+  ["Science & engineering", "🔁", "repeat", "Do the same steps again.", ["repeating", "repeated"]  ],
+  ["Science & engineering", "🔬", "investigate", "Look for answers by asking questions and testing ideas.", ["investigation", "investigating"]  ],
+  ["Science & engineering", "🌱", "grow", "Get bigger or develop over time.", ["growing", "grew"]  ],
+  ["Science & engineering", "🧰", "materials", "What you use to make something.", ["material", "supplies"]  ],
+  ["Science & engineering", "🧸", "model", "Something that shows how a real thing looks or works.", ["models", "modeling"]  ],
+  ["Science & engineering", "🛠️", "prototype", "An early version you can try and change.", ["prototypes"]  ],
+  ["Science & engineering", "🧪", "experiment", "A test that helps answer a question.", ["experiments"]  ],
+  ["Science & engineering", "🎚️", "variable", "Something that can change in a test.", ["variables"]  ],
+  ["Science & engineering", "📋", "result", "What happened when you tried it.", ["results"]  ],
+  ["Science & engineering", "💡", "conclusion", "What your results help you understand.", ["conclusions"]  ],
+  ["Science & engineering", "🧲", "force", "A push or a pull.", ["forces"]  ],
+  ["Science & engineering", "🚗", "motion", "A change in position over time.", []  ],
+  ["Science & engineering", "⚡", "energy", "What makes it possible to move or cause change.", []  ],
+  ["Science & engineering", "🔋", "circuit", "A path electricity can travel along.", ["circuits"]  ],
+  ["Science & engineering", "🌉", "bridge", "A structure that lets you cross a gap.", ["bridges"]  ],
+  ["Science & engineering", "🏠", "shelter", "A place that protects people or animals.", ["shelters"]  ],
+  ["Science & engineering", "🌳", "habitat", "The place where a living thing finds what it needs.", ["habitats"]  ],
+  ["Science & engineering", "🌎", "ecosystem", "Living and nonliving things that interact in a place.", ["ecosystems"]  ],
+  ["People & places", "🗺️", "map", "A drawing that shows where things are.", ["maps"]  ],
+  ["People & places", "🧭", "direction", "Which way to go, such as north or south.", []  ],
+  ["People & places", "📆", "timeline", "Events shown in the order they happened.", ["timelines"]  ],
+  ["People & places", "🏘️", "community", "People who live in a place or share something.", ["communities"]  ],
+  ["People & places", "🌐", "culture", "Ways a group of people lives, celebrates, and shares ideas.", ["cultures"]  ],
+  ["People & places", "🏛️", "government", "The people and groups who make and carry out laws.", ["governments"]  ],
+  ["People & places", "🗳️", "vote", "Show your choice so it can be counted.", ["voting", "votes"]  ],
+  ["People & places", "🕰️", "history", "The study of what happened in the past.", []  ],
+  ["People & places", "🎳", "cause", "Why something happens.", ["causes"]  ],
+  ["People & places", "🌊", "effect", "A change that happens because of something else.", ["effects"]  ],
+  ["People & places", "🌍", "region", "An area with features in common.", ["regions"]  ],
+  ["People & places", "🏛️", "primary source", "Something from the time or event you are studying.", ["primary sources"]  ],
+  ["Art, music & movement", "✏️", "draw", "Use lines and shapes to make a picture.", ["drawing", "drawings"]  ],
+  ["Art, music & movement", "🖊️", "sketch", "Make a quick drawing to show an idea.", ["sketches", "sketching"]  ],
+  ["Art, music & movement", "🎨", "paint", "Use color and a brush or tool to make art.", ["painting", "painted"]  ],
+  ["Art, music & movement", "🌈", "color", "What you see, such as red, yellow, or blue.", ["colors", "coloring"]  ],
+  ["Art, music & movement", "🔷", "shape", "The form or outline of something.", ["shapes"]  ],
+  ["Art, music & movement", "🖐️", "texture", "How a surface feels or looks like it would feel.", ["textures"]  ],
+  ["Art, music & movement", "🎶", "rhythm", "A pattern of sounds and rests.", ["rhythms"]  ],
+  ["Art, music & movement", "🥁", "beat", "The steady pulse you can tap to in music.", ["beats"]  ],
+  ["Art, music & movement", "🎼", "compose", "Put sounds or words together to make something new.", ["composing"]  ],
+  ["Art, music & movement", "🎭", "perform", "Show others something you practiced.", ["performing", "performance"]  ],
+  ["Art, music & movement", "🤸", "balance", "Hold steady or keep weight even on both sides.", ["balancing", "balanced"]  ],
+  ["Art, music & movement", "🏃", "move", "Change where you are or how you hold your body.", ["moving", "movement"]  ],
+  ["Working together", "❓", "ask", "Say a question to learn more.", ["asking", "asked"]  ],
+  ["Working together", "👂", "listen", "Pay attention to what you hear.", ["listening"]  ],
+  ["Working together", "🗨️", "discuss", "Talk about ideas and listen to each other.", ["discussing", "discussion"]  ],
+  ["Working together", "🤝", "collaborate", "Work together toward the same goal.", ["collaboration", "collaborating", "work together", "working together"]  ],
+  ["Working together", "🙋", "participate", "Join in and do your part.", ["participating"]  ],
+  ["Working together", "🔄", "take turns", "Let each person have a chance.", ["taking turns"]  ],
+  ["Working together", "👥", "partner", "Someone you work with.", ["partners"]  ],
+  ["Working together", "🫶", "respect", "Treat others and their ideas with care.", ["respectful"]  ],
+  ["Working together", "🧗", "persevere", "Keep trying even when it is hard.", ["perseverance", "try again"]  ],
+  ["Working together", "💬", "feedback", "A comment that helps someone know what works or what to change.", []  ],
+  ["Working together", "🎤", "present", "Show and explain your work to others.", ["presenting", "presentation"]  ],
+  ["Working together", "📢", "share", "Let someone else see, hear, or use something.", ["sharing", "shared"]  ],
+  ["Digital skills", "💻", "code", "Write instructions a computer can follow.", ["coding", "coded"]  ],
+  ["Digital skills", "🐛", "debug", "Find and fix a mistake in your code.", ["debugging"]  ],
+  ["Digital skills", "🤖", "program", "Give a computer or robot steps to follow.", ["programming"]  ],
+  ["Digital skills", "🔁", "loop", "Instructions that repeat.", ["loops", "looping"]  ],
+  ["Digital skills", "👣", "algorithm", "Steps in order to solve a problem.", ["algorithms"]  ],
+  ["Digital skills", "📷", "photo", "A picture you take with a camera.", ["photos", "photograph", "picture", "pictures"]  ],
+  ["Digital skills", "🎥", "video", "Moving pictures you can watch.", ["videos"]  ],
+  ["Digital skills", "📸", "screenshot", "A picture of what is on your screen.", ["screenshots"]  ],
+  ["Digital skills", "🎙️", "record", "Save what you see, hear, or find out.", ["recording", "recorded"]  ],
+  ["Digital skills", "💾", "save", "Keep your work so you can open it later.", ["saving", "saved"]  ],
+  ["Digital skills", "⬆️", "upload", "Send a file from your device to a website.", ["uploading", "uploaded"]  ],
+  ["Digital skills", "📥", "download", "Get a file from a website onto your device.", ["downloading", "downloaded"]  ],
+  ["Digital skills", "📤", "submit", "Send your finished work to your teacher.", ["submitting", "turn in", "hand in"]  ],
+  ["Digital skills", "⌨️", "type", "Use a keyboard to write.", ["typing", "typed"]  ],
+  ["Digital skills", "✂️", "cut", "Separate a piece or remove it to move it elsewhere.", ["cutting"]  ],
+  ["Digital skills", "📋", "paste", "Put what you copied or cut in a new spot.", ["pasting"]]];
+const goalForms=new Map();
+for(const [i,[group,icon,word,meaning,aliases]] of goalWords.entries()){
+  for(const form of [word,...aliases])goalForms.set(form,i);
+}
+function goalWithSymbols(goal){
+  const text=String(goal),tokens=[...text.matchAll(/[\p{L}]+(?:['’][\p{L}]+)?/gu)];
+  const seen=new Set();
+  let html="",pos=0;
+  for(let i=0;i<tokens.length&&seen.size<3;i++){
+    const start=tokens[i].index;
+    let end=start+tokens[i][0].length;
+    const second=tokens[i+1];
+    const pair=second?text.slice(start,second.index+second[0].length).toLowerCase():"";
+    if(pair==="evidence vault"){i++;continue}
+    const phrase=goalForms.has(pair);
+    if(phrase){end=second.index+second[0].length;i++}
+    const original=text.slice(start,end),id=goalForms.get(original.toLowerCase());
+    if(id===undefined||seen.has(id))continue;
+    seen.add(id);
+    html+=escapeHtml(text.slice(pos,start))+`<button type="button" data-goal-word="${id}" class="gw-word" aria-pressed="false"><span aria-hidden="true">${goalWords[id][1]}</span> ${escapeHtml(original)}</button>`;
+    pos=end;
+  }
+  return html+escapeHtml(text.slice(pos));
+}
+function illustratedGoals(goals){
+  if(!goals.length)return "<p>No goals set for this class.</p>";
+  const lines=goals.map(goalWithSymbols);
+  return `<div class="gw-goals">${lines.some(s=>s.includes("data-goal-word="))?'<p class="gw-hint" data-quiet>Tap a picture word to hear what it means.</p>':""}
+    <ul>${lines.map(line=>`<li>${line}<div class="gw-answer" role="status" hidden></div></li>`).join("")}</ul></div>`;
+}
+function wordStyles(){return `
+  body .gw-goals button.gw-word[data-goal-word]{display:inline-flex!important;align-items:center;gap:.24em;vertical-align:baseline;padding:.08em .34em!important;margin:.12em 0!important;min-height:1.9em!important;min-width:0!important;width:auto!important;border:1px solid #83b5ca!important;border-radius:.55em!important;background:#e7f5fc!important;color:#103d5b!important;font:700 1em/1.32 Lexend,system-ui,sans-serif!important;text-transform:none;box-shadow:none!important;cursor:pointer}
+  .gw-word span{font-size:1.19em}
+  body .gw-goals button.gw-word[data-goal-word]:is(:hover,:focus-visible,[aria-pressed=true]){background:#ffebae!important;border-color:#916216!important;color:#302207!important;outline:2px solid #996509;outline-offset:1px}
+  .gw-hint{color:#37576a;font-size:.94rem!important;margin:0 0 .7rem}
+  .gw-goals li{line-height:1.85!important;overflow-wrap:anywhere}
+  .gw-answer:not([hidden]){display:block;padding:10px 15px;background:#fff5d6;color:#302207;border-radius:10px;border-left:5px solid #e5ad3c;margin:6px 0;font-weight:600}
+  .gw-library{max-width:1120px;padding:16px;margin:auto;font:500 1rem/1.45 Lexend,system-ui,sans-serif;color:#11354b}
+  body:has(.gw-library){background:#edf4f8;margin:0}
+  .gw-library h1{margin:8px 0 18px;color:#fff6dd;background:linear-gradient(110deg,#102e47,#155a6c);padding:18px 24px;border-bottom:5px solid #eab64c;border-radius:18px;font:800 clamp(1.6rem,4vw,2.4rem) Georgia,serif}
+  .gw-library h2{font-size:1.25rem;margin:0 0 8px}
+  .gw-library .gw-test{background:white;border:1px solid #c8dce5;padding:16px;border-radius:16px}
+  .gw-library :is(input,textarea,select){border:1px solid #7d9fb2;padding:10px;border-radius:10px;background:white;color:#11354b;font:inherit;max-width:100%;box-sizing:border-box}
+  .gw-library textarea{width:100%;resize:vertical}
+  .gw-library .gw-filters{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:16px 0}
+  .gw-library a{color:#15556a;font-weight:700}
+  .gw-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr))}
+  .gw-library .gw-grid button{display:grid;grid-template-columns:auto 1fr;align-content:start;align-items:center;gap:6px 12px;text-align:left;cursor:pointer;background:#fff;border:1px solid #bacfdb;border-radius:14px;color:#14384f;font:inherit;padding:15px;box-shadow:0 3px 0 #d8e6ed}
+  .gw-grid strong{font-size:1.12rem}
+  .gw-grid span:last-child{grid-column:1/-1}
+  .gw-grid span:first-child{font-size:2rem}
+  .gw-library .gw-grid button:is(:hover,:focus-visible,[aria-pressed=true]){background:#fff6d9;outline:2px solid #b17e23}
+`}
+function renderGoalLibrary(){
+  const main=document.createElement("main");
+  main.className="gw-library";
+  root.style.display="none";
+  root.after(main);
+  document.title="Goal Word Library · THINKamigBOB";
+  main.innerHTML=`<a href="?briefing=sample">← Today’s Spark</a><h1>Goal Word Library</h1>
+    <section class="gw-test"><h2><label for="gw-input">Try a goal</label></h2>
+    <textarea id="gw-input" rows="2" maxlength="500">I can compare two designs and explain which bridge held more coins.</textarea>
+    <div data-gw-preview></div></section>
+    <div class="gw-filters"><input aria-label="Find a word" type="search" placeholder="Find a word or meaning">
+      <select aria-label="Subject"><option value="">All subjects</option>${[...new Set(goalWords.map(w=>w[0]))].map(g=>`<option>${escapeHtml(g)}</option>`).join("")}</select>
+      <strong role="status"></strong></div>
+    <p>Choose a card to hear the word and its meaning.</p>
+    <div class="gw-grid"></div>`;
+  const goal=main.querySelector("textarea"),find=main.querySelector("input"),subject=main.querySelector("select");
+  const preview=()=>main.querySelector("[data-gw-preview]").innerHTML=goal.value.trim()?illustratedGoals([goal.value]):"";
+  function filter(){
+    const q=find.value.trim().toLowerCase();
+    const items=goalWords.map(([g,icon,w,meaning,other],id)=>({g,icon,w,meaning,other,id}))
+      .filter(item=>(!subject.value||item.g===subject.value)&&[item.w,...item.other,item.meaning].some(t=>t.toLowerCase().includes(q)))
+      .sort((a,b)=>Number(b.w===q)-Number(a.w===q)||Number(b.w.startsWith(q))-Number(a.w.startsWith(q))||a.w.localeCompare(b.w));
+    main.querySelector("[role=status]:not(.gw-answer)").textContent=items.length+" of "+goalWords.length+" words";
+    main.querySelector(".gw-grid").innerHTML=items.map(({icon,w,meaning,id})=>`<button type="button" data-goal-word="${id}" aria-pressed="false"><span aria-hidden="true">${icon}</span><strong>${escapeHtml(w)}</strong><span>${escapeHtml(meaning)}</span></button>`).join("")||"<p>Try another word or choose All subjects.</p>";
+  }
+  goal.oninput=preview;subject.onchange=filter;find.oninput=filter;
+  preview();filter();
 }
 
 function missionGoalsMarkup(goals) {
@@ -5473,7 +5687,7 @@ function studentDashboardView(state, { previewClass } = {}) {
         ${optionalHeading(1)}
         <div class="op-card"><h3>Today’s Goals</h3>
         ${missionSettings(state.classId).goals
-          ? missionGoalsMarkup(missionSettings(state.classId).goals)
+          ? illustratedGoals(missionSettings(state.classId).goals)
           : previewClass ? "<p>No mission goal has been shared yet.</p>" : '<div data-pb002j-current-goal><p class="platform-student-empty-state">Checking your goal…</p></div>'}
         </div>
         ${classroomTools.directions ? weeklyEvidenceMarkup(state, Boolean(previewClass)) : ""}
@@ -13593,7 +13807,7 @@ function mountStudentSpeech(doc){
   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
   const controller=new AbortController(),opts={signal:controller.signal};
   const style=doc.createElement("style");
-  style.textContent=`
+  style.textContent=wordStyles()+`
     .bob-voice{display:flex;gap:7px;align-items:center;flex-wrap:wrap;max-width:100%;margin:5px 0;grid-column:1/-1}
     .bob-voice[hidden],.bob-voice [hidden],html.in-castle .bob-reader{display:none!important}
     body .bob-voice button.bob-speech{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;min-height:38px;width:auto!important;min-width:0;margin:0!important;padding:7px 12px!important;border-radius:12px!important;box-shadow:none!important;border:1px solid #155c71!important;background:#fff!important;color:#103e55!important;font:700 .94rem/1.25 Lexend,system-ui,sans-serif!important;cursor:pointer;text-transform:none}
@@ -13680,7 +13894,7 @@ function mountStudentSpeech(doc){
     const out=[];
     const walk=node=>{
       if(node.nodeType===3){if(node.textContent.trim())out.push(node.textContent.trim());return}
-      if(node.nodeType!==1||node.matches(secret+',.bob-voice,script,style,template,iframe,textarea,input,svg,video,audio,[contenteditable], [hidden],[inert],[aria-hidden="true"]'))return;
+      if(node.nodeType!==1||node.matches(secret+',.bob-voice,[data-quiet],.gw-answer,script,style,template,iframe,textarea,input,svg,video,audio,[contenteditable], [hidden],[inert],[aria-hidden="true"]'))return;
       if(node.localName!=="body"&&win.getComputedStyle(node).display==="none")return;
       if(node.matches("details:not([open])")){const summary=node.querySelector("summary");if(summary)walk(summary);return}
       if(node.matches("select")){out.push(Array.from(node.options,o=>o.textContent).join(". "));return}
@@ -13755,7 +13969,7 @@ function mountStudentSpeech(doc){
     const selection=win.getSelection();
     const selected=selection?.toString().trim();
     const area=doc.querySelector("dialog[open]")||doc.querySelector(".hub-focus,.preview-tool-focus")||[...doc.querySelectorAll("main")].find(visible)||doc.body;
-    read(b,area,selected&&!selection.anchorNode?.parentElement?.closest(secret)?selected:readable(area));
+    read(b,area,selected&&!selection.anchorNode?.parentElement?.closest(secret)?selected:readable(area.querySelector(".gw-test")||area));
   });
   listen.title="Read selected text or this page";
   const settings=create("button","bob-speech");
@@ -13763,11 +13977,32 @@ function mountStudentSpeech(doc){
   settings.onclick=()=>{voices.hidden=!voices.hidden;settings.setAttribute("aria-expanded",String(!voices.hidden));if(!voices.hidden)voices.focus()};
   bar.append(settings,voices,note);
   doc.body.append(bar);
+  doc.addEventListener("click",e=>{
+    const b=e.target.closest?.("button[data-goal-word]");
+    if(!b)return;
+    const entry=goalWords[Number(b.dataset.goalWord)];
+    if(!entry)return;
+    e.preventDefault();
+    const open=b.getAttribute("aria-pressed")!=="true";
+    stop();
+    for(const el of doc.querySelectorAll('button[data-goal-word][aria-pressed=true]'))el.setAttribute("aria-pressed","false");
+    for(const box of doc.querySelectorAll(".gw-answer:not([hidden])"))box.hidden=true;
+    if(!open)return;
+    const [,icon,word,meaning]=entry;
+    const answer=b.closest("li")?.querySelector(".gw-answer");
+    if(answer){answer.hidden=false;answer.textContent=icon+" "+word+" — "+meaning}
+    b.setAttribute("aria-pressed","true");
+    read(listen,b,word+". "+meaning);
+  },opts);
   const rows=new Map();
   function scan(){
     const host=doc.querySelector("dialog[open]")||doc.body;
     if(host!==bar.parentElement){stop();host.append(bar)}
     if(active&&(!visible(active.target)||!visible(active.button)))stop();
+    for(const legacy of doc.querySelectorAll("[data-pb002j-current-goal] .platform-student-goal-name")){
+      const host=doc.createElement("div");
+      host.innerHTML=illustratedGoals([legacy.textContent]);legacy.replaceWith(host);
+    }
     for(const [target,row] of rows){
       if(!target.isConnected||!row.isConnected){row.remove();rows.delete(target);continue}
       if(row.querySelector("[data-mic]")){
@@ -15367,7 +15602,7 @@ const activityPlayer = installActivityPlayer({
     if (!openHubTask("")) window.alert("Ask your teacher for help. Your activity will be ready to resume.");
   },
 });
-if(optionalSample)renderOptionalExample();else if(vaultSample)renderVaultExample();else if(workshopExample)renderWorkshopExample();else void startPlatform();
+if(optionalSample==="words")renderGoalLibrary();else if(optionalSample)renderOptionalExample();else if(vaultSample)renderVaultExample();else if(workshopExample)renderWorkshopExample();else void startPlatform();
 if(optionalSample||vaultSample||workshopExample)studentSpeech=mountStudentSpeech(document);
 function captainLogEditorWeek(classId) {
   try { return Math.max(1, Math.min(7, Number(JSON.parse(window.localStorage.getItem(CAPTAINS_LOG_EDITOR_WEEK_KEY) || "{}")[classId] ?? weeklyReflections.activeCaptainLogWeek(classId)))); }
