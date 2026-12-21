@@ -1,3 +1,79 @@
+// platform/scripts/thinkery-priorities.mjs
+var THINKERY_ORDERS = {
+  "must-do": "Starred Must Do activities first",
+  "teacher-order": "Follow my lesson order",
+  "any": "Any assigned activity"
+};
+var CATCH_UP_MODES = {
+  off: "Not using catch-up",
+  first: "Catch-up work first",
+  "before-choice": "Catch-up before free choice",
+  day: "Whole-class Catch-Up Day",
+  optional: "Optional catch-up"
+};
+function normalizeThinkeryPriority(value = {}) {
+  return {
+    order: Object.hasOwn(THINKERY_ORDERS, value?.order) ? value.order : "must-do",
+    catchUpMode: Object.hasOwn(CATCH_UP_MODES, value?.catchUpMode) ? value.catchUpMode : "off",
+    catchUpDate: /^\d{4}-\d{2}-\d{2}$/.test(value?.catchUpDate ?? "") ? value.catchUpDate : ""
+  };
+}
+function catchUpMode(priority, date) {
+  const { catchUpMode: mode, catchUpDate } = normalizeThinkeryPriority(priority);
+  return mode === "day" && catchUpDate !== date ? "off" : mode;
+}
+function pendingCatchUp(assignments = {}) {
+  return Object.keys(assignments ?? {}).filter((id) => assignments[id] === "pending");
+}
+function activityPlan({ priority, date, assignments, activities, starred = [], lessonOrder = [] }) {
+  const mode = catchUpMode(priority, date);
+  const order = normalizeThinkeryPriority(priority).order;
+  const pending = pendingCatchUp(assignments);
+  const required = ["first", "before-choice", "day"].includes(mode);
+  const available = activities.filter((a) => !a.optional && (mode === "off" || !pending.includes(a.id) && assignments?.[a.id] !== "complete"));
+  const ordered = [...available].sort((a, b) => {
+    if (order === "must-do") return Number(starred.includes(b.id)) - Number(starred.includes(a.id));
+    if (order === "teacher-order") {
+      const rank = (id) => lessonOrder.includes(id) ? lessonOrder.indexOf(id) : Infinity;
+      return rank(a.id) - rank(b.id) || 0;
+    }
+    return 0;
+  });
+  const catchUp = activities.filter((a) => !a.optional && pending.includes(a.id));
+  const firstCatchUp = ["first", "day"].includes(mode) && pending.length;
+  const first = firstCatchUp ? catchUp : ordered.length ? ordered : mode !== "off" ? catchUp : [];
+  const missing = pending.filter((id) => !catchUp.some((a) => a.id === id));
+  return {
+    mode,
+    order,
+    pending,
+    catchUp,
+    missing,
+    required,
+    first,
+    choiceLocked: required && pending.length > 0,
+    firstCatchUp: Boolean(firstCatchUp)
+  };
+}
+function askBobAnswer(question, plan, activities, selected) {
+  const activity = activities.find((a) => a.id === selected);
+  if (question === "directions") {
+    if (!activity) return "Choose an available activity first.";
+    return activity.directions ? activity.title + ": " + activity.directions : "Open " + activity.title + " and read the teacher\u2019s directions. If you still need help, send your teacher a private message.";
+  }
+  if (question === "free-choice") {
+    if (plan.choiceLocked) return "Complete your assigned catch-up work and have your teacher mark it complete before free choice. If you are finished, let your teacher know.";
+    return activities.some((a) => a.optional) ? "Your available Tinkerings are listed below. Follow your teacher\u2019s directions before choosing one." : "Free choice is not available right now. Check your teacher\u2019s current directions.";
+  }
+  if (plan.firstCatchUp && !plan.catchUp.length) return "Your catch-up work is listed but unavailable. Ask your teacher which activity to open.";
+  if (plan.first.length) {
+    if (plan.order === "any" && !plan.firstCatchUp && !plan.catchUp.includes(plan.first[0])) return "Your teacher lets you choose any assigned activity. Start with one you still need to finish.";
+    const first = plan.first[0].title.replace(/^★\s*/, "");
+    return (plan.firstCatchUp ? "Start with your catch-up work: " : "Your teacher\u2019s suggested starting activity is ") + first + ". If you have already finished it, check your remaining work or ask your teacher.";
+  }
+  return "No assigned activity is available right now. Follow your teacher\u2019s current directions.";
+}
+
 // platform/scripts/shared-signin.mjs
 var allowed = /* @__PURE__ */ new Set([
   "https://bobiscool.thinkamigbob.com",
@@ -5975,7 +6051,7 @@ function studentGoogleAssignmentsMarkup(state) {
   const assignments = studentGoogleAssignments.get(JSON.stringify([state.classId, state.studentId])) ?? [];
   return `<section class="platform-student-assigned-projects" data-student-google-assignments${assignments.length ? "" : " hidden"}>
     <h3>My Assigned Google Files</h3>
-    <ul>${assignments.map(({ title: title2, url }) => `<li><strong>${escapeHtml2(title2)}</strong> <a href="${escapeHtml2(googleAssignmentUrl(url))}" target="_blank" rel="noopener noreferrer" data-open-google-assignment>Open My Assignment</a></li>`).join("")}</ul>
+    <ul>${assignments.map(({ title: title2, url }) => `<li data-ask-activity="${escapeHtml2(JSON.stringify({ id: "google:" + title2, title: title2, directions: "Open your assigned Google file and follow your teacher\u2019s instructions.", optional: false }))}"><strong>${escapeHtml2(title2)}</strong> <a href="${escapeHtml2(googleAssignmentUrl(url))}" target="_blank" rel="noopener noreferrer" data-open-google-assignment>Open My Assignment</a></li>`).join("")}</ul>
   </section>`;
 }
 async function loadMissionWorkspace(classId, state) {
@@ -7598,6 +7674,52 @@ document.addEventListener("drop", (event) => {
   );
   draggedLessonCard = null;
 });
+function thinkeryOptionMarkup(options, selected) {
+  return Object.entries(options).map(([value, label]) => `<option value="${value}"${value === selected ? " selected" : ""}>${escapeHtml2(label)}</option>`).join("");
+}
+function ketchupIcon() {
+  return '<span class="catch-up-bottle" aria-hidden="true" style="display:inline-block;position:relative;width:23px;height:34px;border-radius:6px 6px 5px 5px;background:#bb3427;border:2px solid #8c2520;box-shadow:inset 4px 0 #ed785d;vertical-align:middle;margin:6px 8px 6px 0"><span style="position:absolute;width:10px;height:8px;border-radius:2px 2px 0 0;background:#b7281d;top:-9px;left:5px"></span><span style="position:absolute;background:#fff3cc;border-radius:50%;width:15px;height:17px;top:7px;left:2px;text-align:center;font:700 11px/17px system-ui;color:#b2281d">K</span></span>';
+}
+function teacherCatchUpMarkup(classId) {
+  const settings = missionSettings(classId), priority = normalizeThinkeryPriority(settings.thinkeryPriority);
+  const cards = lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId).filter((c) => quickEnd(c.id) === null));
+  const work = settings.catchUpWork ?? {};
+  const roster = onlineClass() ? missionWorkspaceByClass.get(classId)?.progress ?? [] : getRosterForClass(classId).map((s) => ({ studentId: s.id, student: s.displayName }));
+  const shortName = (name) => {
+    const parts = String(name || "Student").trim().split(/\s+/);
+    return parts[0] + (parts.length > 1 ? " " + parts.at(-1)[0] + "." : "");
+  };
+  const rows = roster.flatMap((student) => Object.entries(work[student.studentId] ?? {}).map(([id, status2]) => ({
+    studentId: student.studentId,
+    student: shortName(student.student),
+    id,
+    status: status2,
+    title: activityDirections.read(classId).cards.find((c) => c.id === id)?.title ?? "Unavailable activity"
+  })));
+  return `<details data-catch-up-teacher class="platform-command-card" style="background:#fff3e6;color:#48271a;border:2px solid #f0b07b;border-radius:14px;padding:12px;margin:10px 0">
+    <summary style="font-weight:800">${ketchupIcon()} Catch-Up Day &amp; activity order</summary>
+    <form data-form="thinkery-priority" style="display:grid;gap:10px;margin:12px 0">
+      <label>Which activity should students start first?<select name="order">${thinkeryOptionMarkup(THINKERY_ORDERS, priority.order)}</select></label>
+      <label>Makeup work<select name="catchUpMode">${thinkeryOptionMarkup(CATCH_UP_MODES, priority.catchUpMode)}</select></label>
+      <label>Catch-Up Day date (used only for whole-class Catch-Up Day)<input type="date" name="catchUpDate" value="${escapeHtml2(priority.catchUpDate || classroomToolsDate())}"></label>
+      <button type="submit">Save activity priorities</button><p data-catch-up-status role="status"></p>
+    </form>
+    <h3>Individual catch-up work</h3><p>Choose a student and a released lesson step. Catch-up stays private. Mark it complete after checking the student's work.</p>
+    <form data-form="catch-up-work" style="display:grid;gap:8px">
+      <label>Student<select name="studentId" required><option value="">Choose a student</option>${roster.map((s) => `<option value="${escapeHtml2(s.studentId)}">${escapeHtml2(shortName(s.student))}</option>`).join("")}</select></label>
+      <label>Activity<select name="activityId" required><option value="">Choose a released lesson step</option>${cards.map((c) => `<option value="${escapeHtml2(c.id)}">${escapeHtml2(c.title)}</option>`).join("")}</select></label>
+      <input name="status" type="hidden" value="pending"><button type="submit"${!cards.length || !roster.length ? " disabled" : ""}>Assign catch-up work</button>
+      <p data-catch-up-status role="status"></p>
+    </form>
+    <div style="display:grid;gap:8px">${rows.length ? rows.map((row) => `<form data-form="catch-up-work" style="background:white;color:#48271a;padding:8px;border-radius:8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+      <input type="hidden" name="studentId" value="${escapeHtml2(row.studentId)}"><input type="hidden" name="activityId" value="${escapeHtml2(row.id)}">
+      <strong>${escapeHtml2(row.student)} \xB7 ${escapeHtml2(row.title)}</strong><span>${row.status === "complete" ? "\u2713 Complete" : "Pending"}</span>
+      <button type="submit" name="status" value="${row.status === "complete" ? "pending" : "complete"}">${row.status === "complete" ? "Reopen" : "Mark complete"}</button>
+      <button type="submit" name="status" value="remove">Remove</button><p data-catch-up-status role="status"></p>
+    </form>`).join("") : "<p>No individual catch-up work assigned.</p>"}</div>
+    <p><small>For an earlier lesson, release its lesson step before assigning catch-up. Catch-Up Day applies to each student's own pending list, not to everybody's work.</small></p>
+  </details>`;
+}
 function activityDirectionsTeacherMarkup(classId) {
   const state = activityDirections.read(classId);
   const ordered = lessonCardsInPlanOrder(classId, state.cards.filter((c) => quickEnd(c.id) === null));
@@ -7611,6 +7733,7 @@ function activityDirectionsTeacherMarkup(classId) {
   </article>`).join("");
   return `<section class="platform-command-card platform-activity-directions platform-visual-zone platform-zone-create" data-activity-directions-teacher aria-labelledby="activity-directions-title">
     <h2 id="activity-directions-title">Lesson Steps</h2>
+    ${teacherCatchUpMarkup(classId)}
 
     <label class="platform-activity-title">Activity title<input data-activity-directions-title maxlength="100" value="${escapeHtml2(state.title)}"></label>
     <p data-lesson-priority-status role="status"></p>
@@ -8041,15 +8164,24 @@ function watchQuickAssignments(state) {
       if (!active() || !response.ok || !response.settings || !panel2) return;
       const snapshot = missionWorkspaceByClass.get(state.classId);
       if (!snapshot?.settings) return;
-      const keys = ["tools", "sidePaths", "machinesStart", "sidePathsStart", "classroomTools"];
+      const keys = ["tools", "sidePaths", "machinesStart", "sidePathsStart", "classroomTools", "thinkeryPriority", "catchUpAssignments", "lessonOrder", "starredLessonSteps"];
       const next = { ...snapshot.settings };
       for (const key2 of keys) next[key2] = response.settings[key2];
-      const fingerprint = (x) => JSON.stringify([x.tools, x.sidePaths, x.machinesStart, x.sidePathsStart, x.classroomTools?.defaults?.extras, x.classroomTools?.today?.tools?.extras, x.classroomTools?.today?.date]);
-      if (fingerprint(next) === fingerprint(snapshot.settings)) return;
+      const fingerprint = (x) => JSON.stringify([x.tools, x.sidePaths, x.machinesStart, x.sidePathsStart, x.classroomTools?.defaults?.extras, x.classroomTools?.today?.tools?.extras, x.classroomTools?.today?.date, x.thinkeryPriority, x.catchUpAssignments, x.lessonOrder, x.starredLessonSteps]);
+      const planned = cards.filter((c) => quickEnd(c.id) === null && c.status === "released" && c.id !== backupAssignmentId(state.classId));
+      const planFingerprint = JSON.stringify(planned);
+      if (fingerprint(next) === fingerprint(snapshot.settings) && panel2.dataset.plannedFingerprint === planFingerprint) return;
+      panel2.dataset.plannedFingerprint = planFingerprint;
+      activityDirections.replaceCards(state.classId, cards.filter((c) => c.id !== backupAssignmentId(state.classId)));
       missionWorkspaceByClass.set(state.classId, { ...snapshot, settings: next });
       const temp = document.createElement("template");
       temp.innerHTML = todaysLessonStudentMarkup(state.classId, state.studentId, readTeacherAssignedResearch(state.classId), false, activeClassroomTools(state.classId), 1, false);
       panel2.querySelector(".iw-choices").replaceWith(temp.content.querySelector(".iw-choices"));
+      const previous = panel2.querySelector(".platform-activity-directions-student");
+      const replacement = temp.content.querySelector(".platform-activity-directions-student");
+      if (previous && replacement) previous.replaceWith(replacement);
+      else if (previous) previous.remove();
+      else if (replacement) target.after(replacement);
       syncWorkshopChoices(panel2);
       installStudentReadAloudControls();
     } catch {
@@ -8160,7 +8292,7 @@ function workshopCard(card, tool = null, choice = false) {
     return activityLaunchMarkup({ ...r, title: r.title || card.title }, label, { className: "iw-go", home: false }).replace('class="iw-go"', `class="iw-go" aria-label="${escapeHtml2(label)} \xB7 ${title2}"`);
   };
   const action = first ? resources.map((r) => launch(r, resources.length === 1 ? "Start \u2192" : r.title || "Start")).join("") : `<details><summary class="iw-go"><span>Start \u2192</span><b>Close directions</b></summary><p>${directions}</p></details>`;
-  return `<article class="iw-card" data-art="${art}"${choice ? ` data-choice-url="${escapeHtml2(workshopUrl(first.url))}"` : ""}>
+  return `<article class="iw-card" data-ask-activity="${escapeHtml2(JSON.stringify({ id: card.id || "activity:" + card.title, title: card.title, directions: card.directions || "", optional: choice }))}" data-art="${art}"${choice ? ` data-choice-url="${escapeHtml2(workshopUrl(first.url))}"` : ""}>
     <div class="iw-art">${image}<span>${type}</span></div>
     <div class="iw-body"><h4>${title2}</h4><p>${first ? directions : "Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
 }
@@ -8193,6 +8325,65 @@ function savedEvidenceToday(state) {
   const now = Date.now(), start = new Date(now).setHours(0, 0, 0, 0);
   return [...evidenceFoundation.currentWeek(state), ...archiveItems(state)].some((item) => (!item.classId || item.classId === state.classId) && item.savedAt >= start && item.savedAt <= now);
 }
+function mountThinkeryPriorities(panel2, state) {
+  const banner = panel2.querySelector("[data-catch-up-banner]"), ask = panel2.querySelector("[data-ask-bob]");
+  if (!banner || !ask) return () => ({ choiceLocked: false });
+  const question = ask.querySelector("[data-ask-question]"), selection = ask.querySelector("[data-ask-selection]");
+  let currentPlan, available = [];
+  const read = () => {
+    if (!state) return panel2.samplePriorities ?? {};
+    const settings = missionSettings(state.classId);
+    const assignments = productionIdentityConfig.enabled && state.studentId !== "student-preview-1" ? settings.catchUpAssignments ?? {} : settings.catchUpWork?.[state.studentId] ?? {};
+    return { priority: settings.thinkeryPriority, assignments, starred: settings.starredLessonSteps, lessonOrder: settings.lessonOrder };
+  };
+  const activities = (allowChoices = true) => [...panel2.querySelectorAll("[data-ask-activity]")].filter(
+    (el) => !el.closest("[hidden]") && (allowChoices || !el.closest(".iw-choices"))
+  ).map((el) => JSON.parse(el.dataset.askActivity));
+  function plan() {
+    return activityPlan({ ...read(), date: classroomToolsDate(), activities: activities(false) });
+  }
+  function update() {
+    currentPlan = plan();
+    const { mode, pending, catchUp, missing, required } = currentPlan;
+    const instruction = panel2.querySelector("[data-priority-instruction]");
+    if (instruction) instruction.textContent = currentPlan.firstCatchUp ? "Start with your catch-up work above." : currentPlan.order === "teacher-order" ? "Follow your teacher\u2019s lesson order." : currentPlan.order === "must-do" ? "Complete starred Must Do activities first." : "Choose any assigned activity.";
+    banner.hidden = mode === "off" || !pending.length && mode !== "day";
+    banner.querySelector("[data-catch-up-title]").textContent = mode === "day" ? "Catch-Up Day" : "My catch-up work";
+    banner.querySelector("[data-catch-up-guidance]").textContent = !pending.length ? "You're caught up! Follow today's directions." : mode === "first" || mode === "day" ? "Start here. Your teacher will mark this work complete." : required ? "Finish these before free choice." : "Work on these if you have time.";
+    banner.querySelector("[data-catch-up-list]").replaceChildren(...catchUp.map((activity) => {
+      const li = document.createElement("li");
+      li.textContent = activity.title.replace(/^★\s*/, "");
+      return li;
+    }), ...missing.map(() => {
+      const li = document.createElement("li");
+      li.textContent = "An assigned catch-up activity is unavailable. Ask your teacher.";
+      return li;
+    }));
+    available = activities();
+    for (const el of panel2.querySelectorAll(".iw-choices [data-side-path-activity] > summary")) {
+      if (!el.closest("[hidden]")) available.push({ id: "side-path:" + el.textContent.trim(), title: el.textContent.trim(), directions: "", optional: true });
+    }
+    const saved = selection.value;
+    selection.replaceChildren(new Option("Choose an activity", ""), ...available.map((a) => new Option(a.title, a.id)));
+    if (available.some((a) => a.id === saved)) selection.value = saved;
+    ask.querySelector("[data-ask-activity-label]").hidden = question.value !== "directions";
+    const result = ask.querySelector("[data-ask-response]");
+    if (result.textContent) result.textContent = askBobAnswer(question.value, currentPlan, available, selection.value);
+  }
+  question.addEventListener("change", () => {
+    ask.querySelector("[data-ask-response]").textContent = "";
+    update();
+  });
+  selection.addEventListener("change", () => {
+    ask.querySelector("[data-ask-response]").textContent = "";
+  });
+  ask.querySelector("[data-ask-answer-button]").addEventListener("click", () => {
+    update();
+    ask.querySelector("[data-ask-response]").textContent = askBobAnswer(question.value, currentPlan, available, selection.value);
+  });
+  panel2.refreshPriorityGuidance = update;
+  return plan;
+}
 function mountTinkerings(panel2, state = null) {
   if (!panel2) return;
   const key2 = () => JSON.stringify(["thinkery-finished", state?.classId, state?.studentId]);
@@ -8206,14 +8397,16 @@ function mountTinkerings(panel2, state = null) {
   }
   const button = panel2.querySelector("[data-tk-finish]");
   if (!button) return;
+  const currentPriorityPlan = mountThinkeryPriorities(panel2, state);
   function update() {
     const finished = done === classroomToolsDate();
+    const priorityPlan = currentPriorityPlan();
     let needsDone = false, starred = false;
     for (const group of panel2.querySelectorAll("[data-tk-rule]")) {
       const rule = group.dataset.tkRule;
       group.hidden = !group.querySelector("[data-choice-url]:not([hidden]),[data-student-side-paths]");
       if (group.hidden) continue;
-      const reason = tinkeringLock(rule, finished, evidence);
+      const reason = priorityPlan.choiceLocked ? "Complete your catch-up work before free choice." : tinkeringLock(rule, finished, evidence);
       const notice = group.querySelector(".tk-lock");
       notice.hidden = !reason;
       notice.textContent = reason ? "\u{1F512} " + group.querySelector("[data-tk-label]").textContent + " \xB7 " + reason : "";
@@ -8224,6 +8417,7 @@ function mountTinkerings(panel2, state = null) {
     button.hidden = !needsDone || !finished && !panel2.querySelector(".iw-assigned :is(.iw-card,[data-student-google-assignments]:not([hidden]),[data-student-whiteboard-launch]:not([hidden]),.platform-assigned-research)");
     button.setAttribute("aria-pressed", String(finished));
     button.textContent = finished ? "\u2713 Finished \xB7 Undo" : starred ? "I finished my starred Thinkerings" : "I finished a Thinkering";
+    panel2.refreshPriorityGuidance?.();
   }
   button.addEventListener("click", () => {
     done = done === classroomToolsDate() ? "" : classroomToolsDate();
@@ -8247,14 +8441,25 @@ function syncWorkshopChoices(workshop) {
   const choices = workshop.querySelector(".iw-choices");
   workshop.refreshTinkerings?.();
   if (choices) choices.hidden = !choices.querySelector("[data-choice-url]:not([hidden]),[data-student-side-paths]");
+  workshop.refreshPriorityGuidance?.();
 }
 function workshopPanel({ assignmentContent, choices, paths = "", locked = false, step: step2 = "", rule = "anytime", pathRule = "anytime" }) {
   return `<section class="iw platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? ' aria-disabled="true"' : ""}>
     ${workshopStyles()}
     <div class="iw-head"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div><small>${step2 ? "Step " + step2 + " \xB7 " : ""}Bobiscool</small><h2 id="student-todays-lesson-title">The Thinkery</h2></div></div>
     ${locked ? '<p class="platform-student-prompt-gate">Finish your Looksee before starting an activity.</p>' : ""}
+    <section class="iw-group" data-catch-up-banner hidden style="background:#fff0de;border:2px solid #cc6b40;color:#50261a">
+      <div class="tk-caption">${ketchupIcon()}<div><h3 class="iw-heading" data-catch-up-title>Catch-Up</h3><p data-catch-up-guidance></p></div></div><ul data-catch-up-list></ul>
+    </section>
+    <section class="iw-group" data-ask-bob style="background:#e8f5ee;border-color:#9acbb3">
+      <h3 class="iw-heading">Ask Bob</h3>
+      <label>What do you want to ask?<select data-ask-question><option value="start">Which activity do I start first?</option><option value="directions">What are the directions for an activity?</option><option value="free-choice">Can I do free choice?</option></select></label>
+      <label data-ask-activity-label hidden>Choose an activity<select data-ask-selection></select></label>
+      <button type="button" data-ask-answer-button>Ask Bob</button>
+      <p data-ask-response role="status"></p><small>Still need help? Send your teacher a private message.</small>
+    </section>
     <section class="iw-group iw-assigned">
-      <div class="tk-caption"><span class="tk-icon" aria-hidden="true">\u{1F9E0}</span><div><h3 class="iw-heading">Today\u2019s Thinkerings</h3><p>Choose your learning activity.</p></div></div>
+      <div class="tk-caption"><span class="tk-icon" aria-hidden="true">\u{1F9E0}</span><div><h3 class="iw-heading">Today\u2019s Thinkerings</h3><p data-priority-instruction>Choose your learning activity.</p></div></div>
       ${assignmentContent}<p class="iw-empty">No Thinkerings assigned right now.</p>
       <button type="button" data-tk-finish hidden>I finished a Thinkering</button>
     </section>
@@ -8274,16 +8479,28 @@ function workshopApps(selected) {
 }
 function renderWorkshopExample() {
   const cards = [
-    { title: "Bridge Challenge", directions: "Use 12 craft sticks and tape to span two books. Test your bridge with pennies, then take a photo for the Evidence Vault.", resources: [] },
-    quickInput("https://www.pixilart.com/draw", "Pixel Art Rocket", "Use five colors to design a rocket for your mission."),
+    { id: "sample-bridge", title: "Bridge Challenge", directions: "Use 12 craft sticks and tape to span two books. Test your bridge with pennies, then take a photo for the Evidence Vault.", resources: [] },
+    { id: "sample-rocket", ...quickInput("https://www.pixilart.com/draw", "Pixel Art Rocket", "Use five colors to design a rocket for your mission.") },
     quickInput("https://zap.thinkamigbob.com/", "Zap the Back", "Remove the background from a picture of your invention.")
   ];
   root.innerHTML = `<main class="iw-sample" id="platform-main"><nav class="iw-sample-nav"><strong>Student preview \xB7 Sample class</strong><a href="./?vault=sample">View Evidence Vault \u2192</a><a href="./#/preview/teacher">Try Quick Add as a teacher \u2192</a></nav>
+  <div style="padding:12px;background:#fff3e6;color:#48271a;border-radius:12px"><label>Try catch-up mode <select id="sample-catch-up">${thinkeryOptionMarkup(CATCH_UP_MODES, "day")}</select></label> <button type="button" id="sample-catch-complete">Simulate teacher marking catch-up complete</button></div>
   <div data-tk-demo><label for="tk-test">Try a teacher rule</label><select id="tk-test">${Object.entries(WORKSHOP_START_OPTIONS).filter(([key2]) => key2 !== "after-starred").map(([key2, label]) => `<option value="${key2}">${label}</option>`).join("")}</select>
   <button type="button" hidden>Open now</button><span role="status"></span></div>
   ${workshopPanel({ assignmentContent: '<div class="iw-grid" data-quick-student>' + quickStudentMarkup(cards) + "</div>", choices: workshopApps(["builder", "dance", "studio"]) })}</main>`;
   const panel2 = root.querySelector(".iw"), select = root.querySelector("#tk-test"), demo = root.querySelector("[data-tk-demo]"), button = demo.querySelector("button");
+  panel2.samplePriorities = { priority: { order: "teacher-order", catchUpMode: "day", catchUpDate: classroomToolsDate() }, assignments: { "sample-rocket": "pending" }, lessonOrder: ["sample-bridge", "sample-rocket"] };
   mountTinkerings(panel2);
+  root.querySelector("#sample-catch-up").onchange = (event) => {
+    panel2.samplePriorities.priority.catchUpMode = event.target.value;
+    panel2.refreshTinkerings();
+  };
+  root.querySelector("#sample-catch-complete").onclick = (event) => {
+    const pending = panel2.samplePriorities.assignments["sample-rocket"] === "pending";
+    panel2.samplePriorities.assignments["sample-rocket"] = pending ? "complete" : "pending";
+    event.target.textContent = pending ? "Simulate assigning catch-up again" : "Simulate teacher marking catch-up complete";
+    panel2.refreshTinkerings();
+  };
   const apply = () => {
     for (const group of panel2.querySelectorAll("[data-tk-rule]")) group.dataset.tkRule = select.value;
     panel2.checkEvidence(false);
@@ -8456,7 +8673,7 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked,
     if (!sidePathsByUrl.has(resource.url)) sidePathsByUrl.set(resource.url, resource);
   }
   const catalogSidePaths = studentCatalogSidePathsMarkup(classId);
-  const sidePathLaunches = [...sidePathsByUrl.values()].map((resource) => activityLaunchMarkup(resource, resource.title || "Side Path", { className: "platform-school-start-launch-link platform-school-start-launch-link-side-path", html: `<strong>${escapeHtml2(resource.title || "Side Path")}</strong>` })).join("");
+  const sidePathLaunches = [...sidePathsByUrl.values()].map((resource) => `<div data-ask-activity="${escapeHtml2(JSON.stringify({ id: "side:" + resource.url, title: resource.title || "Side Path", directions: resource.directions || "", optional: true }))}">${activityLaunchMarkup(resource, resource.title || "Side Path", { className: "platform-school-start-launch-link platform-school-start-launch-link-side-path", html: `<strong>${escapeHtml2(resource.title || "Side Path")}</strong>` })}</div>`).join("");
   const selectedTools = missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
   const researchMarkup = assignedResearch.topic || assignedResearch.links.length ? `<section class="platform-assigned-research platform-assigned-research-student" aria-labelledby="assigned-research-student-title"><p class="platform-student-section-label">Teacher links</p><h3 id="assigned-research-student-title">Research</h3>${assignedResearch.topic ? `<p>${escapeHtml2(assignedResearch.topic)}</p>` : ""}${assignedResearch.links.length ? `<div class="platform-assigned-research-links">${assignedResearch.links.map((link) => `<button type="button" data-action="open-assigned-research" data-research-url="${escapeHtml2(link.url)}">${escapeHtml2(link.title)}</button>`).join("")}</div>` : ""}</section>` : "";
   const quick = activityDirections.read(classId).cards.filter((c) => quickEnd(c.id) !== null && quickVisible(c));
@@ -12015,6 +12232,49 @@ async function handleSubmit(event) {
     }
     writeTeacherAssignedResearch(classId, { topic: topic.slice(0, 140), links: parsed.links });
     if (status2) status2.textContent = `${parsed.links.length} approved link${parsed.links.length === 1 ? "" : "s"} saved in this browser for the current class.`;
+    return;
+  }
+  if (["thinkery-priority", "catch-up-work"].includes(form.dataset.form)) {
+    const classId = currentTeacherClass(session.read().teacherId)?.id;
+    const status2 = form.querySelector("[data-catch-up-status]");
+    if (!classId || form.dataset.saving) return;
+    form.dataset.saving = "1";
+    status2.textContent = "Saving\u2026";
+    try {
+      if (form.dataset.form === "thinkery-priority") {
+        const priority = normalizeThinkeryPriority({ order: data.get("order"), catchUpMode: data.get("catchUpMode"), catchUpDate: data.get("catchUpDate") });
+        if (priority.catchUpMode === "day" && !priority.catchUpDate) throw Error("Choose a date for Catch-Up Day.");
+        if (!await saveMissionSettings(classId, { thinkeryPriority: priority })) throw Error("Couldn't save priorities.");
+      } else {
+        const studentId = data.get("studentId"), activityId = data.get("activityId"), next = event.submitter?.value || data.get("status");
+        if (!studentId || !activityId || !["pending", "complete", "remove"].includes(next)) throw Error("Choose a student and activity.");
+        if (onlineClass()) {
+          const result = await classroomLesson.saveWorkspace({ classId, kind: "catch-up-work", studentId, activityId, status: next });
+          if (!result.ok) throw Error("Couldn't save. Verify the student and released lesson step.");
+          await targetSettings(classId);
+        } else {
+          const work = structuredClone(missionSettings(classId).catchUpWork ?? {});
+          work[studentId] ??= {};
+          if (next === "remove") delete work[studentId][activityId];
+          else work[studentId][activityId] = next;
+          if (!await saveMissionSettings(classId, { catchUpWork: work })) throw Error("Couldn't save catch-up.");
+        }
+      }
+      const section = form.closest("[data-catch-up-teacher]");
+      if (section.isConnected) {
+        section.outerHTML = teacherCatchUpMarkup(classId);
+        const updated = root.querySelector("[data-catch-up-teacher]");
+        if (updated) {
+          updated.open = true;
+          const notice = updated.querySelector("[data-catch-up-status]");
+          if (notice) notice.textContent = "Saved.";
+        }
+      }
+    } catch (error) {
+      status2.textContent = error.message || "Couldn't save. Try again.";
+    } finally {
+      delete form.dataset.saving;
+    }
     return;
   }
   if (form.dataset.form === "tinkering-access") {

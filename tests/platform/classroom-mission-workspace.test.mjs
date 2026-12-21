@@ -137,6 +137,30 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     await request(owner, {}, { classId: "one", settings: { sidePaths: [] } });
     assert.deepEqual((await request(amy)).settings.sidePaths, []);
     assert.deepEqual((await request(cy, { classId: "one" })).settings, {});
+    sql.exec(readFileSync(new URL("../../platform/integrations/cloudflare/auth-migrations/0005_classroom_lesson_steps.sql", import.meta.url), "utf8"));
+    sql.exec(`INSERT INTO platform_lesson_steps (step_id,class_id,teacher_id,title,directions,status,created_at,updated_at)
+      VALUES ('bridge','one','owner','Bridge','Build a bridge','released',1,1),
+             ('draft','one','owner','Draft','Not released','draft',1,1),
+             ('other-step','two','other','Other','Other class','released',1,1)`);
+    const catchup = { kind: "catch-up-work", classId: "one", studentId: "amy", activityId: "bridge", status: "pending" };
+    await request(owner, {}, { classId: "one", settings: { thinkeryPriority: { order: "teacher-order", catchUpMode: "day", catchUpDate: "2026-12-21" } } });
+    await request(owner, {}, catchup);
+    await request(owner, {}, { ...catchup, studentId: "bo" });
+    assert.deepEqual((await request(amy)).settings.catchUpAssignments, { bridge: "pending" });
+    assert.equal(Object.hasOwn((await request(amy)).settings, "catchUpWork"), false);
+    assert.deepEqual((await request(owner,{classId:"one"})).settings.catchUpWork, {amy:{bridge:"pending"},bo:{bridge:"pending"}});
+    await assert.rejects(request(amy, {}, { ...catchup, status: "complete" }), { status: 403 });
+    await assert.rejects(request(other, {}, catchup), { status: 403 });
+    await assert.rejects(request(owner, {}, { ...catchup, studentId: "cy" }), { status: 403 });
+    await assert.rejects(request(owner, {}, { ...catchup, activityId: "draft" }), { status: 409 });
+    await assert.rejects(request(owner, {}, { ...catchup, activityId: "other-step" }), { status: 409 });
+    assert.equal(Object.hasOwn((await request(cy)).settings, "catchUpAssignments"), false);
+    await request(owner, {}, { ...catchup, status: "complete" });
+    assert.deepEqual((await request(amy)).settings.catchUpAssignments, { bridge: "complete" });
+    assert.deepEqual((await request(bo)).settings.catchUpAssignments, { bridge: "pending" });
+    await request(owner, {}, { ...catchup, status: "remove" });
+    assert.deepEqual((await request(amy)).settings.catchUpAssignments, {});
+
     await assert.rejects(() => request(other, { classId: "one" }), { status: 403 });
     await assert.rejects(() => request(null, { classId: "one" }), { status: 401 });
     const evidence = { id: "capture-1", classId: "two", kind: "evidence", type: "Photo", title: "Tower photo", thumbnail: "data:image/jpeg;base64,YQ==" };
