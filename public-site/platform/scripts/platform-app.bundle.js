@@ -7495,25 +7495,58 @@ function directionResourceEditorRow(resource = { mediaType: "image", url: "" }) 
   const labels = { image: "Image", "google-slides": "Google Slides", youtube: "YouTube video", pdf: "PDF", webpage: "Webpage", builder: "STEM Builder", "mission-activity": "Mission Activity", "side-path": "Side Path" };
   return `<div class="platform-direction-resource-row"><label>Type<select name="resourceType">${Object.entries(labels).map(([value, label]) => `<option value="${value}"${resource.mediaType === value ? " selected" : ""}>${label}</option>`).join("")}</select></label><label>Student-facing title<input name="resourceTitle" maxlength="100" placeholder="Example: Bridge design slides" value="${escapeHtml2(resource.title || "")}"></label><label>Link or platform address<input name="resourceUrl" type="text" placeholder="https://\u2026 or ../index.html" value="${escapeHtml2(resource.url || "")}"></label><label>Website launch<select name="resourceLaunchMode">${launchModeOptions(resource)}</select></label><button type="button" data-activity-preview>Preview activity</button><div class="platform-direction-actions"><button type="button" data-action="move-direction-resource" data-offset="-1" aria-label="Move resource up">\u2191</button><button type="button" data-action="move-direction-resource" data-offset="1" aria-label="Move resource down">\u2193</button><button type="button" data-action="remove-direction-resource">Remove</button></div></div>`;
 }
-var WORKSHOP_START_OPTIONS = {
-  anytime: "Anytime",
-  "after-thinkering": "After finishing a Thinkering",
-  "after-evidence": "After saving evidence today",
-  "teacher-signal": "Locked until I open them",
-  "after-starred": "After finishing all starred activities"
-};
 function tinkeringSettings(classId) {
-  const settings = missionSettings(classId);
-  const apps = settings.machinesStart ?? "anytime", paths = settings.sidePathsStart ?? "anytime";
-  const mixed = apps !== paths;
-  return `<form data-form="tinkering-access" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px;border-radius:14px;background:#e6f6f1;color:#103b39">
-    <label>When can students open Tinkerings?
-    <select name="startRule" required>${mixed ? '<option value="" selected disabled>Different rules for apps and side quests</option>' : ""}
-    ${Object.entries(WORKSHOP_START_OPTIONS).filter(([key2]) => key2 !== "after-starred" || [apps, paths].includes(key2)).map(([key2, label]) => `<option value="${key2}"${!mixed && apps === key2 ? " selected" : ""}>${label}</option>`).join("")}</select></label>
-    <button type="submit">Save rule</button><button type="submit" value="open" formnovalidate>Open now</button>
-    <small>Students mark a Thinkering finished themselves. Evidence unlocks when they save work in the Evidence Vault. Open now switches both groups to Anytime.</small>
-    <strong data-rule-status role="status">${activeClassroomTools(classId).extras ? "" : "To show Tinkerings, enable them in Student access."}</strong>
+  const s = missionSettings(classId), access = activeClassroomTools(classId);
+  const apps = s.machinesStart ?? "anytime", paths = s.sidePathsStart ?? "anytime";
+  return tinkeringControls(apps === paths ? apps : "mixed", false, access);
+}
+function tinkeringControls(rule, demo, access = { reflection: true, extras: true }) {
+  const info = decodeTinker(rule);
+  const mode = info.keys.length ? "requirements" : info.mode;
+  const chosen = info.keys.length ? info.keys : ["task", "evidence"];
+  const options = [["anytime", "Anytime"], ["requirements", "After meeting requirements"], ["teacher-signal", "Only when I unlock them"]];
+  if (mode === "after-starred") options.push(["after-starred", "After all starred activities"]);
+  if (mode === "mixed") options.unshift(["mixed", "Different rules for apps and side quests"]);
+  const active = mode === "requirements";
+  return `<form class="tk-controls" ${demo ? "data-tk-demo" : 'data-form="tinkering-access"'}>
+    <style>
+      form.tk-controls.tk-controls{display:grid;gap:12px;width:100%;min-width:0;box-sizing:border-box;border-radius:16px;border:1px solid #a5cfc6;padding:16px;background:#f4fcf8;color:#10384a;font:500 1rem/1.4 Lexend,system-ui,sans-serif}
+      .tk-controls [hidden]{display:none!important}
+      .tk-controls .tk-line{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+      .tk-controls .tk-line label{display:inline-flex;align-items:center;gap:8px;color:#153c49;font-weight:650;margin:0}
+      .tk-controls .tk-line label:has(input){background:white;border:1px solid #aac7ce;padding:9px 12px;border-radius:10px;cursor:pointer}
+      .tk-controls .tk-line label:has(input:checked){background:#ddf4ec;border-color:#19755f;color:#064f40}
+      .tk-controls .tk-line input{accent-color:#08634c;width:19px;height:19px;min-width:0;margin:0}
+      .tk-controls .tk-line select{max-width:100%;color:#10384a;padding:9px;border-radius:10px;margin:0;background:white;font:inherit}
+      .tk-controls .tk-line button{border:0;padding:10px 16px;background:#155779;color:white;border-radius:10px;font:700 1rem Lexend,system-ui,sans-serif;cursor:pointer}
+      form.tk-controls .tk-line button[value=open]{background:#ffcf60;color:#161d21}
+      .tk-controls [data-rule-status]:empty{display:none}
+      .tk-controls .tk-require{display:grid;gap:9px}
+    </style>
+    <div class="tk-line"><label for="tk-test">${demo ? "Preview Tinkering Access" : "When can students open Tinkerings?"}</label>
+    <select name="startRule" id="tk-test">${options.map(([v, label]) => `<option value="${v}"${mode === v ? " selected" : ""}>${label}</option>`).join("")}</select>
+    ${demo ? "" : '<button type="submit">Save rule</button>'}
+    <button type="submit" value="open">Unlock Now</button></div>
+    <div class="tk-require"${active ? "" : " hidden"}>
+      <div class="tk-line" role="group" aria-label="Requirements">${[["task", "Finish a Thinkering"], ["evidence", "Save evidence today"], ["looksee", "Complete Looksee"]].map(([key2, label]) => `<label><input type="checkbox" name="need" value="${key2}"${chosen.includes(key2) ? " checked" : ""}>${label}</label>`).join("")}</div>
+      <div class="tk-line" role="group" aria-label="How many requirements?"><strong>Students must meet</strong>
+        <label><input type="radio" name="match" value="all"${!info.any ? " checked" : ""}>All selected</label>
+        <label><input type="radio" name="match" value="any"${info.any ? " checked" : ""}>Any one</label>
+      </div>
+      ${demo ? `<div class="tk-line"><strong>Try it</strong><button type="button" data-sim="evidence">Simulate saving evidence</button><button type="button" data-sim="looksee">Simulate Looksee</button><button type="button" data-sim="reset">Reset progress</button></div>` : `<small>Students mark their own Thinkering finished. Looksee counts when they submit a response today. It\u2019s skipped when turned off or no prompt is due or available.${access.reflection ? "" : " Looksee is currently off."}</small>`}
+    </div>
+    ${demo ? "" : "<small>Unlock Now opens the optional activities for today. Save rule restores the selected settings immediately.</small>"}
+    <strong data-rule-status role="status">${!access.extras ? "Enable Tinkerings in Student access to show them." : info.open ? "Unlocked for today." : ""}</strong>
   </form>`;
+}
+function selectedTinkerRule(form) {
+  const data = new FormData(form);
+  const mode = data.get("startRule");
+  if (mode !== "requirements") return mode === "mixed" ? null : mode;
+  const keys = data.getAll("need");
+  if (keys.length === 0) return null;
+  if (keys.length === 1) return { task: "after-thinkering", evidence: "after-evidence", looksee: "after-looksee" }[keys[0]];
+  return data.get("match") + "-" + keys.join("-");
 }
 function lessonCardsInPlanOrder(classId, cards) {
   const positions = new Map((missionSettings(classId).lessonOrder ?? []).map((id, index) => [id, index]));
@@ -8043,7 +8076,7 @@ function watchQuickAssignments(state) {
       const keys = ["tools", "sidePaths", "machinesStart", "sidePathsStart", "classroomTools"];
       const next = { ...snapshot.settings };
       for (const key2 of keys) next[key2] = response.settings[key2];
-      const fingerprint = (x) => JSON.stringify([x.tools, x.sidePaths, x.machinesStart, x.sidePathsStart, x.classroomTools?.defaults?.extras, x.classroomTools?.today?.tools?.extras, x.classroomTools?.today?.date]);
+      const fingerprint = (x) => JSON.stringify([x.tools, x.sidePaths, x.machinesStart, x.sidePathsStart, x.classroomTools?.defaults?.extras, x.classroomTools?.today?.tools?.extras, x.classroomTools?.today?.date, x.classroomTools?.defaults?.reflection, x.classroomTools?.today?.tools?.reflection]);
       if (fingerprint(next) === fingerprint(snapshot.settings)) return;
       missionWorkspaceByClass.set(state.classId, { ...snapshot, settings: next });
       const temp = document.createElement("template");
@@ -8166,19 +8199,33 @@ function workshopCard(card, tool = null, choice = false) {
 function quickStudentMarkup(cards) {
   return cards.map((card) => workshopCard(card)).join("");
 }
-function tinkeringLock(rule, finished, evidence) {
-  switch (rule) {
-    case "anytime":
-      return "";
-    case "after-thinkering":
-      return finished ? "" : "Finish a Thinkering to open these extras.";
-    case "after-starred":
-      return finished ? "" : "Finish your starred Thinkerings to open these extras.";
-    case "after-evidence":
-      return evidence ? "" : "Save your work in the Evidence Vault today to open these extras.";
-    default:
-      return "Your teacher will open these extras when it\u2019s time.";
-  }
+function tinkeringLock(rule, finished, evidence, looksee = false) {
+  const info = decodeTinker(rule);
+  if (info.open || info.mode === "anytime") return "";
+  if (info.mode === "after-starred") return finished ? "" : "Finish your starred Thinkerings to open these extras.";
+  if (!info.keys.length) return "Your teacher will open these extras when it\u2019s time.";
+  const keys = info.keys.filter((key2) => key2 !== "looksee" || looksee !== null);
+  const done = { task: finished, evidence, looksee };
+  if (!keys.length || (info.any ? keys.some((key2) => done[key2]) : keys.every((key2) => done[key2]))) return "";
+  const actions = { task: "finish a Thinkering", evidence: "save evidence today", looksee: "complete Looksee" };
+  const missing = keys.filter((k) => !done[k]).map((k) => actions[k]);
+  const prefix = info.any && missing.length > 1 ? "Choose one \u2014 " : "Still needed \u2014 ";
+  return prefix + missing.join(info.any ? " or " : " and ") + ".";
+}
+function decodeTinker(rule) {
+  const [, date, prior] = /^open:(\d{4}-\d{2}-\d{2}):(.+)$/.exec(rule) || [];
+  const mode = prior || rule;
+  const one = { "after-thinkering": "task", "after-evidence": "evidence", "after-looksee": "looksee" };
+  const keys = Object.hasOwn(one, mode) ? [one[mode]] : /^(any|all)(-(task|evidence|looksee))+$/.test(mode) ? mode.split("-").slice(1) : [];
+  return { open: !!date && date === classroomToolsDate(), mode, keys, any: mode.startsWith("any-") };
+}
+function tinkerLooksee(state) {
+  const { classId, studentId } = state;
+  if (!activeClassroomTools(classId).reflection) return null;
+  const now = Date.now(), today = new Date(now).setHours(0, 0, 0, 0);
+  if (weeklyReflections.responses(classId, studentId).some((r) => Date.parse(r.submittedAt) >= today && Date.parse(r.submittedAt) <= now)) return true;
+  if (!weeklyReflections.status(classId, studentId).remaining) return null;
+  return weeklyReflections.captainLogAvailableToday(classId) && weeklyReflections.captainLogChoices(classId, studentId).length ? false : null;
 }
 function tinkeringGroup(label, content, rule = "anytime") {
   if (!content) return "";
@@ -8195,7 +8242,7 @@ function savedEvidenceToday(state) {
 function mountTinkerings(panel2, state = null) {
   if (!panel2) return;
   const key2 = () => JSON.stringify(["thinkery-finished", state?.classId, state?.studentId]);
-  let done = "", evidence = false;
+  let done = "", evidence = false, practiceLooksee = false;
   if (state) {
     try {
       done = sessionStorage.getItem(key2()) || "";
@@ -8212,13 +8259,15 @@ function mountTinkerings(panel2, state = null) {
       const rule = group.dataset.tkRule;
       group.hidden = !group.querySelector("[data-choice-url]:not([hidden]),[data-student-side-paths]");
       if (group.hidden) continue;
-      const reason = tinkeringLock(rule, finished, evidence);
+      const info = decodeTinker(rule);
+      const log = state && info.keys.includes("looksee") ? tinkerLooksee(state) : practiceLooksee;
+      const reason = tinkeringLock(rule, finished, evidence, log);
       const notice = group.querySelector(".tk-lock");
       notice.hidden = !reason;
       notice.textContent = reason ? "\u{1F512} " + group.querySelector("[data-tk-label]").textContent + " \xB7 " + reason : "";
       group.querySelector("[data-tk-content]").hidden = !!reason;
-      needsDone ||= rule === "after-thinkering" || rule === "after-starred";
-      starred ||= rule === "after-starred";
+      needsDone ||= !info.open && (info.keys.includes("task") || info.mode === "after-starred");
+      starred ||= info.mode === "after-starred";
     }
     button.hidden = !needsDone || !finished && !panel2.querySelector(".iw-assigned :is(.iw-card,[data-student-google-assignments]:not([hidden]),[data-student-whiteboard-launch]:not([hidden]),.platform-assigned-research)");
     button.setAttribute("aria-pressed", String(finished));
@@ -8233,6 +8282,16 @@ function mountTinkerings(panel2, state = null) {
     update();
   });
   panel2.refreshTinkerings = update;
+  panel2.checkLooksee = (value) => {
+    practiceLooksee = value;
+    update();
+  };
+  if (!state) panel2.resetPractice = () => {
+    done = "";
+    evidence = false;
+    practiceLooksee = false;
+    update();
+  };
   panel2.checkEvidence = (saved) => {
     evidence = state ? savedEvidenceToday(state) : saved;
     update();
@@ -8278,29 +8337,37 @@ function renderWorkshopExample() {
     quickInput("https://zap.thinkamigbob.com/", "Zap the Back", "Remove the background from a picture of your invention.")
   ];
   root.innerHTML = `<main class="iw-sample" id="platform-main"><nav class="iw-sample-nav"><strong>Student preview \xB7 Sample class</strong><a href="./?vault=sample">View Evidence Vault \u2192</a><a href="./#/preview/teacher">Try Quick Add as a teacher \u2192</a></nav>
-  <div data-tk-demo><label for="tk-test">Preview Tinkering Access</label><select id="tk-test">${Object.entries(WORKSHOP_START_OPTIONS).filter(([key2]) => key2 !== "after-starred").map(([key2, label]) => `<option value="${key2}">${label}</option>`).join("")}</select>
-  <button type="button" hidden>Open now</button><span role="status"></span></div>
+  ${tinkeringControls("all-task-evidence", true)}
   ${workshopPanel({ assignmentContent: '<div class="iw-grid" data-quick-student>' + quickStudentMarkup(cards) + "</div>", choices: workshopApps(["builder", "dance", "studio"]) })}</main>`;
-  const panel2 = root.querySelector(".iw"), select = root.querySelector("#tk-test"), demo = root.querySelector("[data-tk-demo]"), button = demo.querySelector("button");
+  const panel2 = root.querySelector(".iw"), demo = root.querySelector("[data-tk-demo]"), status2 = demo.querySelector("[data-rule-status]");
   mountTinkerings(panel2);
-  const apply = () => {
-    for (const group of panel2.querySelectorAll("[data-tk-rule]")) group.dataset.tkRule = select.value;
-    panel2.checkEvidence(false);
-    button.hidden = !["after-evidence", "teacher-signal"].includes(select.value);
-    button.textContent = select.value === "after-evidence" ? "Simulate saving evidence" : "Open now";
-    demo.querySelector("span").textContent = "";
+  function apply(open = false) {
+    const rule = open ? "anytime" : selectedTinkerRule(demo);
+    demo.querySelector(".tk-require").hidden = demo.elements.startRule.value !== "requirements";
+    for (const group of panel2.querySelectorAll("[data-tk-rule]")) group.dataset.tkRule = rule || "teacher-signal";
+    for (const b of demo.querySelectorAll("[data-sim]:not([data-sim=reset])")) b.hidden = !decodeTinker(rule || "teacher-signal").keys.includes(b.dataset.sim);
+    panel2.refreshTinkerings();
+    status2.textContent = open ? "Unlocked for this preview. Change a setting to try another rule." : !rule ? "Select at least one requirement." : "";
+  }
+  demo.onchange = () => apply();
+  demo.onsubmit = (e) => {
+    e.preventDefault();
+    apply(true);
   };
-  select.onchange = apply;
-  button.onclick = () => {
-    if (select.value === "after-evidence") {
-      panel2.checkEvidence(true);
-      button.hidden = true;
-    } else {
-      select.value = "anytime";
+  demo.onclick = (e) => {
+    const b = e.target.closest("[data-sim]");
+    if (!b) return;
+    if (b.dataset.sim === "reset") {
+      panel2.resetPractice();
+      for (const item of demo.querySelectorAll("[data-sim]")) item.disabled = false;
       apply();
+      return;
     }
-    demo.querySelector("span").textContent = "Tinkerings are open.";
+    if (b.dataset.sim === "evidence") panel2.checkEvidence(true);
+    else panel2.checkLooksee(true);
+    b.disabled = true;
   };
+  apply();
 }
 function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, className) {
   const readiness = classReadiness(classId);
@@ -10455,6 +10522,7 @@ function showTodaysStudentPreview() {
         const status2 = page.createElement("p");
         status2.setAttribute("role", "status");
         status2.textContent = "Looksee saved in this demo.";
+        panel2?.checkLooksee?.(true);
         const written = page.createElement("p");
         written.textContent = response.value.trim();
         event.target.replaceWith(status2, written);
@@ -12247,30 +12315,36 @@ async function handleSubmit(event) {
   }
   if (form.dataset.form === "tinkering-access") {
     const classId = currentTeacherClass(session.read().teacherId)?.id;
-    const rule = event.submitter?.value === "open" ? "anytime" : data.get("startRule");
-    if (!classId || !Object.hasOwn(WORKSHOP_START_OPTIONS, rule) || form.dataset.saving) return;
+    if (!classId || form.dataset.saving) return;
+    const open = event.submitter?.value === "open", selected = selectedTinkerRule(form);
     const status2 = form.querySelector("[data-rule-status]");
+    if (!open && !selected) {
+      status2.textContent = "Select at least one requirement or choose another access option.";
+      return;
+    }
+    const settings = missionSettings(classId);
+    const override = (old) => "open:" + classroomToolsDate() + ":" + decodeTinker(old ?? "anytime").mode;
+    const patch = open ? { machinesStart: override(settings.machinesStart), sidePathsStart: override(settings.sidePathsStart) } : { machinesStart: selected, sidePathsStart: selected };
     form.dataset.saving = "1";
-    const select = form.querySelector("select");
-    select.disabled = true;
+    const controls = [...form.elements];
+    controls.forEach((el) => el.disabled = true);
     status2.textContent = "Saving\u2026";
     try {
-      const ok = await saveMissionSettings(classId, { machinesStart: rule, sidePathsStart: rule });
+      const ok = await saveMissionSettings(classId, patch);
       if (!ok) throw Error();
       const current2 = session.read();
       if (productionIdentityConfig.enabled && current2.teacherId !== "teacher-preview-1") {
         const result = await classroomLesson.workspace({ classId, since: Date.now() });
-        if (!result.ok || !result.settings || ["machinesStart", "sidePathsStart"].some((key2) => (result.settings[key2] ?? "anytime") !== rule)) {
+        if (!result.ok || !result.settings || ["machinesStart", "sidePathsStart"].some((key2) => (result.settings[key2] ?? "anytime") !== patch[key2])) {
           status2.textContent = "Couldn\u2019t confirm this rule for your class. Check Student View before using it.";
           return;
         }
       }
-      select.value = rule;
-      status2.textContent = activeClassroomTools(classId).extras ? rule === "anytime" ? "Tinkerings are open." : "Rule saved for this class." : "Rule saved. Enable Tinkerings in Student access to show them.";
+      status2.textContent = activeClassroomTools(classId).extras ? open ? "Unlocked for today. The saved rule returns tomorrow." : selected === "anytime" ? "Tinkerings are open." : "Rule saved for this class." : "Rule saved. Enable Tinkerings in Student access to show them.";
     } catch {
       status2.textContent = "Couldn\u2019t save this rule. Try again.";
     } finally {
-      select.disabled = false;
+      controls.forEach((el) => el.disabled = false);
       delete form.dataset.saving;
     }
     return;
@@ -12635,6 +12709,7 @@ async function handleSubmit(event) {
       return;
     }
     if (submitButton) submitButton.disabled = true;
+    root.querySelector(".iw")?.refreshTinkerings?.();
     const response = weeklyReflections.responses(state.classId, state.studentId).at(-1);
     const plan = weeklyReflections.captainLogWeekPlan(state.classId);
     const prompt = Object.values(plan.days).find((day) => day.promptId === response.promptId)?.prompt;
@@ -13212,6 +13287,12 @@ function clearGeneratedClassBobNames(event) {
 }
 root.addEventListener("input", clearGeneratedClassBobNames);
 root.addEventListener("change", clearGeneratedClassBobNames);
+root.addEventListener("change", (event) => {
+  const form = event.target.closest('form[data-form="tinkering-access"]');
+  if (!form) return;
+  form.querySelector(".tk-require").hidden = form.elements.startRule.value !== "requirements";
+  form.querySelector("[data-rule-status]").textContent = selectedTinkerRule(form) ? "Choose Save rule to apply changes." : "Choose at least one requirement.";
+});
 async function submitProductionClassroom(form, data) {
   const name = String(data.get("name") || "").trim();
   const formatted = formatPastedRoster(data.get("rosterPaste"), data.get("rosterOrder"));
