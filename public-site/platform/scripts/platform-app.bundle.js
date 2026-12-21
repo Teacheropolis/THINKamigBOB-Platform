@@ -6132,7 +6132,6 @@ var memoSelectionRange = null;
 var memoTypingFormat = null;
 var pendingScrollTarget = "";
 var pendingOpenClassResourceEditor = false;
-var reflectionRecognition = null;
 var voiceMeterAudioContext = null;
 var voiceMeterStream = null;
 var voiceMeterAnimationFrame = null;
@@ -8360,7 +8359,7 @@ function studentClassLimerickMarkup(classId) {
   const labels = productionStudentClassLabels.length ? productionStudentClassLabels : fixtureLabels;
   const result = generateClassNameBobLimerick(labels);
   if (!result.ok) return "";
-  return `<details class="platform-student-class-limerick"><summary>\u{1F3A9} Our Class Limerick</summary><div><p>${escapeHtml2(result.limerick).replaceAll("\n", "<br>")}</p><button class="platform-student-listen-button" type="button" data-action="read-student-section" aria-pressed="false">Listen</button></div></details>`;
+  return `<details class="platform-student-class-limerick"><summary>\u{1F3A9} Our Class Limerick</summary><div><p>${escapeHtml2(result.limerick).replaceAll("\n", "<br>")}</p></div></details>`;
 }
 var STUDENT_WORKSHOP_TOOLS = [
   { name: "THINKamigBOB STEM Builder", theme: "builder", url: "https://builder.thinkamigbob.com/", description: "Build and test your STEM ideas with Bob." },
@@ -8532,7 +8531,7 @@ function studentReflectionMarkup(reflectionStatus, teacherActivities, reflection
   const weekMap = captainsLogStudentWeekMarkup(classId, studentId);
   const promptChoice = choices.length > 1 ? `<label class="platform-student-prompt-choice">Choose a prompt<select name="promptId" required><option value="">Choose one</option>${choices.map((item) => `<option value="${escapeHtml2(item.promptId)}">${escapeHtml2(item.prompt)}</option>`).join("")}</select></label>` : `<input type="hidden" name="promptId" value="${escapeHtml2(choices[0]?.promptId ?? plan.promptId)}"><p class="platform-captains-log-prompt"><strong>${escapeHtml2(choices[0]?.prompt ?? plan.prompt)}</strong></p>`;
   const availableToday = weeklyReflections.captainLogAvailableToday(classId) && choices.length;
-  return `<section class="platform-student-reflection platform-student-reflection-inline platform-student-zone platform-student-zone-review op-panel op-log platform-student-trail-stop platform-student-trail-stop-right" data-reflection-state="${reflectionStatus.state}" aria-labelledby="reflection-check-title">${optionalHeading(stepNumber, true)}<p class="platform-student-status" data-weekly-reflection-status>${reflectionStatus.remaining === 0 ? `Done! ${reflectionStatus.completed} finished this week.` : `Exit ticket \xB7 ${reflectionStatus.remaining} left this week \xB7 Due ${escapeHtml2(dueLabel)}.`}</p>${weekMap}${reflectionStatus.remaining === 0 ? "" : availableToday ? `<details class="platform-student-reflection-form"><summary>Open Looksee</summary><form data-form="weekly-reflection" data-coaching-started-at="${Date.now()}" novalidate>${promptChoice}<label for="weekly-reflection-activity">Activity Worked On Today</label><select id="weekly-reflection-activity" name="activityChoice" required><option value="">Choose an activity</option>${teacherActivities.map((activity) => `<option value="${escapeHtml2(activity)}">${escapeHtml2(activity)}</option>`).join("")}<option value="__other__">Other activity \u2014 type my own</option></select><label data-reflection-other-activity hidden>Type the activity name<input name="activityOther" maxlength="120"></label><label for="weekly-reflection-progress">Mission Progress</label><select id="weekly-reflection-progress" name="progress" required>${reflectionOptions(REFLECTION_PROGRESS_OPTIONS)}</select><label for="weekly-reflection-response">Your answer</label><textarea id="weekly-reflection-response" name="explanation" minlength="10" maxlength="500" required></textarea><button class="platform-reflection-speech-button" type="button" data-action="reflection-dictate" aria-pressed="false">Speak Answer</button><button class="platform-reflection-speech-stop" type="button" data-action="reflection-dictate-stop" hidden>Stop Speaking</button><p class="platform-reflection-speech-status" data-reflection-speech-status role="status">Type or speak.</p><label>Did you improve your idea?<select name="improved" required>${reflectionOptions(REFLECTION_IMPROVEMENT_OPTIONS)}</select></label><label>Badge<select name="badge" required>${reflectionOptions(REFLECTION_BADGE_OPTIONS)}</select></label><label>Need help next class?<select name="help" required>${reflectionOptions(REFLECTION_HELP_OPTIONS)}</select></label><label>Could you help someone?<select name="helpOther" required>${reflectionOptions(REFLECTION_HELP_OTHER_OPTIONS)}</select></label><label>How did it go?<select name="rating" required>${reflectionOptions(REFLECTION_ACTIVITY_RATING_OPTIONS)}</select></label><section class="platform-bob-coaching" data-bob-coaching hidden aria-labelledby="bob-coaching-title"><h3 id="bob-coaching-title">Bob\u2019s Next Questions</h3><p>Show a little more of your thinking.</p><div data-bob-coaching-questions></div></section><button type="submit" data-weekly-reflection-submit>Continue with Bob</button><p class="platform-error" data-weekly-reflection-error role="alert" hidden></p></form></details>` : `<p class="platform-student-status">No Looksee prompt is due today. Check the plan above for your next prompt.</p>`}</section>`;
+  return `<section class="platform-student-reflection platform-student-reflection-inline platform-student-zone platform-student-zone-review op-panel op-log platform-student-trail-stop platform-student-trail-stop-right" data-reflection-state="${reflectionStatus.state}" aria-labelledby="reflection-check-title">${optionalHeading(stepNumber, true)}<p class="platform-student-status" data-weekly-reflection-status>${reflectionStatus.remaining === 0 ? `Done! ${reflectionStatus.completed} finished this week.` : `Exit ticket \xB7 ${reflectionStatus.remaining} left this week \xB7 Due ${escapeHtml2(dueLabel)}.`}</p>${weekMap}${reflectionStatus.remaining === 0 ? "" : availableToday ? `<details class="platform-student-reflection-form"><summary>Open Looksee</summary><form data-form="weekly-reflection" data-coaching-started-at="${Date.now()}" novalidate>${promptChoice}<label for="weekly-reflection-activity">Activity Worked On Today</label><select id="weekly-reflection-activity" name="activityChoice" required><option value="">Choose an activity</option>${teacherActivities.map((activity) => `<option value="${escapeHtml2(activity)}">${escapeHtml2(activity)}</option>`).join("")}<option value="__other__">Other activity \u2014 type my own</option></select><label data-reflection-other-activity hidden>Type the activity name<input name="activityOther" maxlength="120"></label><label for="weekly-reflection-progress">Mission Progress</label><select id="weekly-reflection-progress" name="progress" required>${reflectionOptions(REFLECTION_PROGRESS_OPTIONS)}</select><label for="weekly-reflection-response">Your answer</label><textarea id="weekly-reflection-response" name="explanation" minlength="10" maxlength="500" required></textarea><label>Did you improve your idea?<select name="improved" required>${reflectionOptions(REFLECTION_IMPROVEMENT_OPTIONS)}</select></label><label>Badge<select name="badge" required>${reflectionOptions(REFLECTION_BADGE_OPTIONS)}</select></label><label>Need help next class?<select name="help" required>${reflectionOptions(REFLECTION_HELP_OPTIONS)}</select></label><label>Could you help someone?<select name="helpOther" required>${reflectionOptions(REFLECTION_HELP_OTHER_OPTIONS)}</select></label><label>How did it go?<select name="rating" required>${reflectionOptions(REFLECTION_ACTIVITY_RATING_OPTIONS)}</select></label><section class="platform-bob-coaching" data-bob-coaching hidden aria-labelledby="bob-coaching-title"><h3 id="bob-coaching-title">Bob\u2019s Next Questions</h3><p>Show a little more of your thinking.</p><div data-bob-coaching-questions></div></section><button type="submit" data-weekly-reflection-submit>Continue with Bob</button><p class="platform-error" data-weekly-reflection-error role="alert" hidden></p></form></details>` : `<p class="platform-student-status">No Looksee prompt is due today. Check the plan above for your next prompt.</p>`}</section>`;
 }
 function captainsLogPlannerMarkup(classId) {
   const editorWeek = captainLogEditorWeek(classId), activeWeek = currentRotationWeek(classId);
@@ -8742,7 +8741,7 @@ function renderOptionalExample() {
       <form class="op-card"><h3>Bridge Challenge</h3>
       <label for="sample-answer">What did you change after your first test? How did it help your bridge?</label>
       <p><textarea id="sample-answer" required placeholder="At first, my bridge\u2026"></textarea></p>
-      <button>Finish practice reflection</button><p role="status">Practice only. Your answer clears when you leave.</p></form>` : `<div class="op-card"><h3>Today\u2019s Goals</h3>${missionGoalsMarkup(["Build a paper bridge that spans the gap between two books.", "Test how many coins it holds. Change one thing and test again.", "Save a photo of your strongest design in the Evidence Vault."])}</div>
+      <button type="submit">Finish practice reflection</button><p role="status">Practice only. Your answer clears when you leave.</p></form>` : `<div class="op-card"><h3>Today\u2019s Goals</h3>${missionGoalsMarkup(["Build a paper bridge that spans the gap between two books.", "Test how many coins it holds. Change one thing and test again.", "Save a photo of your strongest design in the Evidence Vault."])}</div>
       ${weeklyEvidenceMarkup({}, true)}
       <div class="op-card"><h3>Looksee</h3><p>One prompt left this week.</p><a href="?looksee=sample">Start Looksee \u2192</a></div>`}
     </section>`;
@@ -8752,7 +8751,7 @@ function renderOptionalExample() {
     e.preventDefault();
     main.querySelector(".op-card strong").parentElement.textContent = "2 of 2 prompts complete";
     e.currentTarget.querySelector("[role=status]").textContent = "Practice complete. Your answer stays on this page only.";
-    e.currentTarget.querySelector("button").disabled = true;
+    e.currentTarget.querySelector('button[type="submit"]').disabled = true;
     main.querySelector("textarea").readOnly = true;
   });
 }
@@ -10126,6 +10125,7 @@ function showTodaysStudentPreview() {
   const abort = new AbortController();
   const options = { signal: abort.signal };
   let unmount;
+  let previewSpeech;
   let unmountCastle;
   let practiceActivityPlayer;
   let minutes = readMinutes(teacherId, classroom.id);
@@ -10135,6 +10135,8 @@ function showTodaysStudentPreview() {
   function discardWork() {
     practiceActivityPlayer?.dispose();
     practiceActivityPlayer = null;
+    previewSpeech?.dispose();
+    previewSpeech = null;
     unmountCastle?.();
     unmountCastle = null;
     unmount?.();
@@ -10194,6 +10196,8 @@ function showTodaysStudentPreview() {
       },
       isActive: timer.check
     });
+    previewSpeech?.dispose();
+    previewSpeech = mountStudentSpeech(page);
     mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices });
     practiceActivityPlayer?.dispose();
     practiceActivityPlayer = installActivityPlayer({
@@ -18268,74 +18272,6 @@ async function startVoiceMeter() {
     stopVoiceMeter("Microphone permission is blocked. Allow microphone access, then try again.");
   }
 }
-async function startReflectionDictation(button) {
-  const form = button.closest('[data-form="weekly-reflection"]');
-  const field = form?.elements.explanation;
-  const status2 = form?.querySelector("[data-reflection-speech-status]");
-  const stopButton = form?.querySelector('[data-action="reflection-dictate-stop"]');
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!form || !field || !status2) return;
-  if (!Recognition) {
-    status2.textContent = "Speak Answer is not supported in this browser. Open the platform in Chrome or type your answer.";
-    return;
-  }
-  if (reflectionRecognition) {
-    reflectionRecognition.stop();
-    return;
-  }
-  button.disabled = true;
-  button.setAttribute("aria-pressed", "true");
-  status2.textContent = "Requesting microphone permission\u2026";
-  try {
-    if (navigator.mediaDevices?.getUserMedia) {
-      const permissionStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      permissionStream.getTracks().forEach((track) => track.stop());
-    }
-  } catch {
-    button.disabled = false;
-    button.setAttribute("aria-pressed", "false");
-    status2.textContent = "Microphone permission is blocked. Allow microphone access in the browser, then try again.";
-    return;
-  }
-  const recognition = new Recognition();
-  reflectionRecognition = recognition;
-  const answerBeforeListening = field.value.trim();
-  recognition.lang = document.documentElement.lang || "en-US";
-  recognition.interimResults = false;
-  recognition.maxAlternatives = 1;
-  button.hidden = true;
-  if (stopButton) stopButton.hidden = false;
-  status2.textContent = "Start speaking now \u2014 listening.";
-  recognition.onresult = (event) => {
-    const spoken = Array.from(event.results ?? []).filter((result) => result.isFinal !== false).map((result) => String(result?.[0]?.transcript ?? "").trim()).filter(Boolean).join(" ");
-    if (!spoken) return;
-    field.value = `${answerBeforeListening}${answerBeforeListening ? " " : ""}${spoken}`.slice(0, 500);
-    field.focus();
-    status2.textContent = "Your spoken answer was added. Check it before submitting.";
-  };
-  recognition.onerror = (event) => {
-    const permissionError = event.error === "not-allowed" || event.error === "service-not-allowed";
-    status2.textContent = permissionError ? "Microphone permission is blocked. Allow microphone access in the browser, then try again." : "I couldn't hear that. Try again or type your answer.";
-  };
-  recognition.onend = () => {
-    reflectionRecognition = null;
-    button.disabled = false;
-    button.hidden = false;
-    if (stopButton) stopButton.hidden = true;
-    button.setAttribute("aria-pressed", "false");
-    if (status2.textContent === "Start speaking now \u2014 listening.") status2.textContent = "Listening stopped. No words were added; try again or type your answer.";
-  };
-  try {
-    recognition.start();
-  } catch {
-    reflectionRecognition = null;
-    button.disabled = false;
-    button.hidden = false;
-    if (stopButton) stopButton.hidden = true;
-    button.setAttribute("aria-pressed", "false");
-    status2.textContent = "Speak Answer could not start. Try Chrome or type your answer.";
-  }
-}
 function closeQuickMessageBoard() {
   const panel2 = document.querySelector("[data-message-board-quick-panel]");
   const home2 = document.querySelector("[data-message-board-home]");
@@ -18479,68 +18415,6 @@ async function handleClick(event) {
     }
     action.closest(".platform-student-calendar-days")?.querySelectorAll(".is-selected").forEach((day) => day.classList.remove("is-selected"));
     action.classList.add("is-selected");
-    return;
-  }
-  if (action.dataset.action === "read-student-section") {
-    const section = action.closest("section, article, details");
-    if (!section || !("speechSynthesis" in window)) {
-      action.textContent = "Listening unavailable";
-      return;
-    }
-    if (window.speechSynthesis.speaking && action.getAttribute("aria-pressed") === "true") {
-      window.speechSynthesis.cancel();
-      action.setAttribute("aria-pressed", "false");
-      action.textContent = "Listen";
-      return;
-    }
-    window.speechSynthesis.cancel();
-    document.querySelectorAll('[data-action="read-student-section"][aria-pressed="true"]').forEach((button) => {
-      button.setAttribute("aria-pressed", "false");
-      button.textContent = "Listen";
-    });
-    const copy = section.cloneNode(true);
-    copy.querySelectorAll("section, article, nav, form, details, button, [aria-hidden='true'], [hidden]").forEach((element) => element.remove());
-    const text = copy.textContent.replace(/\s+/g, " ").trim();
-    if (!text) return;
-    const message = new SpeechSynthesisUtterance(text);
-    message.rate = 0.86;
-    message.onend = () => {
-      action.setAttribute("aria-pressed", "false");
-      action.textContent = "Listen";
-    };
-    action.setAttribute("aria-pressed", "true");
-    action.textContent = "\u25A0 Stop";
-    window.speechSynthesis.speak(message);
-    return;
-  }
-  if (action.dataset.action === "read-student-launches") {
-    const status2 = action.closest(".platform-school-start-launcher")?.querySelector("[data-student-launch-listen-status]");
-    if (!("speechSynthesis" in window)) {
-      if (status2) status2.textContent = "Listening is not available on this device.";
-      return;
-    }
-    if (window.speechSynthesis.speaking) {
-      window.speechSynthesis.cancel();
-      action.setAttribute("aria-pressed", "false");
-      action.textContent = "Listen";
-      if (status2) status2.textContent = "Reading stopped.";
-      return;
-    }
-    const sidePaths = [...action.closest(".platform-school-start-launcher").querySelectorAll("[data-student-side-paths strong]")].map((title2) => title2.textContent).join(". ");
-    const sidePathWords = sidePaths ? `Side Paths. ${sidePaths}.` : "No Side Paths assigned yet.";
-    const visibleTools = new Set([...action.closest(".platform-school-start-launcher").querySelectorAll(".platform-workshop-program-title")].map((img) => img.alt));
-    const tools = STUDENT_WORKSHOP_TOOLS.filter(({ name }) => visibleTools.has(name)).map(({ name, description }) => `${name}. ${description}`).join(" ");
-    const message = new SpeechSynthesisUtterance(`${tools} ${sidePathWords}`);
-    message.rate = 0.86;
-    message.onend = () => {
-      action.setAttribute("aria-pressed", "false");
-      action.textContent = "Listen";
-      if (status2) status2.textContent = "Choose the tool you need.";
-    };
-    action.setAttribute("aria-pressed", "true");
-    action.textContent = "\u25A0 Stop";
-    if (status2) status2.textContent = "Reading the choices aloud.";
-    window.speechSynthesis.speak(message);
     return;
   }
   if (action.dataset.action === "open-do-now-editor" || action.dataset.action === "edit-do-now") {
@@ -20335,16 +20209,6 @@ ${title2}`)) return;
     voiceMeterDisplayTrigger = null;
     return;
   }
-  if (action.dataset.action === "reflection-dictate") {
-    void startReflectionDictation(action);
-    return;
-  }
-  if (action.dataset.action === "reflection-dictate-stop") {
-    reflectionRecognition?.stop();
-    const status2 = action.closest("form")?.querySelector("[data-reflection-speech-status]");
-    if (status2) status2.textContent = "Stopping\u2026";
-    return;
-  }
   if (action.dataset.action === "open-manage-classes-section") {
     event.preventDefault();
     const target = document.getElementById(action.dataset.scrollTarget);
@@ -21421,6 +21285,8 @@ function render() {
     studentWhiteboard = null;
   }
   document.querySelector(".class-copy-offer")?.remove();
+  studentSpeech?.dispose();
+  studentSpeech = null;
   root.innerHTML = viewForRoute(allowedRoute, state);
   syncWorkshopChoices(root.querySelector(".iw"));
   mountHub(root, allowedRoute === ROUTES.STUDENT_DASHBOARD ? state : null, productionIdentity, () => {
@@ -21455,7 +21321,7 @@ function render() {
   if (allowedRoute === ROUTES.TEACHER_LOGIN) mountProductionGoogleSignIn();
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) pb002jClasswide.mount(root, "teacher");
   if (allowedRoute === ROUTES.STUDENT_DASHBOARD) pb002jClasswide.mount(root, "student");
-  if (allowedRoute === ROUTES.STUDENT_DASHBOARD) installStudentReadAloudControls();
+  if ([ROUTES.STUDENT_DASHBOARD, ROUTES.STUDENT_ENTRY, ROUTES.STUDENT_ROSTER, ROUTES.STUDENT_IDENTIFIER].includes(allowedRoute)) studentSpeech = mountStudentSpeech(document);
   manageLessonTimerPresentation(allowedRoute);
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
     syncStudentDisplayPresentation();
@@ -21493,22 +21359,342 @@ function render() {
     }
   });
 }
+function preferredStudentVoice(voices, saved) {
+  const english = voices.filter((v) => /^en\b/i.test(v.lang));
+  const fourth = (v) => /\bvoice[\s_-]*0?4\b/i.test(v.name) || /(?:chrome|google).*english[\s_-]+0?4$/i.test(v.name);
+  return voices.find((v) => saved && v.voiceURI === saved) || english.find((v) => fourth(v) && /chrome|google/i.test(v.name)) || english.find(fourth) || voices.find((v) => fourth(v) && !v.lang) || english.find((v) => v.default) || english.find((v) => /^en-US$/i.test(v.lang)) || english[0] || voices.find((v) => v.default);
+}
+function studentTranscript(value, from, to, words2, max) {
+  const left = value.slice(0, from), right = value.slice(to);
+  const addition = (left && !/\s$/.test(left) && !/^\p{P}/u.test(words2) ? " " : "") + words2 + (right && !/^[\s\p{P}]/u.test(right) ? " " : "");
+  if (max >= 0 && left.length + right.length + addition.length > max) return null;
+  return { value: left + addition + right, caret: left.length + addition.length };
+}
+var studentSpeech;
 function installStudentReadAloudControls() {
-  root.querySelectorAll(".platform-student-home section, .platform-student-home article").forEach((section) => {
-    if (section.matches(".platform-school-start-launcher,.iw-card,.iw") || section.querySelector(":scope > .platform-student-section-listen")) return;
-    const heading = section.querySelector(":scope > h2, :scope > h3, :scope > h4, :scope > div > h2, :scope > div > h3, :scope > div > h4");
-    if (!heading) return;
-    const readable = [...section.childNodes].some((node) => node.nodeType === Node.TEXT_NODE ? node.textContent.trim() : node.matches?.("p, div:not(:has(section, article)), ul, ol"));
-    if (!readable) return;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "platform-student-section-listen";
-    button.dataset.action = "read-student-section";
-    button.setAttribute("aria-pressed", "false");
-    button.setAttribute("aria-label", `Listen to ${heading.textContent.trim()}`);
-    button.textContent = "Listen";
-    heading.insertAdjacentElement("afterend", button);
+  studentSpeech?.scan();
+}
+function mountStudentSpeech(doc) {
+  const win = doc.defaultView, synthesis = window.speechSynthesis;
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const controller = new AbortController(), opts = { signal: controller.signal };
+  const style = doc.createElement("style");
+  style.textContent = `
+    .bob-voice{display:flex;gap:7px;align-items:center;flex-wrap:wrap;max-width:100%;margin:5px 0;grid-column:1/-1}
+    .bob-voice[hidden],.bob-voice [hidden],html.in-castle .bob-reader{display:none!important}
+    body .bob-voice button.bob-speech{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;min-height:38px;width:auto!important;min-width:0;margin:0!important;padding:7px 12px!important;border-radius:12px!important;box-shadow:none!important;border:1px solid #155c71!important;background:#fff!important;color:#103e55!important;font:700 .94rem/1.25 Lexend,system-ui,sans-serif!important;cursor:pointer;text-transform:none}
+    body .bob-voice button.bob-speech[data-mic]{background:#075f55!important;border-color:#075f55!important;color:#fff!important}
+    body .bob-voice button.bob-speech[aria-pressed=true]{background:#922641!important;color:white!important;border-color:#922641!important}
+    .bob-voice button.bob-speech:is(:hover,:focus-visible){outline:3px solid #edae31!important;outline-offset:2px}
+    .bob-voice svg{width:19px!important;height:19px!important;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .bob-voice.bob-reader{position:fixed;z-index:2147483630;bottom:10px;right:12px;max-width:calc(100vw - 24px);box-sizing:border-box;border-radius:17px;background:#10394d;padding:6px;margin:0;box-shadow:0 2px 10px #14364e38;color:white}
+    .bob-reader select{max-width:min(300px,78vw);font:inherit;background:white;color:#10394d;padding:6px}
+    .bob-voice [role=status]{font:600 .9rem/1.4 Lexend,system-ui,sans-serif;max-width:34ch}
+    .bob-voice [role=status]:empty{display:none}
+    .bob-reader [role=status]{color:white}
+    .bob-voice.bob-reader:has([role=status]:not(:empty)){max-width:min(360px,94vw)}
+    .iw-body .bob-voice{margin:0}
+    body:has(.bob-reader){padding-bottom:76px}
+  `;
+  doc.head.append(style);
+  const create = (name, cls) => {
+    const e = doc.createElement(name);
+    if (cls) e.className = cls;
+    return e;
+  };
+  const bar = create("div", "bob-voice bob-reader"), note = create("span");
+  note.setAttribute("role", "status");
+  const secret = '[type=password],[autocomplete="one-time-code"],[data-student-recovery-setup],[data-picture-private-code],[data-entry-student-picker],[data-form="save-student-recovery"]';
+  const privateField = (f) => f.closest(secret) || /pass(word)?|secret|recovery|classcode|studentcode|privatecode|\bpin\b/i.test([f.name, f.id, f.autocomplete].join(" "));
+  const writable = (f) => !privateField(f) && !f.disabled && !f.readOnly && !f.matches(":disabled") && (f.matches("textarea") || f.isContentEditable || ["search", "text", "email", "url", "tel", "number"].includes(f.type));
+  const visible = (e) => e?.isConnected && !e.closest('[hidden],[inert],[aria-hidden="true"]') && e.getClientRects().length && win.getComputedStyle(e).visibility === "visible";
+  const icon = (mic) => `<svg viewBox="0 0 24 24" aria-hidden="true">${mic ? '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M9 22h6"/>' : '<path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q7 7 0 14"/>'}</svg>`;
+  let active, voice, noticeTimer;
+  const sayStatus = (message) => {
+    clearTimeout(noticeTimer);
+    note.textContent = message;
+    if (message) noticeTimer = setTimeout(() => note.textContent = "", 6500);
+  };
+  function button(row, label, run, mic = false) {
+    const b = create("button", "bob-speech");
+    b.type = "button";
+    if (mic) b.dataset.mic = "";
+    b.innerHTML = icon(mic) + "<span></span>";
+    b.lastChild.textContent = label;
+    b.dataset.label = label;
+    b.setAttribute("aria-pressed", "false");
+    b.addEventListener("mousedown", (e) => e.preventDefault());
+    b.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      run(b);
+    });
+    row.append(b);
+    return b;
+  }
+  function mark(b, on) {
+    b.setAttribute("aria-pressed", String(on));
+    b.lastChild.textContent = on ? "Stop" : b.dataset.label;
+  }
+  function finish(task, message = "") {
+    if (active !== task) return;
+    active = null;
+    mark(task.button, false);
+    mark(listen, false);
+    if (task.recognition) try {
+      task.recognition.abort();
+    } catch {
+    }
+    else synthesis?.cancel();
+    sayStatus(message);
+  }
+  function stop() {
+    if (active) finish(active);
+  }
+  function begin(b, target, mic = false) {
+    const task = { button: b, target };
+    active = task;
+    mark(b, true);
+    mark(listen, true);
+    sayStatus(mic ? "Waiting for microphone\u2026" : "");
+    return task;
+  }
+  const voices = create("select");
+  voices.setAttribute("aria-label", "Reading voice");
+  voices.hidden = true;
+  let saved = "";
+  try {
+    saved = localStorage.getItem("bob.readingVoice") || "";
+  } catch {
+  }
+  function chooseVoice() {
+    const list = synthesis?.getVoices?.() || [];
+    voice = preferredStudentVoice(list, saved);
+    voices.replaceChildren();
+    const auto = create("option");
+    auto.value = "";
+    auto.textContent = "Automatic \xB7 " + (preferredStudentVoice(list)?.name || "Device voice");
+    voices.append(auto);
+    for (const item of list) {
+      const option = create("option");
+      option.value = item.voiceURI;
+      option.textContent = item.name;
+      voices.append(option);
+    }
+    voices.value = list.some((v) => v.voiceURI === saved) ? saved : "";
+  }
+  voices.onchange = () => {
+    stop();
+    saved = voices.value;
+    try {
+      localStorage.setItem("bob.readingVoice", saved);
+    } catch {
+    }
+    chooseVoice();
+  };
+  chooseVoice();
+  synthesis?.addEventListener?.("voiceschanged", chooseVoice, opts);
+  function readable(container) {
+    const out = [];
+    const walk = (node) => {
+      if (node.nodeType === 3) {
+        if (node.textContent.trim()) out.push(node.textContent.trim());
+        return;
+      }
+      if (node.nodeType !== 1 || node.matches(secret + ',.bob-voice,script,style,template,iframe,textarea,input,svg,video,audio,[contenteditable], [hidden],[inert],[aria-hidden="true"]')) return;
+      if (node.localName !== "body" && win.getComputedStyle(node).display === "none") return;
+      if (node.matches("details:not([open])")) {
+        const summary = node.querySelector("summary");
+        if (summary) walk(summary);
+        return;
+      }
+      if (node.matches("select")) {
+        out.push(Array.from(node.options, (o) => o.textContent).join(". "));
+        return;
+      }
+      if (node.matches("img") && node.alt) out.push(node.alt);
+      if (node.matches("button") && !node.textContent.trim() && node.ariaLabel) out.push(node.ariaLabel);
+      for (const child2 of node.childNodes) walk(child2);
+      if (node.matches("p,li,h1,h2,h3,h4,button,label,article,summary,br") && out.length && !/[.!?]$/.test(out.at(-1))) out.push(".");
+    };
+    walk(container);
+    return out.join(" ").replace(/\s+\./g, ".").replace(/\s+/g, " ").trim();
+  }
+  function read(b, container, text) {
+    if (active?.button === b || b === listen && active) {
+      stop();
+      return;
+    }
+    stop();
+    if (!synthesis || !window.SpeechSynthesisUtterance) return sayStatus("Reading aloud isn\u2019t available on this device.");
+    if (!text) return sayStatus("Choose some text to read.");
+    const task = begin(b, container);
+    const chunks = text.match(/.{1,175}(?:[.!?](?=\s|$)|\s|$)|.{1,175}/gu) || [];
+    function next() {
+      if (active !== task) return;
+      if (!chunks.length || !visible(container)) return finish(task);
+      const u = task.utterance = new SpeechSynthesisUtterance(chunks.shift().trim());
+      if (voice) u.voice = voice;
+      u.lang = voice?.lang || "en-US";
+      u.rate = 0.88;
+      u.onend = next;
+      u.onerror = () => finish(task, "Couldn\u2019t read aloud. Try another voice.");
+      try {
+        synthesis.speak(u);
+      } catch {
+        finish(task, "Reading couldn\u2019t start. Try another voice.");
+      }
+    }
+    next();
+  }
+  function dictate(b, field) {
+    if (active?.button === b) {
+      const job = active;
+      try {
+        job.recognition.stop();
+        sayStatus("Finishing\u2026");
+        setTimeout(() => {
+          if (active === job) finish(job);
+        }, 2500);
+      } catch {
+        stop();
+      }
+      return;
+    }
+    stop();
+    if (!writable(field) || !visible(field)) return;
+    if (doc.activeElement !== field && field.selectionEnd === 0 && field.value && field.selectionStart != null) field.setSelectionRange?.(field.value.length, field.value.length);
+    if (!Recognition) return sayStatus("Speak isn\u2019t available here. Try Chrome or use your keyboard.");
+    const editable = field.isContentEditable;
+    const value = editable ? field.textContent : field.value;
+    const atCursor = doc.activeElement === field || field.selectionEnd > 0;
+    const from = atCursor ? field.selectionStart ?? value.length : value.length, to = atCursor ? field.selectionEnd ?? from : value.length;
+    const task = begin(b, field, true);
+    try {
+      const rec = task.recognition = new Recognition();
+      rec.lang = "en-US";
+      rec.continuous = false;
+      rec.interimResults = false;
+      rec.onstart = () => {
+        if (active === task) sayStatus("Listening. Speak now.");
+      };
+      rec.onerror = (e) => finish(task, { "not-allowed": "Allow microphone access in Chrome or type your answer.", "service-not-allowed": "Voice typing is blocked. You can still type.", "audio-capture": "Check your microphone and try again.", "no-speech": "I didn\u2019t hear anything. Try again.", network: "Check your connection or type your answer." }[e.error] || "Speak stopped. Try again or type.");
+      rec.onend = () => finish(task);
+      rec.onresult = (e) => {
+        if (active !== task || !visible(field) || !writable(field)) return finish(task);
+        const words2 = Array.from(e.results).filter((r) => r.isFinal !== false).map((r) => r[0].transcript).join(" ").trim();
+        if (!words2) return;
+        if ((editable ? field.textContent : field.value) !== value) return finish(task, "Your writing changed. Press Speak to try again.");
+        const result = studentTranscript(value, from, to, words2, field.maxLength ?? -1);
+        if (!result) return finish(task, "That won\u2019t fit. Try a shorter answer.");
+        if (field.type === "number" && !Number.isFinite(Number(result.value))) return finish(task, "Try saying the number again.");
+        finish(task);
+        if (editable) field.append(doc.createTextNode(result.value.slice(value.length)));
+        else field.value = result.value;
+        field.focus({ preventScroll: true });
+        if (field.selectionStart != null) field.setSelectionRange(result.caret, result.caret);
+        field.dispatchEvent(new win.Event("input", { bubbles: true }));
+      };
+      rec.start();
+    } catch {
+      finish(task, "Couldn\u2019t start the microphone. Try Chrome or type your answer.");
+    }
+  }
+  const listen = button(bar, "Listen", (b) => {
+    if (active) {
+      stop();
+      return;
+    }
+    const selection = win.getSelection();
+    const selected = selection?.toString().trim();
+    const area = doc.querySelector("dialog[open]") || doc.querySelector(".hub-focus,.preview-tool-focus") || [...doc.querySelectorAll("main")].find(visible) || doc.body;
+    read(b, area, selected && !selection.anchorNode?.parentElement?.closest(secret) ? selected : readable(area));
   });
+  listen.title = "Read selected text or this page";
+  const settings = create("button", "bob-speech");
+  settings.type = "button";
+  settings.textContent = "Voice";
+  settings.setAttribute("aria-expanded", "false");
+  settings.onclick = () => {
+    voices.hidden = !voices.hidden;
+    settings.setAttribute("aria-expanded", String(!voices.hidden));
+    if (!voices.hidden) voices.focus();
+  };
+  bar.append(settings, voices, note);
+  doc.body.append(bar);
+  const rows = /* @__PURE__ */ new Map();
+  function scan() {
+    const host = doc.querySelector("dialog[open]") || doc.body;
+    if (host !== bar.parentElement) {
+      stop();
+      host.append(bar);
+    }
+    if (active && (!visible(active.target) || !visible(active.button))) stop();
+    for (const [target, row] of rows) {
+      if (!target.isConnected || !row.isConnected) {
+        row.remove();
+        rows.delete(target);
+        continue;
+      }
+      if (row.querySelector("[data-mic]")) {
+        const hide = !writable(target) || target.hidden;
+        if (row.hidden !== hide) row.hidden = hide;
+      }
+    }
+    for (const f of doc.querySelectorAll('textarea,input,[contenteditable=true],[contenteditable=""]')) {
+      if (rows.has(f) || !writable(f) || f.hidden) continue;
+      const row = create("div", "bob-voice");
+      const mic = button(row, "Speak", (b) => dictate(b, f), true);
+      mic.title = "Use your microphone to type. Chrome may process speech online.";
+      button(row, "Listen", (b) => {
+        const prompt = f.labels?.[0]?.innerText || f.getAttribute("aria-label") || f.placeholder || "";
+        const answer = f.isContentEditable ? f.textContent : f.value;
+        read(b, f, [prompt, answer].filter(Boolean).join(". "));
+      }).title = "Read this question and your answer";
+      const anchor = f.closest("label") || (f.parentElement.localName === "p" ? f.parentElement : f);
+      anchor.after(row);
+      rows.set(f, row);
+    }
+    for (const card of doc.querySelectorAll(".iw-body,.op-card:not(form),.platform-weekly-evidence,.platform-captains-log-week-map,.platform-student-captains-log-brief,.platform-evidence-folder[open],.platform-side-path-student-activity[open],.platform-bob-coaching,.platform-student-class-limerick[open],.platform-captains-log-prompt")) {
+      if (rows.has(card)) continue;
+      const row = create("div", "bob-voice");
+      button(row, "Listen", (b) => read(b, card, readable(card))).title = "Read this part aloud";
+      const foot = card.querySelector(":scope > .iw-foot");
+      if (foot) foot.before(row);
+      else card.append(row);
+      rows.set(card, row);
+    }
+  }
+  let frame;
+  const observer = new win.MutationObserver(() => {
+    if (!frame) frame = win.requestAnimationFrame(() => {
+      frame = 0;
+      scan();
+    });
+  });
+  observer.observe(doc.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "open", "disabled", "readonly", "inert", "type", "class"] });
+  doc.addEventListener("submit", stop, { capture: true, ...opts });
+  doc.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") stop();
+  }, opts);
+  doc.addEventListener("focusin", (e) => {
+    if (active?.recognition && !bar.contains(e.target) && e.target !== active.button && e.target !== active.target) stop();
+  }, opts);
+  doc.addEventListener("visibilitychange", () => {
+    if (doc.hidden) stop();
+  }, opts);
+  win.addEventListener("pagehide", stop, opts);
+  scan();
+  return { scan, dispose() {
+    stop();
+    observer.disconnect();
+    controller.abort();
+    win.cancelAnimationFrame(frame);
+    clearTimeout(noticeTimer);
+    for (const row of rows.values()) row.remove();
+    bar.remove();
+    style.remove();
+  } };
 }
 function mountProductionGoogleSignIn() {
   if (!productionIdentityConfig.googleEnabled) return;
@@ -23260,6 +23446,7 @@ if (optionalSample) renderOptionalExample();
 else if (vaultSample) renderVaultExample();
 else if (workshopExample) renderWorkshopExample();
 else void startPlatform();
+if (optionalSample || vaultSample || workshopExample) studentSpeech = mountStudentSpeech(document);
 function captainLogEditorWeek(classId) {
   try {
     return Math.max(1, Math.min(7, Number(JSON.parse(window.localStorage.getItem(CAPTAINS_LOG_EDITOR_WEEK_KEY) || "{}")[classId] ?? weeklyReflections.activeCaptainLogWeek(classId))));
