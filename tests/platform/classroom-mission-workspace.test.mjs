@@ -33,7 +33,9 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     const owner = { role: "teacher", id: "owner" }, other = { role: "teacher", id: "other" };
     const amy = { role: "student", id: "amy", classId: "one" }, cy = { role: "student", id: "cy", classId: "two" };
     const now = Date.UTC(2026, 11, 7, 13);
-    const repository = { teacherOwnsClass: async ({ teacherId, classId }) => teacherId === "owner" && classId === "one" };
+    const repository = { teacherOwnsClass: async ({ teacherId, classId }) => teacherId === "owner" && classId === "one",
+      listReleasedLessonSteps: async ({classId}) => sql.prepare("SELECT step_id AS id,status,resources_json AS resources FROM platform_lesson_steps WHERE class_id=? AND status='released'").all(classId).map(row=>({...row,resources:JSON.parse(row.resources)}))
+    };
     const request = (session, query = {}, input = null, requestTime = now) => classroomMissionWorkspace({
       db, repository, session, method: input ? "POST" : "GET", query: new URLSearchParams(query), input, now: requestTime,
     });
@@ -160,6 +162,26 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     assert.deepEqual((await request(bo)).settings.catchUpAssignments, { bridge: "pending" });
     await request(owner, {}, { ...catchup, status: "remove" });
     assert.deepEqual((await request(amy)).settings.catchUpAssignments, {});
+    await request(owner,{}, {classId:"one",settings:{tools:["dance","builder"],classroomTools:{defaults:{extras:true}},appRules:{dance:{mode:"locked"},builder:{mode:"confirmed"}},appAccessTimeZone:"America/New_York"}});
+    const appQuery={kind:"app-access",app:"builder",classId:"two"};
+    assert.equal((await request(amy,appQuery)).allowed,false);
+    assert.equal((await request(amy,{kind:"app-access",app:"dance"})).allowed,false);
+    const confirm={classId:"one",kind:"confirm-app-requirements",studentId:"amy"};
+    await assert.rejects(request(amy,{},confirm),{status:403});
+    await assert.rejects(request(other,{},confirm),{status:403});
+    await assert.rejects(request(owner,{}, {...confirm,studentId:"cy"}),{status:403});
+    await request(owner,{},confirm);
+    assert.equal((await request(amy,appQuery)).allowed,true);
+    assert.equal((await request(bo,appQuery)).allowed,false);
+    assert.equal((await request(amy,appQuery,null,now+7200001)).allowed,false);
+    const projection=(await request(amy)).settings;
+    assert.equal(Object.hasOwn(projection,"appRequirementGrants"),false);
+    assert.equal(projection.appRequirementConfirmedUntil,now+7200000);
+    assert.equal(Object.hasOwn((await request(bo)).settings,"appRequirementConfirmedUntil"),false);
+    await assert.rejects(request(amy,{kind:"app-access",app:"evil"}),{status:404});
+    await request(owner,{}, {...confirm,revoke:true});
+    assert.equal((await request(amy,appQuery)).allowed,false);
+
 
     await assert.rejects(() => request(other, { classId: "one" }), { status: 403 });
     await assert.rejects(() => request(null, { classId: "one" }), { status: 401 });

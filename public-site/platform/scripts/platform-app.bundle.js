@@ -1,3 +1,25 @@
+// platform/scripts/classroom-tools.mjs
+var CLASSROOM_TOOLS = Object.freeze([
+  ["directions", "Today\u2019s Spark", "Student Hub", "Show today\u2019s goals and weekly evidence"],
+  ["message", "Show a message on the smartboard", "Smartboard", "Message controls and Classroom Display"],
+  ["timer", "Use a class timer", "Teacher Page and Smartboard", "Start, pause, and end the class timer"],
+  ["reflection", "Looksee", "Student Hub", "Show reflection prompts and reminders"],
+  ["extras", "Tinkerings", "Student Hub", "Show optional side quests and apps"],
+  ["backup", "Have a backup activity ready", "Student Hub", "A saved and released independent activity"]
+]);
+var PINNABLE_CLASSROOM_TOOLS = Object.freeze([
+  ["whiteboard", "Whiteboard", "open-whiteboard"],
+  ["namePicker", "Name Picker", "open-name-picker-display"],
+  ["voiceMeter", "Voice Meter", "open-voice-meter-display"],
+  ["savedMessages", "Saved Messages", "open-message-board-quick"]
+]);
+function normalizeClassroomTools(value) {
+  return Object.fromEntries([...CLASSROOM_TOOLS, ...PINNABLE_CLASSROOM_TOOLS].map(([key2]) => [key2, value?.[key2] === true]));
+}
+function resolveClassroomTools(settings, date, fallback) {
+  return normalizeClassroomTools(settings?.today?.date === date ? settings.today.tools : settings?.defaults ?? fallback);
+}
+
 // platform/scripts/thinkery-priorities.mjs
 var THINKERY_ORDERS = {
   "must-do": "Starred Must Do activities first",
@@ -72,6 +94,274 @@ function askBobAnswer(question, plan, activities, selected) {
     return (plan.firstCatchUp ? "Start with your catch-up work: " : "Your teacher\u2019s suggested starting activity is ") + first + ". If you have already finished it, check your remaining work or ask your teacher.";
   }
   return "No assigned activity is available right now. Follow your teacher\u2019s current directions.";
+}
+
+// platform/scripts/side-path-catalog.mjs
+var SIDE_PATH_CATALOG = [
+  {
+    id: "create",
+    name: "Create",
+    deck: "13kHnd6P9GhOsG4uM-8ljgRbqFI-pYKkc",
+    activities: [
+      ["canva-creations", "Canva Creations", 2, "Design something about your current mission. Include pictures or graphics and words.", "https://www.canva.com/"],
+      ["pixel-artist", "Pixilart Pixel Artist", 5, "Make original pixel art about your mission using at least five colors.", "https://www.pixilart.com/draw"],
+      ["digital-coloring", "Digital Coloring Artist", 8, "Start with a black-and-white picture and color the entire picture using several colors.", "https://www.lunapic.com/"],
+      ["kaleidoscope", "Kaleidoscope Artist", 9, "Use a digital kaleidoscope tool to create colorful, symmetrical artwork."],
+      ["comic", "Canva Comic Creator", 10, "Tell a story about your current mission in a comic with at least three panels and dialogue.", "https://www.canva.com/"]
+    ]
+  },
+  {
+    id: "design",
+    name: "Design",
+    deck: "1nME3CNhy4jZ6i-PZ0ths2oQB9blkO9F2",
+    activities: [
+      ["canva-gif", "Canva GIF Designer", 2, "Create an animated GIF with at least two moving elements. Add color, images, or text.", "https://www.canva.com/"],
+      ["sprite", "Piskel Sprite Designer", 5, "Create a sprite using at least five colors.", "https://www.piskelapp.com/"],
+      ["pixel-stamps", "Pixilart Stamps", 7, "Create pixel art using at least five colors.", "https://www.pixilart.com/draw"],
+      ["photo-editing", "Pixlr Photo Editing", 10, "Edit an image and add effects to improve or transform it.", "https://pixlr.com/"],
+      ["letter-art", "Graphic Art with Letters", 11, "Try three letter-art tools and create a design using letters or words."],
+      ["cover", "Newspaper & Magazine Designer", 12, "Design a newspaper or magazine cover with a title and images.", "https://www.canva.com/"],
+      ["palette", "Brand Color Designer", 13, "Choose a five-color palette for your design. Save the color codes to use in your work.", "https://coolors.co/"],
+      ["logo", "Logo Creator", 15, "Create an original logo. Choose colors and symbols that represent your idea.", "https://www.canva.com/"],
+      ["mood-board", "Mood Board Designer", 17, "Collect pictures, colors, and ideas. Make at least four slides and include a title.", "https://www.canva.com/"],
+      ["tinkercad", "Tinkercad 3D Designer", 18, "Create a 3D object in Tinkercad. Ask your teacher for class sign-in directions.", "https://www.tinkercad.com/"],
+      ["interactive-slides", "Interactive Google Slides Design", 19, "Choose an interactive design, such as a mystery game, pretend app, or board game, and build it in Google Slides.", "https://slides.google.com/create"]
+    ]
+  },
+  {
+    id: "build",
+    name: "Build",
+    deck: "1t24bKT-0qHlrATGiYlpXe44tlUceRGQK",
+    activities: [
+      ["virtual-lego", "Virtual LEGO Builder", 2, "Build a digital creation using at least 10 pieces.", "https://www.mecabricks.com/"],
+      ["toy-theater", "Toy Theater Virtual Builder", 3, "Use digital building blocks to create a scene or structure.", "https://toytheater.com/build/"],
+      ["roller-coaster", "Roller Coaster Builder", 4, "Design a virtual roller coaster, then test it and see how it works."],
+      ["marble-maze-1", "Digital Marble Maze, Part 1", 5, "Create a digital marble maze and test whether a marble can make it through."],
+      ["marble-maze-2", "Digital Marble Maze, Part 2", 6, "Build and test a digital marble maze. Ask your teacher for Tinkercad sign-in directions if you need them.", "https://www.tinkercad.com/"]
+    ]
+  },
+  {
+    id: "think",
+    name: "Think",
+    deck: "1F59AGF6TAeVBBXy5oiKPeDD63UNfMkSm",
+    activities: [
+      ["microscope", "Microscope Simulation", 2, "Look at objects through a virtual microscope and record what you notice."],
+      ["autodraw", "Google AutoDraw", 3, "Sketch a simple object and compare your drawing with AutoDraw\u2019s suggestions.", "https://www.autodraw.com/"],
+      ["tangrams", "Virtual Tangrams", 5, "Complete at least one tangram puzzle.", "https://toytheater.com/tangram/"],
+      ["alchemy", "Little Alchemy 2", 6, "Combine elements and discover at least 10 new items.", "https://littlealchemy2.com/"],
+      ["doodle-duel", "Doodle Duel", 7, "Play several rounds. Try helping the computer guess a drawing, then try to trick it."],
+      ["quick-draw", "Google Quick, Draw!", 8, "Complete three rounds. Watch how the computer guesses your drawings.", "https://quickdraw.withgoogle.com/"],
+      ["stroop", "Stroop Effect Experiment", 9, "Try choosing the ink color instead of reading the word. Compare your scores and explain what you noticed."],
+      ["afterimage", "Afterimage Investigation", 10, "Investigate an optical illusion and explain what you observed."],
+      ["ai-experiments", "Google AI Experiments", 11, "Try at least two interactive AI experiments and compare what they do.", "https://experiments.withgoogle.com/collection/ai"],
+      ["exoplanet", "NOVA Exoplanet Lab", 12, "Complete a mission, look for a planet, and explain how scientists find planets around stars.", "https://www.pbs.org/wgbh/nova/labs/lab/exoplanet/"],
+      ["polar", "NOVA Polar Lab", 13, "Complete a mission and explain what you learned about the Arctic or Antarctica.", "https://www.pbs.org/wgbh/nova/labs/lab/polar/"],
+      ["cybersecurity", "NOVA Cybersecurity Lab", 14, "Complete a cybersecurity challenge and explain a way to keep information safe.", "https://www.pbs.org/wgbh/nova/labs/lab/cyber/"],
+      ["evolution", "NOVA Evolution Lab", 15, "Complete at least one Evolution Lab mission.", "https://www.pbs.org/wgbh/nova/labs/lab/evolution/"],
+      ["cloud", "NOVA Cloud Lab", 16, "Complete at least one Cloud Lab mission and describe what you learned.", "https://www.pbs.org/wgbh/nova/labs/lab/cloud/"]
+    ]
+  },
+  {
+    id: "code",
+    name: "Code",
+    deck: "1eFrDT1_nNzq0MA3tbmOPuM-MUvc-wA0i",
+    activities: [
+      ["lightbot", "Lightbot Coding", 2, "Use sequences of commands to finish five levels.", "https://lightbot.com/"],
+      ["minecraft", "Code.org Minecraft", 3, "Choose a Minecraft Hour of Code activity and complete three puzzles. Follow your teacher\u2019s sign-in directions.", "https://code.org/en-US/hour-of-code/minecraft"],
+      ["minecraft-designer", "Minecraft Designer", 4, "Complete three puzzles as you design and customize a Minecraft game.", "https://studio.code.org/s/minecraft"],
+      ["interland", "Interland Red Level", 5, "Complete the red world in Interland and practice making safe choices online.", "https://beinternetawesome.withgoogle.com/en_us/interland"],
+      ["cool-math", "Coolmath Coding Games", 6, "Practice computational thinking with a teacher-approved coding game for 20 minutes.", "https://www.coolmathgames.com/"],
+      ["scratch-starter", "Scratch Animation Starter", 7, "Add one sprite and write code to make it move.", "https://scratch.mit.edu/ideas"],
+      ["scratch-intermediate", "Scratch Animation Intermediate", 8, "Use events and motion blocks to animate a sprite.", "https://scratch.mit.edu/ideas"],
+      ["mario-maker", "Super Mario Game Maker", 9, "Try the theme selector and create a game level using the builder your teacher provides."],
+      ["doodle", "Google Doodle Coding Challenge", 10, "Use directional commands to solve three puzzles.", "https://doodles.google/doodle/celebrating-50-years-of-kids-coding/"],
+      ["debug", "Debug the Code", 11, "Find and fix mistakes in three Code.org programs.", "https://code.org/"],
+      ["maze", "Coding Maze Challenge", 12, "Use code to complete three digital or paper mazes.", "https://code.org/"],
+      ["image-trainer", "AI Image Trainer", 13, "Make two image groups, train a model, and test whether it recognizes them.", "https://teachablemachine.withgoogle.com/"],
+      ["paper-game", "Create a Game", 14, "Make a game board or cards, define a goal and rules, and ask someone to test your game."]
+    ]
+  }
+];
+function sidePathActivityKey(pathId, activityId) {
+  return `${pathId}/${activityId}`;
+}
+function selectedSidePathActivities(keys) {
+  const selection = new Set(Array.isArray(keys) ? keys : []);
+  return SIDE_PATH_CATALOG.map((path) => ({
+    ...path,
+    activities: path.activities.filter(([activityId]) => selection.has(sidePathActivityKey(path.id, activityId)))
+  })).filter((path) => path.activities.length);
+}
+
+// platform/scripts/class-app-access.mjs
+var CLASS_APPS = Object.freeze({
+  builder: { title: "STEM Builder", url: "https://builder.thinkamigbob.com/" },
+  dance: { title: "Bob\u2019s Dance Lab", url: "https://dance.thinkamigbob.com/" },
+  zap: { title: "Zap the Back", url: "https://zap.thinkamigbob.com/" },
+  studio: { title: "Challenge Creator Studio", url: "https://thinkamigbob-classroom-test.pages.dev/" }
+});
+var PROTECTED_SCHOOL_APP_ORIGINS = Object.freeze({});
+function permanentSchoolAppHosts(registry = PROTECTED_SCHOOL_APP_ORIGINS) {
+  const publicHosts = new Set(Object.values(CLASS_APPS).map((app2) => new URL(app2.url).hostname));
+  const protectedApps = [], pendingApps = [];
+  for (const [id, app2] of Object.entries(CLASS_APPS)) {
+    let hostname = null;
+    if (Object.hasOwn(registry, id)) try {
+      const url = new URL(registry[id]);
+      if (url.protocol === "https:" && !url.port && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash && !publicHosts.has(url.hostname)) hostname = url.hostname;
+    } catch {
+    }
+    if (hostname) protectedApps.push({ id, title: app2.title, hostname });
+    else pendingApps.push({ id, title: app2.title, hostname: new URL(app2.url).hostname });
+  }
+  return { protectedApps, pendingApps };
+}
+function websiteReminderEnabled(storage, teacherId) {
+  if (!teacherId) return true;
+  try {
+    return storage.getItem("thinkamigbob.website-reminders." + teacherId) !== "off";
+  } catch {
+    return true;
+  }
+}
+function setWebsiteReminderEnabled(storage, teacherId, enabled) {
+  if (!teacherId) return false;
+  try {
+    storage.setItem("thinkamigbob.website-reminders." + teacherId, enabled ? "on" : "off");
+    return true;
+  } catch {
+    return false;
+  }
+}
+var APP_RULES = Object.freeze({
+  inherit: "Follow class Tinkering rule",
+  open: "Open when assigned or selected",
+  locked: "Locked until teacher releases it",
+  confirmed: "After teacher confirms required work",
+  "after-catch-up": "After catch-up work is complete",
+  scheduled: "During scheduled time"
+});
+var CONFIRMATION_DURATION = 2 * 60 * 60 * 1e3;
+function classroomDate(now, zone = "UTC") {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+    const part = (type) => parts.find((p) => p.type === type)?.value;
+    return [part("year"), part("month"), part("day")].join("-");
+  } catch {
+    return new Date(now).toISOString().slice(0, 10);
+  }
+}
+function appIdForUrl(value) {
+  try {
+    const url = new URL(value);
+    if (url.username || url.password) return null;
+    const protectedApp = permanentSchoolAppHosts().protectedApps.find((app2) => url.origin === "https://" + app2.hostname);
+    return protectedApp?.id ?? Object.keys(CLASS_APPS).find((key2) => new URL(CLASS_APPS[key2].url).origin === url.origin) ?? null;
+  } catch {
+    return null;
+  }
+}
+function normalizeAppRules(value = {}) {
+  return Object.fromEntries(Object.keys(CLASS_APPS).map((id) => {
+    const entry = value?.[id], mode = Object.hasOwn(APP_RULES, entry?.mode) ? entry.mode : "inherit";
+    return [id, { mode, ...mode === "scheduled" ? {
+      startsAt: Number.isSafeInteger(entry.startsAt) ? entry.startsAt : 0,
+      endsAt: Number.isSafeInteger(entry.endsAt) ? entry.endsAt : 0
+    } : {} }];
+  }));
+}
+function currentReleasedSteps(steps = [], now = Date.now()) {
+  return steps.filter((step2) => {
+    const expiry = /^quick-(\d+)-/.exec(step2?.id ?? "");
+    return step2?.status === "released" && (!expiry || Number(expiry[1]) > now);
+  });
+}
+function optionalAppsEnabled(settings, date) {
+  return resolveClassroomTools(settings.classroomTools, date, { extras: Boolean(settings.tools?.length || settings.sidePaths?.length) }).extras;
+}
+function studentAppDecisions({ settings = {}, steps = [], studentId, now = Date.now(), evidenceToday = false }) {
+  const date = classroomDate(now, settings.appAccessTimeZone);
+  const rules = normalizeAppRules(settings.appRules), selected = settings.tools ?? Object.keys(CLASS_APPS);
+  const assigned = new Set(currentReleasedSteps(steps, now).flatMap((step2) => (step2.resources ?? []).map((r) => appIdForUrl(r.url))).filter(Boolean));
+  const ownWork = settings.catchUpWork && Object.hasOwn(settings.catchUpWork, studentId) ? settings.catchUpWork[studentId] : settings.catchUpAssignments ?? {};
+  const pending = pendingCatchUp(ownWork).length > 0;
+  const catchUpRequired = ["day", "first", "before-choice"].includes(catchUpMode(settings.thinkeryPriority, date)) && pending;
+  const expires = settings.appRequirementGrants && Object.hasOwn(settings.appRequirementGrants, studentId) ? settings.appRequirementGrants[studentId] : settings.appRequirementConfirmedUntil;
+  const confirmed = Number.isSafeInteger(expires) && expires > now && expires <= now + CONFIRMATION_DURATION;
+  const extras = optionalAppsEnabled(settings, date);
+  return Object.fromEntries(Object.keys(CLASS_APPS).map((id) => {
+    const { mode, startsAt, endsAt } = rules[id];
+    const deny = (reason) => [id, { allowed: false, reason }];
+    const allow = () => [id, { allowed: true, reason: "Available" }];
+    if (mode === "locked") return deny("Your teacher has locked this app.");
+    if (!assigned.has(id) && (!extras || !selected.includes(id))) return deny("This app is not assigned or selected for your class.");
+    if (!assigned.has(id) && catchUpRequired) return deny("Complete required catch-up work before free choice.");
+    if (mode === "confirmed" && !confirmed) return deny("Your teacher needs to confirm your required work.");
+    if (mode === "after-catch-up" && pending) return deny("Your catch-up work is not complete yet.");
+    if (mode === "scheduled" && !(startsAt > 0 && startsAt <= now && now < endsAt)) return deny("This app is outside its scheduled access time.");
+    if (mode !== "inherit" || assigned.has(id)) return allow();
+    switch (settings.machinesStart ?? "anytime") {
+      case "anytime":
+        return allow();
+      case "after-evidence":
+        return evidenceToday ? allow() : deny("Save evidence today before opening this app.");
+      case "after-thinkering":
+      case "after-starred":
+        return confirmed ? allow() : deny("Your teacher needs to confirm your required work.");
+      default:
+        return deny("Your teacher will open this app when it is time.");
+    }
+  }));
+}
+function currentClassWebsiteResources({ audienceRows = [], researchLinks = [], googleAssignments = [], backupResources = [] } = {}) {
+  const shared = audienceRows.filter((row) => row.audienceType === "whole-class" || row.audienceIds?.length).flatMap((row) => row.resources ?? []);
+  const google = googleAssignments.filter((assignment) => !assignment.status || assignment.status === "active");
+  return [...shared, ...researchLinks, ...google, ...backupResources].filter((resource) => resource?.url);
+}
+function websiteAccessList({ settings = {}, steps = [], otherResources = [], now = Date.now(), date = classroomDate(now, settings.appAccessTimeZone), extras = optionalAppsEnabled(settings, date), protectedRegistry = PROTECTED_SCHOOL_APP_ORIGINS } = {}) {
+  const entries = /* @__PURE__ */ new Map(), conditional = /* @__PURE__ */ new Map();
+  const host = (value) => {
+    try {
+      const u = new URL(value);
+      return ["http:", "https:"].includes(u.protocol) && !u.username && !u.password ? u.hostname : null;
+    } catch {
+      return null;
+    }
+  };
+  const put = (map, url) => {
+    const domain = host(url);
+    if (domain) map.set(domain, domain);
+  };
+  const assigned = currentReleasedSteps(steps, now).flatMap((step2) => step2.resources ?? []).concat(otherResources);
+  const rules = normalizeAppRules(settings.appRules);
+  for (const r of assigned) {
+    const app2 = appIdForUrl(r?.url);
+    if (app2 && rules[app2].mode === "locked") continue;
+    const mode = app2 ? rules[app2].mode : null;
+    const wait = mode === "confirmed" || mode === "after-catch-up" || mode === "scheduled" && !(rules[app2].startsAt <= now && now < rules[app2].endsAt);
+    put(wait ? conditional : entries, r?.url);
+  }
+  if (extras) {
+    const selected = settings.tools ?? Object.keys(CLASS_APPS);
+    for (const id of selected) {
+      if (!Object.hasOwn(CLASS_APPS, id) || rules[id].mode === "locked") continue;
+      const rule = rules[id];
+      const freeNow = rule.mode === "open" || rule.mode === "inherit" && (settings.machinesStart ?? "anytime") === "anytime" || rule.mode === "scheduled" && rule.startsAt <= now && now < rule.endsAt;
+      const studentPending = Object.values(settings.catchUpWork ?? {}).some((work) => pendingCatchUp(work).length > 0);
+      const catchUpBlocks = ["day", "first", "before-choice"].includes(catchUpMode(settings.thinkeryPriority, date)) && studentPending;
+      put(freeNow && !catchUpBlocks ? entries : conditional, CLASS_APPS[id].url);
+    }
+    const paths = selectedSidePathActivities(settings.sidePaths);
+    for (const path of paths) {
+      const map = (settings.sidePathsStart ?? "anytime") === "anytime" && !Object.values(settings.catchUpWork ?? {}).some((work) => pendingCatchUp(work).length > 0 && ["day", "first", "before-choice"].includes(catchUpMode(settings.thinkeryPriority, date))) ? entries : conditional;
+      put(map, "https://drive.google.com/");
+      for (const activity of path.activities) if (activity[4]) put(map, activity[4]);
+    }
+  }
+  const { protectedApps, pendingApps } = permanentSchoolAppHosts(protectedRegistry);
+  for (const app2 of protectedApps) put(entries, "https://" + app2.hostname + "/");
+  for (const key2 of entries.keys()) conditional.delete(key2);
+  return { current: [...entries.keys()].sort(), conditional: [...conditional.keys()].sort(), protectedApps, pendingApps };
 }
 
 // platform/scripts/shared-signin.mjs
@@ -1336,7 +1626,7 @@ function mountDashboard(root2, teacherId, classId, selectWork, target) {
   };
   const extras = [".platform-workshop-start-settings", '[data-lesson-builder="research"]', '[data-lesson-builder="backup"]'];
   const controls = {
-    students: [["Tinkerings", extras[0]], ["Approved research", extras[1]], ["Backup activity", extras[2]], ["Looksee", "#teacher-mission-captains-log"]],
+    students: [["Allowed websites", "[data-website-access-manager]"], ["Tinkerings", extras[0]], ["Approved research", extras[1]], ["Backup activity", extras[2]], ["Looksee", "#teacher-mission-captains-log"]],
     share: [["Open classroom display", "open-classroom-presentation-window"], ["Class message", "open-message-board-quick"], ["Whiteboard", "open-whiteboard"], ["Timer settings", "#teacher-timer-card"], ["Share resources", "#teacher-todays-resources"]],
     data: []
   };
@@ -2894,28 +3184,6 @@ var STUDENT_RECOVERY_QUESTIONS = [
 ];
 function validRecoveryAnswers(answers) {
   return STUDENT_RECOVERY_QUESTIONS.every(([key2, , options]) => options.includes(answers?.[key2]));
-}
-
-// platform/scripts/classroom-tools.mjs
-var CLASSROOM_TOOLS = Object.freeze([
-  ["directions", "Today\u2019s Spark", "Student Hub", "Show today\u2019s goals and weekly evidence"],
-  ["message", "Show a message on the smartboard", "Smartboard", "Message controls and Classroom Display"],
-  ["timer", "Use a class timer", "Teacher Page and Smartboard", "Start, pause, and end the class timer"],
-  ["reflection", "Looksee", "Student Hub", "Show reflection prompts and reminders"],
-  ["extras", "Tinkerings", "Student Hub", "Show optional side quests and apps"],
-  ["backup", "Have a backup activity ready", "Student Hub", "A saved and released independent activity"]
-]);
-var PINNABLE_CLASSROOM_TOOLS = Object.freeze([
-  ["whiteboard", "Whiteboard", "open-whiteboard"],
-  ["namePicker", "Name Picker", "open-name-picker-display"],
-  ["voiceMeter", "Voice Meter", "open-voice-meter-display"],
-  ["savedMessages", "Saved Messages", "open-message-board-quick"]
-]);
-function normalizeClassroomTools(value) {
-  return Object.fromEntries([...CLASSROOM_TOOLS, ...PINNABLE_CLASSROOM_TOOLS].map(([key2]) => [key2, value?.[key2] === true]));
-}
-function resolveClassroomTools(settings, date, fallback) {
-  return normalizeClassroomTools(settings?.today?.date === date ? settings.today.tools : settings?.defaults ?? fallback);
 }
 
 // platform/scripts/platform-fixtures.mjs
@@ -5528,103 +5796,6 @@ function createWeeklyReflections({ storage, now = () => /* @__PURE__ */ new Date
   return { requirement, setRequirement, activeCaptainLogWeek, setActiveCaptainLogWeek, captainLogPlan, captainLogChoices, captainLogObligations, recordStudentVisit, captainLogWeekPlan, saveCaptainLogWeekPlan, copyCaptainLogWeekPlan, captainLogAvailableToday, saveCaptainLogPlan, captainLogLibrary, saveCaptainLogPrompt, deleteCaptainLogPrompt, activities, recordActivity, responses, status: status2, submit, mergeStudentLogs };
 }
 
-// platform/scripts/side-path-catalog.mjs
-var SIDE_PATH_CATALOG = [
-  {
-    id: "create",
-    name: "Create",
-    deck: "13kHnd6P9GhOsG4uM-8ljgRbqFI-pYKkc",
-    activities: [
-      ["canva-creations", "Canva Creations", 2, "Design something about your current mission. Include pictures or graphics and words.", "https://www.canva.com/"],
-      ["pixel-artist", "Pixilart Pixel Artist", 5, "Make original pixel art about your mission using at least five colors.", "https://www.pixilart.com/draw"],
-      ["digital-coloring", "Digital Coloring Artist", 8, "Start with a black-and-white picture and color the entire picture using several colors.", "https://www.lunapic.com/"],
-      ["kaleidoscope", "Kaleidoscope Artist", 9, "Use a digital kaleidoscope tool to create colorful, symmetrical artwork."],
-      ["comic", "Canva Comic Creator", 10, "Tell a story about your current mission in a comic with at least three panels and dialogue.", "https://www.canva.com/"]
-    ]
-  },
-  {
-    id: "design",
-    name: "Design",
-    deck: "1nME3CNhy4jZ6i-PZ0ths2oQB9blkO9F2",
-    activities: [
-      ["canva-gif", "Canva GIF Designer", 2, "Create an animated GIF with at least two moving elements. Add color, images, or text.", "https://www.canva.com/"],
-      ["sprite", "Piskel Sprite Designer", 5, "Create a sprite using at least five colors.", "https://www.piskelapp.com/"],
-      ["pixel-stamps", "Pixilart Stamps", 7, "Create pixel art using at least five colors.", "https://www.pixilart.com/draw"],
-      ["photo-editing", "Pixlr Photo Editing", 10, "Edit an image and add effects to improve or transform it.", "https://pixlr.com/"],
-      ["letter-art", "Graphic Art with Letters", 11, "Try three letter-art tools and create a design using letters or words."],
-      ["cover", "Newspaper & Magazine Designer", 12, "Design a newspaper or magazine cover with a title and images.", "https://www.canva.com/"],
-      ["palette", "Brand Color Designer", 13, "Choose a five-color palette for your design. Save the color codes to use in your work.", "https://coolors.co/"],
-      ["logo", "Logo Creator", 15, "Create an original logo. Choose colors and symbols that represent your idea.", "https://www.canva.com/"],
-      ["mood-board", "Mood Board Designer", 17, "Collect pictures, colors, and ideas. Make at least four slides and include a title.", "https://www.canva.com/"],
-      ["tinkercad", "Tinkercad 3D Designer", 18, "Create a 3D object in Tinkercad. Ask your teacher for class sign-in directions.", "https://www.tinkercad.com/"],
-      ["interactive-slides", "Interactive Google Slides Design", 19, "Choose an interactive design, such as a mystery game, pretend app, or board game, and build it in Google Slides.", "https://slides.google.com/create"]
-    ]
-  },
-  {
-    id: "build",
-    name: "Build",
-    deck: "1t24bKT-0qHlrATGiYlpXe44tlUceRGQK",
-    activities: [
-      ["virtual-lego", "Virtual LEGO Builder", 2, "Build a digital creation using at least 10 pieces.", "https://www.mecabricks.com/"],
-      ["toy-theater", "Toy Theater Virtual Builder", 3, "Use digital building blocks to create a scene or structure.", "https://toytheater.com/build/"],
-      ["roller-coaster", "Roller Coaster Builder", 4, "Design a virtual roller coaster, then test it and see how it works."],
-      ["marble-maze-1", "Digital Marble Maze, Part 1", 5, "Create a digital marble maze and test whether a marble can make it through."],
-      ["marble-maze-2", "Digital Marble Maze, Part 2", 6, "Build and test a digital marble maze. Ask your teacher for Tinkercad sign-in directions if you need them.", "https://www.tinkercad.com/"]
-    ]
-  },
-  {
-    id: "think",
-    name: "Think",
-    deck: "1F59AGF6TAeVBBXy5oiKPeDD63UNfMkSm",
-    activities: [
-      ["microscope", "Microscope Simulation", 2, "Look at objects through a virtual microscope and record what you notice."],
-      ["autodraw", "Google AutoDraw", 3, "Sketch a simple object and compare your drawing with AutoDraw\u2019s suggestions.", "https://www.autodraw.com/"],
-      ["tangrams", "Virtual Tangrams", 5, "Complete at least one tangram puzzle.", "https://toytheater.com/tangram/"],
-      ["alchemy", "Little Alchemy 2", 6, "Combine elements and discover at least 10 new items.", "https://littlealchemy2.com/"],
-      ["doodle-duel", "Doodle Duel", 7, "Play several rounds. Try helping the computer guess a drawing, then try to trick it."],
-      ["quick-draw", "Google Quick, Draw!", 8, "Complete three rounds. Watch how the computer guesses your drawings.", "https://quickdraw.withgoogle.com/"],
-      ["stroop", "Stroop Effect Experiment", 9, "Try choosing the ink color instead of reading the word. Compare your scores and explain what you noticed."],
-      ["afterimage", "Afterimage Investigation", 10, "Investigate an optical illusion and explain what you observed."],
-      ["ai-experiments", "Google AI Experiments", 11, "Try at least two interactive AI experiments and compare what they do.", "https://experiments.withgoogle.com/collection/ai"],
-      ["exoplanet", "NOVA Exoplanet Lab", 12, "Complete a mission, look for a planet, and explain how scientists find planets around stars.", "https://www.pbs.org/wgbh/nova/labs/lab/exoplanet/"],
-      ["polar", "NOVA Polar Lab", 13, "Complete a mission and explain what you learned about the Arctic or Antarctica.", "https://www.pbs.org/wgbh/nova/labs/lab/polar/"],
-      ["cybersecurity", "NOVA Cybersecurity Lab", 14, "Complete a cybersecurity challenge and explain a way to keep information safe.", "https://www.pbs.org/wgbh/nova/labs/lab/cyber/"],
-      ["evolution", "NOVA Evolution Lab", 15, "Complete at least one Evolution Lab mission.", "https://www.pbs.org/wgbh/nova/labs/lab/evolution/"],
-      ["cloud", "NOVA Cloud Lab", 16, "Complete at least one Cloud Lab mission and describe what you learned.", "https://www.pbs.org/wgbh/nova/labs/lab/cloud/"]
-    ]
-  },
-  {
-    id: "code",
-    name: "Code",
-    deck: "1eFrDT1_nNzq0MA3tbmOPuM-MUvc-wA0i",
-    activities: [
-      ["lightbot", "Lightbot Coding", 2, "Use sequences of commands to finish five levels.", "https://lightbot.com/"],
-      ["minecraft", "Code.org Minecraft", 3, "Choose a Minecraft Hour of Code activity and complete three puzzles. Follow your teacher\u2019s sign-in directions.", "https://code.org/en-US/hour-of-code/minecraft"],
-      ["minecraft-designer", "Minecraft Designer", 4, "Complete three puzzles as you design and customize a Minecraft game.", "https://studio.code.org/s/minecraft"],
-      ["interland", "Interland Red Level", 5, "Complete the red world in Interland and practice making safe choices online.", "https://beinternetawesome.withgoogle.com/en_us/interland"],
-      ["cool-math", "Coolmath Coding Games", 6, "Practice computational thinking with a teacher-approved coding game for 20 minutes.", "https://www.coolmathgames.com/"],
-      ["scratch-starter", "Scratch Animation Starter", 7, "Add one sprite and write code to make it move.", "https://scratch.mit.edu/ideas"],
-      ["scratch-intermediate", "Scratch Animation Intermediate", 8, "Use events and motion blocks to animate a sprite.", "https://scratch.mit.edu/ideas"],
-      ["mario-maker", "Super Mario Game Maker", 9, "Try the theme selector and create a game level using the builder your teacher provides."],
-      ["doodle", "Google Doodle Coding Challenge", 10, "Use directional commands to solve three puzzles.", "https://doodles.google/doodle/celebrating-50-years-of-kids-coding/"],
-      ["debug", "Debug the Code", 11, "Find and fix mistakes in three Code.org programs.", "https://code.org/"],
-      ["maze", "Coding Maze Challenge", 12, "Use code to complete three digital or paper mazes.", "https://code.org/"],
-      ["image-trainer", "AI Image Trainer", 13, "Make two image groups, train a model, and test whether it recognizes them.", "https://teachablemachine.withgoogle.com/"],
-      ["paper-game", "Create a Game", 14, "Make a game board or cards, define a goal and rules, and ask someone to test your game."]
-    ]
-  }
-];
-function sidePathActivityKey(pathId, activityId) {
-  return `${pathId}/${activityId}`;
-}
-function selectedSidePathActivities(keys) {
-  const selection = new Set(Array.isArray(keys) ? keys : []);
-  return SIDE_PATH_CATALOG.map((path) => ({
-    ...path,
-    activities: path.activities.filter(([activityId]) => selection.has(sidePathActivityKey(path.id, activityId)))
-  })).filter((path) => path.activities.length);
-}
-
 // platform/scripts/picture-login-preview.mjs
 var COSTUMES = [
   ["Astronaut Bob", 0],
@@ -6845,6 +7016,7 @@ function currentClassPlanSummary(classId) {
   };
 }
 function updateCurrentClassPlanSummary(classId = currentTeacherClass(session.read().teacherId)?.id) {
+  if (classId) refreshWebsiteAccessManager(classId);
   if (classId && currentTeacherClass(session.read().teacherId)?.id === classId) {
     const lessonSummary = document.querySelector("[data-todays-lesson-summary]");
     if (lessonSummary) {
@@ -7680,6 +7852,166 @@ function thinkeryOptionMarkup(options, selected) {
 function ketchupIcon() {
   return '<span class="catch-up-bottle" aria-hidden="true" style="display:inline-block;position:relative;flex:0 0 38px;width:38px;height:62px;vertical-align:middle;margin:0 8px 0 0"><span style="position:absolute;top:0;left:15px;width:9px;height:18px;background:linear-gradient(90deg,#921e15,#ee5541 34%,#ad2319);clip-path:polygon(42% 0,58% 0,100% 100%,0 100%);"></span><span style="position:absolute;top:14px;left:10px;width:18px;height:9px;border-radius:3px 3px 1px 1px;background:repeating-linear-gradient(90deg,#ab251c 0 2px,#d84532 2px 4px);border:1px solid #922019;box-sizing:border-box"></span><span style="position:absolute;inset:21px 2px 0;background:linear-gradient(100deg,#a92219 0%,#e74432 22%,#d83224 56%,#a62018 100%);border:1px solid #95231a;border-radius:11px 11px 6px 6px/12px 12px 5px 5px;box-sizing:border-box;box-shadow:inset 3px 0 4px #ff99884d,inset -3px -2px 4px #8218103d"><span style="position:absolute;left:1px;right:1px;top:8px;height:24px;border-radius:3px;background:#fff3d0;border-top:2px solid #efc985;border-bottom:2px solid #efc985;box-sizing:border-box;display:grid;place-items:center"><span style="position:relative;display:block;width:19px;height:15px;border-radius:50% 50% 46% 46%;background:radial-gradient(ellipse at 30% 30%,#ff7550,#e13b26 55%,#b42315);box-shadow:inset 1px 1px 1px #ffaf80"><span style="position:absolute;top:-3px;left:4px;width:12px;height:8px;background:#367847;clip-path:polygon(50% 0,62% 35%,100% 22%,76% 60%,91% 94%,52% 72%,12% 96%,26% 55%,0 25%,38% 34%)"></span></span></span></span></span>';
 }
+function appAccessTeacherMarkup(classId) {
+  const settings = missionSettings(classId), rules = normalizeAppRules(settings.appRules);
+  const roster = onlineClass() ? missionWorkspaceByClass.get(classId)?.progress ?? [] : getRosterForClass(classId).map((s) => ({ studentId: s.id, student: s.displayName }));
+  const localDate = (value) => value ? new Date(value - new Date(value).getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : "";
+  return `<details data-app-access-teacher class="platform-command-card" style="padding:14px;background:#e7f1f7;color:#16394e;border:1px solid #9bbacb;border-radius:14px"><summary><strong>App access rules</strong></summary>
+    <p>Apply a rule to each app. Locked apps will not launch from the student dashboard. Direct public URLs are not yet protected; the separate app deployments must connect to these permissions.</p>
+    <form data-form="class-app-rules" style="display:grid;gap:10px">
+      ${Object.entries(CLASS_APPS).map(([id, app2]) => `<fieldset><legend>${escapeHtml2(app2.title)}</legend><label>Access<select name="${id}">${thinkeryOptionMarkup(APP_RULES, rules[id].mode)}</select></label><div data-app-schedule="${id}"${rules[id].mode !== "scheduled" ? " hidden" : ""}><label>Opens<input type="datetime-local" name="${id}-start" value="${escapeHtml2(localDate(rules[id].startsAt))}"></label><label>Closes<input type="datetime-local" name="${id}-end" value="${escapeHtml2(localDate(rules[id].endsAt))}"></label></div></fieldset>`).join("")}
+      <button type="submit">Save app access rules</button><p data-app-access-status role="status"></p>
+    </form>
+    <h3>Confirm required work</h3><p>Grant a two-hour confirmation to an individual student for apps using the teacher-confirmed requirement. This does not override a locked app, required catch-up, or a scheduled access rule.</p>
+    <form data-form="confirm-app-requirements"><label>Student<select name="studentId" required><option value="">Select student</option>${roster.map((st) => {
+    const words2 = String(st.student || "Student").split(/\s+/);
+    const name = words2[0] + (words2.length > 1 ? " " + words2.at(-1)[0] + "." : "");
+    return `<option value="${escapeHtml2(st.studentId)}">${escapeHtml2(name)}${settings.appRequirementGrants?.[st.studentId] > Date.now() ? " \xB7 confirmed" : ""}</option>`;
+  }).join("")}</select></label><button type="submit" value="confirm"${roster.length ? "" : " disabled"}>Confirm required work</button> <button type="submit" value="revoke"${roster.length ? "" : " disabled"}>Revoke confirmation</button><p data-app-access-status role="status"></p></form>
+  </details>`;
+}
+function teacherWebsiteList(classId) {
+  const settings = missionSettings(classId);
+  const backup = backupAssignments.get(classId);
+  const otherResources = currentClassWebsiteResources({
+    audienceRows: classResourceSharing.read(classId).audienceRows,
+    researchLinks: readTeacherAssignedResearch(classId).links,
+    googleAssignments: classroomPlanAssignments.get(classId)?.google,
+    backupResources: activeClassroomTools(classId).backup && backup?.status === "released" ? backup.resources ?? [] : []
+  });
+  const result = websiteAccessList({ settings, steps: activityDirections.read(classId).cards, otherResources, date: classroomToolsDate(), extras: activeClassroomTools(classId).extras });
+  const base2 = ["bobiscool.org", "bobiscool.thinkamigbob.com", "thinkamigbob-platform.pages.dev"];
+  if (location.hostname === "thinkamigbob.com") base2.push(location.hostname);
+  if (location.protocol === "https:" && location.hostname.endsWith(".thinkamigbob-platform.pages.dev")) base2.push(location.hostname);
+  if (location.hostname === "thinkamigbob-platform.pages.dev") base2.push(location.hostname);
+  const current2 = [.../* @__PURE__ */ new Set([...base2, ...result.current])].sort();
+  return { ...result, current: current2, conditional: result.conditional.filter((url) => !current2.includes(url)) };
+}
+function lastReviewedWebsiteList(classId) {
+  try {
+    const list = JSON.parse(localStorage.getItem("thinkamigbob.website-list-reviewed." + classId) || "null");
+    return Array.isArray(list) ? list : null;
+  } catch {
+    return null;
+  }
+}
+function websiteReminderMarkup(classId) {
+  const { current: current2 } = teacherWebsiteList(classId), previous = lastReviewedWebsiteList(classId) ?? [];
+  const changed = current2.some((url) => !previous.includes(url)) || previous.some((url) => !current2.includes(url));
+  const notify2 = changed && websiteReminderEnabled(localStorage, session.read().teacherId);
+  return `<aside data-website-reminder-banner data-class-id="${escapeHtml2(classId)}"${notify2 ? "" : " hidden"} style="margin:10px 0;padding:12px 16px;background:#fff3e6;color:#48271a;border:1px solid #e8a75f;border-radius:12px"><strong>Update your allowed websites</strong><p role="status" style="margin:4px 0 8px">Your class website requirements changed. Review your GoGuardian or school management list.</p><button type="button" data-website-open>Review allowed websites</button><label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input type="checkbox" data-website-reminders-off style="width:auto;flex:none"> Don't remind me to update my allowed websites</label><small>You can go to Account \u2192 Settings to change this at any time.</small></aside>`;
+}
+function websiteAccessManagerMarkup(classId) {
+  const { current: current2, conditional, protectedApps, pendingApps } = teacherWebsiteList(classId), previous = lastReviewedWebsiteList(classId) ?? [];
+  const added = current2.filter((url) => !previous.includes(url));
+  const removed = previous.filter((url) => !current2.includes(url));
+  const changed = Boolean(added.length || removed.length), reminders = websiteReminderEnabled(localStorage, session.read().teacherId), notify2 = changed && reminders;
+  return `<details data-website-access-manager data-class-id="${escapeHtml2(classId)}" data-list-signature="${escapeHtml2(JSON.stringify([current2, conditional, previous, reminders, protectedApps, pendingApps]))}" class="platform-command-card" style="padding:14px;background:#fff3e6;color:#48271a;border:1px solid #e8a75f;border-radius:14px"${notify2 ? " open" : ""}><summary><strong>Allowed Websites</strong> \xB7 ${notify2 ? "Update your school filter" : current2.length + " current websites"}</summary>
+    <p data-website-notice role="status">${notify2 ? "Your class website requirements changed. Review your GoGuardian or school management list." : reminders ? "Copy your current website list to your school management system." : "Automatic reminders are off. You can still review and copy this list."}</p>
+    ${changed ? `<div>${added.length ? `<p><strong>Newly needed</strong></p><ul>${added.map((url) => `<li>${escapeHtml2(url)}</li>`).join("")}</ul>` : ""}${removed.length ? `<p><strong>No longer needed by this class</strong></p><ul>${removed.map((url) => `<li>${escapeHtml2(url)}</li>`).join("")}</ul>` : ""}</div>` : ""}
+    <p><strong>Current activities only.</strong> Saved planning links do not enter this list until they are assigned or made available. Outside websites remain directly accessible until your school filter blocks them.</p>
+    <label>Current class list<textarea readonly rows="${Math.min(9, current2.length + 1)}" data-website-list style="width:100%;box-sizing:border-box">${escapeHtml2(current2.join("\n"))}</textarea></label>
+    <div class="platform-actions"><button type="button" data-website-copy="current">Copy complete list</button>${added.length ? `<button type="button" data-website-copy="added" data-sites="${escapeHtml2(added.join("\n"))}">Copy new websites</button>` : ""}<button type="button" data-website-review>Mark reviewed</button></div>
+    ${conditional.length ? `<p><strong>Conditional / scheduled websites \u2014 review before allowing</strong></p><ul>${conditional.map((url) => `<li>${escapeHtml2(url)}</li>`).join("")}</ul>` : ""}
+    <details style="margin-top:12px"><summary><strong>Permanent THINKamigBOB app list</strong></summary>
+      <p>Protected school apps stay in the allowed list even when locked in Bobiscool. Their own sign-in checks enforce each student's access.</p>
+      ${protectedApps.length ? `<ul>${protectedApps.map((app2) => `<li>${escapeHtml2(app2.title)} \u2014 ${escapeHtml2(app2.hostname)} \xB7 Always included</li>`).join("")}</ul>` : "<p>No standalone apps have completed the protected school connection yet.</p>"}
+      ${pendingApps.length ? `<p><strong>Awaiting secure connection \u2014 not permanently allowed</strong></p><ul>${pendingApps.map((app2) => `<li>${escapeHtml2(app2.title)} \u2014 ${escapeHtml2(app2.hostname)}</li>`).join("")}</ul><small>These are existing public links. Only include them as needed until the protected school connection is finished. Allowing every public link now would let students bypass Bobiscool's locks.</small>` : ""}
+    </details>
+    <p><small>Only hostnames are copied, not private file links or student information. Use exact sites or paths, never a wildcard covering all THINKamigBOB subdomains. Review login/redirect dependencies and other classes before replacing a school filter. Public app domains must remain blocked until needed or individually protected; the portal does not override GoGuardian.</small></p>
+  </details>`;
+}
+function refreshWebsiteAccessManager(classId) {
+  const section = root.querySelector("[data-website-access-manager]");
+  if (!section || section.dataset.classId !== classId || session.read().role !== PLATFORM_ROLES.TEACHER) return;
+  const template = document.createElement("template");
+  template.innerHTML = websiteAccessManagerMarkup(classId);
+  const next = template.content.firstElementChild;
+  if (next.dataset.listSignature !== section.dataset.listSignature) {
+    next.open = next.open || section.open;
+    section.replaceWith(next);
+  }
+  const banner = root.querySelector("[data-website-reminder-banner]");
+  if (banner?.dataset.classId === classId) {
+    const template2 = document.createElement("template");
+    template2.innerHTML = websiteReminderMarkup(classId);
+    const replacement = template2.content.firstElementChild;
+    if (banner.hidden !== replacement.hidden) banner.replaceWith(replacement);
+  }
+}
+function updateWebsiteReminderPreference(enabled) {
+  const state = session.read();
+  if (state.role !== PLATFORM_ROLES.TEACHER || !setWebsiteReminderEnabled(localStorage, state.teacherId, enabled)) return false;
+  const classId = currentTeacherClass(state.teacherId)?.id;
+  if (classId) refreshWebsiteAccessManager(classId);
+  return true;
+}
+function openTeacherAccountSettings() {
+  const state = session.read();
+  if (state.role !== PLATFORM_ROLES.TEACHER || document.querySelector("[data-teacher-account-settings]")) return;
+  const dialog = document.createElement("dialog");
+  dialog.dataset.teacherAccountSettings = "";
+  dialog.setAttribute("aria-labelledby", "teacher-account-settings-heading");
+  dialog.style.cssText = "max-width:480px;width:calc(100% - 32px);padding:24px;border:1px solid #b68a4b;border-radius:16px;background:#fff8e8;color:#17364a";
+  dialog.innerHTML = `<h2 id="teacher-account-settings-heading">Teacher Settings</h2><h3>Website reminders</h3><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" data-website-reminder-setting${websiteReminderEnabled(localStorage, state.teacherId) ? " checked" : ""}> Remind me to update my allowed websites</label><p>Applies to all your classes in this browser. Turning reminders off does not change student access or stop your allowed website list from updating.</p><p role="status"></p><button type="button" data-close-settings>Done</button>`;
+  const checkbox = dialog.querySelector("[data-website-reminder-setting]");
+  checkbox.addEventListener("change", () => {
+    const saved = session.read().teacherId === state.teacherId && updateWebsiteReminderPreference(checkbox.checked);
+    dialog.querySelector('[role="status"]').textContent = saved ? "Preference saved." : "Could not save your preference.";
+    if (!saved) checkbox.checked = websiteReminderEnabled(localStorage, state.teacherId);
+  });
+  dialog.querySelector("[data-close-settings]").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+document.addEventListener("change", (event) => {
+  if (event.target.matches?.("[data-website-reminders-off]") && event.target.checked) {
+    if (!updateWebsiteReminderPreference(false)) {
+      event.target.checked = false;
+      event.target.closest("[data-website-reminder-banner]").querySelector('[role="status"]').textContent = "Could not save your preference. Please try again.";
+    }
+    return;
+  }
+  const form = event.target.closest?.('[data-form="class-app-rules"]');
+  if (form && Object.hasOwn(CLASS_APPS, event.target.name)) {
+    form.querySelector('[data-app-schedule="' + event.target.name + '"]').hidden = event.target.value !== "scheduled";
+  }
+});
+document.addEventListener("click", async (event) => {
+  if (event.target.closest?.("[data-website-open]") && session.read().role === PLATFORM_ROLES.TEACHER) {
+    root.querySelector('[data-area="students"]')?.click();
+    const section2 = root.querySelector("[data-website-access-manager]");
+    if (section2) {
+      section2.open = true;
+      section2.querySelector("summary").focus({ preventScroll: true });
+      section2.scrollIntoView({ block: "start" });
+    }
+    return;
+  }
+  const control = event.target.closest?.("[data-website-copy],[data-website-review]");
+  if (!control) return;
+  const section = control.closest("[data-website-access-manager]");
+  if (!section || session.read().role !== PLATFORM_ROLES.TEACHER) return;
+  const status2 = section.querySelector("[data-website-notice]");
+  if (control.hasAttribute("data-website-copy")) {
+    const content = control.dataset.websiteCopy === "added" ? control.dataset.sites : section.querySelector("[data-website-list]").value;
+    try {
+      await navigator.clipboard.writeText(content);
+      status2.textContent = "Copied. Apply the list in your school management system, then mark reviewed.";
+    } catch {
+      section.querySelector("[data-website-list]").select();
+      status2.textContent = "Clipboard unavailable. Select and copy the website list manually.";
+    }
+  } else {
+    try {
+      localStorage.setItem("thinkamigbob.website-list-reviewed." + section.dataset.classId, JSON.stringify(section.querySelector("[data-website-list]").value.split("\n").filter(Boolean)));
+      refreshWebsiteAccessManager(section.dataset.classId);
+    } catch {
+      status2.textContent = "Couldn't remember your reviewed list in this browser.";
+    }
+  }
+});
 function teacherCatchUpMarkup(classId) {
   const settings = missionSettings(classId), priority = normalizeThinkeryPriority(settings.thinkeryPriority);
   const cards = lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId).filter((c) => quickEnd(c.id) === null));
@@ -8164,10 +8496,18 @@ function watchQuickAssignments(state) {
       if (!active() || !response.ok || !response.settings || !panel2) return;
       const snapshot = missionWorkspaceByClass.get(state.classId);
       if (!snapshot?.settings) return;
-      const keys = ["tools", "sidePaths", "machinesStart", "sidePathsStart", "classroomTools", "thinkeryPriority", "catchUpAssignments", "lessonOrder", "starredLessonSteps"];
+      const keys = ["tools", "sidePaths", "machinesStart", "sidePathsStart", "classroomTools", "thinkeryPriority", "catchUpAssignments", "lessonOrder", "starredLessonSteps", "appRules", "appAccessTimeZone", "appRequirementConfirmedUntil"];
       const next = { ...snapshot.settings };
       for (const key2 of keys) next[key2] = response.settings[key2];
-      const fingerprint = (x) => JSON.stringify([x.tools, x.sidePaths, x.machinesStart, x.sidePathsStart, x.classroomTools?.defaults?.extras, x.classroomTools?.today?.tools?.extras, x.classroomTools?.today?.date, x.thinkeryPriority, x.catchUpAssignments, x.lessonOrder, x.starredLessonSteps]);
+      if (next.appRules) {
+        const access = await classroomLesson.workspace({ kind: "app-access" });
+        if (!active()) return;
+        panel2.classAppDecisions = access.ok && access.apps ? access.apps : {};
+      } else delete panel2.classAppDecisions;
+      missionWorkspaceByClass.set(state.classId, { ...snapshot, settings: next });
+      applyClassAppAccess(panel2, state, panel2.classAppDecisions);
+      panel2.refreshPriorityGuidance?.();
+      const fingerprint = (x) => JSON.stringify([x.tools, x.sidePaths, x.machinesStart, x.sidePathsStart, x.classroomTools?.defaults?.extras, x.classroomTools?.today?.tools?.extras, x.classroomTools?.today?.date, x.thinkeryPriority, x.catchUpAssignments, x.lessonOrder, x.starredLessonSteps, x.appRules, x.appAccessTimeZone, x.appRequirementConfirmedUntil]);
       const planned = cards.filter((c) => quickEnd(c.id) === null && c.status === "released" && c.id !== backupAssignmentId(state.classId));
       const planFingerprint = JSON.stringify(planned);
       if (fingerprint(next) === fingerprint(snapshot.settings) && panel2.dataset.plannedFingerprint === planFingerprint) return;
@@ -8183,6 +8523,7 @@ function watchQuickAssignments(state) {
       else if (previous) previous.remove();
       else if (replacement) target.after(replacement);
       syncWorkshopChoices(panel2);
+      applyClassAppAccess(panel2, state, panel2.classAppDecisions);
       installStudentReadAloudControls();
     } catch {
     } finally {
@@ -8190,6 +8531,7 @@ function watchQuickAssignments(state) {
     }
   }
   draw();
+  if (missionSettings(state.classId).appRules) void refresh();
   quickPoll = setInterval(refresh, 12e3);
 }
 var workshopExample = new URLSearchParams(location.search).get("workshop") === "sample";
@@ -8337,7 +8679,7 @@ function mountThinkeryPriorities(panel2, state) {
     return { priority: settings.thinkeryPriority, assignments, starred: settings.starredLessonSteps, lessonOrder: settings.lessonOrder };
   };
   const activities = (allowChoices = true) => [...panel2.querySelectorAll("[data-ask-activity]")].filter(
-    (el) => !el.closest("[hidden]") && (allowChoices || !el.closest(".iw-choices"))
+    (el) => !el.closest("[hidden]") && (allowChoices || !el.closest(".iw-choices")) && (!el.querySelector("[data-class-app-locked]") || el.querySelector("[data-activity-launch]:not([data-class-app-locked])"))
   ).map((el) => JSON.parse(el.dataset.askActivity));
   function plan() {
     return activityPlan({ ...read(), date: classroomToolsDate(), activities: activities(false) });
@@ -8406,7 +8748,8 @@ function mountTinkerings(panel2, state = null) {
       const rule = group.dataset.tkRule;
       group.hidden = !group.querySelector("[data-choice-url]:not([hidden]),[data-student-side-paths]");
       if (group.hidden) continue;
-      const reason = priorityPlan.choiceLocked ? "Complete your catch-up work before free choice." : tinkeringLock(rule, finished, evidence);
+      const perApp = state && missionSettings(state.classId).appRules && group.querySelector("[data-tk-label]").textContent === "Apps";
+      const reason = priorityPlan.choiceLocked ? "Complete your catch-up work before free choice." : perApp ? "" : tinkeringLock(rule, finished, evidence);
       const notice = group.querySelector(".tk-lock");
       notice.hidden = !reason;
       notice.textContent = reason ? "\u{1F512} " + group.querySelector("[data-tk-label]").textContent + " \xB7 " + reason : "";
@@ -8417,6 +8760,8 @@ function mountTinkerings(panel2, state = null) {
     button.hidden = !needsDone || !finished && !panel2.querySelector(".iw-assigned :is(.iw-card,[data-student-google-assignments]:not([hidden]),[data-student-whiteboard-launch]:not([hidden]),.platform-assigned-research)");
     button.setAttribute("aria-pressed", String(finished));
     button.textContent = finished ? "\u2713 Finished \xB7 Undo" : starred ? "I finished my starred Thinkerings" : "I finished a Thinkering";
+    if (state) applyClassAppAccess(panel2, state, panel2.classAppDecisions);
+    else panel2.refreshSampleAppAccess?.();
     panel2.refreshPriorityGuidance?.();
   }
   button.addEventListener("click", () => {
@@ -8434,6 +8779,50 @@ function mountTinkerings(panel2, state = null) {
   };
   update();
 }
+function applyClassAppAccess(panel2, state, decisions) {
+  if (!panel2 || !state) return;
+  const settings = missionSettings(state.classId);
+  if (!settings.appRules) return;
+  const current2 = decisions ?? (productionIdentityConfig.enabled && !state.studentId?.startsWith("student-preview") ? {} : studentAppDecisions({ settings, steps: activityDirections.read(state.classId).cards, studentId: state.studentId, now: Date.now(), evidenceToday: savedEvidenceToday(state) }));
+  return applyClassAppDecisionsToControls(panel2, current2);
+}
+function applyClassAppDecisionsToControls(panel2, current2) {
+  for (const control of panel2.querySelectorAll("[data-activity-url],a[href]")) {
+    const id = appIdForUrl(control.dataset.activityUrl || control.href);
+    if (!id) continue;
+    const access = current2[id];
+    if (!access?.allowed) {
+      control.setAttribute("aria-disabled", "true");
+      control.dataset.classAppLocked = "1";
+      control.title = access?.reason || "Checking your app access. Ask your teacher if this continues.";
+      control.setAttribute("aria-description", control.title);
+      if (control.tagName === "BUTTON") control.disabled = true;
+      let note = control.nextElementSibling;
+      if (!note?.hasAttribute("data-app-lock-note")) {
+        note = document.createElement("small");
+        note.setAttribute("data-app-lock-note", "");
+        note.style.display = "block";
+        note.style.color = "#833419";
+        control.after(note);
+      }
+      note.textContent = "\u{1F512} " + control.title;
+    } else if (control.dataset.classAppLocked) {
+      delete control.dataset.classAppLocked;
+      control.removeAttribute("aria-disabled");
+      control.removeAttribute("title");
+      control.removeAttribute("aria-description");
+      if (control.nextElementSibling?.hasAttribute("data-app-lock-note")) control.nextElementSibling.remove();
+      if (control.tagName === "BUTTON") control.disabled = false;
+    }
+  }
+}
+document.addEventListener("click", (event) => {
+  const locked = event.target.closest?.("[data-class-app-locked]");
+  if (locked) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+}, true);
 function syncWorkshopChoices(workshop) {
   if (!workshop) return;
   const assigned = new Set([...workshop.querySelectorAll(".iw-assigned [data-activity-url],.iw-assigned a[href]")].map((el) => workshopUrl(el.dataset.activityUrl || el.href)));
@@ -8485,12 +8874,38 @@ function renderWorkshopExample() {
   ];
   root.innerHTML = `<main class="iw-sample" id="platform-main"><nav class="iw-sample-nav"><strong>Student preview \xB7 Sample class</strong><a href="./?vault=sample">View Evidence Vault \u2192</a><a href="./#/preview/teacher">Try Quick Add as a teacher \u2192</a></nav>
   <div style="padding:12px;background:#fff3e6;color:#48271a;border-radius:12px"><label>Try catch-up mode <select id="sample-catch-up">${thinkeryOptionMarkup(CATCH_UP_MODES, "day")}</select></label> <button type="button" id="sample-catch-complete">Simulate teacher marking catch-up complete</button></div>
+  <section data-app-access-sample style="background:#e7f1f7;color:#16394e;border:1px solid #9bbacb;padding:14px;border-radius:14px"><h2 style="margin:0 0 8px">App access \xB7 teacher preview</h2><label>Bob\u2019s Dance Lab <select id="sample-dance-rule">${thinkeryOptionMarkup(Object.fromEntries(Object.entries(APP_RULES).filter(([id]) => id !== "scheduled")), "locked")}</select></label> <button type="button" id="sample-app-confirm">Simulate teacher confirmation</button><p data-sample-app-result role="status"></p><details><summary>Allowed website list</summary><label>Current websites<textarea readonly rows="5" data-sample-current style="width:100%"></textarea></label><p data-sample-conditional></p><button type="button" data-sample-copy>Copy current example list</button></details><small>Preview only. No live class or GoGuardian settings changed. Public app URLs are not yet protected.</small></section>
   <div data-tk-demo><label for="tk-test">Try a teacher rule</label><select id="tk-test">${Object.entries(WORKSHOP_START_OPTIONS).filter(([key2]) => key2 !== "after-starred").map(([key2, label]) => `<option value="${key2}">${label}</option>`).join("")}</select>
   <button type="button" hidden>Open now</button><span role="status"></span></div>
   ${workshopPanel({ assignmentContent: '<div class="iw-grid" data-quick-student>' + quickStudentMarkup(cards) + "</div>", choices: workshopApps(["builder", "dance", "studio"]) })}</main>`;
   const panel2 = root.querySelector(".iw"), select = root.querySelector("#tk-test"), demo = root.querySelector("[data-tk-demo]"), button = demo.querySelector("button");
   panel2.samplePriorities = { priority: { order: "teacher-order", catchUpMode: "day", catchUpDate: classroomToolsDate() }, assignments: { "sample-rocket": "pending" }, lessonOrder: ["sample-bridge", "sample-rocket"] };
+  let sampleConfirmedUntil = 0;
+  panel2.refreshSampleAppAccess = () => {
+    const now = Date.now(), priority = panel2.samplePriorities.priority;
+    const settings = { tools: ["builder", "dance", "studio"], classroomTools: { defaults: { extras: true } }, appRules: { dance: { mode: root.querySelector("#sample-dance-rule").value } }, appAccessTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, machinesStart: select.value, thinkeryPriority: priority, catchUpWork: { sample: panel2.samplePriorities.assignments }, appRequirementGrants: { sample: sampleConfirmedUntil } };
+    const steps = cards.map((card, index) => ({ ...card, id: card.id || "sample-" + index, status: "released" }));
+    const decisions = studentAppDecisions({ settings, steps, studentId: "sample", now });
+    applyClassAppDecisionsToControls(panel2, decisions);
+    root.querySelector("[data-sample-app-result]").textContent = "Dance Lab: " + (decisions.dance.allowed ? "Open" : decisions.dance.reason);
+    const list = websiteAccessList({ settings, steps, now });
+    root.querySelector("[data-sample-current]").value = ["bobiscool.org", "bobiscool.thinkamigbob.com", ...list.current].join("\n");
+    root.querySelector("[data-sample-conditional]").textContent = "Conditional websites: " + (list.conditional.join(", ") || "None");
+  };
   mountTinkerings(panel2);
+  root.querySelector("#sample-dance-rule").onchange = () => panel2.refreshTinkerings();
+  root.querySelector("#sample-app-confirm").onclick = () => {
+    sampleConfirmedUntil = Date.now() + CONFIRMATION_DURATION;
+    panel2.refreshTinkerings();
+  };
+  root.querySelector("[data-sample-copy]").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(root.querySelector("[data-sample-current]").value);
+      root.querySelector("[data-sample-copy]").textContent = "Copied example list";
+    } catch {
+      root.querySelector("[data-sample-current]").select();
+    }
+  };
   root.querySelector("#sample-catch-up").onchange = (event) => {
     panel2.samplePriorities.priority.catchUpMode = event.target.value;
     panel2.refreshTinkerings();
@@ -8527,7 +8942,7 @@ function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, 
   const state = activityDirections.read(classId);
   state.cards = state.cards.filter((c) => quickEnd(c.id) === null);
   const resources = state.cards.flatMap((card) => card.resources || []).length;
-  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><h2 id="todays-lesson-title" tabindex="-1">Plan Ahead</h2><p data-todays-lesson-summary>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} \xB7 ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} \xB7 ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><button type="button" data-action="open-class-readiness">${missionSettings(classId).goals?.length ? "Review Today\u2019s Plan" : "Set goals"}</button></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps"><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><form hidden class="platform-class-readiness-panel" data-form="class-readiness">
+  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><h2 id="todays-lesson-title" tabindex="-1">Plan Ahead</h2><p data-todays-lesson-summary>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} \xB7 ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} \xB7 ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><button type="button" data-action="open-class-readiness">${missionSettings(classId).goals?.length ? "Review Today\u2019s Plan" : "Set goals"}</button></div></header><div class="platform-todays-lesson-sections">${websiteAccessManagerMarkup(classId)}${appAccessTeacherMarkup(classId)}<details data-lesson-builder="steps"><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><form hidden class="platform-class-readiness-panel" data-form="class-readiness">
             <div class="platform-class-readiness-heading"><div><h3>Goals and Plan Duration</h3></div></div>
             ${todaysGoalInputsMarkup(classId)}
             <label>Today\u2019s plan<select name="mission" data-readiness-setting="mission"><option value="previous"${readiness.mission === "previous" ? " selected" : ""}>Continue current settings</option><option value="new"${readiness.mission === "new" ? " selected" : ""}>Start a new mission</option><option value="none"${readiness.mission === "none" ? " selected" : ""}>No mission needed today</option></select></label>
@@ -9241,7 +9656,7 @@ function shell(content, { title: title2, eyebrow = "Platform Foundation", subtit
         <nav class="platform-teacher-menu" aria-label="Teacher tools">
           ${activeTeacherRoute === ROUTES.TEACHER_DASHBOARD ? "" : `<a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_DASHBOARD}">Dashboard</a>`}
           <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_CLASSES ? " is-active" : ""}"><summary>Classes</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Manage Classes</strong><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-existing-class">Edit Existing Class</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-schedule">Class Schedule</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-sharing">Share Setup &amp; Messages</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-create-classroom">Create a New Class</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-setup-tools">Connections &amp; Safeguards</a></div></details>
-          <details class="platform-teacher-menu-category"><summary>Account</summary><div class="platform-teacher-menu-panel"><button type="button" data-action="reserved-nav" data-label="Settings">Settings</button><button type="button" data-action="sign-out">Sign Out</button></div></details>
+          <details class="platform-teacher-menu-category"><summary>Account</summary><div class="platform-teacher-menu-panel"><button type="button" data-action="teacher-account-settings">Settings</button><button type="button" data-action="sign-out">Sign Out</button></div></details>
         </nav>
       ` : signedIn ? `<button class="platform-button platform-button-quiet" type="button" data-action="sign-out">${switchBobEnabled && session.read().role === PLATFORM_ROLES.STUDENT ? "Switch Bob" : "Sign out"}</button>` : ""}
     </header>
@@ -10649,6 +11064,7 @@ function teacherDashboardView(state) {
         <section class="platform-teacher-overview platform-visual-zone platform-zone-today" aria-labelledby="teacher-overview-title">
           <div data-my-tools${classRecord ? "" : " data-no-class"}>
             <h2 id="teacher-overview-title" class="dashboard-title">Teacher dashboard</h2>
+            ${classRecord ? websiteReminderMarkup(classRecord.id) : ""}
             ${classRecord ? `<div data-areas role="group" aria-label="Dashboard sections"></div>
             <p data-hint></p>${quickMarkup(className)}<div data-shortcuts></div>` : `<a class="platform-button" href="#${ROUTES.TEACHER_CLASSES}">Create a class</a>`}
           </div>
@@ -12232,6 +12648,48 @@ async function handleSubmit(event) {
     }
     writeTeacherAssignedResearch(classId, { topic: topic.slice(0, 140), links: parsed.links });
     if (status2) status2.textContent = `${parsed.links.length} approved link${parsed.links.length === 1 ? "" : "s"} saved in this browser for the current class.`;
+    return;
+  }
+  if (["class-app-rules", "confirm-app-requirements"].includes(form.dataset.form)) {
+    const classId = currentTeacherClass(session.read().teacherId)?.id, status2 = form.querySelector("[data-app-access-status]");
+    if (!classId || form.dataset.saving) return;
+    form.dataset.saving = "1";
+    status2.textContent = "Saving\u2026";
+    try {
+      if (form.dataset.form === "class-app-rules") {
+        const appRules = Object.fromEntries(Object.keys(CLASS_APPS).map((id) => {
+          const mode = data.get(id), startsAt = new Date(data.get(id + "-start") || "invalid").getTime(), endsAt = new Date(data.get(id + "-end") || "invalid").getTime();
+          if (mode === "scheduled" && (!Number.isFinite(startsAt) || !Number.isFinite(endsAt) || endsAt <= startsAt)) throw Error("Choose a valid opening and closing time for " + CLASS_APPS[id].title + ".");
+          return [id, { mode, ...mode === "scheduled" ? { startsAt, endsAt } : {} }];
+        }));
+        if (!await saveMissionSettings(classId, { appRules, appAccessTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })) throw Error("Couldn't save access rules.");
+      } else {
+        const studentId = data.get("studentId"), revoke = event.submitter?.value === "revoke";
+        if (!studentId) throw Error("Choose a student.");
+        if (onlineClass()) {
+          const result = await classroomLesson.saveWorkspace({ classId, kind: "confirm-app-requirements", studentId, revoke });
+          if (!result.ok) throw Error("Couldn't confirm this student's work.");
+          await targetSettings(classId);
+        } else {
+          const grants = { ...missionSettings(classId).appRequirementGrants };
+          if (revoke) delete grants[studentId];
+          else grants[studentId] = Date.now() + CONFIRMATION_DURATION;
+          if (!await saveMissionSettings(classId, { appRequirementGrants: grants })) throw Error("Couldn't save confirmation.");
+        }
+      }
+      const section = form.closest("[data-app-access-teacher]");
+      if (section.isConnected) {
+        section.outerHTML = appAccessTeacherMarkup(classId);
+        const updated = root.querySelector("[data-app-access-teacher]");
+        updated.open = true;
+        updated.querySelector("[data-app-access-status]").textContent = "Saved.";
+      }
+      refreshWebsiteAccessManager(classId);
+    } catch (error) {
+      status2.textContent = error.message || "Couldn't save.";
+    } finally {
+      delete form.dataset.saving;
+    }
     return;
   }
   if (["thinkery-priority", "catch-up-work"].includes(form.dataset.form)) {
@@ -21357,6 +21815,10 @@ ${title2}`)) return;
   if (action.dataset.action === "pb002j-withdraw") {
     void pb002jClasswide.handleWithdraw();
   }
+  if (action.dataset.action === "teacher-account-settings") {
+    openTeacherAccountSettings();
+    return;
+  }
   if (action.dataset.action === "reserved-nav") {
     const status2 = document.querySelector("#teacher-nav-status");
     if (status2) status2.textContent = `${action.dataset.label}: Coming in future build.`;
@@ -23487,6 +23949,15 @@ async function refreshStudentMissionWorkspace() {
   const active = session.read();
   if (active.studentId === state.studentId && active.classId === state.classId && !evidenceDraft && !document.querySelector('[data-form="weekly-reflection"]:focus-within') && before !== JSON.stringify(missionSettings(state.classId))) render();
 }
+function refreshTeacherWebsiteList() {
+  const state = session.read();
+  if (state.role !== PLATFORM_ROLES.TEACHER || currentRoute() !== ROUTES.TEACHER_DASHBOARD || document.hidden) return;
+  const classId = currentTeacherClass(state.teacherId)?.id;
+  if (classId) refreshWebsiteAccessManager(classId);
+}
+window.addEventListener("focus", refreshTeacherWebsiteList);
+document.addEventListener("visibilitychange", refreshTeacherWebsiteList);
+window.setInterval(refreshTeacherWebsiteList, 15e3);
 window.addEventListener("focus", refreshStudentMissionWorkspace);
 window.addEventListener("online", refreshStudentMissionWorkspace);
 var activityPlayer = installActivityPlayer({
