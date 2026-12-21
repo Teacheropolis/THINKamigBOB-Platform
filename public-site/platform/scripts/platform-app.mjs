@@ -2058,20 +2058,37 @@ function quickSheetId(c){
   return (c.resources||[]).map(r=>lessonAssignmentReference(r.url)).find(r=>r?.type==="whiteboard")?.key||"";
 }
 function qaIllustrations(){
-  return [["bridge","Bridge"],["rocket","Pixel rocket"],["hands","Tools"],["web","Website"],
+  return [["bridge","Bridge"],["marble","Marble run"],["rocket","Pixel rocket"],["hands","Tools"],["web","Website"],
     ...STUDENT_WORKSHOP_TOOLS.map(t=>[t.theme,t.name]),
     ...goalWords.map(([,icon,word])=>["word-"+word,word])];
 }
 function qaSuggestion(title){
   const text=title.toLowerCase();
+  if(/\bmarble(s)?\b/.test(text))return "marble";
   if(/\bbridges?\b/.test(text))return "bridge";
   if(/rocket|pixel art|pixilart/.test(text))return "rocket";
-  for(const [pattern,word] of [[/fraction|pizza/,"fraction"],[/marble|roller coaster/,"motion"],[/poem|story|writing/,"write"],[/reading|book/,"read"],[/robot/,"program"],[/music|song/,"rhythm"],[/plant|seed/,"grow"],[/drawing|sketch/,"draw"]])if(pattern.test(text))return "word-"+word;
+  for(const [pattern,word] of [[/fraction|pizza/,"fraction"],[/roller coaster/,"motion"],[/poem|story|writing/,"write"],[/reading|book/,"read"],[/robot/,"program"],[/music|song/,"rhythm"],[/plant|seed/,"grow"],[/drawing|sketch/,"draw"]])if(pattern.test(text))return "word-"+word;
   const match=text.split(/[^a-z]+/).map(w=>goalForms.get(w)).find(i=>i!==undefined);
   return match===undefined?"":"word-"+goalWords[match][2];
 }
 function qaArt(value){
   if(!value||value==="none")return "";
+  if(value==="marble")return `<svg aria-hidden="true" viewBox="0 0 220 112" width="228" height="116">
+    <ellipse cx="111" cy="102" rx="95" ry="7" fill="#66afba" opacity=".38"/>
+    <g stroke="#123a55" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M31 31h14v67H31zm135 8h14v58h-14z" fill="#29ac94"/>
+      <path d="M24 95h168v8H24z" fill="#2c728d"/>
+      <path d="M28 18l151 17-1 9L27 27z" fill="#ffbd42"/>
+      <path d="M188 47 44 62l1 9 144-15z" fill="#f47c55"/>
+      <path d="m31 74 130 13v8L30 83z" fill="#fbd353"/>
+      <path d="M170 77v8h16v-8h8v18h-32V77z" fill="#517ec7"/>
+      <path d="M182 36q14 1 9 10M39 63q-15 0-11 10" fill="none"/>
+      <circle cx="71" cy="15" r="8" fill="#ef5966"/><circle cx="139" cy="43" r="8" fill="#5bbef6"/><circle cx="93" cy="71" r="8" fill="#ab87f4"/>
+    </g>
+    <path stroke="#fff" stroke-linecap="round" stroke-width="3" d="m67 14 2-2m66 30 2-2M89 70l2-2"/>
+    <path d="m48 11 10 1m-6 4 6 1m94 25 13-1m-12 5 6-1m-89 24 8 1m-3 4h4" stroke="#27677b" stroke-width="2.5" stroke-linecap="round"/>
+  </svg>`;
+
   if(/^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(value)||value.startsWith("/api/classrooms/v1/evidence-media?"))return `<img alt="" class="qa-picture" src="${escapeHtml(value)}">`;
   const tool=STUDENT_WORKSHOP_TOOLS.find(t=>t.theme===value);
   if(tool)return `<img alt="" src="./assets/images/workshop-launcher/${tool.artwork||tool.theme+"-art"}.webp">`;
@@ -2260,7 +2277,7 @@ function mountQuick(classId, teacherId) {
       catch{c={title:"Activity",directions:"",resources:[]}}
       const now=Date.now();
       c={...c,id:"quick-"+(sheet?0:clock(now))+"-demo",releasedAt:now};
-      if(sheet)c.resources=[sheetLink("preview",c.title)];
+      if(sheet)c.resources=[sheetLink("preview")];
     }
     preview.innerHTML=workshopCard({...c,previewPicture:cover},null,false,true);
   }
@@ -2360,13 +2377,13 @@ function mountQuick(classId, teacherId) {
   life.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:["data-dashboard-area","hidden"]});
   window.addEventListener("pagehide",endCamera);
   function resetPicture(){
-    cleanPicture();cover="";editing=null;sheet=null;sheetBox.hidden=true;options.hidden=true;
+    el("[data-pic-search]").value="";cleanPicture();cover="";editing=null;sheet=null;sheetBox.hidden=true;options.hidden=true;
     form.hidden=false;el("[data-upload]").hidden=false;duration.hidden=false;
     el("[data-photo-url]").hidden=true;photoURL.value="";showPicture();
   }
   function editPicture(card){
     if(sheet||(!editing&&cover)){status("Finish or clear your new picture before editing another card.",true);return}
-    cleanPicture();editing=card;cover=coverValue(card.resources);form.hidden=true;el("[data-upload]").hidden=true;
+    cleanPicture();editing=card;el("[data-pic-search]").value="";cover=coverValue(card.resources);form.hidden=true;el("[data-upload]").hidden=true;
     options.hidden=false;paintGallery();showPicture();panel.scrollIntoView({block:"nearest"});
     if(cover.startsWith("data:image/")||cover.startsWith("/api/classrooms/v1/evidence-media?")){
       const token=++request;
@@ -2394,7 +2411,7 @@ function mountQuick(classId, teacherId) {
     cards[index]=updated;activityDirections.replaceCards(classId,cards);
     resetPicture();status("Activity image saved.");
   });
-  function sheetLink(id,title){
+  function sheetLink(id){
     return {title:"Activity Sheet",url:new URL("?lesson-whiteboard="+encodeURIComponent(id),location.href).href,mediaType:"webpage"};
   }
   el("[data-detach]").onclick=()=>{if(input.value===sheet?.title)input.value="";resetPicture();clock()};
@@ -2537,6 +2554,7 @@ function mountQuick(classId, teacherId) {
       endCamera();
       const card=quickInput(input.value,form.elements.label.value,form.elements.notes.value,form.elements.proof.checked);
       if(sheet&&!onlineClass())throw Error("You can preview the sheet here. Sign in to assign it to a class.");
+      if(!sheet&&activityDirections.read(classId).cards.some(x=>quickVisible(x)&&quickKey(x)===quickKey(card)))throw Error("Already assigned to this class.");
       const media=await saveQuickCover(cover,classId);
       if(!current())return;
       if(sheet){
@@ -2547,7 +2565,7 @@ function mountQuick(classId, teacherId) {
         }
         if(!current())return;
         card.id="quick-0-"+crypto.randomUUID();
-        card.resources=[sheetLink(sheet.id,card.title)];
+        card.resources=[sheetLink(sheet.id)];
       }
       card.resources.push(...media);
       try{await assign(card,true)}catch(error){
@@ -2749,7 +2767,7 @@ function workshopCard(card, tool=null, choice=false, preview=false) {
   const cover=card.previewPicture??coverValue(card.resources||[]);
   const first=resources[0];
   const app=tool||STUDENT_WORKSHOP_TOOLS.find(t=>first?.url&&workshopUrl(t.url)===workshopUrl(first.url));
-  const art=cover==="rocket"?"rocket":app?.theme||(!first?"hands":/pixilart|space|rocket/i.test(card.title+" "+first.url)?"rocket":"web");
+  const art=cover==="rocket"?"rocket":cover==="marble"?"web":app?.theme||(!first?"hands":/pixilart|space|rocket/i.test(card.title+" "+first.url)?"rocket":"web");
   const suggested=!choice&&!app&&art!=="rocket"?qaSuggestion(card.title):"";
   const image=cover?qaArt(cover):suggested?qaArt(suggested):app?`<img alt="" src="./assets/images/workshop-launcher/${app.artwork||app.theme+"-art"}.webp">`:workshopIcon(art,card.title);
   const type=quickSheetId(card)?"Activity Sheet":app?"Bob app":!first?"Hands-on":/docs\.google\.com\/presentation/.test(first.url)?"Slides":first.mediaType==="pdf"?"PDF":"Website";
