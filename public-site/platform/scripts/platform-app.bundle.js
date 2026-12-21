@@ -8687,7 +8687,6 @@ function mountQuick(classId, teacherId) {
     clock();
   };
   form.addEventListener("input", showPicture);
-  form.addEventListener("change", showPicture);
   const editBox = el("[data-revise]"), editTitle = el("[data-revise-title]"), editLinks = el("[data-revise-links]");
   const editNotes = el("[data-revise-notes]"), editPeriod = el("[data-revise-period]"), editProof = el("[data-revise-proof]");
   let revising = null;
@@ -8777,7 +8776,7 @@ function mountQuick(classId, teacherId) {
       if (current2()) Array.from(el("[data-live]").querySelectorAll("[data-revise-id]")).find((b) => b.dataset.reviseId === id)?.focus();
     });
   }
-  editBox.oninput = editBox.onchange = () => {
+  editBox.oninput = () => {
     showPicture();
     if (!options.hidden && pictureTopic === "Suggested") paintGallery();
   };
