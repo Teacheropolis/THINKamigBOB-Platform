@@ -5931,10 +5931,16 @@ function missionSettings(classId) {
     return {};
   }
 }
-async function saveMissionSettings(classId, patch) {
+async function saveMissionSettings(classId, patch, editingQuickOrder = false) {
   if (!classId) return false;
   const state = session.read();
   const current2 = missionSettings(classId);
+  if (patch.lessonOrder && !editingQuickOrder) {
+    const held = (current2.lessonOrder || []).filter((id) => id.startsWith(quickRankPrefix));
+    const planned = patch.lessonOrder.filter((id) => quickEnd(id) === null && !id.startsWith(quickRankPrefix));
+    if (held.length + planned.length > 100) return false;
+    patch = { ...patch, lessonOrder: [...planned, ...held] };
+  }
   const settings = {
     ...current2,
     ...patch,
@@ -5943,6 +5949,7 @@ async function saveMissionSettings(classId, patch) {
   };
   if (!productionIdentityConfig.enabled || state.teacherId === "teacher-preview-1") {
     window.localStorage.setItem(`thinkamigbob.mission-settings.${classId}`, JSON.stringify(settings));
+    if (missionWorkspaceByClass.has(classId)) missionWorkspaceByClass.set(classId, { ...missionWorkspaceByClass.get(classId), settings });
     updateCurrentClassPlanSummary(classId);
     return true;
   }
@@ -7807,6 +7814,26 @@ function qaRevision(card, title2, notes, proof, links, period) {
   if (period) resources.push(qaPeriod(period.start, period.end));
   return { ...card, title: title2, directions, resources, updatedAt: Date.now() };
 }
+var quickRankPrefix = "rank-quick-";
+function qaRanked(cards, order = []) {
+  const available = new Set(cards.filter((c) => quickEnd(c.id) !== null && quickVisible(c)).map((c) => c.id));
+  return [...new Set(order.filter((k) => k.startsWith(quickRankPrefix)).map((k) => k.slice(5)).filter((id) => available.has(id)))];
+}
+function qaOrderPatch(order, ids) {
+  const planned = order.filter((id) => !id.startsWith(quickRankPrefix) && quickEnd(id) === null);
+  const next = [...planned, ...ids.map((id) => "rank-" + id)];
+  if (next.length > 100) throw Error("Class order is full. Remove an old lesson before adding another priority.");
+  return next;
+}
+function qaMove(ids, id, number) {
+  const next = ids.filter((key2) => key2 !== id);
+  if (number > 0) next.splice(number - 1, 0, id);
+  return next;
+}
+function qaOrdered(cards, ids) {
+  const index = new Map(ids.map((id, i) => [id, i]));
+  return [...cards].sort((a, b) => (index.get(a.id) ?? Infinity) - (index.get(b.id) ?? Infinity));
+}
 function quickVisible(card) {
   const { end } = qaTiming(card);
   return card.status === "released" && (!end || end > Date.now());
@@ -8160,6 +8187,10 @@ function quickMarkup(className) {
   #quick-assign [data-revise-links]{display:grid;gap:8px;flex:1 1 18rem;min-width:0}
   #quick-assign [data-revise-id]{background:#11566b;color:white;border-color:#11566b}
   #quick-assign [data-revise-id]:hover{background:#083c4f}
+  #quick-assign .qa-priority{display:flex;gap:7px;align-items:center;flex:1 0 100%;font-weight:750;font-size:.86rem}
+  #quick-assign .qa-priority select{flex:1;min-height:38px;appearance:auto;padding:5px 10px}
+  #quick-assign .qa-priority.is-ordered select{background:#fff1bf;border:2px solid #ae7504;font-weight:bold}
+  #quick-assign [data-card-demo] details img{max-width:100%;height:auto}
   #quick-assign.qa-over {outline:4px dashed #ffd052}
   [data-dashboard-area=students] .platform-current-plan-details:not([open]) {margin:0}
   </style>
@@ -8185,7 +8216,7 @@ function quickMarkup(className) {
   </form>
   <div data-sheet hidden class="qa-line"><strong></strong><button type="button" data-detach>Remove sheet</button></div>
   <div data-picture-panel hidden>
-    <div><strong>Student card preview</strong><div data-card-demo inert></div></div>
+    <div><strong>Student card preview</strong><div data-card-demo></div></div>
     <div class="qa-tools">
       <div class="qa-line"><button type="button" data-change>Change Image</button><button type="button" data-keep hidden>Save to My Images on this browser</button><button type="button" data-adjust hidden>Adjust Image</button><button type="button" data-clear>Remove Image</button><button type="button" data-auto>Use BOB\u2019s Suggestion</button></div>
       <div data-crop hidden><label>Zoom<input type="range" min="1" max="5" step=".05" value="1"></label><label>Left / right<input type="range" min="0" max="100" value="50"></label><label>Up / down<input type="range" min="0" max="100" value="50"></label></div>
@@ -8202,7 +8233,7 @@ function quickMarkup(className) {
     </div>
   </div>
   <output role="status" aria-live="polite"></output>
-  <strong data-count>Today\u2019s Thinkerings</strong><div class="qa-list" data-live></div>
+  <strong data-count>Today\u2019s Thinkerings</strong><small data-quick-order-help>Use Priority to number tasks. Leave them in any order for student choice. \u2606 saves a favorite.</small><div class="qa-list" data-live></div>
   <div class="qa-line"><input type="search" class="qa-fill" placeholder="Search activities" aria-label="Search activities">
   <select aria-label="Activity library" data-filter>${["All activities", "My Activities", "Favorites", "Recent", "Hands-on", "Bob apps", "Side Paths", "Files"].map((x) => `<option>${x}</option>`).join("")}</select></div>
   <div class="qa-list" data-library></div>
@@ -8301,6 +8332,17 @@ function mountQuick(classId, teacherId) {
       if (sheet) c.resources = [sheetLink("preview")];
     }
     preview.innerHTML = workshopCard({ ...c, previewPicture: cover }, null, false, true);
+    const pages = preview.querySelector("[data-sheet-pages]");
+    if (pages && sheet?.pages?.length) {
+      for (const [index, page] of sheet.pages.entries()) {
+        if (!page.backgroundSrc) continue;
+        const img = document.createElement("img");
+        img.src = page.backgroundSrc;
+        img.alt = "Page " + (index + 1);
+        img.loading = "lazy";
+        pages.append(img);
+      }
+    }
   }
   function usePicture(id) {
     cleanPicture();
@@ -8704,6 +8746,7 @@ function mountQuick(classId, teacherId) {
     el("[data-library]").inert = true;
     el("[data-live]").hidden = true;
     el("[data-library]").hidden = true;
+    el("[data-quick-order-help]").hidden = true;
     el("[data-count]").hidden = true;
     search.parentElement.hidden = true;
     el("[data-photo-url]").hidden = true;
@@ -8724,6 +8767,7 @@ function mountQuick(classId, teacherId) {
       list.inert = false;
       list.hidden = false;
     }
+    el("[data-quick-order-help]").hidden = false;
     el("[data-count]").hidden = false;
     search.parentElement.hidden = false;
     el("[data-picture-panel] .qa-tools").hidden = false;
@@ -8806,7 +8850,9 @@ function mountQuick(classId, teacherId) {
     library.replaceChildren();
     const seen = /* @__PURE__ */ new Set();
     const linked = new Set(saved.map(quickSheetId).filter(Boolean));
-    const rows = [...saved, ...boards.filter((b) => !linked.has(b.id)), ...catalog];
+    const ranked = qaRanked(saved, missionSettings(classId).lessonOrder);
+    el("[data-quick-order-help]").textContent = ranked.length ? "Numbered activities come first. Students can choose among the rest. \u2606 saves a favorite." : "Use Priority to number tasks. Leave them in any order for student choice. \u2606 saves a favorite.";
+    const rows = [...qaOrdered(saved, ranked), ...boards.filter((b) => !linked.has(b.id)), ...catalog];
     const groups3 = new Map(catalog.map((c) => [quickKey(c), c.group]));
     for (const card of saved) card.group = quickSheetId(card) ? "Files" : groups3.get(quickKey(card));
     const keyOf = (c) => c.board ? "board-" + c.id : quickKey(c);
@@ -8863,6 +8909,35 @@ function mountQuick(classId, teacherId) {
         draw();
       }, star ? "Unfavorite" : "Favorite");
       favorite.setAttribute("aria-pressed", String(star));
+      if (on && !c.board && end !== null) {
+        const field = document.createElement("label");
+        field.className = "qa-priority";
+        field.append("Priority ");
+        const select = document.createElement("select");
+        select.setAttribute("aria-label", "Priority for " + c.title);
+        select.dataset.priorityId = c.id;
+        const position = ranked.indexOf(c.id) + 1;
+        select.add(new Option(ranked.length ? "Unnumbered" : "Any order", "0"));
+        for (let i = 1; i <= ranked.length + (position ? 0 : 1); i++) select.add(new Option(i === 1 ? "1 \xB7 Start first" : String(i), String(i)));
+        select.value = String(position);
+        select.disabled = busy;
+        if (position) field.classList.add("is-ordered");
+        select.onchange = async () => {
+          const number = Number(select.value);
+          await run(async () => {
+            const order = missionSettings(classId).lessonOrder || [];
+            const now = activityDirections.read(classId).cards;
+            if (!now.some((x) => x.id === c.id && quickVisible(x))) throw Error("That assignment is no longer active.");
+            const ids = qaMove(qaRanked(now, order), c.id, number);
+            const ok = await saveMissionSettings(classId, { lessonOrder: qaOrderPatch(order, ids) }, true);
+            if (!ok) throw Error("Could not save the priority. Try again.");
+            status2(number ? c.title + " is now step " + number + "." : c.title + " is no longer numbered.");
+          });
+          if (current2()) Array.from(live.querySelectorAll("[data-priority-id]")).find((e) => e.dataset.priorityId === c.id)?.focus({ preventScroll: true });
+        };
+        field.append(select);
+        tile.append(field);
+      }
       if (on && !c.board) button("Edit", () => beginRevision(c), "Edit assignment").dataset.reviseId = c.id;
       const action = on ? c.board ? "Pause" : "Remove" : c.board ? "Resume" : "Assign";
       const b = button(action, () => run(() => assign(c, !on)), action);
@@ -9046,10 +9121,11 @@ function watchQuickAssignments(state) {
   function draw() {
     if (!active()) return;
     const quick = cards.filter((c) => quickEnd(c.id) !== null && quickVisible(c));
-    const next = JSON.stringify(quick.map((c) => [c.id, c.releasedAt, c.title, c.directions, c.resources]));
+    const order = missionSettings(state.classId).lessonOrder || [];
+    const next = JSON.stringify([order, quick.map((c) => [c.id, c.releasedAt, c.title, c.directions, c.resources])]);
     if (next === last) return;
     last = next;
-    target.innerHTML = quickStudentMarkup(quick);
+    target.innerHTML = quickStudentMarkup(quick, order);
     syncWorkshopChoices(target.closest(".iw"));
     installStudentReadAloudControls();
   }
@@ -9068,6 +9144,10 @@ function watchQuickAssignments(state) {
       if (!active() || !response.ok || !response.settings || !panel2) return;
       const snapshot = missionWorkspaceByClass.get(state.classId);
       if (!snapshot?.settings) return;
+      if (Array.isArray(response.settings.lessonOrder) && JSON.stringify(snapshot.settings.lessonOrder) !== JSON.stringify(response.settings.lessonOrder)) {
+        snapshot.settings = { ...snapshot.settings, lessonOrder: response.settings.lessonOrder };
+        draw();
+      }
       const keys = ["tools", "sidePaths", "machinesStart", "sidePathsStart", "classroomTools"];
       const next = { ...snapshot.settings };
       for (const key2 of keys) next[key2] = response.settings[key2];
@@ -9139,6 +9219,11 @@ function workshopStyles() {
   .iw-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));align-items:stretch}
   #student-todays-activities .iw-card[data-art=hands] .iw-art svg{max-width:100%}
   .iw-grid:empty{display:none}
+  .iw-body .iw-priority{align-self:start;background:#ffde80;color:#17374a;font:800 .92rem/1.25 Lexend,system-ui,sans-serif;padding:5px 10px;border-radius:8px}
+  .iw-body .iw-first{color:white;background:#08664f}
+  .iw-assigned:not(:has(.iw-priority)) .iw-ranked-help,.iw-assigned:has(.iw-priority) .iw-choice-help{display:none}
+  .iw-body details[open] p{overflow-wrap:anywhere}
+
   #student-todays-activities .iw-info{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
   #student-todays-activities .iw-info span{display:inline-flex;gap:6px;align-items:center;border-radius:9px;padding:6px 9px;font:700 .91rem/1.25 Lexend,system-ui,sans-serif;color:#103f5b;background:#e3f1fa}
   #student-todays-activities .iw-info .iw-proof{color:#241903;background:#ffdc78}
@@ -9224,17 +9309,23 @@ function workshopCard(card, tool = null, choice = false, preview = false) {
   const title2 = escapeHtml2(card.title);
   const directions = escapeHtml2(card.directions || "");
   const launch = (r, label) => {
+    if (preview) {
+      if (lessonAssignmentReference(r.url)) return `<details><summary class="iw-go"><span>Preview activity</span><b>Close preview</b></summary><div data-sheet-pages></div><p>${directions}</p></details>`;
+      const href = activityUrl(r.url, location.href, "external");
+      return href ? `<a class="iw-go" href="${escapeHtml2(href)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml2(label)} \xB7 ${title2}">${escapeHtml2(label)}</a>` : "<p>Enter a valid website address to test the link.</p>";
+    }
     if (workshopExample && !location.hash) return `<a class="iw-go" href="${escapeHtml2(r.url)}" target="_blank" rel="noopener noreferrer" aria-label="Start ${title2}">${label}</a>`;
     if (lessonAssignmentReference(r.url) || ["image", "youtube", "google-slides"].includes(r.mediaType)) return directionResourceMarkup(r, card.title, true);
     return activityLaunchMarkup({ ...r, title: r.title || card.title }, label, { className: "iw-go", home: false }).replace('class="iw-go"', `class="iw-go" aria-label="${escapeHtml2(label)} \xB7 ${title2}"`);
   };
-  const action = preview ? `<div class="iw-go">${quickSheetId(card) ? "Open Activity Sheet" : "Start \u2192"}</div>` : first ? resources.map((r) => launch(r, resources.length === 1 ? "Start \u2192" : r.title || "Start")).join("") : `<details><summary class="iw-go"><span>Start \u2192</span><b>Close directions</b></summary><p>${directions}</p></details>`;
+  const action = first ? resources.map((r) => launch(r, resources.length === 1 ? "Start \u2192" : r.title || "Start")).join("") : `<details><summary class="iw-go"><span>Start \u2192</span><b>Close directions</b></summary><p>${directions}</p></details>`;
   return `<article class="iw-card" data-art="${art}"${choice ? ` data-choice-url="${escapeHtml2(workshopUrl(first.url))}"` : ""}>
     ${image ? `<div class="iw-art">${image}<span>${type}</span></div>` : ""}
-    <div class="iw-body"><h4>${title2}</h4>${choice ? "" : assignmentInfo(card)}<p>${first ? directions : "Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
+    <div class="iw-body">${card.priorityNumber ? `<div class="iw-priority${card.priorityNumber === 1 ? " iw-first" : ""}">${card.priorityNumber === 1 ? "1 \xB7 Start here" : "Step " + Number(card.priorityNumber)}</div>` : ""}<h4>${title2}</h4>${choice ? "" : assignmentInfo(card)}<p>${first ? directions : "Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
 }
-function quickStudentMarkup(cards) {
-  return cards.map((card) => workshopCard(card)).join("");
+function quickStudentMarkup(cards, order = []) {
+  const ids = qaRanked(cards, order);
+  return qaOrdered(cards, ids).map((card) => workshopCard({ ...card, priorityNumber: ids.indexOf(card.id) + 1 })).join("");
 }
 function tinkeringLock(rule, finished, evidence, looksee = false) {
   const info = decodeTinker(rule);
@@ -9349,7 +9440,7 @@ function workshopPanel({ assignmentContent, choices, paths = "", locked = false,
     <div class="iw-head"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div><small>${step2 ? "Step " + step2 + " \xB7 " : ""}Bobiscool</small><h2 id="student-todays-lesson-title">The Thinkery</h2></div></div>
     ${locked ? '<p class="platform-student-prompt-gate">Finish your Looksee before starting an activity.</p>' : ""}
     <section class="iw-group iw-assigned">
-      <div class="tk-caption"><span class="tk-icon" aria-hidden="true">\u{1F9E0}</span><div><h3 class="iw-heading">Today\u2019s Thinkerings</h3><p>Choose your learning activity.</p></div></div>
+      <div class="tk-caption"><span class="tk-icon" aria-hidden="true">\u{1F9E0}</span><div><h3 class="iw-heading">Today\u2019s Thinkerings</h3><p class="iw-choice-help">Choose your learning activity.</p><p class="iw-ranked-help">Start with 1. Follow the numbers, then choose from the rest.</p></div></div>
       ${assignmentContent}<p class="iw-empty">No Thinkerings assigned right now.</p>
       <button type="button" data-tk-finish hidden>I finished a Thinkering</button>
     </section>
@@ -9573,7 +9664,7 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked,
     ${tools.extras && catalogSidePaths ? `<div data-student-side-paths>${catalogSidePaths}</div>` : ""}
     ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : ""}</div>` : "";
   const { machinesStart: rule, sidePathsStart: pathRule } = missionSettings(classId);
-  const assignmentContent = `<div data-quick-student class="iw-grid" aria-live="polite">${quickStudentMarkup(quick)}</div>
+  const assignmentContent = `<div data-quick-student class="iw-grid" aria-live="polite">${quickStudentMarkup(quick, missionSettings(classId).lessonOrder)}</div>
     ${planned ? activityDirectionsStudentMarkup(classId) : ""}
     ${classResourceSharing.resourcesForStudent(classId, studentId).some((r) => r.type !== "Side Path") ? classResourceStudentMarkup(classId, studentId) : ""}
     ${liveStudent ? studentGoogleAssignmentsMarkup({ classId, studentId }) : ""}
