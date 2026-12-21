@@ -1077,7 +1077,7 @@ function currentClassPlanMarkup(classId, teacherId, { detailsOpen = true } = {})
   const timerPhase = timerVisual.active ? timerVisual.phase : null;
   const timerBody = `<div class="platform-current-plan-timer-widget" data-class-timer-kind="${effectiveTimerSchedule.pomodoroEnabled ? "pomodoro" : "standard"}"><div class="platform-current-plan-timer-wheel" data-timer-ring data-active-phases="${timerPhase ? "true" : "false"}" style="${timerRingStyle(timerVisual)}"><output data-timer-remaining data-timer-phase-color="${timerPhase?.color ?? "default"}">${formatLessonTime(timer.remainingSeconds)}</output></div><div class="platform-current-plan-timer-details"><strong data-timer-phase-name>${escapeHtml(timerPhase?.name ?? "Class Timer")}</strong><span data-current-plan-timer>${escapeHtml(timer.status)} · ${formatLessonTime(timer.remainingSeconds)}</span><small data-current-plan-timer-mode>${effectiveTimerSchedule.pomodoroEnabled ? "Class Pomodoro Timer · phases are active." : "Standard class timer."}</small></div><div class="platform-current-plan-timer-controls" aria-label="Live timer controls"><button type="button" data-action="timer-subtract-minute">− 1 min</button><button type="button" data-action="timer-add-minute">+ 1 min</button><button type="button" data-action="timer-start-or-resume">Start</button><button type="button" data-action="timer-pause">Pause</button><button type="button" data-action="timer-end">End</button><button type="button" data-action="timer-reset">Reset</button></div></div>`;
   const card = (key, title, body, className = "", actionLabel = "Edit", live = false, editAction = "open-current-plan-editor") => `<article class="${className}" data-plan-card="${key}"${live ? ` data-live="true"` : ""}><button type="button" class="platform-current-plan-card-title" data-action="${editAction}" data-current-plan-editor="${key}">${title}<span aria-hidden="true">${actionLabel} ›</span></button>${body}</article>`;
-  const lessonDetails = `<details class="platform-current-plan-details"${detailsOpen ? " open" : ""}><summary>Lesson Details and Live Status</summary><div class="platform-current-plan-grid">
+  const lessonDetails = `<details class="platform-current-plan-details"${detailsOpen ? " open" : ""}><summary>Current settings</summary><div class="platform-current-plan-grid">
     ${[["activities", "Assigned activities"], ["access", "Students can work in"], ["message", "Current message"], ["whiteboard", "Latest whiteboard"]].map(([key, title]) =>
       card(key, title, `<p class="platform-current-plan-status">${escapeHtml(summary[key] || "Not set")}</p>`, "platform-current-plan-textured")).join("")}
   </div></details>`;
@@ -2605,9 +2605,8 @@ function shell(content, { title, eyebrow = "Platform Foundation", subtitle = "",
       ${activeTeacherRoute === ROUTES.WELCOME && !signedIn ? '<a class="platform-button" style="margin-left:auto;background:#ffd064;color:#11334d;border-radius:24px" href="#/student/bobiscool">Sign in</a>' : ""}
       ${teacherContext ? `
         <nav class="platform-teacher-menu" aria-label="Teacher tools">
-          <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_DASHBOARD ? " is-active" : ""}"><summary>Today</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Teacher Command Center</strong><a href="#${ROUTES.TEACHER_DASHBOARD}">Run Today’s Class</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-workshop">Inventor’s Workshop</a><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-live-lesson-dashboard">Live Lesson Dashboard</a><a href="#${ROUTES.PREVIEW_STUDENT}" target="_blank" rel="noopener">Preview Student View — No Code</a></div></details>
+          ${activeTeacherRoute === ROUTES.TEACHER_DASHBOARD ? "" : `<a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_DASHBOARD}">Dashboard</a>`}
           <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_CLASSES ? " is-active" : ""}"><summary>Classes</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Manage Classes</strong><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-existing-class">Edit Existing Class</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-schedule">Class Schedule</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-sharing">Share Setup &amp; Messages</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-create-classroom">Create a New Class</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-setup-tools">Connections &amp; Safeguards</a></div></details>
-          <details class="platform-teacher-menu-category"><summary>Evidence</summary><div class="platform-teacher-menu-panel"><a href="#${ROUTES.TEACHER_DASHBOARD}" data-action="open-teacher-dashboard-section" data-scroll-target="teacher-mission-data">Student Evidence</a></div></details>
           <details class="platform-teacher-menu-category"><summary>Account</summary><div class="platform-teacher-menu-panel"><button type="button" data-action="reserved-nav" data-label="Settings">Settings</button><button type="button" data-action="sign-out">Sign Out</button></div></details>
         </nav>
       ` : signedIn ? `<button class="platform-button platform-button-quiet" type="button" data-action="sign-out">${switchBobEnabled && session.read().role === PLATFORM_ROLES.STUDENT ? "Switch Bob" : "Sign out"}</button>` : ""}
@@ -3627,14 +3626,14 @@ function activeClassroomTools(classId) {
   });
 }
 
-function classroomToolsChooserMarkup(classId, teacherId, tools) {
+function classroomToolsChooserMarkup(classId, teacherId, tools, display = false) {
   if (!classId) return "";
 
-  return `<details class="platform-classroom-tools-chooser" id="teacher-classroom-tool-choices">
-    <summary>Class settings</summary>
+  return `<details class="platform-classroom-tools-chooser" id="${display ? "teacher-display-choices" : "teacher-classroom-tool-choices"}">
+    <summary>${display ? "Display settings" : "Student access"}</summary>
     <form data-form="classroom-tools">
       <fieldset><legend>Choose what to use with this class</legend>
-        ${CLASSROOM_TOOLS.map(([key, label, audience, detail]) => `<label><input type="checkbox" name="tool" value="${key}"${tools[key] ? " checked" : ""}><span><strong>${label}</strong><small>${audience} · ${detail}</small></span></label>`).join("")}
+        ${CLASSROOM_TOOLS.filter(([id]) => ["message", "timer"].includes(id) === display).map(([key, label, audience, detail]) => `<label><input type="checkbox" name="tool" value="${key}"${tools[key] ? " checked" : ""}><span><strong>${label}</strong><small>${audience} · ${detail}</small></span></label>`).join("")}
       </fieldset>
       <div class="platform-actions"><button type="submit" value="today">Use Today</button><button type="submit" value="defaults">Use as Class Default</button></div>
       <p data-classroom-tools-status role="status"></p>
@@ -3950,18 +3949,18 @@ function teacherStudentWorkMarkup(classId, className) {
   if (!classId) return "";
   const activity = currentEvidenceActivity();
   return `<section id="teacher-mission-data" hidden aria-labelledby="teacher-student-work-title">
-        <h3 id="teacher-student-work-title" tabindex="-1">Review Student Work</h3>
+        <h3 id="teacher-student-work-title" tabindex="-1">Student work and reflections</h3>
         <div class="platform-actions platform-student-work-views" role="group" aria-label="Student work views">
-          ${[["evidence", "Student Evidence"], ["whiteboards", "Whiteboard Assignments"], ["google", "Google Assignments"]].map(([view, title]) =>
+          ${[["evidence", "Evidence & reflections"], ["whiteboards", "Whiteboard Assignments"], ["google", "Google Assignments"]].map(([view, title]) =>
             `<button type="button" data-action="select-student-work-view" data-work-view="${view}" aria-controls="teacher-work-view-${view}" aria-expanded="false">${title}</button>`).join("")}
         </div>
         <div id="teacher-work-view-evidence" data-work-panel="evidence" hidden>
-          <form data-form="teacher-evidence-activity">
+          <details><summary>Label new evidence</summary><form data-form="teacher-evidence-activity">
         <label>Activity label for new evidence<input name="activity" maxlength="100" value="${escapeHtml(activity)}" placeholder="Example: Ecosystem Evolution" aria-describedby="teacher-evidence-activity-help"></label>
         <p id="teacher-evidence-activity-help">New evidence from this class will use this label.</p>
         <button type="submit">Save Label</button>
         <p data-mission-settings-status role="status"></p>
-          </form>
+          </form></details>
           ${missionWorkReviewMarkup(classId)}
         </div>
         <div id="teacher-work-view-whiteboards" data-work-panel="whiteboards" hidden>
@@ -4063,17 +4062,9 @@ function teacherDashboardView(state) {
 
         <section class="platform-teacher-overview platform-visual-zone platform-zone-today" aria-labelledby="teacher-overview-title">
           <div data-my-tools${classRecord ? "" : " data-no-class"}>
-            <div class="my-tools-header"><h2 id="teacher-overview-title">Today</h2>
-              ${classRecord ? `<button type="button" data-add-tools>＋ Add tools</button>` : `<a class="platform-button" href="#${ROUTES.TEACHER_CLASSES}">Create a class</a>`}
-            </div>
-            <div class="platform-teacher-overview-status" data-shortcuts></div><div data-tip></div><span role="status"></span>
-            <dialog aria-labelledby="my-tools-title">
-              <h2 id="my-tools-title">My dashboard</h2>
-              <p>Choose shortcuts for this class on this browser. Student access stays the same.</p>
-              <div data-options></div>
-              <footer><label><input type="checkbox" data-suggestions> Show helpful suggestions</label>
-                <button type="button" data-done>Done</button></footer>
-            </dialog>
+            <h2 id="teacher-overview-title" class="dashboard-title">Teacher dashboard</h2>
+            ${classRecord ? `<div data-areas role="group" aria-label="Dashboard sections"></div>
+            <p data-hint></p><div data-shortcuts></div>` : `<a class="platform-button" href="#${ROUTES.TEACHER_CLASSES}">Create a class</a>`}
           </div>
           ${classRecord ? `${classroomStudentPreviewMarkup()}` : ""}
           <section class="platform-live-lesson-hub" aria-label="Live Lesson Dashboard">
@@ -4097,6 +4088,7 @@ function teacherDashboardView(state) {
             <p data-classroom-window-status role="status"></p>
           </details>` : ""}
           ${classroomToolsChooserMarkup(classRecord?.id, state.teacherId, classroomTools)}
+          ${classroomToolsChooserMarkup(classRecord?.id, state.teacherId, classroomTools, true)}
           <section class="platform-message-board-quick-panel" data-message-board-quick-panel hidden>
             <div class="platform-message-board-quick-heading"><div><p class="platform-command-label">Quick class communication</p><h3>Message Board for ${escapeHtml(className)}</h3></div><button type="button" data-action="close-message-board-quick">Close Message Board</button></div>
             <div data-message-board-quick-host></div>
@@ -4125,7 +4117,7 @@ function teacherDashboardView(state) {
             </div>
           </div>
           ${teacherMissionWorkspaceMarkup(classRecord?.id, assignedResearch, researchLinkBank, className, classroomTools)}
-          <details class="platform-teacher-advanced-tools">
+          <details class="platform-teacher-advanced-tools" hidden>
             <summary>More tools</summary>
             <button type="button" data-action="open-classroom-presentation-window">Start Classroom Display</button>
             ${classRecord ? classResourceTeacherMarkup(classRecord.id) : ""}
@@ -5636,19 +5628,22 @@ async function handleSubmit(event) {
     const buttons = form.querySelectorAll('button[type="submit"]');
     buttons.forEach((button) => { button.disabled = true; });
     const previous = activeClassroomTools(current.id);
-    const tools = { ...previous, ...Object.fromEntries(CLASSROOM_TOOLS.map(([key]) => [key, data.getAll("tool").includes(key)])) };
+    const chooserId = form.closest("details").id;
+    const selected = Object.fromEntries(Array.from(form.querySelectorAll('input[name="tool"]'), input => [input.value, input.checked]));
+    const tools = { ...previous, ...selected };
     const delta = changes(previous, tools);
     const date = classroomToolsDate();
     const useDefault = event.submitter?.value === "defaults";
-    const classroomTools = useDefault ? { defaults: tools, today: { date, tools } } : { today: { date, tools } };
+    const priorDefaults = missionSettings(current.id).classroomTools?.defaults ?? previous;
+    const classroomTools = { today: { date, tools }, ...(useDefault ? { defaults: { ...priorDefaults, ...selected } } : {}) };
     const allowed = new Set(teacherClassOptions(state.teacherId).map(({ id }) => id));
     const targets = [...new Set([current.id, ...data.getAll("targetClass")])].filter((id) => allowed.has(id));
     const results = await Promise.all(targets.map((id) => saveMissionSettings(id, { classroomTools }).catch(() => false)));
     if (!form.isConnected) return;
     if (results[0]) {
       render();
-      const chooser = document.querySelector("#teacher-classroom-tool-choices");
-      chooser.open = false;
+      const chooser = document.getElementById(chooserId);
+      chooser.open = true;
       chooser.querySelector("[data-classroom-tools-status]").textContent = results.every(Boolean)
         ? targets.length === 1 ? "Saved for this class." : `Saved for ${targets.length} classes.`
         : `Saved for ${results.filter(Boolean).length} of ${targets.length} classes. Try again to update the others.`;
@@ -5658,8 +5653,8 @@ async function handleSubmit(event) {
         const labels = CLASSROOM_TOOLS.filter(([key]) => keys.includes(key)).map(([key, label]) => (delta[key] ? "On · " : "Off · ") + label);
         offerActivitySharing(current.id, labels.join(", ") || "Classroom tool selections", async target => {
           const settings = await targetSettings(target);
-          const next = keys.length ? { ...activeClassroomTools(target), ...delta } : tools;
-          const defaults = keys.length ? { ...normalizeClassroomTools(settings.classroomTools?.defaults ?? next), ...delta } : tools;
+          const next = keys.length ? { ...activeClassroomTools(target), ...delta } : { ...activeClassroomTools(target), ...selected };
+          const defaults = { ...normalizeClassroomTools(settings.classroomTools?.defaults ?? next), ...(keys.length ? delta : selected) };
           return saveMissionSettings(target, { classroomTools: { today: { date, tools: next }, ...(useDefault ? { defaults } : {}) } });
         }, { removal: Object.values(delta).includes(false) });
       }
@@ -12946,7 +12941,7 @@ function render() {
   }, (source, button) => activityPlayer.launchAssigned(source, button));
   if (allowedRoute === ROUTES.STUDENT_ENTRY && productionIdentityConfig.studentEnabled) showEntry(root);
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
-    mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, () => setTeacherStudentWorkView("google"), offerActivitySharing);
+    mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, setTeacherStudentWorkView, pendingScrollTarget);
   }
   window.clearInterval(studentWhiteboardAssignmentTimer);
   const studentLaunch = root.querySelector("[data-student-whiteboard-launch]");
@@ -12976,7 +12971,6 @@ function render() {
   window.requestAnimationFrame(() => {
     const scrollTarget = pendingScrollTarget ? document.querySelector(`#${pendingScrollTarget}`) : null;
     if (scrollTarget) {
-      if (scrollTarget.id === "teacher-google-assignments") setTeacherStudentWorkView("google");
       if (scrollTarget.closest("#teacher-mission-data")) root.querySelector("#teacher-mission-data").hidden = false;
       if (scrollTarget.id === "teacher-live-lesson-dashboard") scrollTarget.hidden = false;
       if (scrollTarget.id === "teacher-mission-data") {
