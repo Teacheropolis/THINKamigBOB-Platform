@@ -2822,7 +2822,7 @@ function validRecoveryAnswers(answers) {
 
 // platform/scripts/classroom-tools.mjs
 var CLASSROOM_TOOLS = Object.freeze([
-  ["directions", "Mission Briefing", "Student Hub", "Show today\u2019s goals and weekly evidence"],
+  ["directions", "Today\u2019s Spark", "Student Hub", "Show today\u2019s goals and weekly evidence"],
   ["message", "Show a message on the smartboard", "Smartboard", "Message controls and Classroom Display"],
   ["timer", "Use a class timer", "Teacher Page and Smartboard", "Start, pause, and end the class timer"],
   ["reflection", "Looksee", "Student Hub", "Show reflection prompts and reminders"],
@@ -6744,7 +6744,7 @@ function currentClassPlanSummary(classId) {
   const latestBoard = [...localBoards, ...whiteboards].sort((a, b) => (b.savedAt ?? b.assignedAt ?? 0) - (a.savedAt ?? a.assignedAt ?? 0))[0];
   const access = [
     ...resources.map(({ type }) => type),
-    ...tools.directions ? ["Mission Briefing"] : [],
+    ...tools.directions ? ["Today\u2019s Spark"] : [],
     ...steps.length ? ["Lesson steps"] : [],
     ...tools.extras ? STUDENT_WORKSHOP_TOOLS.filter(({ theme }) => selectedTools.includes(theme)).map(({ name }) => name) : [],
     ...tools.extras && settings.sidePaths?.length ? ["Side Paths"] : [],
@@ -8141,7 +8141,7 @@ function syncWorkshopChoices(workshop) {
 function workshopPanel({ assignmentContent, choices, paths = "", locked = false, step: step2 = "", rule = "" }) {
   return `<section class="iw platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? ' aria-disabled="true"' : ""}>
     ${workshopStyles()}
-    <div class="iw-head"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div><small>${step2 ? "Step " + step2 + " \xB7 " : ""}Bobiscool</small><h2 id="student-todays-lesson-title">Inventor\u2019s Workshop</h2></div></div>
+    <div class="iw-head"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div><small>${step2 ? "Step " + step2 + " \xB7 " : ""}Bobiscool</small><h2 id="student-todays-lesson-title">Thinkery</h2></div></div>
     ${locked ? '<p class="platform-student-prompt-gate">Finish your Looksee before starting an activity.</p>' : ""}
     <section class="iw-group iw-assigned"><h3 class="iw-heading">Assigned by My Teacher</h3>${assignmentContent}<p class="iw-empty">No assignments right now.</p></section>
     <section class="iw-group iw-choices" ${!choices && !paths ? "hidden" : ""}><h3 class="iw-heading">My Activity Choices</h3>${rule}<div class="iw-grid">${choices}</div>${paths}</section>
@@ -8589,13 +8589,13 @@ function optionalHeading(step2, log = false) {
   .op-sample nav{display:flex;align-items:center;flex-wrap:wrap;gap:14px;padding:0 4px 14px;font:700 1rem Lexend,system-ui,sans-serif;color:#15354a}
   .op-sample nav strong{margin-right:auto}
   .op-sample a{color:#174f70}
-  </style><div class="op-banner"><img src="./assets/images/student-path/${icon}-brass-badge.png" alt=""><div><small>Step ${step2} \xB7 BOBISCOOL</small><h2 id="${log ? "reflection-check-title" : "current-goal-title"}">${log ? "Looksee" : "Mission Briefing"}</h2></div></div>`;
+  </style><div class="op-banner"><img src="./assets/images/student-path/${icon}-brass-badge.png" alt=""><div><small>Step ${step2} \xB7 BOBISCOOL</small><h2 id="${log ? "reflection-check-title" : "current-goal-title"}">${log ? "Looksee" : "Today\u2019s Spark"}</h2></div></div>`;
 }
 function renderOptionalExample() {
   const log = optionalSample === "looksee", main = document.createElement("main");
   main.className = "op-sample";
   main.innerHTML = `<nav><strong>Student preview \xB7 Sample class</strong>
-    <a href="?briefing=sample">Mission Briefing</a><a href="?workshop=sample">Inventor\u2019s Workshop</a><a href="?vault=sample">Evidence Vault</a><a href="?looksee=sample">Looksee</a></nav>
+    <a href="?briefing=sample">Today\u2019s Spark</a><a href="?workshop=sample">Thinkery</a><a href="?vault=sample">Evidence Vault</a><a href="?looksee=sample">Looksee</a></nav>
     <section class="op-panel ${log ? "op-log" : ""}">${optionalHeading(log ? 4 : 1, log)}
     ${log ? `<div class="op-card"><h3>Your Week</h3><strong>1 of 2 prompts complete</strong> \xB7 One left this week</div>
       <form class="op-card"><h3>Bridge Challenge</h3>
@@ -8685,7 +8685,7 @@ function renderVaultExample() {
   main.id = "platform-main";
   main.className = "ev-sample";
   const renderMarkup = (demo) => evidenceCaptureMarkup(state, true, demo);
-  main.innerHTML = `<nav><strong>Student preview \xB7 Sample class</strong><a href="./?workshop=sample">View Inventor\u2019s Workshop \u2192</a></nav>
+  main.innerHTML = `<nav><strong>Student preview \xB7 Sample class</strong><a href="./?workshop=sample">View Thinkery \u2192</a></nav>
     <section class="platform-student-show ev" data-evidence-foundation aria-labelledby="evidence-connections-title">
     ${vaultHeading(2)}${renderMarkup({ items: [], draft: null, logOpen: false })}</section>`;
   root.style.display = "none";
@@ -9614,8 +9614,8 @@ function missionGoalsMarkup(goals) {
   return goals.length ? `<ul>${goals.map((goal) => `<li>${escapeHtml2(goal)}</li>`).join("")}</ul>` : "<p>No goals set for this class.</p>";
 }
 var MISSION_STEPS = [
-  { id: "teacher-mission-briefing", icon: "mission-briefing", title: "Mission Briefing" },
-  { id: "teacher-mission-workshop", icon: "inventors-workshop", title: "Inventor\u2019s Workshop" },
+  { id: "teacher-mission-briefing", icon: "mission-briefing", title: "Today\u2019s Spark" },
+  { id: "teacher-mission-workshop", icon: "inventors-workshop", title: "Thinkery" },
   { id: "teacher-mission-evidence", icon: "evidence-vault", title: "Evidence Vault" },
   { id: "teacher-mission-captains-log", icon: "captains-log", title: "Looksee" }
 ];
@@ -9659,7 +9659,7 @@ function teacherAuxiliaryMachinesMarkup(classId) {
   const selected = missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
   return `<section aria-labelledby="teacher-auxiliary-machines-title">
     <h3 id="teacher-auxiliary-machines-title">Auxiliary Machines</h3>
-    <p>Check which machines students can open from Inventor\u2019s Workshop.</p>
+    <p>Check which machines students can open from Thinkery.</p>
     <form data-form="teacher-mission-tools">
       ${workshopStartSelect(classId, "machinesStart")}
       <div class="platform-teacher-machine-grid">${STUDENT_WORKSHOP_TOOLS.map(({ name, theme }) => `<label><input type="checkbox" name="tool" value="${theme}"${selected.includes(theme) ? " checked" : ""}>
@@ -11023,7 +11023,7 @@ function studentDashboardView(state, { previewClass } = {}) {
         </div>
       </section>
 
-      <a${showWorkshop && classroomTools.directions ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to Inventor\u2019s Workshop"><span>Next: Workshop</span><b aria-hidden="true">\u2198</b></a>
+      <a${showWorkshop && classroomTools.directions ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to Thinkery"><span>Next: Thinkery</span><b aria-hidden="true">\u2198</b></a>
 
       ${showWorkshop ? todaysLessonStudentMarkup(state.classId, state.studentId, assignedResearch, promptGate, classroomTools, stepNumber("student-todays-activities"), !previewClass && state.studentId !== "student-preview-1") : ""}
 
