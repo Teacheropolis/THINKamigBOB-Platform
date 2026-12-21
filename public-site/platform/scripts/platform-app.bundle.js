@@ -7923,8 +7923,8 @@ function quickMarkup(className) {
   #quick-assign [data-topics]{display:flex;flex-wrap:wrap;gap:5px}
   #quick-assign [data-topics] button{font-size:.82rem;line-height:1.3;min-height:34px;border-radius:20px;padding:5px 11px}
   #quick-assign [data-topics] button[aria-pressed=true]{background:#104e62;color:white;border-color:#104e62}
-  #quick-assign [data-art-grid]{display:grid;gap:7px;grid-template-columns:repeat(auto-fill,minmax(min(103px,100%),1fr));max-height:300px;overflow:auto;padding:3px;align-items:stretch}
-  #quick-assign [data-art-grid] button{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:68px auto;justify-items:center;align-content:start;gap:4px;padding:6px;font-size:.8rem;overflow-wrap:anywhere;height:auto;max-height:none;white-space:normal}
+  #quick-assign [data-art-grid]{display:grid;gap:7px;grid-template-columns:repeat(auto-fill,minmax(min(103px,100%),1fr));grid-auto-rows:max-content;align-content:start;max-height:300px;overflow:auto;padding:3px;align-items:stretch}
+  #quick-assign [data-art-grid] button{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:68px auto;justify-items:center;align-content:start;gap:4px;padding:6px;font-size:.8rem;overflow-wrap:anywhere;height:auto;min-height:max-content;max-height:none;white-space:normal}
   #quick-assign [data-art-grid] .qa-thumb,#quick-assign [data-tile-cover]{display:grid;place-items:center;width:100%;height:100%;min-width:0;min-height:0;line-height:1}
   #quick-assign [data-art-grid] :is(img,svg,b){height:60px;width:100%;max-width:100%;font-size:36px!important;object-fit:contain}
   #quick-assign :is([data-art-grid],[data-tile-cover]) b{display:grid;place-items:center;line-height:1!important}
