@@ -7732,8 +7732,60 @@ function quickEnd(id) {
   const match = /^quick-(\d+)-/.exec(id);
   return match ? Number(match[1]) : null;
 }
+var qaTimeLabel = "Thinkery display period";
+function qaTimingResource(r) {
+  return r.mediaType === "image" && r.title === qaTimeLabel;
+}
+function qaContent(r) {
+  return !cardPicture(r) && !qaTimingResource(r);
+}
+function qaTiming(card) {
+  const fallback = { start: Number(card.releasedAt) || 0, end: quickEnd(card.id) };
+  const resource = card.resources?.find(qaTimingResource);
+  if (!resource || fallback.end === null) return fallback;
+  try {
+    const u = new URL(resource.url, location.href);
+    const match = /^(\d{1,15})-(\d{1,15})$/.exec(u.searchParams.get("thinkery-time"));
+    if (u.origin === location.origin && match) return { start: Number(match[1]), end: Number(match[2]) };
+  } catch {
+  }
+  return fallback;
+}
+function qaPeriod(start, end) {
+  return { mediaType: "image", title: qaTimeLabel, url: new URL("?thinkery-time=" + start + "-" + end, location.href).href };
+}
+function qaNotes(card) {
+  const text = (card.directions || "").trimEnd();
+  return asksForEvidence(card) ? text.slice(0, -evidenceRequest.length).trimEnd() : text;
+}
+function qaRevision(card, title2, notes, proof, links, period) {
+  title2 = title2.trim();
+  if (!title2 || title2.length > 100) throw Error("Enter an activity title of up to 100 characters.");
+  const resources = [];
+  let index = 0;
+  const addLink = (raw, original) => {
+    const value = raw.trim();
+    if (original && value === original.url) {
+      resources.push(original.title === card.title ? { ...original, title: title2 } : original);
+      return;
+    }
+    if (!value) return;
+    const link = quickInput(value, title2).resources[0];
+    if (!link) throw Error("Enter a complete HTTPS link or clear the website field.");
+    resources.push({ ...link, title: original?.title && original.title !== card.title ? original.title : title2 });
+  };
+  for (const r of card.resources.filter(qaContent)) {
+    if (lessonAssignmentReference(r.url) || r.mediaType !== "webpage" || !/^https:\/\//i.test(r.url)) resources.push(r);
+    else addLink(links[index++] ?? r.url, r);
+  }
+  for (; index < links.length; index++) addLink(links[index]);
+  const directions = (notes.trim() || (resources.length ? "Open the activity below." : "Follow your teacher\u2019s directions for this activity.")) + (proof ? " " + evidenceRequest : "");
+  if (directions.length > 2e3) throw Error("Shorten the directions to fit 2,000 characters.");
+  if (period) resources.push(qaPeriod(period.start, period.end));
+  return { ...card, title: title2, directions, resources, updatedAt: Date.now() };
+}
 function quickVisible(card) {
-  const end = quickEnd(card.id);
+  const { end } = qaTiming(card);
   return card.status === "released" && (!end || end > Date.now());
 }
 var qaCoverLabel = "Thinkery card image";
@@ -7982,7 +8034,7 @@ async function saveQuickCover(value, classId) {
   return [{ mediaType: "image", title: qaCoverLabel, url: url.href }];
 }
 function quickKey(card) {
-  return JSON.stringify([card.title, card.resources.filter((r) => !cardPicture(r)).map((r) => r.url), card.directions]);
+  return JSON.stringify([card.title, card.resources.filter(qaContent).map((r) => r.url), card.directions]);
 }
 var evidenceRequest = "Add your work to the Evidence Vault when you finish.";
 function asksForEvidence(card) {
@@ -8079,6 +8131,12 @@ function quickMarkup(className) {
   #quick-assign .qa-tile{flex-wrap:wrap}
   #quick-assign .qa-tile strong{min-width:86px}
   @media(max-width:860px){#quick-assign [data-picture-panel]{grid-template-columns:minmax(0,1fr)}}
+  #quick-assign [data-revise]{display:grid;gap:10px;padding:14px;border:2px solid #147487;background:#eff9fa;border-radius:14px}
+  #quick-assign [data-revise] label{font-weight:700;min-width:0}
+  #quick-assign [data-revise] :is(input:not([type=checkbox]),textarea){display:block;width:100%;margin-top:4px;font-weight:400}
+  #quick-assign [data-revise-links]{display:grid;gap:8px;flex:1 1 18rem;min-width:0}
+  #quick-assign [data-revise-id]{background:#11566b;color:white;border-color:#11566b}
+  #quick-assign [data-revise-id]:hover{background:#083c4f}
   #quick-assign.qa-over {outline:4px dashed #ffd052}
   [data-dashboard-area=students] .platform-current-plan-details:not([open]) {margin:0}
   </style>
@@ -8094,6 +8152,14 @@ function quickMarkup(className) {
   </details></form>
   <div class="qa-line"><button type="button" data-upload>Assign Activity Sheet</button><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden>
     <small class="qa-fill">Choose a PDF or picture for students to work on. Review it before assigning.</small></div>
+  <form data-revise hidden aria-label="Edit assignment">
+    <div class="qa-line"><strong class="qa-fill">Edit assignment</strong><button type="button" data-revise-cancel>Cancel</button><button type="submit" class="qa-primary">Save Changes</button></div>
+    <div class="qa-line"><label class="qa-fill">Activity title<input data-revise-title maxlength="100" required></label><div data-revise-links></div></div>
+    <label>Directions<textarea data-revise-notes rows="2" maxlength="2000"></textarea></label>
+    <div class="qa-line"><label>Show activity for <select data-revise-period>
+    <option value="keep">Keep current time</option><option value="10">10 minutes from save</option><option value="20">20 minutes from save</option><option value="40">40 minutes from save</option><option value="0">Until removed</option>
+    </select></label><label><input type="checkbox" data-revise-proof> Ask for evidence</label></div>
+  </form>
   <div data-sheet hidden class="qa-line"><strong></strong><button type="button" data-detach>Remove sheet</button></div>
   <div data-picture-panel hidden>
     <div><strong>Student card preview</strong><div data-card-demo inert></div></div>
@@ -8186,7 +8252,7 @@ function mountQuick(classId, teacherId) {
   }
   function showPicture() {
     el("[data-keep]").hidden = !cover.startsWith("data:image/");
-    panel2.hidden = !(editing || input.value.trim() || cover || !options.hidden || sheet);
+    panel2.hidden = !(revising || editing || input.value.trim() || cover || !options.hidden || sheet);
     el("[data-edit-controls]").hidden = !editing;
     mainButton.textContent = sheet ? "Assign Sheet Now" : "Assign Now";
     if (panel2.hidden) {
@@ -8194,6 +8260,13 @@ function mountQuick(classId, teacherId) {
       return;
     }
     let c = editing;
+    if (revising) {
+      try {
+        c = revisedCard();
+      } catch {
+        c = { ...revising, title: editTitle.value || "Activity" };
+      }
+    }
     if (!c) {
       try {
         c = quickInput(input.value || "Activity", form.elements.label.value, form.elements.notes.value, form.elements.proof.checked);
@@ -8307,8 +8380,8 @@ function mountQuick(classId, teacherId) {
       return term.split(" ").every((token) => words2.includes(token));
     });
     else if (pictureTopic === "Suggested") {
-      const title2 = editing?.title || form.elements.label.value.trim() || input.value;
-      const url = editing ? editing.resources?.find((r) => !cardPicture(r))?.url : input.value;
+      const title2 = revising ? editTitle.value : editing?.title || form.elements.label.value.trim() || input.value;
+      const url = revising ? revisedLinks()[0] : editing ? editing.resources?.find(qaContent)?.url : input.value;
       const best = qaSuggestion(title2, url);
       const related = qaIndex.get(best)?.[2];
       const matching = related ? rows.filter((r) => r[2] === related).slice(0, 4).map((r) => r[0]) : [];
@@ -8403,7 +8476,7 @@ function mountQuick(classId, teacherId) {
   el("[data-site]").onclick = () => {
     const line = el("[data-photo-url]");
     line.hidden = !line.hidden;
-    photoURL.value = editing?.resources.find((r) => !cardPicture(r))?.url || (/^https:\/\//i.test(input.value) ? input.value : "");
+    photoURL.value = revising ? revisedLinks()[0] || "" : editing?.resources.find(qaContent)?.url || (/^https:\/\//i.test(input.value) ? input.value : "");
     if (!line.hidden) photoURL.focus();
   };
   el("[data-load]").onclick = async () => {
@@ -8498,6 +8571,9 @@ function mountQuick(classId, teacherId) {
     paintGallery();
     showPicture();
     panel2.scrollIntoView({ block: "nearest" });
+    loadExistingCover();
+  }
+  function loadExistingCover() {
     if (cover.startsWith("data:image/") || cover.startsWith("/api/classrooms/v1/evidence-media?")) {
       const token = ++request;
       fetch(cover, { credentials: "same-origin" }).then((r) => {
@@ -8547,6 +8623,137 @@ function mountQuick(classId, teacherId) {
   };
   form.addEventListener("input", showPicture);
   form.addEventListener("change", showPicture);
+  const editBox = el("[data-revise]"), editTitle = el("[data-revise-title]"), editLinks = el("[data-revise-links]");
+  const editNotes = el("[data-revise-notes]"), editPeriod = el("[data-revise-period]"), editProof = el("[data-revise-proof]");
+  let revising = null;
+  const revisedLinks = () => Array.from(editLinks.querySelectorAll("input"), (node) => node.value);
+  function revisedCard() {
+    let period = null;
+    if (quickEnd(revising.id) !== null) {
+      period = qaTiming(revising);
+      if (editPeriod.value !== "keep") {
+        const start = Date.now(), minutes = Number(editPeriod.value);
+        period = { start, end: minutes ? start + minutes * 6e4 : 0 };
+      }
+    }
+    return qaRevision(revising, editTitle.value, editNotes.value, editProof.checked, revisedLinks(), period);
+  }
+  function beginRevision(card) {
+    if (busy) return;
+    if (editing || revising || sheet || cover) {
+      status2("Finish or cancel the current edit or clear the new attachment first.", true);
+      return;
+    }
+    revising = card;
+    cleanPicture();
+    cover = coverValue(card.resources);
+    pictureTopic = "Suggested";
+    findArt.value = "";
+    options.hidden = true;
+    editTitle.value = card.title;
+    editNotes.value = qaNotes(card);
+    editProof.checked = asksForEvidence(card);
+    const end = qaTiming(card).end;
+    editPeriod.value = "keep";
+    editPeriod.options[0].textContent = end ? "Keep end time \xB7 " + new Date(end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "Keep until removed";
+    editPeriod.closest("label").hidden = end === null || !!quickSheetId(card);
+    editLinks.replaceChildren();
+    const content = card.resources.filter(qaContent);
+    const links = content.filter((r) => !lessonAssignmentReference(r.url) && r.mediaType === "webpage" && /^https:\/\//i.test(r.url));
+    for (const [i, r] of (content.length ? links : [null]).entries()) {
+      const label = document.createElement("label"), link = document.createElement("input");
+      label.textContent = links.length > 1 ? "Website " + (i + 1) : "Website (optional)";
+      link.placeholder = "Paste a link";
+      link.maxLength = 1500;
+      link.value = r?.url || "";
+      label.append(link);
+      editLinks.append(label);
+    }
+    if (content.length > links.length) {
+      const note = document.createElement("small");
+      note.textContent = quickSheetId(card) ? "The attached activity sheet stays with this assignment." : "Attached materials will stay with this assignment.";
+      editLinks.append(note);
+    }
+    form.hidden = true;
+    el("[data-upload]").parentElement.hidden = true;
+    editBox.hidden = false;
+    el("[data-live]").inert = true;
+    el("[data-library]").inert = true;
+    el("[data-live]").hidden = true;
+    el("[data-library]").hidden = true;
+    el("[data-count]").hidden = true;
+    search.parentElement.hidden = true;
+    el("[data-photo-url]").hidden = true;
+    photoURL.value = "";
+    el("[data-picture-panel] .qa-tools").hidden = end === null;
+    status2("");
+    showPicture();
+    loadExistingCover();
+    editTitle.focus({ preventScroll: true });
+    editBox.scrollIntoView({ block: "nearest" });
+  }
+  function finishRevision(message) {
+    const id = revising.id;
+    revising = null;
+    editBox.hidden = true;
+    el("[data-upload]").parentElement.hidden = false;
+    for (const list of [el("[data-live]"), el("[data-library]")]) {
+      list.inert = false;
+      list.hidden = false;
+    }
+    el("[data-count]").hidden = false;
+    search.parentElement.hidden = false;
+    el("[data-picture-panel] .qa-tools").hidden = false;
+    resetPicture();
+    status2(message);
+    requestAnimationFrame(() => {
+      if (current2()) Array.from(el("[data-live]").querySelectorAll("[data-revise-id]")).find((b) => b.dataset.reviseId === id)?.focus();
+    });
+  }
+  editBox.oninput = editBox.onchange = () => {
+    showPicture();
+    if (!options.hidden && pictureTopic === "Suggested") paintGallery();
+  };
+  el("[data-revise-cancel]").onclick = () => finishRevision("No changes saved.");
+  editBox.onsubmit = (e) => {
+    e.preventDefault();
+    void run(async () => {
+      const original = revising;
+      const next = revisedCard();
+      const unchanged = (cards) => {
+        const index2 = cards.findIndex((x) => x.id === original.id);
+        const latest = cards[index2];
+        if (!latest || latest.status !== "released" || latest.updatedAt !== original.updatedAt || quickKey(latest) !== quickKey(original) || JSON.stringify(latest.resources) !== JSON.stringify(original.resources)) throw Error("This assignment changed. Cancel and reopen it before editing.");
+        if (cards.some((x) => x.id !== next.id && quickVisible(x) && quickKey(x) === quickKey(next))) throw Error("Another assigned activity already has these details.");
+        return index2;
+      };
+      unchanged(activityDirections.read(classId).cards);
+      const media = cover === coverValue(original.resources) ? original.resources.filter(cardPicture) : await saveQuickCover(cover, classId);
+      if (!current2()) return;
+      next.resources.push(...media);
+      const index = unchanged(activityDirections.read(classId).cards);
+      if (onlineClass()) {
+        const result = await classroomLesson.saveStep({ classId, step: lessonStepForService(next, index) });
+        if (!result.ok) throw Error("Couldn\u2019t save changes. Check your connection and try again.");
+      }
+      if (!current2()) return;
+      const fresh = activityDirections.read(classId).cards;
+      const slot = unchanged(fresh);
+      fresh[slot] = next;
+      activityDirections.replaceCards(classId, fresh);
+      if (favorites.delete(quickKey(original))) {
+        favorites.add(quickKey(next));
+        try {
+          localStorage.setItem(prefKey, JSON.stringify([...favorites]));
+        } catch {
+        }
+      }
+      const list = root.querySelector("[data-activity-directions-teacher] .platform-direction-list");
+      if (list && quickEnd(next.id) === null) list.innerHTML = new DOMParser().parseFromString(activityDirectionsTeacherMarkup(classId), "text/html").querySelector(".platform-direction-list").innerHTML;
+      updateCurrentClassPlanSummary(classId);
+      finishRevision(next.title + " updated" + (onlineClass() ? "." : " in preview only."));
+    });
+  };
   const catalog = [
     ...STUDENT_WORKSHOP_TOOLS.map((tool) => ({ ...quickInput(tool.url, tool.name, tool.description), group: "Bob apps" })),
     ...SIDE_PATH_CATALOG.flatMap((path) => path.activities.map(([, title2, slide, directions, url]) => ({
@@ -8563,7 +8770,7 @@ function mountQuick(classId, teacherId) {
     clock();
     const saved = activityDirections.read(classId).cards.sort((a, b) => b.updatedAt - a.updatedAt);
     clearTimeout(expiryTimer);
-    const earliest = Math.min(...saved.filter(quickVisible).map((c) => quickEnd(c.id)).filter(Boolean));
+    const earliest = Math.min(...saved.filter(quickVisible).map((c) => qaTiming(c).end).filter(Boolean));
     if (Number.isFinite(earliest)) expiryTimer = setTimeout(() => {
       if (current2()) {
         draw();
@@ -8589,17 +8796,17 @@ function mountQuick(classId, teacherId) {
         if (seen.has(key2) || activeKeys.has(key2)) continue;
         seen.add(key2);
         const group = filter.value;
-        if (group === "Favorites" ? !star : group === "Hands-on" ? c.board || c.resources.some((r) => !cardPicture(r)) : group === "Recent" || group === "My Activities" ? !c.id : group !== "All activities" && group !== c.group) continue;
+        if (group === "Favorites" ? !star : group === "Hands-on" ? c.board || c.resources.some(qaContent) : group === "Recent" || group === "My Activities" ? !c.id : group !== "All activities" && group !== c.group) continue;
         if (!c.title.toLowerCase().includes(query)) continue;
       }
       const tile = document.createElement("div");
       tile.className = "qa-tile";
       const title2 = document.createElement("strong");
       title2.textContent = c.title;
-      const end = quickEnd(c.id);
+      const { end } = qaTiming(c);
       const detail = document.createElement("small");
       detail.style.display = "block";
-      detail.textContent = on && end ? "Until " + new Date(end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : c.group || (c.resources.length ? "Activity" : "Hands-on");
+      detail.textContent = on && end ? "Until " + new Date(end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : c.group || (c.resources.some(qaContent) ? "Activity" : "Hands-on");
       if (on && end === 0) detail.textContent = "Until removed";
       if (asksForEvidence(c)) detail.textContent += " \xB7 Evidence requested";
       title2.append(detail);
@@ -8618,7 +8825,7 @@ function mountQuick(classId, teacherId) {
         const icon = button("", () => editPicture(c), "Change image for");
         icon.dataset.tileCover = "";
         icon.title = "Change Image";
-        const art = coverValue(c.resources) || STUDENT_WORKSHOP_TOOLS.find((t) => c.resources[0]?.url === t.url)?.theme || qaSuggestion(c.title, c.resources[0]?.url) || (c.resources.length ? "web" : "hands");
+        const art = coverValue(c.resources) || STUDENT_WORKSHOP_TOOLS.find((t) => c.resources.find(qaContent)?.url === t.url)?.theme || qaSuggestion(c.title, c.resources.find(qaContent)?.url) || (c.resources.some(qaContent) ? "web" : "hands");
         icon.innerHTML = qaArt(art) || "\uFF0B";
         tile.prepend(icon);
       }
@@ -8633,6 +8840,7 @@ function mountQuick(classId, teacherId) {
         draw();
       }, star ? "Unfavorite" : "Favorite");
       favorite.setAttribute("aria-pressed", String(star));
+      if (on && !c.board) button("Edit", () => beginRevision(c), "Edit assignment").dataset.reviseId = c.id;
       const action = on ? c.board ? "Pause" : "Remove" : c.board ? "Resume" : "Assign";
       const b = button(action, () => run(() => assign(c, !on)), action);
       if (!on) b.className = "qa-primary";
@@ -8684,6 +8892,7 @@ function mountQuick(classId, teacherId) {
         if (updated.length > 2e3) throw Error("Shorten the directions to include the evidence request.");
         card.directions = updated;
       }
+      card.resources = card.resources.filter((r) => !qaTimingResource(r));
       const end = quickSheetId(card) ? 0 : clock(assignedAt);
       if (!original || quickEnd(original.id) !== end) card.id = "quick-" + end + "-" + crypto.randomUUID();
     }
@@ -8793,6 +9002,7 @@ function mountQuick(classId, teacherId) {
       if (busy) return;
       const incoming = e.dataTransfer.files[0];
       if (incoming.type.startsWith("image/") && e.target.closest("[data-picture-panel],form")) loadPicture(incoming, ++request).catch(report);
+      else if (revising || editing) status2("Save or cancel before attaching a new activity sheet.", true);
       else void upload([...e.dataTransfer.files]);
     }
   };
@@ -8966,7 +9176,7 @@ function workshopIcon(kind, title2) {
   return `<svg aria-hidden="true" viewBox="0 0 220 112" width="228" height="116">${kind === "rocket" ? pixel : kind === "hands" ? /bridge/i.test(title2) ? bridge : tools : web}</svg>`;
 }
 function assignmentInfo(card) {
-  const end = quickEnd(card.id), start = Number(card.releasedAt);
+  const { start, end } = qaTiming(card);
   const requested = asksForEvidence(card);
   let timing = "";
   if (end === 0) timing = "Until removed";
@@ -8980,7 +9190,7 @@ function assignmentInfo(card) {
     ${requested ? '<span class="iw-proof"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>Save evidence</span>' : ""}</div>`;
 }
 function workshopCard(card, tool = null, choice = false, preview = false) {
-  const resources = (card.resources || []).filter((r) => !cardPicture(r));
+  const resources = (card.resources || []).filter(qaContent);
   const cover = card.previewPicture ?? coverValue(card.resources || []);
   const first = resources[0];
   const app2 = tool || STUDENT_WORKSHOP_TOOLS.find((t) => first?.url && workshopUrl(t.url) === workshopUrl(first.url));
