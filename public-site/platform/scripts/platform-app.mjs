@@ -1713,7 +1713,9 @@ function classResourceStudentMarkup(classId, studentId) {
   return `<section id="student-lesson-resources" class="platform-student-shared-resource" aria-labelledby="student-shared-resource-title" data-class-resource-student>
     <p class="platform-student-section-label">Activities and resources</p>
     <h3 id="student-shared-resource-title">Lesson Resources</h3>
-    ${activeResources.length ? `<div class="platform-student-activity-tray">${activeResources.map((active) => { const automaticVisual = matchAutomaticVisual({ title: active.title, type: active.type }); return `<article><img class="platform-automatic-resource-visual" src="${escapeHtml(automaticVisual.src)}" alt="${escapeHtml(automaticVisual.alt)}"><p><strong>${escapeHtml(active.title)}</strong><small>${escapeHtml(active.type)}</small></p>${activityLaunchMarkup(active, "Open " + active.title, { className: "platform-button platform-button-primary", html: `<span class="platform-rainbow-button-text">Open ${escapeHtml(active.title)}</span>` })}</article>`; }).join("")}</div><p>Choose the activity your teacher directed you to open.</p>` : `<p class="platform-student-empty-state">Your teacher has not shared an activity yet.</p><p>Keep Student Home open; activities pushed from a teacher tab on this same platform address will appear automatically.</p>`}
+    <div class="iw-grid">${activeResources.map(item=>workshopCard({
+      title:item.title,directions:item.directions||"Open the activity your teacher shared.",resources:item.url?[item]:[]
+    })).join("")}</div>
   </section>`;
 }
 
@@ -1924,7 +1926,10 @@ function activityDirectionsStudentMarkup(classId) {
     <h3 id="student-directions-title">${escapeHtml(state.title)}</h3>
 
     ${cards.some((card) => starred.has(card.id)) ? "<p><strong>Do starred activities first.</strong></p>" : ""}
-    ${cards.length ? `<ol class="platform-student-direction-list">${cards.map((card) => `<li><h3>${escapeHtml(card.title)} ${starred.has(card.id) ? '<span class="platform-lesson-priority">★ Must Do</span>' : ""}</h3><p>${escapeHtml(card.directions)}</p>${directionMediaMarkup({ ...card, mediaType: card.mediaType === "side-path" ? "none" : card.mediaType, resources: card.resources.filter((resource) => resource.mediaType !== "side-path") }, true)}</li>`).join("")}</ol>` : `<p class="platform-student-empty-state">Your teacher has not released any directions yet.</p>`}
+    <div class="iw-grid">${cards.map(card=>workshopCard({...card,
+      title:(starred.has(card.id)?"★ ":"")+card.title,
+      resources:card.resources.filter(resource=>resource.mediaType!=="side-path")
+    })).join("")}</div>
   </section>`;
 }
 
@@ -2280,11 +2285,12 @@ function workshopStyles(){
   .iw-heading:before{content:"";display:block;width:7px;height:1.3em;background:#2278a0;border-radius:5px}
   .iw-choices .iw-heading:before{background:#188367}
   .iw-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));align-items:stretch}
+  #student-todays-activities .iw-card[data-art=hands] .iw-art svg{max-width:100%}
   .iw-grid:empty{display:none}
   #student-todays-activities .iw-card {display:flex;flex-direction:column;min-width:0;overflow:hidden;position:relative;border-radius:16px;border:1px solid #bed1d6;box-shadow:0 3px 0 #d2dfe0;background:white;margin:0;padding:0}
   #student-todays-activities .iw-art {display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#d6eff7,#a7d4e6);height:116px;position:relative;overflow:hidden}
   #student-todays-activities .iw-art img{display:block;height:100%;width:100%;object-fit:contain;border:0;margin:0;padding:0;max-height:none;background:none}
-  #student-todays-activities .iw-card[data-art=rocket] img{object-fit:cover}
+  #student-todays-activities .iw-card[data-art=rocket] .iw-art{background:linear-gradient(145deg,#102d54,#356495)}
   #student-todays-activities .iw-card[data-art=hands] .iw-art{background:linear-gradient(135deg,#fff2cf,#ffcf76)}
   #student-todays-activities .iw-card[data-art=builder] .iw-art{background:#cce6f7}
   #student-todays-activities .iw-card[data-art=dance] .iw-art{background:linear-gradient(135deg,#e5ddff,#baa7ea)}
@@ -2300,6 +2306,7 @@ function workshopStyles(){
   #student-todays-activities .iw-go:hover{filter:brightness(1.12)}
   #student-todays-activities .iw-go:focus-visible{outline:3px solid #db9000;outline-offset:2px}
   #student-todays-activities .iw-choices .iw-go{background:#08664f}
+  #student-todays-activities .iw-go:hover{color:white;background:#0b4561}
   .iw-body details[open] .iw-go {margin-bottom:10px}
   .iw-body details[open] .iw-go span,.iw-body details:not([open]) .iw-go b{display:none}
   .iw-body details p{padding:10px;background:#fff5d6;border-radius:9px}
@@ -2312,12 +2319,34 @@ function workshopStyles(){
   @media(max-width:560px){.iw-sample{padding:8px}#student-todays-activities.iw .iw-head{padding:10px;gap:8px}}
   </style>`;
 }
+// Small inline activity-type icons also work in the sandboxed student preview.
+function workshopIcon(kind, title) {
+  const bridge = `<path fill="#5eafbf" d="M0 86q16-6 32 0t32 0 32 0 32 0 32 0 32 0 32 0v26H0Z"/>
+    <path stroke="#c9f4f1" stroke-width="3" d="M64 95h27m15-3h18m6 8h27M28 99h15"/>
+    <path fill="#526177" d="M0 70h43l11 33H0Zm220 0h-43l-11 33h54"/>
+    <path fill="#6d9c58" d="M0 67h44v10H0zm176 0h44v10h-44z"/>
+    <g stroke="#683926" stroke-width="8" fill="none" stroke-linejoin="round"><path d="M23 68 66 27h88l43 41H23ZM66 27l22 41 22-41 22 41 22-41"/></g>
+    <path stroke="#dd7540" stroke-width="4" fill="none" stroke-linejoin="round" d="M23 68 66 27h88l43 41H23ZM66 27l22 41 22-41 22 41 22-41"/>
+    <path stroke="#703c2f" stroke-width="9" stroke-linecap="round" d="M19 68h182"/><path stroke="#efac55" stroke-width="5" stroke-linecap="round" d="M19 67h182"/>
+    <g fill="#fff0b3" stroke="#703c2f" stroke-width="1.6">${[[24,67],[66,27],[88,67],[110,27],[132,67],[154,27],[196,67]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3.6"/>`).join("")}</g>`;
+  const tools=`<g transform="rotate(38 110 56)" stroke="#523625" stroke-width="3"><rect x="95" y="1" width="30" height="110" rx="5" fill="#ffe589"/><path d="M96 12h15m-15 10h8m-8 10h15m-15 10h8m-8 10h15m-15 10h8m-8 10h15m-15 10h8m-8 10h15"/></g>
+    <g transform="rotate(-41 110 56)" stroke="#2b4156" stroke-width="3" stroke-linejoin="round"><path d="M99 29 110 3l11 26v72h-22z" fill="#ffeed4"/><path d="M105 16l5-13 5 13z" fill="#24364b"/><rect x="99" y="29" width="22" height="57" fill="#3da3b7"/><path d="M106 31v53" stroke="white"/><rect x="99" y="83" width="22" height="21" rx="4" fill="#f37155"/><rect x="98" y="82" width="24" height="8" fill="#adc2cc"/></g>`;
+  const pixel=`<g fill="#fff5a2" stroke-width="3" stroke="#fff5a2"><path d="M35 23v12m-6-6h12m127 33v14m-7-7h14M72 16v8m-4-4h8m112 8v8m-4-4h8"/></g>
+    <g transform="translate(63 3) scale(5)" shape-rendering="crispEdges">
+    <path fill="#182c51" d="M5 10h2V8h2V6h2V4h2V3h2V2h5v6h-1v2h-1v2h-2v2h-2v2h-2v4h-2v-2H8v-2H6v-2H4v-2H2v-2z"/>
+    <path fill="#ff6550" d="M3 11h5v2H5v-1H3zm7 2h2v5h-1v-2h-1zm5-10h4v5h-1V7h-1V6h-1V5h-1z"/>
+    <path fill="#fff8e0" d="M7 11h1V9h2V7h2V5h3v1h1v1h1v1h1v1h-1v2h-2v2h-2v2h-2v-1H9v-2H7z"/>
+    <path fill="#106480" d="M12 7h3v1h1v3h-1v1h-3v-1h-1V8h1z"/><path fill="#65dfef" d="M12 8h3v3h-3z"/><path fill="white" d="M12 8h1v1h-1z"/>
+    <path fill="#f76b37" d="M3 15h3v2h2v2H6v1H4v1H1v-2h1v-2h1z"/><path fill="#ffe67c" d="M4 16h1v1h1v1H5v1H3v-2h1z"/></g>`;
+  const web=`<g stroke="#163e5b" stroke-width="4" stroke-linejoin="round"><rect x="53" y="12" width="114" height="83" rx="9" fill="#fffdf4"/><path d="M53 32h114"/><circle cx="110" cy="63" r="24" fill="#8ddfd6"/><ellipse cx="110" cy="63" rx="11" ry="24" fill="none"/><path d="M86 63h48M90 49h40M90 77h40"/><path d="m138 63 34 17-13 4 8 13-8 5-8-14-9 10z" fill="#ffce65"/></g><circle cx="65" cy="22" r="3.5" fill="#ec7451"/><circle cx="76" cy="22" r="3.5" fill="#f6bc35"/><circle cx="87" cy="22" r="3.5" fill="#329582"/>`;
+  return `<svg aria-hidden="true" viewBox="0 0 220 112" width="228" height="116">${kind==="rocket"?pixel:kind==="hands"?(/bridge/i.test(title)?bridge:tools):web}</svg>`;
+}
 function workshopCard(card, tool=null, choice=false) {
   const resources=card.resources||[];
   const first=resources[0];
   const app=tool||STUDENT_WORKSHOP_TOOLS.find(t=>first?.url&&workshopUrl(t.url)===workshopUrl(first.url));
   const art=app?.theme||(!first?"hands":/pixilart|space|rocket/i.test(card.title+" "+first.url)?"rocket":"web");
-  const image=app?"workshop-launcher/"+(app.artwork||app.theme+"-art")+".webp":art==="hands"?"builder-robot.png":art==="rocket"?"sky-banner-rocket.png":"desk.png";
+  const image=app?`<img alt="" src="./assets/images/workshop-launcher/${app.artwork||app.theme+"-art"}.webp">`:workshopIcon(art,card.title);
   const type=app?"Bob app":!first?"Hands-on":/docs\.google\.com\/presentation/.test(first.url)?"Slides":first.mediaType==="pdf"?"PDF":"Website";
   const title=escapeHtml(card.title);
   const directions=escapeHtml(card.directions||"");
@@ -2329,7 +2358,7 @@ function workshopCard(card, tool=null, choice=false) {
   const action=first?resources.map(r=>launch(r,resources.length===1?"Start →":r.title||"Start")).join(""):
     `<details><summary class="iw-go"><span>Start →</span><b>Close directions</b></summary><p>${directions}</p></details>`;
   return `<article class="iw-card" data-art="${art}"${choice?` data-choice-url="${escapeHtml(workshopUrl(first.url))}"`:""}>
-    <div class="iw-art"><img alt="" src="./assets/images/${image}"><span>${type}</span></div>
+    <div class="iw-art">${image}<span>${type}</span></div>
     <div class="iw-body"><h4>${title}</h4><p>${first?directions:"Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
 }
 function quickStudentMarkup(cards){
