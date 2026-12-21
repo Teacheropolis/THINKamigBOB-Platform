@@ -1,5 +1,5 @@
 export const CLASSROOM_TOOLS = Object.freeze([
-  ["directions", "Mission Briefing", "Student Hub", "Show today’s goals and weekly evidence"],
+  ["directions", "Today’s Spark", "Student Hub", "Show today’s goals and weekly evidence"],
   ["message", "Show a message on the smartboard", "Smartboard", "Message controls and Classroom Display"],
   ["timer", "Use a class timer", "Teacher Page and Smartboard", "Start, pause, and end the class timer"],
   ["reflection", "Looksee", "Student Hub", "Show reflection prompts and reminders"],
