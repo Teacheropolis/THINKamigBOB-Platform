@@ -6811,7 +6811,7 @@ function currentClassPlanSummary(classId) {
   const settings = missionSettings(classId);
   const tools = activeClassroomTools(classId);
   const selectedTools = settings.tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
-  const steps = tools.directions ? lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId)) : [];
+  const steps = lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId).filter((c) => quickEnd(c.id) === null ? tools.directions : quickVisible(c)));
   const backup = backupAssignments.get(classId);
   const assignments = classroomPlanAssignments.get(classId);
   const google = assignments?.google ?? [];
@@ -6847,7 +6847,7 @@ function updateCurrentClassPlanSummary(classId = currentTeacherClass(session.rea
   if (classId && currentTeacherClass(session.read().teacherId)?.id === classId) {
     const lessonSummary = document.querySelector("[data-todays-lesson-summary]");
     if (lessonSummary) {
-      const { cards } = activityDirections.read(classId);
+      const cards = activityDirections.read(classId).cards.filter((c) => quickEnd(c.id) === null);
       const resources = cards.reduce((total, card) => total + (card.resources?.length || 0), 0);
       const researchCount = readTeacherAssignedResearch(classId).links.length;
       lessonSummary.textContent = `${cards.length} lesson step${cards.length === 1 ? "" : "s"} \xB7 ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} \xB7 ${researchCount} approved research link${researchCount === 1 ? "" : "s"}`;
@@ -6880,6 +6880,7 @@ async function loadClassroomPlanAssignments(classId, state, { refresh = false } 
   entry.loaded = google.ok && whiteboards.ok;
   if (google.ok && entry.google === previous?.google) entry.google = google.assignments;
   if (whiteboards.ok) entry.whiteboards = whiteboards.assignments;
+  if (currentTeacherClass(state.teacherId)?.id === classId) root.querySelector("#quick-assign")?.dispatchEvent(new Event("quick-refresh"));
   updateCurrentClassPlanSummary(classId);
 }
 function currentClassPlanMarkup(classId, teacherId, { detailsOpen = true } = {}) {
@@ -7662,7 +7663,7 @@ document.addEventListener("drop", (event) => {
 });
 function activityDirectionsTeacherMarkup(classId) {
   const state = activityDirections.read(classId);
-  const ordered = lessonCardsInPlanOrder(classId, state.cards);
+  const ordered = lessonCardsInPlanOrder(classId, state.cards.filter((c) => quickEnd(c.id) === null));
   const starred = new Set(missionSettings(classId).starredLessonSteps);
   const cards = ordered.map((card, index) => `<article class="platform-direction-card" data-direction-card-id="${escapeHtml2(card.id)}" data-status="${card.status}">
     <span class="platform-lesson-drag" draggable="true" data-lesson-drag role="img" aria-label="Drag to reorder. For keyboard reordering, use Move Up or Move Down in More." title="Drag to reorder"></span>
@@ -7697,7 +7698,7 @@ function activityDirectionsTeacherMarkup(classId) {
 function activityDirectionsStudentMarkup(classId) {
   const state = activityDirections.read(classId);
   const settings = missionSettings(classId);
-  const cards = lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId));
+  const cards = lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId).filter((c) => quickEnd(c.id) === null));
   const starred = new Set(settings.starredLessonSteps);
   return `<section class="platform-activity-directions platform-activity-directions-student platform-student-zone platform-student-zone-now" aria-labelledby="student-directions-title">
     <p class="platform-student-section-label">Teacher directions</p><h2 id="student-directions-title">${escapeHtml2(state.title)}</h2>
@@ -7754,12 +7755,373 @@ function backupAssignmentStudentMarkup(state) {
     <p data-backup-student-status role="status">${active ? "The Evidence Vault will use this activity name." : ""}</p>
   </details>`;
 }
+function quickEnd(id) {
+  const match = /^quick-(\d+)-/.exec(id);
+  return match ? Number(match[1]) : null;
+}
+function quickVisible(card) {
+  const end = quickEnd(card.id);
+  return card.status === "released" && (!end || end > Date.now());
+}
+function quickKey(card) {
+  return JSON.stringify([card.title, card.resources.map((r) => r.url), card.directions]);
+}
+function quickInput(raw, name = "", notes = "", evidence = false) {
+  const value = raw.trim();
+  if (!value) throw Error("Type an activity name or paste a website link.");
+  let address = value;
+  if (/^[\w.-]+\.[a-z]{2,}(?:[/?#]\S*)?$/i.test(value)) address = "https://" + value;
+  let url;
+  if (/^[a-z][\w+.-]*:\/\/|^(?:https?:|javascript:|data:|file:|blob:|\/\/|www\.)/i.test(address)) {
+    if (!/^https:\/\//i.test(address) || address.length > 1500 || !activityUrl(address, location.href, "external")) throw Error("Use a complete HTTPS link without a password.");
+    url = new URL(address);
+    if (url.href.length > 1500 || lessonAssignmentReference(url.href)) throw Error("Choose a shorter, direct website link.");
+  }
+  const title2 = name.trim() || (url ? url.hostname === "docs.google.com" && url.pathname.startsWith("/presentation/") ? "Google Slides" : url.hostname.replace(/^www\./i, "") : value);
+  if (title2.length > 100) throw Error("Use a title of 100 characters or fewer.");
+  const directions = (notes.trim() || (url ? "Open the activity below." : "Follow your teacher\u2019s directions for this activity.")) + (evidence ? " Add your work to the Evidence Vault when you finish." : "");
+  return { title: title2, directions, resources: url ? [{ title: title2, url: url.href, mediaType: "webpage", launchMode: "external" }] : [] };
+}
+function quickMarkup(className) {
+  return `<section id="quick-assign" aria-label="Quick Add">
+  <style>
+  .platform-teacher-mission-layout:not([data-dashboard-area=students]) #quick-assign {display:none!important}
+  #quick-assign {background:#f6fbfa;border-radius:16px;padding:16px;margin:12px 0;display:grid;gap:10px;color:#15394b}
+  #quick-assign [hidden]{display:none!important}
+  #quick-assign :is(strong,summary,label,small,span,output){color:#15394b;line-height:1.35}
+  #quick-assign :is(button,input,select,textarea){font:inherit;min-width:0;min-height:42px;border-radius:9px;padding:8px 12px;box-sizing:border-box;color:#113a4a;background:white;border:1px solid #98b5bb}
+  #quick-assign :is(button,summary){font-weight:700;cursor:pointer}
+  #quick-assign button:hover,#quick-assign button[aria-pressed=true]{background:#ffe29a}
+  #quick-assign button.qa-primary{background:#08664f;color:white;border-color:#08664f}
+  #quick-assign button:disabled{opacity:.6;cursor:wait}
+  #quick-assign .qa-line {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #quick-assign .qa-fill {flex:1 1 14rem;overflow-wrap:anywhere}
+  #quick-assign .qa-tile {display:flex;align-items:center;gap:6px;background:white;border:1px solid #c9dddc;border-radius:10px;padding:7px}
+  #quick-assign .qa-tile strong{flex:1;min-width:0;overflow-wrap:anywhere;font-size:.95rem}
+  #quick-assign .qa-list {display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));max-height:260px;overflow:auto}
+  #quick-assign summary {padding:6px 0}
+  #quick-assign input[type=checkbox]{min-height:auto;width:18px;height:18px;vertical-align:middle}
+  #quick-assign textarea {width:100%}
+  #quick-assign form{display:grid;gap:6px;margin:0}
+  #quick-assign [data-live]:empty {display:none}
+  #quick-assign output:empty {display:none}
+  #quick-assign output {display:block;font-weight:700}
+  #quick-assign output[data-error=true]{color:#9b2632}
+  #quick-assign.qa-over {outline:4px dashed #ffd052}
+  [data-dashboard-area=students] .platform-current-plan-details:not([open]) {margin:0}
+  </style>
+  <div class="qa-line"><strong class="qa-fill" style="font-size:1.2rem">Quick Add \xB7 ${escapeHtml2(className)}</strong><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div>
+  <form><div class="qa-line"><input class="qa-fill" name="activity" aria-label="Activity name or website" placeholder="Type an activity or paste a link" autocomplete="off" maxlength="1500"><button type="submit" class="qa-primary">Assign Now</button></div>
+  <details><summary>Options \xB7 Whole class \xB7 <span data-duration></span></summary>
+    <div class="qa-line"><input name="label" class="qa-fill" maxlength="100" placeholder="Optional display title" aria-label="Display title">
+    <select name="duration" aria-label="Show activity for"><option value="class">Class time</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="40">40 minutes</option><option value="0">Until removed</option></select>
+    <label><input type="checkbox" name="proof"> Ask for evidence</label></div>
+    <textarea name="notes" rows="2" maxlength="1850" placeholder="Optional directions" aria-label="Optional directions"></textarea>
+  </details></form>
+  <div class="qa-line"><button type="button" data-upload>Choose file</button><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden><small class="qa-fill">Or drop a PDF or image here to assign a class whiteboard until paused.</small></div>
+  <output role="status" aria-live="polite"></output>
+  <strong data-count>Assigned now</strong><div class="qa-list" data-live></div>
+  <div class="qa-line"><input type="search" class="qa-fill" placeholder="Search activities" aria-label="Search activities">
+  <select aria-label="Activity library" data-filter>${["All activities", "My Activities", "Favorites", "Recent", "Hands-on", "Bob apps", "Side Paths", "Files"].map((x) => `<option>${x}</option>`).join("")}</select></div>
+  <div class="qa-list" data-library></div>
+  </section>`;
+}
+async function quickFilePages(file) {
+  if (file.size > 15 * 1024 * 1024) throw Error("Choose a file under 15 MB.");
+  if (file.type === "application/pdf") return (await importWhiteboardPdf(file)).pages;
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw Error("Choose a PDF, PNG, JPEG or WebP image.");
+  const picture = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1350;
+    canvas.height = 780;
+    const ctx = canvas.getContext("2d");
+    const scale = Math.min(1350 / picture.width, 780 / picture.height);
+    const w = scale * picture.width, h = scale * picture.height;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, 1350, 780);
+    ctx.drawImage(picture, (1350 - w) / 2, (780 - h) / 2, w, h);
+    return [{ title: "Page 1", objects: [], backgroundSrc: canvas.toDataURL("image/jpeg", 0.9) }];
+  } finally {
+    picture.close();
+  }
+}
+function mountQuick(classId, teacherId) {
+  const area = root.querySelector("#quick-assign");
+  if (!area || !classId) return;
+  const el = (selector) => area.querySelector(selector);
+  const form = el("form"), input = form.elements.activity, duration = form.elements.duration;
+  const search = el('[type="search"]'), filter = el("[data-filter]"), file = el('[type="file"]');
+  const status2 = (message, error = false) => {
+    el("output").textContent = message;
+    el("output").dataset.error = String(error);
+  };
+  const current2 = () => area.isConnected && session.read().teacherId === teacherId && currentTeacherClass(teacherId)?.id === classId;
+  const prefKey = JSON.stringify(["quick-favorites", teacherId, classId]);
+  let favorites = /* @__PURE__ */ new Set(), busy = false;
+  try {
+    favorites = new Set(JSON.parse(localStorage.getItem(prefKey) || "[]"));
+  } catch {
+  }
+  let expiryTimer;
+  const clock = () => {
+    const occurrence = classTimerSchedule.activeOccurrence();
+    const seconds = duration.value === "class" ? occurrence.active ? occurrence.remainingSeconds : classTimerSchedule.readEffective().durationMinutes * 60 : Number(duration.value) * 60;
+    el("[data-duration]").textContent = seconds ? Math.ceil(seconds / 60) + " min" : "Until removed";
+    return seconds ? Date.now() + seconds * 1e3 : 0;
+  };
+  duration.onchange = clock;
+  const catalog = [
+    ...STUDENT_WORKSHOP_TOOLS.map((tool) => ({ ...quickInput(tool.url, tool.name, tool.description), group: "Bob apps" })),
+    ...SIDE_PATH_CATALOG.flatMap((path) => path.activities.map(([, title2, slide, directions, url]) => ({
+      title: title2,
+      directions,
+      group: "Side Paths",
+      resources: [
+        { title: "Directions \xB7 slide " + slide, mediaType: "webpage", url: "https://drive.google.com/file/d/" + path.deck + "/view", launchMode: "external" },
+        ...url && /^https:\/\//.test(url) ? [{ title: title2, url, mediaType: "webpage", launchMode: "external" }] : []
+      ]
+    })))
+  ];
+  function draw() {
+    clock();
+    const saved = activityDirections.read(classId).cards.sort((a, b) => b.updatedAt - a.updatedAt);
+    clearTimeout(expiryTimer);
+    const earliest = Math.min(...saved.filter(quickVisible).map((c) => quickEnd(c.id)).filter(Boolean));
+    if (Number.isFinite(earliest)) expiryTimer = setTimeout(() => {
+      if (current2()) {
+        draw();
+        updateCurrentClassPlanSummary(classId);
+      }
+    }, Math.max(50, earliest - Date.now() + 50));
+    const boards = (classroomPlanAssignments.get(classId)?.whiteboards || []).filter((b) => b.status !== "archived").map((b) => ({ ...b, board: true, group: "Files", resources: [] }));
+    const live = el("[data-live]"), library = el("[data-library]");
+    live.replaceChildren();
+    library.replaceChildren();
+    const seen = /* @__PURE__ */ new Set();
+    const rows = [...saved, ...boards, ...catalog];
+    const groups2 = new Map(catalog.map((c) => [quickKey(c), c.group]));
+    for (const card of saved) card.group = groups2.get(quickKey(card));
+    const keyOf = (c) => c.board ? "board-" + c.id : quickKey(c);
+    const active = (c) => c.board ? !c.status || c.status === "active" : quickVisible(c);
+    const activeKeys = new Set(rows.filter(active).map(keyOf));
+    const query = search.value.trim().toLowerCase();
+    for (const c of rows) {
+      const key2 = keyOf(c), on = active(c), star = favorites.has(key2);
+      if (!on) {
+        if (seen.has(key2) || activeKeys.has(key2)) continue;
+        seen.add(key2);
+        const group = filter.value;
+        if (group === "Favorites" ? !star : group === "Hands-on" ? c.board || c.resources.length : group === "Recent" || group === "My Activities" ? !c.id : group !== "All activities" && group !== c.group) continue;
+        if (!c.title.toLowerCase().includes(query)) continue;
+      }
+      const tile = document.createElement("div");
+      tile.className = "qa-tile";
+      const title2 = document.createElement("strong");
+      title2.textContent = c.title;
+      const end = quickEnd(c.id);
+      const detail = document.createElement("small");
+      detail.style.display = "block";
+      detail.textContent = on && end ? "Until " + new Date(end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : c.group || (c.resources.length ? "Activity" : "Hands-on");
+      title2.append(detail);
+      tile.append(title2);
+      const button = (label, action2, accessible) => {
+        const b2 = document.createElement("button");
+        b2.type = "button";
+        b2.textContent = label;
+        b2.disabled = busy;
+        b2.setAttribute("aria-label", accessible + " " + c.title);
+        b2.onclick = action2;
+        tile.append(b2);
+        return b2;
+      };
+      const favorite = button(star ? "\u2605" : "\u2606", () => {
+        if (star) favorites.delete(key2);
+        else favorites.add(key2);
+        try {
+          localStorage.setItem(prefKey, JSON.stringify([...favorites]));
+        } catch {
+          status2("Favorites will last for this visit only.", true);
+        }
+        draw();
+      }, star ? "Unfavorite" : "Favorite");
+      favorite.setAttribute("aria-pressed", String(star));
+      const action = on ? c.board ? "Pause" : "Remove" : c.board ? "Resume" : "Assign";
+      const b = button(action, () => run(() => assign(c, !on)), action);
+      if (!on) b.className = "qa-primary";
+      (on ? live : library).append(tile);
+    }
+    el("[data-count]").textContent = "Assigned now \xB7 " + live.childElementCount;
+    if (!live.childElementCount) live.textContent = "No activities assigned yet.";
+    if (!library.childElementCount) library.textContent = "No matching activities. Use \u2606 to save favorites.";
+    if (filter.value === "All activities" && !query) {
+      for (const b of [...library.querySelectorAll('[aria-pressed="true"]')].reverse()) library.prepend(b.parentElement);
+    }
+  }
+  async function run(task) {
+    if (busy || !current2()) return;
+    busy = true;
+    area.querySelectorAll("button,input,select,textarea").forEach((b) => b.disabled = true);
+    status2("Saving\u2026");
+    try {
+      await task();
+    } catch (error) {
+      status2(error.message || "Could not confirm the assignment. Try again.", true);
+    } finally {
+      busy = false;
+      if (current2()) {
+        area.querySelectorAll("button,input,select,textarea").forEach((b) => b.disabled = false);
+        draw();
+      }
+    }
+  }
+  async function assign(c, on) {
+    if (c.board) {
+      const next = on ? "active" : "paused";
+      const reply = await classroomLesson.saveWorkspace({ kind: "whiteboard-assignment-status", classId, assignmentId: c.id, status: next });
+      if (!reply.ok) throw Error("Could not change this whiteboard. Try again.");
+      const board = classroomPlanAssignments.get(classId)?.whiteboards?.find((b) => b.id === c.id);
+      if (board) board.status = next;
+      updateCurrentClassPlanSummary(classId);
+      status2(c.title + (on ? " resumed." : " paused."));
+      return;
+    }
+    const cards = activityDirections.read(classId).cards;
+    if (on && cards.some((x) => quickVisible(x) && quickKey(x) === quickKey(c))) throw Error("Already assigned to this class.");
+    const original = cards.find((x) => x.id === c.id);
+    const planned = original && quickEnd(original.id) === null;
+    const card = { ...c, status: on ? "released" : "draft", updatedAt: Date.now(), releasedAt: on ? Date.now() : null };
+    if (on && !planned) {
+      const end = clock();
+      if (!original || quickEnd(original.id) !== end) card.id = "quick-" + end + "-" + crypto.randomUUID();
+    }
+    if (on && planned && !activeClassroomTools(classId).directions && missionSettings(classId).classroomTools?.defaults?.directions === false)
+      throw Error("Enable directions under Student access to release planned steps.");
+    if (!current2()) return;
+    if (onlineClass()) {
+      const order = cards.findIndex((x) => x.id === card.id);
+      const reply = await classroomLesson.saveStep({ classId, step: lessonStepForService(card, order < 0 ? cards.length : order) });
+      if (!reply.ok) throw Error("Could not confirm this change. Check your connection and try again.");
+    }
+    if (!current2()) return;
+    const fresh = activityDirections.read(classId).cards;
+    const index = fresh.findIndex((x) => x.id === card.id);
+    if (index < 0) fresh.push(card);
+    else fresh[index] = card;
+    activityDirections.replaceCards(classId, fresh);
+    const list = root.querySelector("[data-activity-directions-teacher] .platform-direction-list");
+    if (list) list.innerHTML = new DOMParser().parseFromString(activityDirectionsTeacherMarkup(classId), "text/html").querySelector(".platform-direction-list").innerHTML;
+    updateCurrentClassPlanSummary(classId);
+    status2(card.title + (on ? " assigned" : " removed") + (onlineClass() ? "." : " in preview only."));
+    if (!on) {
+      const undo = document.createElement("button");
+      undo.type = "button";
+      undo.textContent = "Undo";
+      undo.onclick = () => run(() => assign(card, true));
+      el("output").append(" ", undo);
+    }
+  }
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    void run(async () => {
+      const card = quickInput(input.value, form.elements.label.value, form.elements.notes.value, form.elements.proof.checked);
+      await assign(card, true);
+      form.reset();
+      search.value = "";
+      filter.selectedIndex = 0;
+      requestAnimationFrame(() => input.focus({ preventScroll: true }));
+    });
+  };
+  const upload = (files) => run(async () => {
+    if (files.length !== 1) throw Error("Drop one PDF or image at a time.");
+    if (!onlineClass()) throw Error("File assignments need a signed-in class. Try a title or link in preview.");
+    const src = files[0], title2 = src.name.replace(/\.[^.]+$/, "").slice(0, 60) || "Class activity";
+    const pages = await quickFilePages(src);
+    if (!current2()) return;
+    const result = await saveWhiteboardAssignmentForClass(classId, title2, pages);
+    if (!result.ok) throw Error("The file assignment could not be confirmed.");
+    status2(title2 + " assigned as a whiteboard.");
+    if (current2()) await loadClassroomPlanAssignments(classId, session.read(), { refresh: true });
+  });
+  el("[data-upload]").onclick = () => file.click();
+  file.onchange = () => {
+    if (file.files.length) void upload([...file.files]);
+    file.value = "";
+  };
+  area.ondragover = (e) => {
+    if (e.dataTransfer.types.includes("Files")) {
+      e.preventDefault();
+      area.classList.add("qa-over");
+    }
+  };
+  area.ondragleave = () => area.classList.remove("qa-over");
+  area.ondrop = (e) => {
+    area.classList.remove("qa-over");
+    if (e.dataTransfer.files.length) {
+      e.preventDefault();
+      e.stopPropagation();
+      void upload([...e.dataTransfer.files]);
+    }
+  };
+  search.oninput = draw;
+  filter.onchange = draw;
+  area.addEventListener("quick-refresh", draw);
+  const observer = new MutationObserver(draw);
+  observer.observe(root.querySelector("#teacher-mission-workshop"), { subtree: true, childList: true });
+  draw();
+}
+var quickPoll;
+function watchQuickAssignments(state) {
+  clearInterval(quickPoll);
+  document.querySelector("[data-quick-home]")?.remove();
+  const target = root.querySelector("[data-quick-student]");
+  if (!target || !state?.studentId || state.studentId === "student-preview-1" || !productionIdentityConfig.enabled) return;
+  const mount = document.querySelector("#classCastleShell [data-home-activity-mount]");
+  const home2 = document.createElement("section");
+  home2.dataset.quickHome = "";
+  home2.style.cssText = "background:#e9f8f5;color:#12384b;max-height:22vh;overflow:auto;padding:8px 16px;font:600 16px system-ui";
+  home2.hidden = true;
+  mount?.append(home2);
+  let pending = false, last = "", cards = activityDirections.read(state.classId).cards;
+  const active = () => target.isConnected && session.read().studentId === state.studentId && session.read().classId === state.classId;
+  function draw() {
+    if (!active()) return;
+    const quick = cards.filter((c) => quickEnd(c.id) !== null && quickVisible(c));
+    const next = JSON.stringify(quick.map((c) => [c.id, c.title, c.directions, c.resources]));
+    if (next === last) return;
+    last = next;
+    target.innerHTML = quickStudentMarkup(quick);
+    home2.hidden = !quick.length || target.dataset.locked === "true";
+    home2.innerHTML = home2.hidden ? "" : quick.map((c) => `<div style="padding:3px;overflow-wrap:anywhere"><strong>${escapeHtml2(c.title)}</strong> \xB7 ${escapeHtml2(c.directions)}</div>`).join("");
+  }
+  async function refresh() {
+    if (!active() || document.hidden || pending) return;
+    draw();
+    pending = true;
+    try {
+      const result = await classroomLesson.studentSteps();
+      if (!active() || !result.ok || !Array.isArray(result.steps)) return;
+      cards = result.steps.map(lessonStepFromService);
+      draw();
+    } catch {
+    } finally {
+      pending = false;
+    }
+  }
+  draw();
+  quickPoll = setInterval(refresh, 12e3);
+}
+function quickStudentMarkup(cards) {
+  return cards.map((c) => `<article class="platform-command-card"><h3>${escapeHtml2(c.title)}</h3><p>${escapeHtml2(c.directions)}</p>${directionMediaMarkup(c, true)}</article>`).join("");
+}
 function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, className) {
   const readiness = classReadiness(classId);
   const planningRange = classSetupProfiles.profile(classId)?.planningWindow?.scope ?? "today";
   const missionState = todaysMission.read();
-  const state = activityDirections.read(classId), resources = state.cards.flatMap((card) => card.resources || []).length;
-  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><h2 id="todays-lesson-title" tabindex="-1">Today\u2019s Lesson</h2><p data-todays-lesson-summary>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} \xB7 ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} \xB7 ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><button type="button" data-action="open-class-readiness">${missionSettings(classId).goals?.length ? "Review Today\u2019s Plan" : "Set goals"}</button><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps" open><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><form hidden class="platform-class-readiness-panel" data-form="class-readiness">
+  const state = activityDirections.read(classId);
+  state.cards = state.cards.filter((c) => quickEnd(c.id) === null);
+  const resources = state.cards.flatMap((card) => card.resources || []).length;
+  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><h2 id="todays-lesson-title" tabindex="-1">Plan Ahead</h2><p data-todays-lesson-summary>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} \xB7 ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} \xB7 ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><button type="button" data-action="open-class-readiness">${missionSettings(classId).goals?.length ? "Review Today\u2019s Plan" : "Set goals"}</button></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps"><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><form hidden class="platform-class-readiness-panel" data-form="class-readiness">
             <div class="platform-class-readiness-heading"><div><h3>Goals and Plan Duration</h3></div></div>
             ${todaysGoalInputsMarkup(classId)}
             <label>Today\u2019s plan<select name="mission" data-readiness-setting="mission"><option value="previous"${readiness.mission === "previous" ? " selected" : ""}>Continue current settings</option><option value="new"${readiness.mission === "new" ? " selected" : ""}>Start a new mission</option><option value="none"${readiness.mission === "none" ? " selected" : ""}>No mission needed today</option></select></label>
@@ -7914,7 +8276,7 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked,
       <small>${description}</small>
     ` })).join("");
   const researchMarkup = assignedResearch.topic || assignedResearch.links.length ? `<section class="platform-assigned-research platform-assigned-research-student" aria-labelledby="assigned-research-student-title"><p class="platform-student-section-label">Teacher links</p><h3 id="assigned-research-student-title">Research</h3>${assignedResearch.topic ? `<p>${escapeHtml2(assignedResearch.topic)}</p>` : ""}${assignedResearch.links.length ? `<div class="platform-assigned-research-links">${assignedResearch.links.map((link) => `<button type="button" data-action="open-assigned-research" data-research-url="${escapeHtml2(link.url)}">${escapeHtml2(link.title)}</button>`).join("")}</div>` : ""}</section>` : "";
-  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? ' aria-disabled="true"' : ""}>${locked ? `<p class="platform-student-prompt-gate">\u{1F512} Finish the Captain\u2019s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step ${stepNumber}</p><h2 id="student-todays-lesson-title">Inventor\u2019s Workshop</h2></div></div>${tools.directions ? activityDirectionsStudentMarkup(classId) : ""}${classResourceStudentMarkup(classId, studentId)}<section${tools.extras || sidePathLaunches ? "" : " hidden"} class="platform-school-start-launcher platform-school-start-launcher-inline" aria-label="Extra activities"><div${tools.extras ? "" : " hidden"}><h3 id="school-start-launcher-title">Auxiliary Machines</h3><p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).machinesStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>${toolLaunches ? `<div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>` : "<p>Your teacher hasn\u2019t opened any machines.</p>"}</div>
+  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? ' aria-disabled="true"' : ""}>${locked ? `<p class="platform-student-prompt-gate">\u{1F512} Finish the Captain\u2019s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step ${stepNumber}</p><h2 id="student-todays-lesson-title">Inventor\u2019s Workshop</h2></div></div><div data-quick-student data-locked="${locked}">${quickStudentMarkup(activityDirections.read(classId).cards.filter((c) => quickEnd(c.id) !== null && quickVisible(c)))}</div>${tools.directions ? activityDirectionsStudentMarkup(classId) : ""}${classResourceStudentMarkup(classId, studentId)}<section${tools.extras || sidePathLaunches ? "" : " hidden"} class="platform-school-start-launcher platform-school-start-launcher-inline" aria-label="Extra activities"><div${tools.extras ? "" : " hidden"}><h3 id="school-start-launcher-title">Auxiliary Machines</h3><p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).machinesStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>${toolLaunches ? `<div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>` : "<p>Your teacher hasn\u2019t opened any machines.</p>"}</div>
     <section aria-labelledby="student-side-paths-title">
       <h4 id="student-side-paths-title">Side Paths</h4>
       <p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).sidePathsStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>
@@ -9308,7 +9670,7 @@ function activeClassroomTools(classId) {
   const settings = missionSettings(classId);
   const backup = backupAssignments.get(classId);
   return resolveClassroomTools(settings.classroomTools, classroomToolsDate(), {
-    directions: Boolean(settings.goals?.length || activityDirections.releasedForStudents(classId).length),
+    directions: Boolean(settings.goals?.length || activityDirections.releasedForStudents(classId).some((c) => quickEnd(c.id) === null)),
     message: Boolean(teacherMemo.read().text),
     timer: classTimerSchedule.readEffective().enabled,
     reflection: Boolean(Object.keys(settings.plans ?? {}).length),
@@ -9748,11 +10110,11 @@ function teacherDashboardView(state) {
           <div data-my-tools${classRecord ? "" : " data-no-class"}>
             <h2 id="teacher-overview-title" class="dashboard-title">Teacher dashboard</h2>
             ${classRecord ? `<div data-areas role="group" aria-label="Dashboard sections"></div>
-            <p data-hint></p><div data-shortcuts></div>` : `<a class="platform-button" href="#${ROUTES.TEACHER_CLASSES}">Create a class</a>`}
+            <p data-hint></p>${quickMarkup(className)}<div data-shortcuts></div>` : `<a class="platform-button" href="#${ROUTES.TEACHER_CLASSES}">Create a class</a>`}
           </div>
           ${classRecord ? `${classroomStudentPreviewMarkup()}` : ""}
           <section class="platform-live-lesson-hub" aria-label="Live Lesson Dashboard">
-            ${currentClassPlanMarkup(classRecord?.id, state.teacherId)}
+            ${currentClassPlanMarkup(classRecord?.id, state.teacherId, { detailsOpen: false })}
             ${teacherStudentWorkMarkup(classRecord?.id, className)}
           </section>
           ${classroomTools.message ? `<details hidden class="platform-classroom-tools-chooser">
@@ -10404,7 +10766,8 @@ function studentDashboardView(state, { previewClass } = {}) {
   const reflectionStatus = weeklyReflections.status(state.classId, state.studentId);
   const captainLogObligations = weeklyReflections.captainLogObligations(state.classId, state.studentId);
   const classroomTools = activeClassroomTools(state.classId);
-  const showWorkshop = classroomTools.directions || classroomTools.extras || classResourceSharing.resourcesForStudent(state.classId, state.studentId).length > 0;
+  const quickCards = activityDirections.read(state.classId).cards.filter((c) => quickEnd(c.id) !== null && quickVisible(c));
+  const showWorkshop = quickCards.length > 0 || classroomTools.directions || classroomTools.extras || classResourceSharing.resourcesForStudent(state.classId, state.studentId).length > 0;
   const promptGate = !previewClass && classroomTools.reflection && captainLogObligations.due;
   const backupActive = classroomTools.backup && isUsingBackupAssignment(state) && backupAssignments.get(state.classId)?.status === "released";
   const evidencePromptGate = promptGate && !backupActive;
@@ -10424,6 +10787,7 @@ function studentDashboardView(state, { previewClass } = {}) {
   const teacherActivities = [...new Set([
     ...weeklyReflections.activities(state.classId).map((entry) => entry.title),
     ...sharedResourceActivities,
+    ...quickCards.map((c) => c.title),
     ...activeClassResources.map((resource) => resource.title),
     todaysMission.read().title
   ].filter(Boolean))];
@@ -10489,6 +10853,7 @@ function studentDashboardView(state, { previewClass } = {}) {
 
       <a${showWorkshop && classroomTools.directions ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to Inventor\u2019s Workshop"><span>Next: Workshop</span><b aria-hidden="true">\u2198</b></a>
 
+      ${!showWorkshop ? `<div data-quick-student data-locked="${promptGate}" class="${promptGate ? "is-captains-log-locked" : ""}"></div>` : ""}
       ${showWorkshop ? todaysLessonStudentMarkup(state.classId, state.studentId, assignedResearch, promptGate, classroomTools, stepNumber("student-todays-activities")) : ""}
 
       <a${showWorkshop ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-left" href="#evidence-connections-title" aria-label="Go to Evidence Vault"><span>Next: Evidence Vault</span><b aria-hidden="true">\u2199</b></a>
@@ -20722,7 +21087,9 @@ function render() {
   if (allowedRoute === ROUTES.STUDENT_ENTRY && productionIdentityConfig.studentEnabled) showEntry(root);
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
     mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, setTeacherStudentWorkView, pendingScrollTarget);
+    mountQuick(currentTeacherClass(state.teacherId)?.id, state.teacherId);
   }
+  watchQuickAssignments(allowedRoute === ROUTES.STUDENT_DASHBOARD ? state : null);
   window.clearInterval(studentWhiteboardAssignmentTimer);
   const studentLaunch = root.querySelector("[data-student-whiteboard-launch]");
   if (studentLaunch) {
