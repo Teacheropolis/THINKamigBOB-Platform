@@ -1,3 +1,4 @@
+import { normalizeThinkeryPriority } from "../../scripts/thinkery-priorities.mjs";
 import { classroomWhiteboardAssignments } from "./classroom-whiteboard-assignments.mjs";
 import { classroomToolsPatch } from "../../scripts/classroom-tools.mjs";
 import { selectedSidePathActivities, sidePathActivityKey } from "../../scripts/side-path-catalog.mjs";
@@ -18,6 +19,11 @@ function text(value, max) {
 
 function settingsPatch(input) {
   const patch = {};
+  if (input?.thinkeryPriority && typeof input.thinkeryPriority === "object") {
+    const priority = normalizeThinkeryPriority(input.thinkeryPriority);
+    if (priority.catchUpMode === "day" && !priority.catchUpDate) failure("catch-up-date-required");
+    patch.thinkeryPriority = priority;
+  }
   for (const key of ["lessonOrder", "starredLessonSteps"]) {
     if (Array.isArray(input?.[key])) {
       patch[key] = [...new Set(input[key].filter((id) => typeof id === "string" && /^[\w-]{1,100}$/.test(id)))].slice(0, 100);
@@ -184,6 +190,31 @@ export async function classroomMissionWorkspace({ db, bucket, repository, sessio
     return { saved: true };
   }
 
+  if (method === "POST" && workspaceKind === "catch-up-work") {
+    if (session.role !== "teacher") failure("teacher-required", 403);
+    const studentId = input.studentId, activityId = input.activityId, status = input.status;
+    const validId = id => typeof id === "string" && /^[\w-]{1,120}$/.test(id) && !["__proto__", "constructor", "prototype"].includes(id);
+    if (!validId(studentId) || !validId(activityId) || !["pending", "complete", "remove"].includes(status)) failure("invalid-catch-up-work");
+    const member = await db.prepare("SELECT 1 AS active FROM platform_student_entries WHERE student_id = ?1 AND class_id = ?2 AND status = 'active'").bind(studentId, classId).first();
+    if (!member) failure("active-student-required", 403);
+    if (status === "pending") {
+      const step = await db.prepare("SELECT 1 AS active FROM platform_lesson_steps WHERE step_id = ?1 AND class_id = ?2 AND status = 'released'").bind(activityId, classId).first();
+      if (!step) failure("released-activity-required", 409);
+    }
+    const path = '$.catchUpWork."' + studentId + '"."' + activityId + '"';
+    if (status !== "pending") {
+      const result = await db.prepare("UPDATE platform_mission_settings SET settings_json = " +
+        (status === "remove" ? "json_remove(settings_json, ?2)" : "json_set(settings_json, ?2, 'complete')") +
+        " WHERE class_id = ?1 AND json_extract(settings_json, ?2) IN ('pending', 'complete')").bind(classId, path).run();
+      if (!result.meta?.changes) failure("catch-up-assignment-not-found", 404);
+    } else {
+      const patch = { catchUpWork: { [studentId]: { [activityId]: status } } };
+      await db.prepare(`INSERT INTO platform_mission_settings (class_id, settings_json) VALUES (?1, ?2)
+        ON CONFLICT(class_id) DO UPDATE SET settings_json = json_patch(settings_json, excluded.settings_json)`).bind(classId, JSON.stringify(patch)).run();
+    }
+    return { saved: true };
+  }
+
   if (method === "POST" && session.role === "teacher") {
     const patch = settingsPatch(input.settings);
     await db.prepare(`INSERT INTO platform_mission_settings (class_id, settings_json) VALUES (?1, ?2)
@@ -243,6 +274,9 @@ export async function classroomMissionWorkspace({ db, bucket, repository, sessio
   const settings = JSON.parse(record?.settings_json || "{}");
   const cutoff = Math.max(now - 8 * 86400000, Math.min(now, Number(query.get("since")) || now - 7 * 86400000));
   if (session.role === "student") {
+    const work = settings.catchUpWork;
+    delete settings.catchUpWork;
+    if (work) settings.catchUpAssignments = Object.hasOwn(work, session.id) ? work[session.id] : {};
     const { results } = await reader.prepare(`SELECT saved_at, content_json FROM platform_mission_work
       WHERE class_id = ?1 AND student_id = ?2 AND kind = 'captains-log' AND saved_at >= ?3
       ORDER BY saved_at LIMIT 5`).bind(classId, session.id, cutoff).all();
