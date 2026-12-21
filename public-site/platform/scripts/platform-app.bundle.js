@@ -8048,6 +8048,7 @@ function workshopStyles() {
   #student-todays-activities.iw .iw-head{display:flex;align-items:center;gap:14px;border-radius:14px;padding:10px 20px;background:linear-gradient(110deg,#0b2d44,#155265);border-bottom:4px solid #e9b54e}
   #student-todays-activities.iw .iw-head img{width:clamp(56px,7vw,80px);height:auto}
   #student-todays-activities.iw .iw-head h2{color:#fff7de;font:800 clamp(1.4rem,3vw,2.25rem)/1.2 "Roboto Slab",Georgia,serif;margin:0;text-shadow:none}
+  #student-todays-activities.iw .iw-head .iw-subtitle{margin:4px 0 0;color:#ffe19a;font:600 clamp(.92rem,1.55vw,1.16rem)/1.35 Lexend,system-ui,sans-serif;text-wrap:balance}
   #student-todays-activities.iw .iw-head small{display:block;color:#ffe19a;letter-spacing:.12em;font-size:.78rem;font-weight:800;text-transform:uppercase}
   #student-todays-activities.iw .iw-group{display:grid;gap:12px;min-width:0;padding:0;border:0;box-shadow:none;background:none}
   #student-todays-activities.iw .iw-heading {display:flex;align-items:center;gap:10px;font:800 clamp(1.1rem,2vw,1.38rem)/1.25 Lexend,system-ui,sans-serif;color:#113952;margin:0;text-shadow:none}
@@ -8141,7 +8142,7 @@ function syncWorkshopChoices(workshop) {
 function workshopPanel({ assignmentContent, choices, paths = "", locked = false, step: step2 = "", rule = "" }) {
   return `<section class="iw platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? ' aria-disabled="true"' : ""}>
     ${workshopStyles()}
-    <div class="iw-head"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div><small>${step2 ? "Step " + step2 + " \xB7 " : ""}Bobiscool</small><h2 id="student-todays-lesson-title">Thinkery</h2></div></div>
+    <div class="iw-head"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div><small>${step2 ? "Step " + step2 + " \xB7 " : ""}Bobiscool</small><h2 id="student-todays-lesson-title">The Thinkery</h2><p class="iw-subtitle">Today\u2019s Thinkerings</p></div></div>
     ${locked ? '<p class="platform-student-prompt-gate">Finish your Looksee before starting an activity.</p>' : ""}
     <section class="iw-group iw-assigned"><h3 class="iw-heading">Assigned by My Teacher</h3>${assignmentContent}<p class="iw-empty">No assignments right now.</p></section>
     <section class="iw-group iw-choices" ${!choices && !paths ? "hidden" : ""}><h3 class="iw-heading">My Activity Choices</h3>${rule}<div class="iw-grid">${choices}</div>${paths}</section>
@@ -8595,7 +8596,7 @@ function renderOptionalExample() {
   const log = optionalSample === "looksee", main = document.createElement("main");
   main.className = "op-sample";
   main.innerHTML = `<nav><strong>Student preview \xB7 Sample class</strong>
-    <a href="?briefing=sample">Today\u2019s Spark</a><a href="?workshop=sample">Thinkery</a><a href="?vault=sample">Evidence Vault</a><a href="?looksee=sample">Looksee</a></nav>
+    <a href="?briefing=sample">Today\u2019s Spark</a><a href="?workshop=sample">The Thinkery</a><a href="?vault=sample">Evidence Vault</a><a href="?looksee=sample">Looksee</a></nav>
     <section class="op-panel ${log ? "op-log" : ""}">${optionalHeading(log ? 4 : 1, log)}
     ${log ? `<div class="op-card"><h3>Your Week</h3><strong>1 of 2 prompts complete</strong> \xB7 One left this week</div>
       <form class="op-card"><h3>Bridge Challenge</h3>
@@ -8685,7 +8686,7 @@ function renderVaultExample() {
   main.id = "platform-main";
   main.className = "ev-sample";
   const renderMarkup = (demo) => evidenceCaptureMarkup(state, true, demo);
-  main.innerHTML = `<nav><strong>Student preview \xB7 Sample class</strong><a href="./?workshop=sample">View Thinkery \u2192</a></nav>
+  main.innerHTML = `<nav><strong>Student preview \xB7 Sample class</strong><a href="./?workshop=sample">View The Thinkery \u2192</a></nav>
     <section class="platform-student-show ev" data-evidence-foundation aria-labelledby="evidence-connections-title">
     ${vaultHeading(2)}${renderMarkup({ items: [], draft: null, logOpen: false })}</section>`;
   root.style.display = "none";
@@ -9615,7 +9616,7 @@ function missionGoalsMarkup(goals) {
 }
 var MISSION_STEPS = [
   { id: "teacher-mission-briefing", icon: "mission-briefing", title: "Today\u2019s Spark" },
-  { id: "teacher-mission-workshop", icon: "inventors-workshop", title: "Thinkery" },
+  { id: "teacher-mission-workshop", icon: "inventors-workshop", title: "The Thinkery" },
   { id: "teacher-mission-evidence", icon: "evidence-vault", title: "Evidence Vault" },
   { id: "teacher-mission-captains-log", icon: "captains-log", title: "Looksee" }
 ];
@@ -9659,7 +9660,7 @@ function teacherAuxiliaryMachinesMarkup(classId) {
   const selected = missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
   return `<section aria-labelledby="teacher-auxiliary-machines-title">
     <h3 id="teacher-auxiliary-machines-title">Auxiliary Machines</h3>
-    <p>Check which machines students can open from Thinkery.</p>
+    <p>Check which machines students can open from The Thinkery.</p>
     <form data-form="teacher-mission-tools">
       ${workshopStartSelect(classId, "machinesStart")}
       <div class="platform-teacher-machine-grid">${STUDENT_WORKSHOP_TOOLS.map(({ name, theme }) => `<label><input type="checkbox" name="tool" value="${theme}"${selected.includes(theme) ? " checked" : ""}>
@@ -11023,7 +11024,7 @@ function studentDashboardView(state, { previewClass } = {}) {
         </div>
       </section>
 
-      <a${showWorkshop && classroomTools.directions ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to Thinkery"><span>Next: Thinkery</span><b aria-hidden="true">\u2198</b></a>
+      <a${showWorkshop && classroomTools.directions ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to The Thinkery"><span>Next: The Thinkery</span><b aria-hidden="true">\u2198</b></a>
 
       ${showWorkshop ? todaysLessonStudentMarkup(state.classId, state.studentId, assignedResearch, promptGate, classroomTools, stepNumber("student-todays-activities"), !previewClass && state.studentId !== "student-preview-1") : ""}
 
