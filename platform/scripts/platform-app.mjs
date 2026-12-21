@@ -2832,7 +2832,7 @@ function mountQuick(classId, teacherId) {
   }
   el("[data-detach]").onclick=()=>{if(input.value===sheet?.title)input.value="";resetPicture();clock()};
   form.addEventListener("input",showPicture);
-  form.addEventListener("change",showPicture);
+  // Rebuilding on blur would detach Start between pointer down and click.
 
   const editBox=el("[data-revise]"),editTitle=el("[data-revise-title]"),editLinks=el("[data-revise-links]");
   const editNotes=el("[data-revise-notes]"),editPeriod=el("[data-revise-period]"),editProof=el("[data-revise-proof]");
@@ -2891,7 +2891,7 @@ function mountQuick(classId, teacherId) {
     resetPicture();status(message);
     requestAnimationFrame(()=>{if(current())Array.from(el("[data-live]").querySelectorAll("[data-revise-id]")).find(b=>b.dataset.reviseId===id)?.focus()});
   }
-  editBox.oninput=editBox.onchange=()=>{
+  editBox.oninput=()=>{
     showPicture();
     if(!options.hidden&&pictureTopic==="Suggested")paintGallery();
   };
