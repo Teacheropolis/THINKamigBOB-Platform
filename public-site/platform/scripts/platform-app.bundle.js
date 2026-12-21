@@ -95,6 +95,323 @@ function destination(identity, student) {
   }
 }
 
+// platform/scripts/class-hub.mjs
+var castle = "https://bobiscool.thinkamigbob.com";
+var current;
+function openHubTask(id) {
+  if (!current) return false;
+  current.show(id);
+  return true;
+}
+function mountHub(root2, state, identity, leave, launchActivity) {
+  const student = root2.querySelector(".platform-student-home student-bob-studio");
+  if (!student || !state?.studentId) {
+    current?.dispose();
+    return;
+  }
+  const key2 = JSON.stringify([state.classId, state.studentId]);
+  if (current?.key === key2) {
+    current.refresh();
+    return;
+  }
+  current?.dispose();
+  const view = document.createElement("div");
+  view.innerHTML = `<style>
+ #classCastleShell{position:fixed;inset:0;z-index:2147483600;display:flex;flex-direction:column;background:#102f45}
+ #classCastle{display:block;flex:1;min-height:0;width:100%;border:0;background:#102f45}
+ #hubBar{position:fixed;inset:0 0 auto;display:flex;align-items:center;gap:16px;padding:8px 14px;min-height:60px;background:#0d2846;color:#fff7d4;font:800 18px system-ui;border-bottom:3px solid #e8b64c;z-index:9999;box-sizing:border-box}
+ #hubBar button{cursor:pointer;background:#ffdc74;color:#0c2846;font:800 16px system-ui;border-radius:24px;padding:10px 16px;border:0}
+ #hubBar[hidden]{display:none!important}
+ #classCastleShell[inert]{visibility:hidden;pointer-events:none}
+ html.in-castle{overflow:hidden}
+ html.in-castle #platform-root{visibility:hidden}
+ html.in-tool{scroll-padding-top:82px}
+ html.in-tool #platform-root{padding-top:74px}
+ html.in-tool :is(.platform-page-heading,.platform-header,.platform-student-quest-map,.platform-student-trail-arrow,.platform-footer){display:none!important}
+ html.in-tool .platform-student-home>.hub-away{display:none!important}
+ html.in-tool .platform-student-home>.hub-focus{width:100%!important;max-width:1080px!important;margin:0 auto!important;grid-column:1/-1!important}
+ #hubWait{position:fixed;inset:0;z-index:2147483601;display:grid;place-content:center;text-align:center;background:#0d2846;color:#ffdf83;font:700 22px system-ui}
+ #hubWait[hidden]{display:none}
+ #hubWait button{background:#ffe28a;color:#0d2846;padding:14px;border:0;border-radius:24px;font:700 17px system-ui;cursor:pointer}
+ @media(max-width:520px){#hubBar{font-size:15px;gap:8px}#hubBar button{font-size:14px;padding:10px}}
+ </style><div id="hubWait"><p>Opening Bobiscool\u2026</p><div hidden><button type="button">Try again</button> <button type="button">Sign out</button></div></div>
+ <div id="hubBar" hidden><button type="button">\u2190 Back to Bobiscool</button><span></span></div>
+ <div id="classCastleShell"><iframe id="classCastle" title="Bobiscool class home" src="${castle}/?classroom=1"></iframe></div>`;
+  const shell2 = view.querySelector("#classCastleShell");
+  const frame = view.querySelector("iframe"), bar = view.querySelector("#hubBar"), wait = view.querySelector("#hubWait");
+  let active = "", peer, ready = false, checking = false, previous = "";
+  const control = new AbortController(), { signal } = control;
+  const send = (data) => peer?.postMessage(data, castle);
+  function tasks() {
+    const items = /* @__PURE__ */ new Map();
+    for (const el of root2.querySelectorAll(".platform-student-quest-map a[data-mission-stop]")) {
+      const id = el.dataset.missionStop, locked = el.dataset.promptLocked === "true";
+      items.set(id, { label: locked ? "Reflection" : el.querySelector("strong").textContent, locked, target: root2.querySelector(el.getAttribute("href")) });
+    }
+    items.set("lookbook", { label: "My Lookbook", target: root2.querySelector(".platform-student-later") });
+    const backup = root2.querySelector("[data-student-backup]");
+    if (backup) items.set("backup", { label: "Backup activity", target: backup });
+    items.set("more", { label: "More tools" });
+    return items;
+  }
+  function update() {
+    if (!ready) return;
+    const list = [...tasks()].map(([id, t]) => ({ id, locked: !!t.locked }));
+    if (JSON.stringify(list) === previous) return;
+    previous = JSON.stringify(list);
+    send({ type: "hub:tasks", tasks: list });
+  }
+  function show(id, reset = true) {
+    const task = tasks().get(id);
+    active = task ? id : "";
+    const home2 = !active;
+    const summary = root2.querySelector(".platform-student-later>summary");
+    if (summary) summary.textContent = "My Lookbook";
+    document.documentElement.classList.toggle("in-castle", home2);
+    document.documentElement.classList.toggle("in-tool", !home2);
+    document.title = home2 ? "Bobiscool \xB7 THINKamigBOB" : task.label + " \xB7 Bobiscool";
+    root2.inert = home2;
+    bar.hidden = home2;
+    shell2.inert = !home2;
+    wait.hidden = ready || !home2;
+    if (home2) {
+      if (ready && reset) frame.focus();
+      return;
+    }
+    bar.querySelector("span").textContent = task.label;
+    const target = task.target;
+    if (target?.tagName === "DETAILS") target.open = true;
+    for (const node of root2.querySelectorAll(".platform-student-home > *")) {
+      const focus = target ? node.contains(target) : node.matches(
+        "[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]"
+      );
+      const keep = node.matches("dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]");
+      node.classList.toggle("hub-away", !focus && !keep);
+      node.classList.toggle("hub-focus", focus);
+    }
+    if (reset) {
+      window.scrollTo(0, 0);
+      bar.querySelector("button").focus({ preventScroll: true });
+    }
+  }
+  async function verify() {
+    if (checking || document.hidden) return;
+    checking = true;
+    try {
+      const auth = await identity.session();
+      if (signal.aborted) return;
+      if (!auth.ok && auth.status !== 401) return;
+      if (!auth.ok || auth.value.teacher || auth.value.student?.id !== state.studentId || auth.value.student?.classId !== state.classId) {
+        dispose();
+        location.replace(location.pathname + "?check=1#/student/entry");
+        return;
+      }
+    } finally {
+      checking = false;
+    }
+  }
+  const delayed = setTimeout(() => {
+    if (!ready) {
+      wait.querySelector("p").textContent = "The castle is taking a while.";
+      wait.querySelector("div").hidden = false;
+    }
+  }, 6500);
+  wait.querySelector("button").onclick = () => location.reload();
+  wait.querySelector("button:last-child").onclick = () => root2.querySelector('[data-action="sign-out"]')?.click();
+  bar.querySelector("button").onclick = () => {
+    if (!leave()) return;
+    show("");
+  };
+  root2.addEventListener("click", (e) => {
+    if (e.target.closest('[data-action="start-due-captains-log"]')) show("captains-log");
+  }, { signal });
+  window.addEventListener("message", (e) => {
+    if (e.origin !== castle || e.source !== frame.contentWindow) return;
+    if (e.data?.type === "hub:ready") {
+      peer = frame.contentWindow;
+      castles.add(peer);
+      ready = true;
+      previous = "";
+      send({ type: "thinkamigbob:ready" });
+      update();
+      wait.hidden = true;
+      identity.studentBobNameOptions().then((r) => {
+        const alias = r.ok && r.value.profile?.bobName;
+        if (!signal.aborted && typeof alias === "string" && alias.trim()) send({ type: "thinkamigbob:profile", bobName: alias.trim().slice(0, 40) });
+      }).catch(() => {
+      });
+      window.dispatchEvent(new Event("bob-castle-connected"));
+    }
+    if (!ready || e.data?.type !== "hub:open") return;
+    const id = e.data.task;
+    if (id === "exit") {
+      root2.querySelector('[data-action="sign-out"]')?.click();
+      return;
+    }
+    if (tasks().has(id)) show(id);
+  }, { signal });
+  const observer = new MutationObserver(update);
+  observer.observe(root2, { subtree: true, attributeFilter: ["hidden", "data-prompt-locked"] });
+  const poll = setInterval(verify, 6e4);
+  window.addEventListener("focus", verify, { signal });
+  document.addEventListener("visibilitychange", verify, { signal });
+  function dispose() {
+    clearInterval(poll);
+    clearTimeout(delayed);
+    observer.disconnect();
+    control.abort();
+    castles.delete(peer);
+    root2.inert = false;
+    view.remove();
+    current = null;
+    document.documentElement.classList.remove("in-castle", "in-tool");
+  }
+  current = { key: key2, dispose, show, refresh() {
+    update();
+    show(active, false);
+  } };
+  document.body.append(view);
+  show("");
+}
+function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActivity) {
+  const previewFrame = dialog.querySelector("[data-preview-castle]");
+  const toolbar = dialog.querySelector("[data-preview-castle-toolbar]");
+  const status2 = toolbar.querySelector("[data-castle-status]");
+  const fallback = toolbar.querySelector("[data-castle-fallback]");
+  const dashboard = page.querySelector("[data-demo-student-dashboard]");
+  const entry = page.querySelector("[data-demo-student-entry]");
+  const control = new AbortController(), { signal } = control;
+  let ready = false, home2 = true, failed = false, timeout;
+  const send = (data) => previewFrame.contentWindow?.postMessage(data, castle);
+  const tasks = /* @__PURE__ */ new Map();
+  for (const el of dashboard.querySelectorAll(".platform-student-quest-map a[data-mission-stop]")) {
+    const id = el.dataset.missionStop;
+    const target = page.getElementById(el.getAttribute("href").split("#").at(-1));
+    if (target) tasks.set(id, { label: el.querySelector("strong").textContent, locked: el.dataset.promptLocked === "true", target });
+  }
+  const lookbook = dashboard.querySelector(".platform-student-later");
+  if (lookbook) {
+    lookbook.querySelector("summary").textContent = "My Lookbook";
+    tasks.set("lookbook", { label: "My Lookbook", target: lookbook });
+  }
+  const backup = dashboard.querySelector("[data-student-backup]");
+  if (backup) tasks.set("backup", { label: "Backup activity", target: backup });
+  tasks.set("more", { label: "More tools" });
+  const taskList = [...tasks].map(([id, task]) => ({ id, locked: !!task.locked }));
+  function resetTool() {
+    page.documentElement.removeAttribute("data-preview-tool");
+    dashboard.querySelectorAll(".preview-tool-hidden,.preview-tool-focus").forEach((el) => el.classList.remove("preview-tool-hidden", "preview-tool-focus"));
+  }
+  function showHome() {
+    if (!isActive()) return;
+    home2 = true;
+    resetTool();
+    entry.hidden = true;
+    dashboard.hidden = false;
+    demoFrame.hidden = true;
+    previewFrame.hidden = !supportsSafeFrame;
+    status2.textContent = ready ? "Sample Student \xB7 Practice only" : !supportsSafeFrame ? "Interactive castle preview is unavailable in this browser. Practice the tools below." : previewDeployment ? "The preview deployment cannot connect to the live castle. Practice the student tools below." : failed ? "The castle has not connected. You can still practice the student tools below." : "Opening Bobiscool\u2026";
+    fallback.hidden = ready || !failed && supportsSafeFrame && !previewDeployment;
+  }
+  function showTool(id) {
+    if (!isActive() || !tasks.has(id)) return;
+    const task = tasks.get(id);
+    home2 = false;
+    resetTool();
+    entry.hidden = true;
+    dashboard.hidden = false;
+    demoFrame.hidden = false;
+    previewFrame.hidden = true;
+    page.documentElement.setAttribute("data-preview-tool", "");
+    for (const node of dashboard.querySelectorAll(".platform-student-home > *")) {
+      const focus = task.target ? node.contains(task.target) : node.matches("[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]");
+      if (!node.matches("dialog,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]"))
+        node.classList.toggle("preview-tool-hidden", !focus);
+      node.classList.toggle("preview-tool-focus", focus);
+    }
+    if (task.target?.tagName === "DETAILS") task.target.open = true;
+    status2.textContent = task.label + " \xB7 Practice only";
+    fallback.hidden = true;
+    demoFrame.contentWindow.scrollTo(0, 0);
+  }
+  function showEntry2() {
+    if (!isActive()) return;
+    home2 = false;
+    resetTool();
+    previewFrame.hidden = true;
+    demoFrame.hidden = false;
+    page.querySelector('[data-action="demo-first-sign-in"]').click();
+    status2.textContent = "Practice sign-in \xB7 Sample Student only";
+    fallback.hidden = true;
+  }
+  const supportsSafeFrame = "credentialless" in previewFrame;
+  const previewDeployment = location.origin !== "https://thinkamigbob-platform.pages.dev";
+  fallback.replaceChildren(...[...tasks].map(([id, task]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "platform-button platform-button-secondary";
+    button.textContent = task.label;
+    button.addEventListener("click", () => showTool(id), { signal });
+    return button;
+  }));
+  const observe = new MutationObserver(() => {
+    if (entry.hidden && !dashboard.hidden && !home2 && !page.documentElement.hasAttribute("data-preview-tool")) showHome();
+  });
+  observe.observe(entry, { attributes: true, attributeFilter: ["hidden"] });
+  toolbar.querySelector("[data-castle-home]").addEventListener("click", showHome, { signal });
+  toolbar.querySelector("[data-castle-practice]").addEventListener("click", showEntry2, { signal });
+  page.addEventListener("click", (event) => {
+    const action = event.target.closest("button[data-action]")?.dataset.action;
+    if (action === "demo-return-dashboard") showHome();
+    if (action === "start-due-captains-log") showTool("captains-log");
+  }, { signal });
+  window.addEventListener("message", (event) => {
+    if (!isActive() || event.origin !== castle || event.source !== previewFrame.contentWindow) return;
+    const data = event.data;
+    if (data?.type === "hub:ready") {
+      ready = true;
+      clearTimeout(timeout);
+      send({ type: "thinkamigbob:ready" });
+      send({ type: "thinkamigbob:profile", bobName: "Sample Bob" });
+      send({ type: "hub:tasks", tasks: taskList });
+      if (home2) {
+        fallback.hidden = true;
+        status2.textContent = "Sample Student \xB7 Practice only";
+      }
+    } else if (ready && home2 && data?.type === "hub:open") {
+      if (data.task === "exit") showEntry2();
+      else if (typeof data.task === "string") showTool(data.task);
+    } else if (ready && data?.kind === "bob-note") {
+      send({ kind: "bob-result", key: data.key, result: { error: "Messages are disabled in this practice preview." } });
+    } else if (ready && data?.type === "thinkamigbob:save") {
+      send({ type: "thinkamigbob:saveResult", request: data.request, message: "Outfit saving is disabled in this practice preview." });
+    }
+  }, { signal });
+  toolbar.hidden = false;
+  showHome();
+  if (supportsSafeFrame) {
+    previewFrame.src = castle + "/?classroom=1";
+    timeout = setTimeout(() => {
+      failed = !ready;
+      if (failed && home2 && isActive() && !previewDeployment) {
+        status2.textContent = "The castle has not connected. You can still practice the student tools below.";
+        fallback.hidden = false;
+      }
+    }, 6500);
+  }
+  const dispose = () => {
+    control.abort();
+    observe.disconnect();
+    clearTimeout(timeout);
+    previewFrame.hidden = true;
+    previewFrame.removeAttribute("src");
+    toolbar.hidden = true;
+    fallback.replaceChildren();
+    resetTool();
+  };
+  return Object.assign(dispose, { showTool });
+}
+
 // platform/scripts/activity-player.mjs
 function launchModeFor(resource = {}) {
   if (["embedded", "window", "external"].includes(resource.launchMode)) return resource.launchMode;
@@ -264,75 +581,6 @@ async function captureActivityScreenshot({ mode, signal, title: title2 = "Activi
 function isAvailableActivity(button) {
   return Boolean(button && !button.disabled && !button.closest('[aria-disabled="true"],.is-captains-log-locked,[hidden]'));
 }
-function homeActivityEntries(root2) {
-  const entries = /* @__PURE__ */ new Map();
-  for (const source of root2.querySelectorAll("[data-activity-launch][data-home-activity]")) {
-    if (!isAvailableActivity(source)) continue;
-    const mode = launchModeFor({ url: source.dataset.activityUrl, launchMode: source.dataset.activityMode });
-    const url = activityUrl(source.dataset.activityUrl, location.href, mode);
-    if (!url) continue;
-    const title2 = source.dataset.activityTitle || "Website activity";
-    const key2 = JSON.stringify([url, title2, mode]);
-    if (!entries.has(key2)) entries.set(key2, { key: key2, title: title2, source });
-  }
-  return [...entries.values()];
-}
-function installHomeActivityDock({ root: root2, mount, launch }) {
-  const dock = document.createElement("section");
-  dock.className = "platform-home-activity-dock";
-  dock.setAttribute("aria-label", "Website activities");
-  const label = document.createElement("strong");
-  label.textContent = "Website Activities";
-  const list = document.createElement("div");
-  list.className = "platform-home-activity-list";
-  dock.append(label, list);
-  mount.append(dock);
-  const controller = new AbortController();
-  let signature;
-  function refresh() {
-    const entries = homeActivityEntries(root2);
-    const next = JSON.stringify(entries.map(({ key: key2 }) => key2));
-    if (signature === next) return;
-    signature = next;
-    if (!entries.length) {
-      const empty3 = document.createElement("span");
-      empty3.textContent = "No website activities available right now.";
-      list.replaceChildren(empty3);
-      return;
-    }
-    list.replaceChildren(...entries.map(({ key: key2, title: title2 }) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = "\u25B6 " + title2;
-      button.title = title2;
-      button.addEventListener("click", () => {
-        const latest = homeActivityEntries(root2).find((entry) => entry.key === key2);
-        if (latest) launch(latest.source, button);
-        else refresh();
-      }, { signal: controller.signal });
-      return button;
-    }));
-  }
-  const observer = new MutationObserver(refresh);
-  observer.observe(root2, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: ["hidden", "disabled", "aria-disabled", "class", "data-activity-url", "data-activity-title", "data-activity-mode", "data-home-activity"]
-  });
-  refresh();
-  return {
-    show(visible) {
-      dock.hidden = !visible;
-    },
-    refresh,
-    dispose() {
-      observer.disconnect();
-      controller.abort();
-      dock.remove();
-    }
-  };
-}
 function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, getTimer, canCaptureEvidence, onScreenshot, takeScreenshot = captureActivityScreenshot, mount = document.body, practice = false }) {
   let current2 = null, frame = null, timer = null, trigger = null, captureAbort = null;
   const dialog = document.createElement("dialog");
@@ -476,7 +724,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     validate();
     if (current2 !== active) return false;
     if (!canCaptureEvidence?.()) {
-      el("status").textContent = "Open Evidence Vault to finish unsaved work or complete the required Captain\u2019s Log first.";
+      el("status").textContent = "Open Evidence Vault to finish unsaved work or complete the required Looksee first.";
       return false;
     }
     return true;
@@ -600,333 +848,6 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     open({ url: source.dataset.activityUrl, title: source.dataset.activityTitle, launchMode: source.dataset.activityMode }, false, homeButton);
   }
   return { finish, validate, dispose, launchAssigned };
-}
-
-// platform/scripts/class-hub.mjs
-var castle = "https://bobiscool.thinkamigbob.com";
-var current;
-function openHubTask(id) {
-  if (!current) return false;
-  current.show(id);
-  return true;
-}
-function mountHub(root2, state, identity, leave, launchActivity) {
-  const student = root2.querySelector(".platform-student-home student-bob-studio");
-  if (!student || !state?.studentId) {
-    current?.dispose();
-    return;
-  }
-  const key2 = JSON.stringify([state.classId, state.studentId]);
-  if (current?.key === key2) {
-    current.refresh();
-    return;
-  }
-  current?.dispose();
-  const view = document.createElement("div");
-  view.innerHTML = `<style>
- #classCastleShell{position:fixed;inset:0;z-index:2147483600;display:flex;flex-direction:column;background:#102f45}
- #classCastle{display:block;flex:1;min-height:0;width:100%;border:0;background:#102f45}
- #hubBar{position:fixed;inset:0 0 auto;display:flex;align-items:center;gap:16px;padding:8px 14px;min-height:60px;background:#0d2846;color:#fff7d4;font:800 18px system-ui;border-bottom:3px solid #e8b64c;z-index:9999;box-sizing:border-box}
- #hubBar button{cursor:pointer;background:#ffdc74;color:#0c2846;font:800 16px system-ui;border-radius:24px;padding:10px 16px;border:0}
- #hubBar[hidden]{display:none!important}
- #classCastleShell[inert]{visibility:hidden;pointer-events:none}
- html.in-castle{overflow:hidden}
- html.in-castle #platform-root{visibility:hidden}
- html.in-tool{scroll-padding-top:82px}
- html.in-tool #platform-root{padding-top:74px}
- html.in-tool :is(.platform-page-heading,.platform-header,.platform-student-quest-map,.platform-student-trail-arrow,.platform-footer){display:none!important}
- html.in-tool .platform-student-home>.hub-away{display:none!important}
- html.in-tool .platform-student-home>.hub-focus{width:100%!important;max-width:1080px!important;margin:0 auto!important;grid-column:1/-1!important}
- #hubWait{position:fixed;inset:0;z-index:2147483601;display:grid;place-content:center;text-align:center;background:#0d2846;color:#ffdf83;font:700 22px system-ui}
- #hubWait[hidden]{display:none}
- #hubWait button{background:#ffe28a;color:#0d2846;padding:14px;border:0;border-radius:24px;font:700 17px system-ui;cursor:pointer}
- @media(max-width:520px){#hubBar{font-size:15px;gap:8px}#hubBar button{font-size:14px;padding:10px}}
- </style><div id="hubWait"><p>Opening Bobiscool\u2026</p><div hidden><button type="button">Try again</button> <button type="button">Sign out</button></div></div>
- <div id="hubBar" hidden><button type="button">\u2190 Back to Bobiscool</button><span></span></div>
- <div id="classCastleShell"><div data-home-activity-mount></div><iframe id="classCastle" title="Bobiscool class home" src="${castle}/?classroom=1"></iframe></div>`;
-  const shell2 = view.querySelector("#classCastleShell");
-  const dock = installHomeActivityDock({ root: root2, mount: view.querySelector("[data-home-activity-mount]"), launch: launchActivity });
-  const frame = view.querySelector("iframe"), bar = view.querySelector("#hubBar"), wait = view.querySelector("#hubWait");
-  let active = "", peer, ready = false, checking = false, previous = "";
-  const control = new AbortController(), { signal } = control;
-  const send = (data) => peer?.postMessage(data, castle);
-  function tasks() {
-    const items = /* @__PURE__ */ new Map();
-    for (const el of root2.querySelectorAll(".platform-student-quest-map a[data-mission-stop]")) {
-      const id = el.dataset.missionStop, locked = el.dataset.promptLocked === "true";
-      items.set(id, { label: locked ? "Reflection" : el.querySelector("strong").textContent, locked, target: root2.querySelector(el.getAttribute("href")) });
-    }
-    items.set("lookbook", { label: "My Lookbook", target: root2.querySelector(".platform-student-later") });
-    const board = root2.querySelector("[data-student-whiteboard-launch]:not([hidden])");
-    if (board) items.set("board", { label: "Whiteboard", target: board });
-    const backup = root2.querySelector("[data-student-backup]");
-    if (backup) items.set("backup", { label: "Backup activity", target: backup });
-    items.set("more", { label: "More tools" });
-    return items;
-  }
-  function update() {
-    if (!ready) return;
-    const list = [...tasks()].map(([id, t]) => ({ id, locked: !!t.locked }));
-    if (JSON.stringify(list) === previous) return;
-    previous = JSON.stringify(list);
-    send({ type: "hub:tasks", tasks: list });
-  }
-  function show(id, reset = true) {
-    const task = tasks().get(id);
-    active = task ? id : "";
-    const home2 = !active;
-    const summary = root2.querySelector(".platform-student-later>summary");
-    if (summary) summary.textContent = "My Lookbook";
-    document.documentElement.classList.toggle("in-castle", home2);
-    document.documentElement.classList.toggle("in-tool", !home2);
-    document.title = home2 ? "Bobiscool \xB7 THINKamigBOB" : task.label + " \xB7 Bobiscool";
-    root2.inert = home2;
-    bar.hidden = home2;
-    shell2.inert = !home2;
-    wait.hidden = ready || !home2;
-    if (home2) {
-      if (ready && reset) frame.focus();
-      return;
-    }
-    bar.querySelector("span").textContent = task.label;
-    const target = task.target;
-    if (target?.tagName === "DETAILS") target.open = true;
-    for (const node of root2.querySelectorAll(".platform-student-home > *")) {
-      const focus = target ? node.contains(target) : node.matches(
-        "[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]"
-      );
-      const keep = node.matches("dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]");
-      node.classList.toggle("hub-away", !focus && !keep);
-      node.classList.toggle("hub-focus", focus);
-    }
-    if (reset) {
-      window.scrollTo(0, 0);
-      bar.querySelector("button").focus({ preventScroll: true });
-    }
-  }
-  async function verify() {
-    if (checking || document.hidden) return;
-    checking = true;
-    try {
-      const auth = await identity.session();
-      if (signal.aborted) return;
-      if (!auth.ok && auth.status !== 401) return;
-      if (!auth.ok || auth.value.teacher || auth.value.student?.id !== state.studentId || auth.value.student?.classId !== state.classId) {
-        dispose();
-        location.replace(location.pathname + "?check=1#/student/entry");
-        return;
-      }
-    } finally {
-      checking = false;
-    }
-  }
-  const delayed = setTimeout(() => {
-    if (!ready) {
-      wait.querySelector("p").textContent = "The castle is taking a while.";
-      wait.querySelector("div").hidden = false;
-    }
-  }, 6500);
-  wait.querySelector("button").onclick = () => location.reload();
-  wait.querySelector("button:last-child").onclick = () => root2.querySelector('[data-action="sign-out"]')?.click();
-  bar.querySelector("button").onclick = () => {
-    if (!leave()) return;
-    show("");
-  };
-  root2.addEventListener("click", (e) => {
-    if (e.target.closest('[data-action="start-due-captains-log"]')) show("captains-log");
-  }, { signal });
-  window.addEventListener("message", (e) => {
-    if (e.origin !== castle || e.source !== frame.contentWindow) return;
-    if (e.data?.type === "hub:ready") {
-      peer = frame.contentWindow;
-      castles.add(peer);
-      ready = true;
-      previous = "";
-      send({ type: "thinkamigbob:ready" });
-      update();
-      wait.hidden = true;
-      identity.studentBobNameOptions().then((r) => {
-        const alias = r.ok && r.value.profile?.bobName;
-        if (!signal.aborted && typeof alias === "string" && alias.trim()) send({ type: "thinkamigbob:profile", bobName: alias.trim().slice(0, 40) });
-      }).catch(() => {
-      });
-      window.dispatchEvent(new Event("bob-castle-connected"));
-    }
-    if (!ready || e.data?.type !== "hub:open") return;
-    const id = e.data.task;
-    if (id === "exit") {
-      root2.querySelector('[data-action="sign-out"]')?.click();
-      return;
-    }
-    if (tasks().has(id)) show(id);
-  }, { signal });
-  const observer = new MutationObserver(update);
-  observer.observe(root2, { subtree: true, attributeFilter: ["hidden", "data-prompt-locked"] });
-  const poll = setInterval(verify, 6e4);
-  window.addEventListener("focus", verify, { signal });
-  document.addEventListener("visibilitychange", verify, { signal });
-  function dispose() {
-    clearInterval(poll);
-    clearTimeout(delayed);
-    observer.disconnect();
-    control.abort();
-    castles.delete(peer);
-    dock.dispose();
-    root2.inert = false;
-    view.remove();
-    current = null;
-    document.documentElement.classList.remove("in-castle", "in-tool");
-  }
-  current = { key: key2, dispose, show, refresh() {
-    update();
-    dock.refresh();
-    show(active, false);
-  } };
-  document.body.append(view);
-  show("");
-}
-function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActivity) {
-  const previewFrame = dialog.querySelector("[data-preview-castle]");
-  const toolbar = dialog.querySelector("[data-preview-castle-toolbar]");
-  const status2 = toolbar.querySelector("[data-castle-status]");
-  const fallback = toolbar.querySelector("[data-castle-fallback]");
-  const dashboard = page.querySelector("[data-demo-student-dashboard]");
-  const dock = installHomeActivityDock({ root: dashboard, mount: toolbar, launch: launchActivity });
-  const entry = page.querySelector("[data-demo-student-entry]");
-  const control = new AbortController(), { signal } = control;
-  let ready = false, home2 = true, failed = false, timeout;
-  const send = (data) => previewFrame.contentWindow?.postMessage(data, castle);
-  const tasks = /* @__PURE__ */ new Map();
-  for (const el of dashboard.querySelectorAll(".platform-student-quest-map a[data-mission-stop]")) {
-    const id = el.dataset.missionStop;
-    const target = page.getElementById(el.getAttribute("href").split("#").at(-1));
-    if (target) tasks.set(id, { label: el.querySelector("strong").textContent, locked: el.dataset.promptLocked === "true", target });
-  }
-  const lookbook = dashboard.querySelector(".platform-student-later");
-  if (lookbook) {
-    lookbook.querySelector("summary").textContent = "My Lookbook";
-    tasks.set("lookbook", { label: "My Lookbook", target: lookbook });
-  }
-  const backup = dashboard.querySelector("[data-student-backup]");
-  if (backup) tasks.set("backup", { label: "Backup activity", target: backup });
-  tasks.set("more", { label: "More tools" });
-  const taskList = [...tasks].map(([id, task]) => ({ id, locked: !!task.locked }));
-  function resetTool() {
-    page.documentElement.removeAttribute("data-preview-tool");
-    dashboard.querySelectorAll(".preview-tool-hidden,.preview-tool-focus").forEach((el) => el.classList.remove("preview-tool-hidden", "preview-tool-focus"));
-  }
-  function showHome() {
-    if (!isActive()) return;
-    home2 = true;
-    dock.show(true);
-    resetTool();
-    entry.hidden = true;
-    dashboard.hidden = false;
-    demoFrame.hidden = true;
-    previewFrame.hidden = !supportsSafeFrame;
-    status2.textContent = ready ? "Sample Student \xB7 Practice only" : !supportsSafeFrame ? "Interactive castle preview is unavailable in this browser. Practice the tools below." : previewDeployment ? "The preview deployment cannot connect to the live castle. Practice the student tools below." : failed ? "The castle has not connected. You can still practice the student tools below." : "Opening Bobiscool\u2026";
-    fallback.hidden = ready || !failed && supportsSafeFrame && !previewDeployment;
-  }
-  function showTool(id) {
-    if (!isActive() || !tasks.has(id)) return;
-    const task = tasks.get(id);
-    home2 = false;
-    dock.show(false);
-    resetTool();
-    entry.hidden = true;
-    dashboard.hidden = false;
-    demoFrame.hidden = false;
-    previewFrame.hidden = true;
-    page.documentElement.setAttribute("data-preview-tool", "");
-    for (const node of dashboard.querySelectorAll(".platform-student-home > *")) {
-      const focus = task.target ? node.contains(task.target) : node.matches("[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]");
-      if (!node.matches("dialog,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]"))
-        node.classList.toggle("preview-tool-hidden", !focus);
-      node.classList.toggle("preview-tool-focus", focus);
-    }
-    if (task.target?.tagName === "DETAILS") task.target.open = true;
-    status2.textContent = task.label + " \xB7 Practice only";
-    fallback.hidden = true;
-    demoFrame.contentWindow.scrollTo(0, 0);
-  }
-  function showEntry2() {
-    if (!isActive()) return;
-    home2 = false;
-    dock.show(false);
-    resetTool();
-    previewFrame.hidden = true;
-    demoFrame.hidden = false;
-    page.querySelector('[data-action="demo-first-sign-in"]').click();
-    status2.textContent = "Practice sign-in \xB7 Sample Student only";
-    fallback.hidden = true;
-  }
-  const supportsSafeFrame = "credentialless" in previewFrame;
-  const previewDeployment = location.origin !== "https://thinkamigbob-platform.pages.dev";
-  fallback.replaceChildren(...[...tasks].map(([id, task]) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "platform-button platform-button-secondary";
-    button.textContent = task.label;
-    button.addEventListener("click", () => showTool(id), { signal });
-    return button;
-  }));
-  const observe = new MutationObserver(() => {
-    if (entry.hidden && !dashboard.hidden && !home2 && !page.documentElement.hasAttribute("data-preview-tool")) showHome();
-  });
-  observe.observe(entry, { attributes: true, attributeFilter: ["hidden"] });
-  toolbar.querySelector("[data-castle-home]").addEventListener("click", showHome, { signal });
-  toolbar.querySelector("[data-castle-practice]").addEventListener("click", showEntry2, { signal });
-  page.addEventListener("click", (event) => {
-    const action = event.target.closest("button[data-action]")?.dataset.action;
-    if (action === "demo-return-dashboard") showHome();
-    if (action === "start-due-captains-log") showTool("captains-log");
-  }, { signal });
-  window.addEventListener("message", (event) => {
-    if (!isActive() || event.origin !== castle || event.source !== previewFrame.contentWindow) return;
-    const data = event.data;
-    if (data?.type === "hub:ready") {
-      ready = true;
-      clearTimeout(timeout);
-      send({ type: "thinkamigbob:ready" });
-      send({ type: "thinkamigbob:profile", bobName: "Sample Bob" });
-      send({ type: "hub:tasks", tasks: taskList });
-      if (home2) {
-        fallback.hidden = true;
-        status2.textContent = "Sample Student \xB7 Practice only";
-      }
-    } else if (ready && home2 && data?.type === "hub:open") {
-      if (data.task === "exit") showEntry2();
-      else if (typeof data.task === "string") showTool(data.task);
-    } else if (ready && data?.kind === "bob-note") {
-      send({ kind: "bob-result", key: data.key, result: { error: "Messages are disabled in this practice preview." } });
-    } else if (ready && data?.type === "thinkamigbob:save") {
-      send({ type: "thinkamigbob:saveResult", request: data.request, message: "Outfit saving is disabled in this practice preview." });
-    }
-  }, { signal });
-  toolbar.hidden = false;
-  showHome();
-  if (supportsSafeFrame) {
-    previewFrame.src = castle + "/?classroom=1";
-    timeout = setTimeout(() => {
-      failed = !ready;
-      if (failed && home2 && isActive() && !previewDeployment) {
-        status2.textContent = "The castle has not connected. You can still practice the student tools below.";
-        fallback.hidden = false;
-      }
-    }, 6500);
-  }
-  const dispose = () => {
-    control.abort();
-    observe.disconnect();
-    clearTimeout(timeout);
-    dock.dispose();
-    previewFrame.hidden = true;
-    previewFrame.removeAttribute("src");
-    toolbar.hidden = true;
-    fallback.replaceChildren();
-    resetTool();
-  };
-  return Object.assign(dispose, { showTool });
 }
 
 // platform/scripts/bob-inbox.mjs
@@ -1339,7 +1260,7 @@ function mountDashboard(root2, teacherId, classId, selectWork, target) {
   };
   const extras = [".platform-workshop-start-settings", '[data-lesson-builder="research"]', '[data-lesson-builder="backup"]'];
   const controls = {
-    students: [["Extra activities", extras[0]], ["Approved research", extras[1]], ["Backup activity", extras[2]], ["Captain\u2019s Log", "#teacher-mission-captains-log"]],
+    students: [["Tinkerings", extras[0]], ["Approved research", extras[1]], ["Backup activity", extras[2]], ["Looksee", "#teacher-mission-captains-log"]],
     share: [["Open classroom display", "open-classroom-presentation-window"], ["Class message", "open-message-board-quick"], ["Whiteboard", "open-whiteboard"], ["Timer settings", "#teacher-timer-card"], ["Share resources", "#teacher-todays-resources"]],
     data: []
   };
@@ -2901,11 +2822,11 @@ function validRecoveryAnswers(answers) {
 
 // platform/scripts/classroom-tools.mjs
 var CLASSROOM_TOOLS = Object.freeze([
-  ["directions", "Show directions to students", "Student Hub", "Mission Briefing and released lesson steps"],
+  ["directions", "Today\u2019s Spark", "Student Hub", "Show today\u2019s goals and weekly evidence"],
   ["message", "Show a message on the smartboard", "Smartboard", "Message controls and Classroom Display"],
   ["timer", "Use a class timer", "Teacher Page and Smartboard", "Start, pause, and end the class timer"],
-  ["reflection", "Ask for a reflection", "Student Hub", "Captain\u2019s Log"],
-  ["extras", "Offer extra activities", "Student Hub", "Selected Side Paths and Auxiliary Machines"],
+  ["reflection", "Looksee", "Student Hub", "Show reflection prompts and reminders"],
+  ["extras", "Tinkerings", "Student Hub", "Show optional side quests and apps"],
   ["backup", "Have a backup activity ready", "Student Hub", "A saved and released independent activity"]
 ]);
 var PINNABLE_CLASSROOM_TOOLS = Object.freeze([
@@ -6045,7 +5966,10 @@ async function loadStudentGoogleAssignments(state) {
   if (!result.ok || active.role !== PLATFORM_ROLES.STUDENT || active.studentId !== state.studentId || active.classId !== state.classId) return;
   studentGoogleAssignments.set(JSON.stringify([state.classId, state.studentId]), result.assignments ?? []);
   const list = document.querySelector("[data-student-google-assignments]");
-  if (list) list.outerHTML = studentGoogleAssignmentsMarkup(state);
+  if (list) {
+    list.outerHTML = studentGoogleAssignmentsMarkup(state);
+    syncWorkshopChoices(root.querySelector(".iw"));
+  }
 }
 function studentGoogleAssignmentsMarkup(state) {
   const assignments = studentGoogleAssignments.get(JSON.stringify([state.classId, state.studentId])) ?? [];
@@ -6811,7 +6735,7 @@ function currentClassPlanSummary(classId) {
   const settings = missionSettings(classId);
   const tools = activeClassroomTools(classId);
   const selectedTools = settings.tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
-  const steps = tools.directions ? lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId)) : [];
+  const steps = lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId).filter((c) => quickEnd(c.id) === null || quickVisible(c)));
   const backup = backupAssignments.get(classId);
   const assignments = classroomPlanAssignments.get(classId);
   const google = assignments?.google ?? [];
@@ -6820,11 +6744,12 @@ function currentClassPlanSummary(classId) {
   const latestBoard = [...localBoards, ...whiteboards].sort((a, b) => (b.savedAt ?? b.assignedAt ?? 0) - (a.savedAt ?? a.assignedAt ?? 0))[0];
   const access = [
     ...resources.map(({ type }) => type),
+    ...tools.directions ? ["Today\u2019s Spark"] : [],
     ...steps.length ? ["Lesson steps"] : [],
     ...tools.extras ? STUDENT_WORKSHOP_TOOLS.filter(({ theme }) => selectedTools.includes(theme)).map(({ name }) => name) : [],
-    ...tools.extras && settings.sidePaths?.length ? ["Side Paths"] : [],
+    ...tools.extras && settings.sidePaths?.length ? ["Tinkerings"] : [],
     ...tools.backup && backup?.status === "released" ? ["Backup Activity"] : [],
-    ...tools.reflection ? ["Captain\u2019s Log"] : [],
+    ...tools.reflection ? ["Looksee"] : [],
     ...google.length ? ["Google Assignments"] : [],
     ...whiteboards.length ? ["Whiteboard Assignments"] : []
   ];
@@ -6847,7 +6772,7 @@ function updateCurrentClassPlanSummary(classId = currentTeacherClass(session.rea
   if (classId && currentTeacherClass(session.read().teacherId)?.id === classId) {
     const lessonSummary = document.querySelector("[data-todays-lesson-summary]");
     if (lessonSummary) {
-      const { cards } = activityDirections.read(classId);
+      const cards = activityDirections.read(classId).cards.filter((c) => quickEnd(c.id) === null);
       const resources = cards.reduce((total, card) => total + (card.resources?.length || 0), 0);
       const researchCount = readTeacherAssignedResearch(classId).links.length;
       lessonSummary.textContent = `${cards.length} lesson step${cards.length === 1 ? "" : "s"} \xB7 ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} \xB7 ${researchCount} approved research link${researchCount === 1 ? "" : "s"}`;
@@ -6880,6 +6805,7 @@ async function loadClassroomPlanAssignments(classId, state, { refresh = false } 
   entry.loaded = google.ok && whiteboards.ok;
   if (google.ok && entry.google === previous?.google) entry.google = google.assignments;
   if (whiteboards.ok) entry.whiteboards = whiteboards.assignments;
+  if (currentTeacherClass(state.teacherId)?.id === classId) root.querySelector("#quick-assign")?.dispatchEvent(new Event("quick-refresh"));
   updateCurrentClassPlanSummary(classId);
 }
 function currentClassPlanMarkup(classId, teacherId, { detailsOpen = true } = {}) {
@@ -7492,14 +7418,15 @@ function classResourceTeacherMarkup(classId) {
   </section>`;
 }
 function classResourceStudentMarkup(classId, studentId) {
-  const activeResources = classResourceSharing.resourcesForStudent(classId, studentId);
+  const activeResources = classResourceSharing.resourcesForStudent(classId, studentId).filter((r) => r.type !== "Side Path");
   return `<section id="student-lesson-resources" class="platform-student-shared-resource" aria-labelledby="student-shared-resource-title" data-class-resource-student>
     <p class="platform-student-section-label">Activities and resources</p>
     <h3 id="student-shared-resource-title">Lesson Resources</h3>
-    ${activeResources.length ? `<div class="platform-student-activity-tray">${activeResources.map((active) => {
-    const automaticVisual = matchAutomaticVisual({ title: active.title, type: active.type });
-    return `<article><img class="platform-automatic-resource-visual" src="${escapeHtml2(automaticVisual.src)}" alt="${escapeHtml2(automaticVisual.alt)}"><p><strong>${escapeHtml2(active.title)}</strong><small>${escapeHtml2(active.type)}</small></p>${activityLaunchMarkup(active, "Open " + active.title, { className: "platform-button platform-button-primary", html: `<span class="platform-rainbow-button-text">Open ${escapeHtml2(active.title)}</span>` })}</article>`;
-  }).join("")}</div><p>Choose the activity your teacher directed you to open.</p>` : `<p class="platform-student-empty-state">Your teacher has not shared an activity yet.</p><p>Keep Student Home open; activities pushed from a teacher tab on this same platform address will appear automatically.</p>`}
+    <div class="iw-grid">${activeResources.map((item) => workshopCard({
+    title: item.title,
+    directions: item.directions || "Open the activity your teacher shared.",
+    resources: item.url ? [item] : []
+  })).join("")}</div>
   </section>`;
 }
 function lessonAssignmentReference(value) {
@@ -7570,13 +7497,24 @@ function directionResourceEditorRow(resource = { mediaType: "image", url: "" }) 
   return `<div class="platform-direction-resource-row"><label>Type<select name="resourceType">${Object.entries(labels).map(([value, label]) => `<option value="${value}"${resource.mediaType === value ? " selected" : ""}>${label}</option>`).join("")}</select></label><label>Student-facing title<input name="resourceTitle" maxlength="100" placeholder="Example: Bridge design slides" value="${escapeHtml2(resource.title || "")}"></label><label>Link or platform address<input name="resourceUrl" type="text" placeholder="https://\u2026 or ../index.html" value="${escapeHtml2(resource.url || "")}"></label><label>Website launch<select name="resourceLaunchMode">${launchModeOptions(resource)}</select></label><button type="button" data-activity-preview>Preview activity</button><div class="platform-direction-actions"><button type="button" data-action="move-direction-resource" data-offset="-1" aria-label="Move resource up">\u2191</button><button type="button" data-action="move-direction-resource" data-offset="1" aria-label="Move resource down">\u2193</button><button type="button" data-action="remove-direction-resource">Remove</button></div></div>`;
 }
 var WORKSHOP_START_OPTIONS = {
-  anytime: "Start anytime",
-  "after-starred": "Start after you finish the starred activities",
-  "teacher-signal": "Start when your teacher says to start"
+  anytime: "Anytime",
+  "after-thinkering": "After finishing a Thinkering",
+  "after-evidence": "After saving evidence today",
+  "teacher-signal": "Locked until I open them",
+  "after-starred": "After finishing all starred activities"
 };
-function workshopStartSelect(classId, group) {
-  const selected = missionSettings(classId)[group] ?? "anytime";
-  return `<label>When students may start<select name="startRule">${Object.entries(WORKSHOP_START_OPTIONS).map(([value, label]) => `<option value="${value}"${value === selected ? " selected" : ""}>${label}</option>`).join("")}</select></label>`;
+function tinkeringSettings(classId) {
+  const settings = missionSettings(classId);
+  const apps = settings.machinesStart ?? "anytime", paths = settings.sidePathsStart ?? "anytime";
+  const mixed = apps !== paths;
+  return `<form data-form="tinkering-access" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px;border-radius:14px;background:#e6f6f1;color:#103b39">
+    <label>When can students open Tinkerings?
+    <select name="startRule" required>${mixed ? '<option value="" selected disabled>Different rules for apps and side quests</option>' : ""}
+    ${Object.entries(WORKSHOP_START_OPTIONS).filter(([key2]) => key2 !== "after-starred" || [apps, paths].includes(key2)).map(([key2, label]) => `<option value="${key2}"${!mixed && apps === key2 ? " selected" : ""}>${label}</option>`).join("")}</select></label>
+    <button type="submit">Save rule</button><button type="submit" value="open" formnovalidate>Open now</button>
+    <small>Students mark a Thinkering finished themselves. Evidence unlocks when they save work in the Evidence Vault. Open now switches both groups to Anytime.</small>
+    <strong data-rule-status role="status">${activeClassroomTools(classId).extras ? "" : "To show Tinkerings, enable them in Student access."}</strong>
+  </form>`;
 }
 function lessonCardsInPlanOrder(classId, cards) {
   const positions = new Map((missionSettings(classId).lessonOrder ?? []).map((id, index) => [id, index]));
@@ -7662,7 +7600,7 @@ document.addEventListener("drop", (event) => {
 });
 function activityDirectionsTeacherMarkup(classId) {
   const state = activityDirections.read(classId);
-  const ordered = lessonCardsInPlanOrder(classId, state.cards);
+  const ordered = lessonCardsInPlanOrder(classId, state.cards.filter((c) => quickEnd(c.id) === null));
   const starred = new Set(missionSettings(classId).starredLessonSteps);
   const cards = ordered.map((card, index) => `<article class="platform-direction-card" data-direction-card-id="${escapeHtml2(card.id)}" data-status="${card.status}">
     <span class="platform-lesson-drag" draggable="true" data-lesson-drag role="img" aria-label="Drag to reorder. For keyboard reordering, use Move Up or Move Down in More." title="Drag to reorder"></span>
@@ -7697,13 +7635,17 @@ function activityDirectionsTeacherMarkup(classId) {
 function activityDirectionsStudentMarkup(classId) {
   const state = activityDirections.read(classId);
   const settings = missionSettings(classId);
-  const cards = lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId));
+  const cards = lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId).filter((c) => quickEnd(c.id) === null));
   const starred = new Set(settings.starredLessonSteps);
   return `<section class="platform-activity-directions platform-activity-directions-student platform-student-zone platform-student-zone-now" aria-labelledby="student-directions-title">
-    <p class="platform-student-section-label">Teacher directions</p><h2 id="student-directions-title">${escapeHtml2(state.title)}</h2>
-    ${settings.goals?.length ? `<h3>Today\u2019s \u201CI Can\u201D Goals</h3>${missionGoalsMarkup(settings.goals)}` : ""}
+    <h3 id="student-directions-title">${escapeHtml2(state.title)}</h3>
+
     ${cards.some((card) => starred.has(card.id)) ? "<p><strong>Do starred activities first.</strong></p>" : ""}
-    ${cards.length ? `<ol class="platform-student-direction-list">${cards.map((card) => `<li><h3>${escapeHtml2(card.title)} ${starred.has(card.id) ? '<span class="platform-lesson-priority">\u2605 Must Do</span>' : ""}</h3><p>${escapeHtml2(card.directions)}</p>${directionMediaMarkup({ ...card, mediaType: card.mediaType === "side-path" ? "none" : card.mediaType, resources: card.resources.filter((resource) => resource.mediaType !== "side-path") }, true)}</li>`).join("")}</ol>` : `<p class="platform-student-empty-state">Your teacher has not released any directions yet.</p>`}
+    <div class="iw-grid">${cards.map((card) => workshopCard({
+    ...card,
+    title: (starred.has(card.id) ? "\u2605 " : "") + card.title,
+    resources: card.resources.filter((resource) => resource.mediaType !== "side-path")
+  })).join("")}</div>
   </section>`;
 }
 function assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, className) {
@@ -7754,12 +7696,621 @@ function backupAssignmentStudentMarkup(state) {
     <p data-backup-student-status role="status">${active ? "The Evidence Vault will use this activity name." : ""}</p>
   </details>`;
 }
+function quickEnd(id) {
+  const match = /^quick-(\d+)-/.exec(id);
+  return match ? Number(match[1]) : null;
+}
+function quickVisible(card) {
+  const end = quickEnd(card.id);
+  return card.status === "released" && (!end || end > Date.now());
+}
+function quickKey(card) {
+  return JSON.stringify([card.title, card.resources.map((r) => r.url), card.directions]);
+}
+function quickInput(raw, name = "", notes = "", evidence = false) {
+  const value = raw.trim();
+  if (!value) throw Error("Type an activity name or paste a website link.");
+  let address = value;
+  if (/^[\w.-]+\.[a-z]{2,}(?:[/?#]\S*)?$/i.test(value)) address = "https://" + value;
+  let url;
+  if (/^[a-z][\w+.-]*:\/\/|^(?:https?:|javascript:|data:|file:|blob:|\/\/|www\.)/i.test(address)) {
+    if (!/^https:\/\//i.test(address) || address.length > 1500 || !activityUrl(address, location.href, "external")) throw Error("Use a complete HTTPS link without a password.");
+    url = new URL(address);
+    if (url.href.length > 1500 || lessonAssignmentReference(url.href)) throw Error("Choose a shorter, direct website link.");
+  }
+  const title2 = name.trim() || (url ? url.hostname === "docs.google.com" && url.pathname.startsWith("/presentation/") ? "Google Slides" : url.hostname.replace(/^www\./i, "") : value);
+  if (title2.length > 100) throw Error("Use a title of 100 characters or fewer.");
+  const directions = (notes.trim() || (url ? "Open the activity below." : "Follow your teacher\u2019s directions for this activity.")) + (evidence ? " Add your work to the Evidence Vault when you finish." : "");
+  return { title: title2, directions, resources: url ? [{ title: title2, url: url.href, mediaType: "webpage", launchMode: "external" }] : [] };
+}
+function quickMarkup(className) {
+  return `<section id="quick-assign" aria-label="Quick Add">
+  <style>
+  .platform-teacher-mission-layout:not([data-dashboard-area=students]) #quick-assign {display:none!important}
+  #quick-assign {background:#f6fbfa;border-radius:16px;padding:16px;margin:12px 0;display:grid;gap:10px;color:#15394b}
+  #quick-assign [hidden]{display:none!important}
+  #quick-assign :is(strong,summary,label,small,span,output){color:#15394b;line-height:1.35}
+  #quick-assign :is(button,input,select,textarea){font:inherit;min-width:0;min-height:42px;border-radius:9px;padding:8px 12px;box-sizing:border-box;color:#113a4a;background:white;border:1px solid #98b5bb}
+  #quick-assign :is(button,summary){font-weight:700;cursor:pointer}
+  #quick-assign button:hover,#quick-assign button[aria-pressed=true]{background:#ffe29a}
+  #quick-assign button.qa-primary{background:#08664f;color:white;border-color:#08664f}
+  #quick-assign button:disabled{opacity:.6;cursor:wait}
+  #quick-assign .qa-line {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #quick-assign .qa-fill {flex:1 1 14rem;overflow-wrap:anywhere}
+  #quick-assign .qa-tile {display:flex;align-items:center;gap:6px;background:white;border:1px solid #c9dddc;border-radius:10px;padding:7px}
+  #quick-assign .qa-tile strong{flex:1;min-width:0;overflow-wrap:anywhere;font-size:.95rem}
+  #quick-assign .qa-list {display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));max-height:260px;overflow:auto}
+  #quick-assign summary {padding:6px 0}
+  #quick-assign input[type=checkbox]{min-height:auto;width:18px;height:18px;vertical-align:middle}
+  #quick-assign textarea {width:100%}
+  #quick-assign form{display:grid;gap:6px;margin:0}
+  #quick-assign [data-live]:empty {display:none}
+  #quick-assign output:empty {display:none}
+  #quick-assign output {display:block;font-weight:700}
+  #quick-assign output[data-error=true]{color:#9b2632}
+  #quick-assign.qa-over {outline:4px dashed #ffd052}
+  [data-dashboard-area=students] .platform-current-plan-details:not([open]) {margin:0}
+  </style>
+  <div class="qa-line"><strong class="qa-fill" style="font-size:1.2rem">Quick Add \xB7 ${escapeHtml2(className)}</strong><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div>
+  <form><div class="qa-line"><input class="qa-fill" name="activity" aria-label="Activity name or website" placeholder="Type an activity or paste a link" autocomplete="off" maxlength="1500"><button type="submit" class="qa-primary">Assign Now</button></div>
+  <details><summary>Options \xB7 Whole class \xB7 <span data-duration></span></summary>
+    <div class="qa-line"><input name="label" class="qa-fill" maxlength="100" placeholder="Optional display title" aria-label="Display title">
+    <select name="duration" aria-label="Show activity for"><option value="class">Class time</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="40">40 minutes</option><option value="0">Until removed</option></select>
+    <label><input type="checkbox" name="proof"> Ask for evidence</label></div>
+    <textarea name="notes" rows="2" maxlength="1850" placeholder="Optional directions" aria-label="Optional directions"></textarea>
+  </details></form>
+  <div class="qa-line"><button type="button" data-upload>Choose file</button><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden><small class="qa-fill">Or drop a PDF or image here to assign a class whiteboard until paused.</small></div>
+  <output role="status" aria-live="polite"></output>
+  <strong data-count>Today\u2019s Thinkerings</strong><div class="qa-list" data-live></div>
+  <div class="qa-line"><input type="search" class="qa-fill" placeholder="Search activities" aria-label="Search activities">
+  <select aria-label="Activity library" data-filter>${["All activities", "My Activities", "Favorites", "Recent", "Hands-on", "Bob apps", "Side Paths", "Files"].map((x) => `<option>${x}</option>`).join("")}</select></div>
+  <div class="qa-list" data-library></div>
+  </section>`;
+}
+async function quickFilePages(file) {
+  if (file.size > 15 * 1024 * 1024) throw Error("Choose a file under 15 MB.");
+  if (file.type === "application/pdf") return (await importWhiteboardPdf(file)).pages;
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw Error("Choose a PDF, PNG, JPEG or WebP image.");
+  const picture = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1350;
+    canvas.height = 780;
+    const ctx = canvas.getContext("2d");
+    const scale = Math.min(1350 / picture.width, 780 / picture.height);
+    const w = scale * picture.width, h = scale * picture.height;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, 1350, 780);
+    ctx.drawImage(picture, (1350 - w) / 2, (780 - h) / 2, w, h);
+    return [{ title: "Page 1", objects: [], backgroundSrc: canvas.toDataURL("image/jpeg", 0.9) }];
+  } finally {
+    picture.close();
+  }
+}
+function mountQuick(classId, teacherId) {
+  const area = root.querySelector("#quick-assign");
+  if (!area || !classId) return;
+  const el = (selector) => area.querySelector(selector);
+  const form = el("form"), input = form.elements.activity, duration = form.elements.duration;
+  const search = el('[type="search"]'), filter = el("[data-filter]"), file = el('[type="file"]');
+  const status2 = (message, error = false) => {
+    el("output").textContent = message;
+    el("output").dataset.error = String(error);
+  };
+  const current2 = () => area.isConnected && session.read().teacherId === teacherId && currentTeacherClass(teacherId)?.id === classId;
+  const prefKey = JSON.stringify(["quick-favorites", teacherId, classId]);
+  let favorites = /* @__PURE__ */ new Set(), busy = false;
+  try {
+    favorites = new Set(JSON.parse(localStorage.getItem(prefKey) || "[]"));
+  } catch {
+  }
+  let expiryTimer;
+  const clock = () => {
+    const occurrence = classTimerSchedule.activeOccurrence();
+    const seconds = duration.value === "class" ? occurrence.active ? occurrence.remainingSeconds : classTimerSchedule.readEffective().durationMinutes * 60 : Number(duration.value) * 60;
+    el("[data-duration]").textContent = seconds ? Math.ceil(seconds / 60) + " min" : "Until removed";
+    return seconds ? Date.now() + seconds * 1e3 : 0;
+  };
+  duration.onchange = clock;
+  const catalog = [
+    ...STUDENT_WORKSHOP_TOOLS.map((tool) => ({ ...quickInput(tool.url, tool.name, tool.description), group: "Bob apps" })),
+    ...SIDE_PATH_CATALOG.flatMap((path) => path.activities.map(([, title2, slide, directions, url]) => ({
+      title: title2,
+      directions,
+      group: "Side Paths",
+      resources: [
+        { title: "Directions \xB7 slide " + slide, mediaType: "webpage", url: "https://drive.google.com/file/d/" + path.deck + "/view", launchMode: "external" },
+        ...url && /^https:\/\//.test(url) ? [{ title: title2, url, mediaType: "webpage", launchMode: "external" }] : []
+      ]
+    })))
+  ];
+  function draw() {
+    clock();
+    const saved = activityDirections.read(classId).cards.sort((a, b) => b.updatedAt - a.updatedAt);
+    clearTimeout(expiryTimer);
+    const earliest = Math.min(...saved.filter(quickVisible).map((c) => quickEnd(c.id)).filter(Boolean));
+    if (Number.isFinite(earliest)) expiryTimer = setTimeout(() => {
+      if (current2()) {
+        draw();
+        updateCurrentClassPlanSummary(classId);
+      }
+    }, Math.max(50, earliest - Date.now() + 50));
+    const boards = (classroomPlanAssignments.get(classId)?.whiteboards || []).filter((b) => b.status !== "archived").map((b) => ({ ...b, board: true, group: "Files", resources: [] }));
+    const live = el("[data-live]"), library = el("[data-library]");
+    live.replaceChildren();
+    library.replaceChildren();
+    const seen = /* @__PURE__ */ new Set();
+    const rows = [...saved, ...boards, ...catalog];
+    const groups2 = new Map(catalog.map((c) => [quickKey(c), c.group]));
+    for (const card of saved) card.group = groups2.get(quickKey(card));
+    const keyOf = (c) => c.board ? "board-" + c.id : quickKey(c);
+    const active = (c) => c.board ? !c.status || c.status === "active" : quickVisible(c);
+    const activeKeys = new Set(rows.filter(active).map(keyOf));
+    const query = search.value.trim().toLowerCase();
+    for (const c of rows) {
+      const key2 = keyOf(c), on = active(c), star = favorites.has(key2);
+      if (!on) {
+        if (seen.has(key2) || activeKeys.has(key2)) continue;
+        seen.add(key2);
+        const group = filter.value;
+        if (group === "Favorites" ? !star : group === "Hands-on" ? c.board || c.resources.length : group === "Recent" || group === "My Activities" ? !c.id : group !== "All activities" && group !== c.group) continue;
+        if (!c.title.toLowerCase().includes(query)) continue;
+      }
+      const tile = document.createElement("div");
+      tile.className = "qa-tile";
+      const title2 = document.createElement("strong");
+      title2.textContent = c.title;
+      const end = quickEnd(c.id);
+      const detail = document.createElement("small");
+      detail.style.display = "block";
+      detail.textContent = on && end ? "Until " + new Date(end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : c.group || (c.resources.length ? "Activity" : "Hands-on");
+      title2.append(detail);
+      tile.append(title2);
+      const button = (label, action2, accessible) => {
+        const b2 = document.createElement("button");
+        b2.type = "button";
+        b2.textContent = label;
+        b2.disabled = busy;
+        b2.setAttribute("aria-label", accessible + " " + c.title);
+        b2.onclick = action2;
+        tile.append(b2);
+        return b2;
+      };
+      const favorite = button(star ? "\u2605" : "\u2606", () => {
+        if (star) favorites.delete(key2);
+        else favorites.add(key2);
+        try {
+          localStorage.setItem(prefKey, JSON.stringify([...favorites]));
+        } catch {
+          status2("Favorites will last for this visit only.", true);
+        }
+        draw();
+      }, star ? "Unfavorite" : "Favorite");
+      favorite.setAttribute("aria-pressed", String(star));
+      const action = on ? c.board ? "Pause" : "Remove" : c.board ? "Resume" : "Assign";
+      const b = button(action, () => run(() => assign(c, !on)), action);
+      if (!on) b.className = "qa-primary";
+      (on ? live : library).append(tile);
+    }
+    el("[data-count]").textContent = "Today\u2019s Thinkerings \xB7 " + live.childElementCount;
+    if (!live.childElementCount) live.textContent = "No activities assigned yet.";
+    if (!library.childElementCount) library.textContent = "No matching activities. Use \u2606 to save favorites.";
+    if (filter.value === "All activities" && !query) {
+      for (const b of [...library.querySelectorAll('[aria-pressed="true"]')].reverse()) library.prepend(b.parentElement);
+    }
+  }
+  async function run(task) {
+    if (busy || !current2()) return;
+    busy = true;
+    area.querySelectorAll("button,input,select,textarea").forEach((b) => b.disabled = true);
+    status2("Saving\u2026");
+    try {
+      await task();
+    } catch (error) {
+      status2(error.message || "Could not confirm the assignment. Try again.", true);
+    } finally {
+      busy = false;
+      if (current2()) {
+        area.querySelectorAll("button,input,select,textarea").forEach((b) => b.disabled = false);
+        draw();
+      }
+    }
+  }
+  async function assign(c, on) {
+    if (c.board) {
+      const next = on ? "active" : "paused";
+      const reply = await classroomLesson.saveWorkspace({ kind: "whiteboard-assignment-status", classId, assignmentId: c.id, status: next });
+      if (!reply.ok) throw Error("Could not change this whiteboard. Try again.");
+      const board = classroomPlanAssignments.get(classId)?.whiteboards?.find((b) => b.id === c.id);
+      if (board) board.status = next;
+      updateCurrentClassPlanSummary(classId);
+      status2(c.title + (on ? " resumed." : " paused."));
+      return;
+    }
+    const cards = activityDirections.read(classId).cards;
+    if (on && cards.some((x) => quickVisible(x) && quickKey(x) === quickKey(c))) throw Error("Already assigned to this class.");
+    const original = cards.find((x) => x.id === c.id);
+    const planned = original && quickEnd(original.id) === null;
+    const card = { ...c, status: on ? "released" : "draft", updatedAt: Date.now(), releasedAt: on ? Date.now() : null };
+    if (on && !planned) {
+      const end = clock();
+      if (!original || quickEnd(original.id) !== end) card.id = "quick-" + end + "-" + crypto.randomUUID();
+    }
+    if (!current2()) return;
+    if (onlineClass()) {
+      const order = cards.findIndex((x) => x.id === card.id);
+      const reply = await classroomLesson.saveStep({ classId, step: lessonStepForService(card, order < 0 ? cards.length : order) });
+      if (!reply.ok) throw Error("Could not confirm this change. Check your connection and try again.");
+    }
+    if (!current2()) return;
+    const fresh = activityDirections.read(classId).cards;
+    const index = fresh.findIndex((x) => x.id === card.id);
+    if (index < 0) fresh.push(card);
+    else fresh[index] = card;
+    activityDirections.replaceCards(classId, fresh);
+    const list = root.querySelector("[data-activity-directions-teacher] .platform-direction-list");
+    if (list) list.innerHTML = new DOMParser().parseFromString(activityDirectionsTeacherMarkup(classId), "text/html").querySelector(".platform-direction-list").innerHTML;
+    updateCurrentClassPlanSummary(classId);
+    status2(card.title + (on ? " assigned" : " removed") + (onlineClass() ? "." : " in preview only."));
+    if (!on) {
+      const undo = document.createElement("button");
+      undo.type = "button";
+      undo.textContent = "Undo";
+      undo.onclick = () => run(() => assign(card, true));
+      el("output").append(" ", undo);
+    }
+  }
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    void run(async () => {
+      const card = quickInput(input.value, form.elements.label.value, form.elements.notes.value, form.elements.proof.checked);
+      await assign(card, true);
+      form.reset();
+      search.value = "";
+      filter.selectedIndex = 0;
+      requestAnimationFrame(() => input.focus({ preventScroll: true }));
+    });
+  };
+  const upload = (files) => run(async () => {
+    if (files.length !== 1) throw Error("Drop one PDF or image at a time.");
+    if (!onlineClass()) throw Error("File assignments need a signed-in class. Try a title or link in preview.");
+    const src = files[0], title2 = src.name.replace(/\.[^.]+$/, "").slice(0, 60) || "Class activity";
+    const pages = await quickFilePages(src);
+    if (!current2()) return;
+    const result = await saveWhiteboardAssignmentForClass(classId, title2, pages);
+    if (!result.ok) throw Error("The file assignment could not be confirmed.");
+    status2(title2 + " assigned as a whiteboard.");
+    if (current2()) await loadClassroomPlanAssignments(classId, session.read(), { refresh: true });
+  });
+  el("[data-upload]").onclick = () => file.click();
+  file.onchange = () => {
+    if (file.files.length) void upload([...file.files]);
+    file.value = "";
+  };
+  area.ondragover = (e) => {
+    if (e.dataTransfer.types.includes("Files")) {
+      e.preventDefault();
+      area.classList.add("qa-over");
+    }
+  };
+  area.ondragleave = () => area.classList.remove("qa-over");
+  area.ondrop = (e) => {
+    area.classList.remove("qa-over");
+    if (e.dataTransfer.files.length) {
+      e.preventDefault();
+      e.stopPropagation();
+      void upload([...e.dataTransfer.files]);
+    }
+  };
+  search.oninput = draw;
+  filter.onchange = draw;
+  area.addEventListener("quick-refresh", draw);
+  const observer = new MutationObserver(draw);
+  observer.observe(root.querySelector("#teacher-mission-workshop"), { subtree: true, childList: true });
+  draw();
+}
+var quickPoll;
+function watchQuickAssignments(state) {
+  clearInterval(quickPoll);
+  const target = root.querySelector("[data-quick-student]");
+  if (!target || !state?.studentId || state.studentId === "student-preview-1" || !productionIdentityConfig.enabled) return;
+  let pending = false, last = "", cards = activityDirections.read(state.classId).cards;
+  const active = () => target.isConnected && session.read().studentId === state.studentId && session.read().classId === state.classId;
+  function draw() {
+    if (!active()) return;
+    const quick = cards.filter((c) => quickEnd(c.id) !== null && quickVisible(c));
+    const next = JSON.stringify(quick.map((c) => [c.id, c.title, c.directions, c.resources]));
+    if (next === last) return;
+    last = next;
+    target.innerHTML = quickStudentMarkup(quick);
+    syncWorkshopChoices(target.closest(".iw"));
+    installStudentReadAloudControls();
+  }
+  async function refresh() {
+    if (!active() || document.hidden || pending) return;
+    draw();
+    pending = true;
+    try {
+      const result = await classroomLesson.studentSteps();
+      if (!active() || !result.ok || !Array.isArray(result.steps)) return;
+      cards = result.steps.map(lessonStepFromService);
+      draw();
+      const panel2 = target.closest(".iw");
+      if (!panel2) return;
+      const response = await classroomLesson.workspace({ since: Date.now() });
+      if (!active() || !response.ok || !response.settings || !panel2) return;
+      const snapshot = missionWorkspaceByClass.get(state.classId);
+      if (!snapshot?.settings) return;
+      const keys = ["tools", "sidePaths", "machinesStart", "sidePathsStart", "classroomTools"];
+      const next = { ...snapshot.settings };
+      for (const key2 of keys) next[key2] = response.settings[key2];
+      const fingerprint = (x) => JSON.stringify([x.tools, x.sidePaths, x.machinesStart, x.sidePathsStart, x.classroomTools?.defaults?.extras, x.classroomTools?.today?.tools?.extras, x.classroomTools?.today?.date]);
+      if (fingerprint(next) === fingerprint(snapshot.settings)) return;
+      missionWorkspaceByClass.set(state.classId, { ...snapshot, settings: next });
+      const temp = document.createElement("template");
+      temp.innerHTML = todaysLessonStudentMarkup(state.classId, state.studentId, readTeacherAssignedResearch(state.classId), false, activeClassroomTools(state.classId), 1, false);
+      panel2.querySelector(".iw-choices").replaceWith(temp.content.querySelector(".iw-choices"));
+      syncWorkshopChoices(panel2);
+      installStudentReadAloudControls();
+    } catch {
+    } finally {
+      pending = false;
+    }
+  }
+  draw();
+  quickPoll = setInterval(refresh, 12e3);
+}
+var workshopExample = new URLSearchParams(location.search).get("workshop") === "sample";
+function workshopUrl(value) {
+  try {
+    const u = new URL(value, location.href);
+    return u.origin + u.pathname.replace(/\/$/, "") + u.search + u.hash;
+  } catch {
+    return "";
+  }
+}
+function workshopStyles() {
+  return `<style>
+  #student-todays-activities.iw {box-sizing:border-box;display:grid;gap:20px;padding:clamp(12px,2vw,24px);width:100%;min-width:0;color:#12364a;background:#f7f4ea;border:1px solid #b8c8c8;border-radius:22px;box-shadow:0 6px 20px #102f4518;line-height:1.4;font-family:Lexend,system-ui,sans-serif}
+  #student-todays-activities.iw [hidden]{display:none!important}
+  #student-todays-activities.iw .iw-head{display:flex;align-items:center;gap:14px;border-radius:14px;padding:10px 20px;background:linear-gradient(110deg,#0b2d44,#155265);border-bottom:4px solid #e9b54e}
+  #student-todays-activities.iw .iw-head img{width:clamp(56px,7vw,80px);height:auto}
+  #student-todays-activities.iw .iw-head h2{color:#fff7de;font:800 clamp(1.4rem,3vw,2.25rem)/1.2 "Roboto Slab",Georgia,serif;margin:0;text-shadow:none}
+  #student-todays-activities.iw .iw-head small{display:block;color:#ffe19a;letter-spacing:.12em;font-size:.78rem;font-weight:800;text-transform:uppercase}
+  #student-todays-activities.iw .iw-heading {display:flex;align-items:center;gap:10px;font:800 clamp(1.1rem,2vw,1.38rem)/1.25 Lexend,system-ui,sans-serif;color:#113952;margin:0;text-shadow:none}
+  #student-todays-activities.iw .iw-group{display:grid;gap:12px;min-width:0;box-shadow:none;padding:clamp(10px,1.5vw,18px);border-radius:18px;border:1px solid #bdd9e9;background:#edf7ff;--tk-color:#155779}
+  #student-todays-activities.iw .iw-choices{background:#e7f7ef;border-color:#aed7c7;--tk-color:#08634c}
+  #student-todays-activities.iw .iw-heading{color:var(--tk-color);margin:0}
+  #student-todays-activities.iw .tk-caption{display:flex;align-items:center;gap:12px}
+  #student-todays-activities.iw .tk-icon{display:grid;place-items:center;background:white;border:2px solid var(--tk-color);border-radius:14px;width:46px;height:46px;flex:none;font-size:1.65rem}
+  #student-todays-activities.iw .tk-caption p{font-weight:500;margin:2px 0 0;color:#234657}
+  #student-todays-activities.iw .tk-lock{background:white;color:#164336;font-weight:650;margin:0;padding:14px;border-radius:12px}
+  #student-todays-activities.iw [data-tk-finish],.iw-sample [data-tk-demo] button{justify-self:start;border:none;background:#135679;color:#fff;font:700 1rem/1.3 Lexend,system-ui,sans-serif;border-radius:12px;padding:12px 16px;cursor:pointer}
+  .iw-sample [data-tk-demo]{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;font:600 1rem Lexend,system-ui,sans-serif;color:#143852}
+  .iw-sample [data-tk-demo] select{font:inherit;padding:8px;border-radius:8px;color:#143852;max-width:100%}
+  .iw-sample [data-tk-demo] [hidden]{display:none!important}
+  .iw-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));align-items:stretch}
+  #student-todays-activities .iw-card[data-art=hands] .iw-art svg{max-width:100%}
+  .iw-grid:empty{display:none}
+  #student-todays-activities .iw-card {display:flex;flex-direction:column;min-width:0;overflow:hidden;position:relative;border-radius:16px;border:1px solid #bed1d6;box-shadow:0 3px 0 #d2dfe0;background:white;margin:0;padding:0}
+  #student-todays-activities .iw-art {display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#d6eff7,#a7d4e6);height:116px;position:relative;overflow:hidden}
+  #student-todays-activities .iw-art img{display:block;height:100%;width:100%;object-fit:contain;border:0;margin:0;padding:0;max-height:none;background:none}
+  #student-todays-activities .iw-card[data-art=rocket] .iw-art{background:linear-gradient(145deg,#102d54,#356495)}
+  #student-todays-activities .iw-card[data-art=hands] .iw-art{background:linear-gradient(135deg,#fff2cf,#ffcf76)}
+  #student-todays-activities .iw-card[data-art=builder] .iw-art{background:#cce6f7}
+  #student-todays-activities .iw-card[data-art=dance] .iw-art{background:linear-gradient(135deg,#e5ddff,#baa7ea)}
+  #student-todays-activities .iw-card[data-art=zap] .iw-art{background:#bce6d6}
+  #student-todays-activities .iw-card[data-art=studio] .iw-art{background:#ffdfab}
+  .iw-art span{position:absolute;bottom:8px;left:10px;font:700 .76rem/1.25 Lexend,system-ui,sans-serif;background:#103248;color:#fff9e6;border-radius:20px;padding:5px 10px}
+  #student-todays-activities .iw-body{display:flex;flex-direction:column;gap:8px;padding:14px;flex:1;overflow-wrap:anywhere}
+  #student-todays-activities .iw-body h4{font:800 1.1rem/1.25 Lexend,system-ui,sans-serif;margin:0;color:#103247}
+  #student-todays-activities .iw-body p,#student-todays-activities .iw-empty{font:500 1rem/1.42 Lexend,system-ui,sans-serif;margin:0;color:#2c5061;white-space:pre-line}
+  #student-todays-activities .iw-foot{margin-top:auto;padding-top:5px;display:grid;gap:8px}
+  #student-todays-activities .iw-go {box-sizing:border-box;text-align:center;display:block;width:100%;cursor:pointer;text-decoration:none;color:white;font:700 1rem/1.25 Lexend,system-ui,sans-serif;background:#125779;padding:11px 14px;border:0;border-radius:10px}
+  #student-todays-activities .iw-go::-webkit-details-marker{display:none}
+  #student-todays-activities .iw-go:hover{filter:brightness(1.12)}
+  #student-todays-activities .iw-go:focus-visible{outline:3px solid #db9000;outline-offset:2px}
+  #student-todays-activities .iw-choices .iw-go{background:#08664f}
+  #student-todays-activities .iw-go:hover{color:white;background:#0b4561}
+  .iw-body details[open] .iw-go {margin-bottom:10px}
+  .iw-body details[open] .iw-go span,.iw-body details:not([open]) .iw-go b{display:none}
+  .iw-body details p{padding:10px;background:#fff5d6;border-radius:9px}
+  .iw-sample {max-width:1110px;margin:0 auto;padding:16px}
+  .iw-sample-nav {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 4px 12px;color:#153d51;flex-wrap:wrap}
+  .iw-sample-nav a {color:#0a594d;font-weight:bold}
+  body:has(.iw-sample){margin:0;background:#dfedea}
+  .iw-group:has([data-quick-student]:not(:empty),[data-student-google-assignments]:not([hidden]),[data-student-whiteboard-launch]:not([hidden]),.platform-activity-directions-student,[data-class-resource-student],.platform-assigned-research) .iw-empty{display:none}
+  @media(min-width:960px){.iw-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  @media(max-width:560px){.iw-sample{padding:8px}#student-todays-activities.iw .iw-head{padding:10px;gap:8px}}
+  </style>`;
+}
+function workshopIcon(kind, title2) {
+  const bridge = `<path fill="#5eafbf" d="M0 86q16-6 32 0t32 0 32 0 32 0 32 0 32 0 32 0v26H0Z"/>
+    <path stroke="#c9f4f1" stroke-width="3" d="M64 95h27m15-3h18m6 8h27M28 99h15"/>
+    <path fill="#526177" d="M0 70h43l11 33H0Zm220 0h-43l-11 33h54"/>
+    <path fill="#6d9c58" d="M0 67h44v10H0zm176 0h44v10h-44z"/>
+    <g stroke="#683926" stroke-width="8" fill="none" stroke-linejoin="round"><path d="M23 68 66 27h88l43 41H23ZM66 27l22 41 22-41 22 41 22-41"/></g>
+    <path stroke="#dd7540" stroke-width="4" fill="none" stroke-linejoin="round" d="M23 68 66 27h88l43 41H23ZM66 27l22 41 22-41 22 41 22-41"/>
+    <path stroke="#703c2f" stroke-width="9" stroke-linecap="round" d="M19 68h182"/><path stroke="#efac55" stroke-width="5" stroke-linecap="round" d="M19 67h182"/>
+    <g fill="#fff0b3" stroke="#703c2f" stroke-width="1.6">${[[24, 67], [66, 27], [88, 67], [110, 27], [132, 67], [154, 27], [196, 67]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.6"/>`).join("")}</g>`;
+  const tools = `<g transform="rotate(38 110 56)" stroke="#523625" stroke-width="3"><rect x="95" y="1" width="30" height="110" rx="5" fill="#ffe589"/><path d="M96 12h15m-15 10h8m-8 10h15m-15 10h8m-8 10h15m-15 10h8m-8 10h15m-15 10h8m-8 10h15"/></g>
+    <g transform="rotate(-41 110 56)" stroke="#2b4156" stroke-width="3" stroke-linejoin="round"><path d="M99 29 110 3l11 26v72h-22z" fill="#ffeed4"/><path d="M105 16l5-13 5 13z" fill="#24364b"/><rect x="99" y="29" width="22" height="57" fill="#3da3b7"/><path d="M106 31v53" stroke="white"/><rect x="99" y="83" width="22" height="21" rx="4" fill="#f37155"/><rect x="98" y="82" width="24" height="8" fill="#adc2cc"/></g>`;
+  const pixel = `<g fill="#fff5a2" stroke-width="3" stroke="#fff5a2"><path d="M35 23v12m-6-6h12m127 33v14m-7-7h14M72 16v8m-4-4h8m112 8v8m-4-4h8"/></g>
+    <g transform="translate(63 3) scale(5)" shape-rendering="crispEdges">
+    <path fill="#182c51" d="M5 10h2V8h2V6h2V4h2V3h2V2h5v6h-1v2h-1v2h-2v2h-2v2h-2v4h-2v-2H8v-2H6v-2H4v-2H2v-2z"/>
+    <path fill="#ff6550" d="M3 11h5v2H5v-1H3zm7 2h2v5h-1v-2h-1zm5-10h4v5h-1V7h-1V6h-1V5h-1z"/>
+    <path fill="#fff8e0" d="M7 11h1V9h2V7h2V5h3v1h1v1h1v1h1v1h-1v2h-2v2h-2v2h-2v-1H9v-2H7z"/>
+    <path fill="#106480" d="M12 7h3v1h1v3h-1v1h-3v-1h-1V8h1z"/><path fill="#65dfef" d="M12 8h3v3h-3z"/><path fill="white" d="M12 8h1v1h-1z"/>
+    <path fill="#f76b37" d="M3 15h3v2h2v2H6v1H4v1H1v-2h1v-2h1z"/><path fill="#ffe67c" d="M4 16h1v1h1v1H5v1H3v-2h1z"/></g>`;
+  const web = `<g stroke="#163e5b" stroke-width="4" stroke-linejoin="round"><rect x="53" y="12" width="114" height="83" rx="9" fill="#fffdf4"/><path d="M53 32h114"/><circle cx="110" cy="63" r="24" fill="#8ddfd6"/><ellipse cx="110" cy="63" rx="11" ry="24" fill="none"/><path d="M86 63h48M90 49h40M90 77h40"/><path d="m138 63 34 17-13 4 8 13-8 5-8-14-9 10z" fill="#ffce65"/></g><circle cx="65" cy="22" r="3.5" fill="#ec7451"/><circle cx="76" cy="22" r="3.5" fill="#f6bc35"/><circle cx="87" cy="22" r="3.5" fill="#329582"/>`;
+  return `<svg aria-hidden="true" viewBox="0 0 220 112" width="228" height="116">${kind === "rocket" ? pixel : kind === "hands" ? /bridge/i.test(title2) ? bridge : tools : web}</svg>`;
+}
+function workshopCard(card, tool = null, choice = false) {
+  const resources = card.resources || [];
+  const first = resources[0];
+  const app2 = tool || STUDENT_WORKSHOP_TOOLS.find((t) => first?.url && workshopUrl(t.url) === workshopUrl(first.url));
+  const art = app2?.theme || (!first ? "hands" : /pixilart|space|rocket/i.test(card.title + " " + first.url) ? "rocket" : "web");
+  const image = app2 ? `<img alt="" src="./assets/images/workshop-launcher/${app2.artwork || app2.theme + "-art"}.webp">` : workshopIcon(art, card.title);
+  const type = app2 ? "Bob app" : !first ? "Hands-on" : /docs\.google\.com\/presentation/.test(first.url) ? "Slides" : first.mediaType === "pdf" ? "PDF" : "Website";
+  const title2 = escapeHtml2(card.title);
+  const directions = escapeHtml2(card.directions || "");
+  const launch = (r, label) => {
+    if (workshopExample && !location.hash) return `<a class="iw-go" href="${escapeHtml2(r.url)}" target="_blank" rel="noopener noreferrer" aria-label="Start ${title2}">${label}</a>`;
+    if (lessonAssignmentReference(r.url) || ["image", "youtube", "google-slides"].includes(r.mediaType)) return directionResourceMarkup(r, card.title, true);
+    return activityLaunchMarkup({ ...r, title: r.title || card.title }, label, { className: "iw-go", home: false }).replace('class="iw-go"', `class="iw-go" aria-label="${escapeHtml2(label)} \xB7 ${title2}"`);
+  };
+  const action = first ? resources.map((r) => launch(r, resources.length === 1 ? "Start \u2192" : r.title || "Start")).join("") : `<details><summary class="iw-go"><span>Start \u2192</span><b>Close directions</b></summary><p>${directions}</p></details>`;
+  return `<article class="iw-card" data-art="${art}"${choice ? ` data-choice-url="${escapeHtml2(workshopUrl(first.url))}"` : ""}>
+    <div class="iw-art">${image}<span>${type}</span></div>
+    <div class="iw-body"><h4>${title2}</h4><p>${first ? directions : "Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
+}
+function quickStudentMarkup(cards) {
+  return cards.map((card) => workshopCard(card)).join("");
+}
+function tinkeringLock(rule, finished, evidence) {
+  switch (rule) {
+    case "anytime":
+      return "";
+    case "after-thinkering":
+      return finished ? "" : "Finish a Thinkering to open these extras.";
+    case "after-starred":
+      return finished ? "" : "Finish your starred Thinkerings to open these extras.";
+    case "after-evidence":
+      return evidence ? "" : "Save your work in the Evidence Vault today to open these extras.";
+    default:
+      return "Your teacher will open these extras when it\u2019s time.";
+  }
+}
+function tinkeringGroup(label, content, rule = "anytime") {
+  if (!content) return "";
+  return `<div data-tk-rule="${escapeHtml2(rule)}">
+    <p class="tk-lock" role="status" hidden></p>
+    <div data-tk-content${rule === "anytime" ? "" : " hidden"}>${content}</div>
+    <span hidden data-tk-label>${label}</span>
+  </div>`;
+}
+function savedEvidenceToday(state) {
+  const now = Date.now(), start = new Date(now).setHours(0, 0, 0, 0);
+  return [...evidenceFoundation.currentWeek(state), ...archiveItems(state)].some((item) => (!item.classId || item.classId === state.classId) && item.savedAt >= start && item.savedAt <= now);
+}
+function mountTinkerings(panel2, state = null) {
+  if (!panel2) return;
+  const key2 = () => JSON.stringify(["thinkery-finished", state?.classId, state?.studentId]);
+  let done = "", evidence = false;
+  if (state) {
+    try {
+      done = sessionStorage.getItem(key2()) || "";
+    } catch {
+    }
+    evidence = savedEvidenceToday(state);
+  }
+  const button = panel2.querySelector("[data-tk-finish]");
+  if (!button) return;
+  function update() {
+    const finished = done === classroomToolsDate();
+    let needsDone = false, starred = false;
+    for (const group of panel2.querySelectorAll("[data-tk-rule]")) {
+      const rule = group.dataset.tkRule;
+      group.hidden = !group.querySelector("[data-choice-url]:not([hidden]),[data-student-side-paths]");
+      if (group.hidden) continue;
+      const reason = tinkeringLock(rule, finished, evidence);
+      const notice = group.querySelector(".tk-lock");
+      notice.hidden = !reason;
+      notice.textContent = reason ? "\u{1F512} " + group.querySelector("[data-tk-label]").textContent + " \xB7 " + reason : "";
+      group.querySelector("[data-tk-content]").hidden = !!reason;
+      needsDone ||= rule === "after-thinkering" || rule === "after-starred";
+      starred ||= rule === "after-starred";
+    }
+    button.hidden = !needsDone || !finished && !panel2.querySelector(".iw-assigned :is(.iw-card,[data-student-google-assignments]:not([hidden]),[data-student-whiteboard-launch]:not([hidden]),.platform-assigned-research)");
+    button.setAttribute("aria-pressed", String(finished));
+    button.textContent = finished ? "\u2713 Finished \xB7 Undo" : starred ? "I finished my starred Thinkerings" : "I finished a Thinkering";
+  }
+  button.addEventListener("click", () => {
+    done = done === classroomToolsDate() ? "" : classroomToolsDate();
+    if (state) try {
+      sessionStorage.setItem(key2(), done);
+    } catch {
+    }
+    update();
+  });
+  panel2.refreshTinkerings = update;
+  panel2.checkEvidence = (saved) => {
+    evidence = state ? savedEvidenceToday(state) : saved;
+    update();
+  };
+  update();
+}
+function syncWorkshopChoices(workshop) {
+  if (!workshop) return;
+  const assigned = new Set([...workshop.querySelectorAll(".iw-assigned [data-activity-url],.iw-assigned a[href]")].map((el) => workshopUrl(el.dataset.activityUrl || el.href)));
+  for (const card of workshop.querySelectorAll("[data-choice-url]")) card.hidden = assigned.has(card.dataset.choiceUrl);
+  const choices = workshop.querySelector(".iw-choices");
+  workshop.refreshTinkerings?.();
+  if (choices) choices.hidden = !choices.querySelector("[data-choice-url]:not([hidden]),[data-student-side-paths]");
+}
+function workshopPanel({ assignmentContent, choices, paths = "", locked = false, step: step2 = "", rule = "anytime", pathRule = "anytime" }) {
+  return `<section class="iw platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? ' aria-disabled="true"' : ""}>
+    ${workshopStyles()}
+    <div class="iw-head"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div><small>${step2 ? "Step " + step2 + " \xB7 " : ""}Bobiscool</small><h2 id="student-todays-lesson-title">The Thinkery</h2></div></div>
+    ${locked ? '<p class="platform-student-prompt-gate">Finish your Looksee before starting an activity.</p>' : ""}
+    <section class="iw-group iw-assigned">
+      <div class="tk-caption"><span class="tk-icon" aria-hidden="true">\u{1F9E0}</span><div><h3 class="iw-heading">Today\u2019s Thinkerings</h3><p>Choose your learning activity.</p></div></div>
+      ${assignmentContent}<p class="iw-empty">No Thinkerings assigned right now.</p>
+      <button type="button" data-tk-finish hidden>I finished a Thinkering</button>
+    </section>
+    <section class="iw-group iw-choices" ${!choices && !paths ? "hidden" : ""}>
+      <div class="tk-caption"><span class="tk-icon" aria-hidden="true">\u2699\uFE0F</span><div><h3 class="iw-heading">Tinkerings</h3><p>Explore something extra. These side quests are optional.</p></div></div>
+      ${tinkeringGroup("Apps", choices && `<div class="iw-grid">${choices}</div>`, rule)}
+      ${tinkeringGroup("Side quests", paths, pathRule)}
+    </section>
+  </section>`;
+}
+function workshopApps(selected) {
+  return STUDENT_WORKSHOP_TOOLS.filter((t) => selected.includes(t.theme)).map((t) => workshopCard({
+    title: t.name.replace("THINKamigBOB ", ""),
+    directions: t.description,
+    resources: [{ title: t.name, url: t.url, launchMode: "embedded" }]
+  }, t, true)).join("");
+}
+function renderWorkshopExample() {
+  const cards = [
+    { title: "Bridge Challenge", directions: "Use 12 craft sticks and tape to span two books. Test your bridge with pennies, then take a photo for the Evidence Vault.", resources: [] },
+    quickInput("https://www.pixilart.com/draw", "Pixel Art Rocket", "Use five colors to design a rocket for your mission."),
+    quickInput("https://zap.thinkamigbob.com/", "Zap the Back", "Remove the background from a picture of your invention.")
+  ];
+  root.innerHTML = `<main class="iw-sample" id="platform-main"><nav class="iw-sample-nav"><strong>Student preview \xB7 Sample class</strong><a href="./?vault=sample">View Evidence Vault \u2192</a><a href="./#/preview/teacher">Try Quick Add as a teacher \u2192</a></nav>
+  <div data-tk-demo><label for="tk-test">Try a teacher rule</label><select id="tk-test">${Object.entries(WORKSHOP_START_OPTIONS).filter(([key2]) => key2 !== "after-starred").map(([key2, label]) => `<option value="${key2}">${label}</option>`).join("")}</select>
+  <button type="button" hidden>Open now</button><span role="status"></span></div>
+  ${workshopPanel({ assignmentContent: '<div class="iw-grid" data-quick-student>' + quickStudentMarkup(cards) + "</div>", choices: workshopApps(["builder", "dance", "studio"]) })}</main>`;
+  const panel2 = root.querySelector(".iw"), select = root.querySelector("#tk-test"), demo = root.querySelector("[data-tk-demo]"), button = demo.querySelector("button");
+  mountTinkerings(panel2);
+  const apply = () => {
+    for (const group of panel2.querySelectorAll("[data-tk-rule]")) group.dataset.tkRule = select.value;
+    panel2.checkEvidence(false);
+    button.hidden = !["after-evidence", "teacher-signal"].includes(select.value);
+    button.textContent = select.value === "after-evidence" ? "Simulate saving evidence" : "Open now";
+    demo.querySelector("span").textContent = "";
+  };
+  select.onchange = apply;
+  button.onclick = () => {
+    if (select.value === "after-evidence") {
+      panel2.checkEvidence(true);
+      button.hidden = true;
+    } else {
+      select.value = "anytime";
+      apply();
+    }
+    demo.querySelector("span").textContent = "Tinkerings are open.";
+  };
+}
 function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, className) {
   const readiness = classReadiness(classId);
   const planningRange = classSetupProfiles.profile(classId)?.planningWindow?.scope ?? "today";
   const missionState = todaysMission.read();
-  const state = activityDirections.read(classId), resources = state.cards.flatMap((card) => card.resources || []).length;
-  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><h2 id="todays-lesson-title" tabindex="-1">Today\u2019s Lesson</h2><p data-todays-lesson-summary>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} \xB7 ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} \xB7 ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><button type="button" data-action="open-class-readiness">${missionSettings(classId).goals?.length ? "Review Today\u2019s Plan" : "Set goals"}</button><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps" open><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><form hidden class="platform-class-readiness-panel" data-form="class-readiness">
+  const state = activityDirections.read(classId);
+  state.cards = state.cards.filter((c) => quickEnd(c.id) === null);
+  const resources = state.cards.flatMap((card) => card.resources || []).length;
+  return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><h2 id="todays-lesson-title" tabindex="-1">Plan Ahead</h2><p data-todays-lesson-summary>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} \xB7 ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} \xB7 ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><button type="button" data-action="open-class-readiness">${missionSettings(classId).goals?.length ? "Review Today\u2019s Plan" : "Set goals"}</button></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps"><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><form hidden class="platform-class-readiness-panel" data-form="class-readiness">
             <div class="platform-class-readiness-heading"><div><h3>Goals and Plan Duration</h3></div></div>
             ${todaysGoalInputsMarkup(classId)}
             <label>Today\u2019s plan<select name="mission" data-readiness-setting="mission"><option value="previous"${readiness.mission === "previous" ? " selected" : ""}>Continue current settings</option><option value="new"${readiness.mission === "new" ? " selected" : ""}>Start a new mission</option><option value="none"${readiness.mission === "none" ? " selected" : ""}>No mission needed today</option></select></label>
@@ -7767,7 +8318,8 @@ function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, 
             <div class="platform-actions"><button type="button" data-action="save-class-readiness" aria-label="Save Today\u2019s Plan Setting">Save Plan</button></div>
             <div class="platform-todays-mission-confirmation" data-readiness-no-mission-confirmation hidden role="dialog" aria-modal="true" aria-labelledby="readiness-no-mission-title"><div class="platform-todays-mission-confirmation-panel"><h4 id="readiness-no-mission-title">Remove today\u2019s mission?</h4><p>The selected mission is <strong data-readiness-current-mission>${escapeHtml2(missionState.title || "No mission selected")}</strong>. Are you sure you want no mission for this class today?</p><div class="platform-todays-mission-confirmation-actions"><button type="button" data-action="keep-readiness-mission">Keep Selected Mission</button><button type="button" data-action="confirm-readiness-no-mission">Use No Mission Today</button></div></div></div>
           </form><section hidden class="platform-workshop-start-settings" aria-labelledby="workshop-start-title">
-      <h3 id="workshop-start-title">When Extra Activities May Start</h3>
+      <h3 id="workshop-start-title">Tinkerings \xB7 Optional side quests</h3>
+      ${tinkeringSettings(classId)}
       ${teacherAuxiliaryMachinesMarkup(classId)}
       ${teacherSidePathsMarkup(classId)}
     </section><details hidden data-lesson-builder="research"><summary>Approved Research</summary>${assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, className)}</details>${backupAssignmentTeacherMarkup(classId)}</div></section>`;
@@ -7865,10 +8417,10 @@ function installSidePathNavigation(page) {
 function teacherSidePathsMarkup(classId) {
   const released = new Set(missionSettings(classId).sidePaths ?? []);
   return `<section id="teacher-side-paths" class="platform-teacher-side-paths" aria-labelledby="teacher-side-paths-title">
-    <h3 id="teacher-side-paths-title" tabindex="-1">Side Paths</h3>
+    <h3 id="teacher-side-paths-title" tabindex="-1">Side quests</h3>
     <p>Choose an activity to preview its directions. Check an entire path or individual activities, then release your selection to this class.</p>
     <form data-form="teacher-side-paths">
-      ${workshopStartSelect(classId, "sidePathsStart")}
+
       ${SIDE_PATH_CATALOG.map(({ id, name, activities }) => `<details class="platform-side-path-group" data-side-path-group="${id}">
           <summary class="platform-panel-summary"><strong>${escapeHtml2(name)} Side Path</strong> <small class="platform-panel-summary-context" data-side-path-count>${activities.filter(([key2]) => released.has(sidePathActivityKey(id, key2))).length} / ${activities.length} selected</small></summary>
           <div class="platform-side-path-options">
@@ -7883,7 +8435,7 @@ function teacherSidePathsMarkup(classId) {
             </fieldset>
           </div>
         </details>`).join("")}
-      <button type="submit">Release Selected Side Paths</button>
+      <button type="submit">Save side quests</button>
       <p data-mission-settings-status role="status">${released.size} activities released to this class.</p>
     </form>
   </section>`;
@@ -7896,7 +8448,7 @@ function openTeacherSidePaths() {
   section.scrollIntoView({ behavior: "smooth", block: "start" });
   section.querySelector("h3")?.focus({ preventScroll: true });
 }
-function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked, tools, stepNumber) {
+function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked, tools, stepNumber, liveStudent) {
   const releasedSidePaths = activityDirections.releasedForStudents(classId).flatMap((card) => card.resources ?? []).filter((resource) => resource.mediaType === "side-path" && resource.url);
   const assignedSidePaths = classResourceSharing.resourcesForStudent(classId, studentId).filter((resource) => resource.type === "Side Path" && resource.url);
   const sidePathsByUrl = /* @__PURE__ */ new Map();
@@ -7906,23 +8458,26 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked,
   const catalogSidePaths = studentCatalogSidePathsMarkup(classId);
   const sidePathLaunches = [...sidePathsByUrl.values()].map((resource) => activityLaunchMarkup(resource, resource.title || "Side Path", { className: "platform-school-start-launch-link platform-school-start-launch-link-side-path", html: `<strong>${escapeHtml2(resource.title || "Side Path")}</strong>` })).join("");
   const selectedTools = missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
-  const toolLaunches = STUDENT_WORKSHOP_TOOLS.filter(({ theme }) => selectedTools.includes(theme)).map(({ name, url, description, theme, artwork = `${theme}-art` }) => activityLaunchMarkup({ url, title: name, launchMode: "embedded" }, name, { className: `platform-school-start-launch-link platform-workshop-program platform-workshop-program-${theme}`, html: `
-      <img class="platform-workshop-program-title" src="./assets/images/workshop-launcher/${theme}-title.webp" alt="${name}" loading="lazy">
-      ${theme === "builder" ? '<span class="platform-builder-card-stage">' : ""}
-      <img class="platform-workshop-program-art" src="./assets/images/workshop-launcher/${artwork}.webp" alt="" loading="lazy">
-      ${theme === "builder" ? "</span>" : ""}
-      <small>${description}</small>
-    ` })).join("");
   const researchMarkup = assignedResearch.topic || assignedResearch.links.length ? `<section class="platform-assigned-research platform-assigned-research-student" aria-labelledby="assigned-research-student-title"><p class="platform-student-section-label">Teacher links</p><h3 id="assigned-research-student-title">Research</h3>${assignedResearch.topic ? `<p>${escapeHtml2(assignedResearch.topic)}</p>` : ""}${assignedResearch.links.length ? `<div class="platform-assigned-research-links">${assignedResearch.links.map((link) => `<button type="button" data-action="open-assigned-research" data-research-url="${escapeHtml2(link.url)}">${escapeHtml2(link.title)}</button>`).join("")}</div>` : ""}</section>` : "";
-  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? ' aria-disabled="true"' : ""}>${locked ? `<p class="platform-student-prompt-gate">\u{1F512} Finish the Captain\u2019s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step ${stepNumber}</p><h2 id="student-todays-lesson-title">Inventor\u2019s Workshop</h2></div></div>${tools.directions ? activityDirectionsStudentMarkup(classId) : ""}${classResourceStudentMarkup(classId, studentId)}<section${tools.extras || sidePathLaunches ? "" : " hidden"} class="platform-school-start-launcher platform-school-start-launcher-inline" aria-label="Extra activities"><div${tools.extras ? "" : " hidden"}><h3 id="school-start-launcher-title">Auxiliary Machines</h3><p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).machinesStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>${toolLaunches ? `<div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>` : "<p>Your teacher hasn\u2019t opened any machines.</p>"}</div>
-    <section aria-labelledby="student-side-paths-title">
-      <h4 id="student-side-paths-title">Side Paths</h4>
-      <p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).sidePathsStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>
-      ${tools.extras && catalogSidePaths ? `<div data-student-side-paths>${catalogSidePaths}</div>` : ""}
-      ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : ""}
-      ${tools.extras && catalogSidePaths || sidePathLaunches ? "" : "<p>No Side Paths assigned yet.</p>"}
-    </section>
-    <button class="platform-student-listen-button" type="button" data-action="read-student-launches" aria-pressed="false">Listen</button></section>${researchMarkup}</section>`;
+  const quick = activityDirections.read(classId).cards.filter((c) => quickEnd(c.id) !== null && quickVisible(c));
+  const planned = activityDirections.releasedForStudents(classId).some((c) => quickEnd(c.id) === null);
+  const choices = tools.extras ? workshopApps(selectedTools) : "";
+  const paths = tools.extras && (catalogSidePaths || sidePathLaunches) ? `<div><h4 id="student-side-paths-title">Side quests</h4>
+    ${tools.extras && catalogSidePaths ? `<div data-student-side-paths>${catalogSidePaths}</div>` : ""}
+    ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : ""}</div>` : "";
+  const { machinesStart: rule, sidePathsStart: pathRule } = missionSettings(classId);
+  const assignmentContent = `<div data-quick-student class="iw-grid" aria-live="polite">${quickStudentMarkup(quick)}</div>
+    ${planned ? activityDirectionsStudentMarkup(classId) : ""}
+    ${classResourceSharing.resourcesForStudent(classId, studentId).some((r) => r.type !== "Side Path") ? classResourceStudentMarkup(classId, studentId) : ""}
+    ${liveStudent ? studentGoogleAssignmentsMarkup({ classId, studentId }) : ""}
+    ${liveStudent ? `<section class="platform-student-whiteboard-callout" data-student-whiteboard-launch hidden>
+        <div><h3>Assigned Whiteboard</h3><p>The teacher has assigned you a whiteboard. Open it and follow the teacher's directions.</p></div>
+        <button type="button" data-action="student-load-whiteboards">Open My Whiteboard</button>
+        <div class="platform-actions" data-student-whiteboard-list></div>
+        <p data-student-whiteboard-launch-status role="status"></p>
+      </section>` : ""}
+    ${researchMarkup}`;
+  return workshopPanel({ assignmentContent, choices, paths, locked, step: stepNumber, rule, pathRule });
 }
 function captainsLogStudentWeekMarkup(classId, studentId) {
   const plan = weeklyReflections.captainLogWeekPlan(classId);
@@ -7977,7 +8532,7 @@ function studentReflectionMarkup(reflectionStatus, teacherActivities, reflection
   const weekMap = captainsLogStudentWeekMarkup(classId, studentId);
   const promptChoice = choices.length > 1 ? `<label class="platform-student-prompt-choice">Choose a prompt<select name="promptId" required><option value="">Choose one</option>${choices.map((item) => `<option value="${escapeHtml2(item.promptId)}">${escapeHtml2(item.prompt)}</option>`).join("")}</select></label>` : `<input type="hidden" name="promptId" value="${escapeHtml2(choices[0]?.promptId ?? plan.promptId)}"><p class="platform-captains-log-prompt"><strong>${escapeHtml2(choices[0]?.prompt ?? plan.prompt)}</strong></p>`;
   const availableToday = weeklyReflections.captainLogAvailableToday(classId) && choices.length;
-  return `<section class="platform-student-reflection platform-student-reflection-inline platform-student-zone platform-student-zone-review platform-student-trail-stop platform-student-trail-stop-right" data-reflection-state="${reflectionStatus.state}" aria-labelledby="reflection-check-title"><p class="platform-student-section-label">Step ${stepNumber}</p><div class="platform-student-step-heading"><img src="./assets/images/student-path/captains-log-brass-badge.png" alt=""><h2 id="reflection-check-title">Captain\u2019s Log</h2></div><p class="platform-student-status" data-weekly-reflection-status>${reflectionStatus.remaining === 0 ? `Done! ${reflectionStatus.completed} finished this week.` : `Exit ticket \xB7 ${reflectionStatus.remaining} left this week \xB7 Due ${escapeHtml2(dueLabel)}.`}</p>${weekMap}${reflectionStatus.remaining === 0 ? "" : availableToday ? `<details class="platform-student-reflection-form"><summary>Open Captain\u2019s Log</summary><form data-form="weekly-reflection" data-coaching-started-at="${Date.now()}" novalidate>${promptChoice}<label for="weekly-reflection-activity">Activity Worked On Today</label><select id="weekly-reflection-activity" name="activityChoice" required><option value="">Choose an activity</option>${teacherActivities.map((activity) => `<option value="${escapeHtml2(activity)}">${escapeHtml2(activity)}</option>`).join("")}<option value="__other__">Other activity \u2014 type my own</option></select><label data-reflection-other-activity hidden>Type the activity name<input name="activityOther" maxlength="120"></label><label for="weekly-reflection-progress">Mission Progress</label><select id="weekly-reflection-progress" name="progress" required>${reflectionOptions(REFLECTION_PROGRESS_OPTIONS)}</select><label for="weekly-reflection-response">Your answer</label><textarea id="weekly-reflection-response" name="explanation" minlength="10" maxlength="500" required></textarea><button class="platform-reflection-speech-button" type="button" data-action="reflection-dictate" aria-pressed="false">Speak Answer</button><button class="platform-reflection-speech-stop" type="button" data-action="reflection-dictate-stop" hidden>Stop Speaking</button><p class="platform-reflection-speech-status" data-reflection-speech-status role="status">Type or speak.</p><label>Did you improve your idea?<select name="improved" required>${reflectionOptions(REFLECTION_IMPROVEMENT_OPTIONS)}</select></label><label>Badge<select name="badge" required>${reflectionOptions(REFLECTION_BADGE_OPTIONS)}</select></label><label>Need help next class?<select name="help" required>${reflectionOptions(REFLECTION_HELP_OPTIONS)}</select></label><label>Could you help someone?<select name="helpOther" required>${reflectionOptions(REFLECTION_HELP_OTHER_OPTIONS)}</select></label><label>How did it go?<select name="rating" required>${reflectionOptions(REFLECTION_ACTIVITY_RATING_OPTIONS)}</select></label><section class="platform-bob-coaching" data-bob-coaching hidden aria-labelledby="bob-coaching-title"><h3 id="bob-coaching-title">Bob\u2019s Next Questions</h3><p>Show a little more of your thinking.</p><div data-bob-coaching-questions></div></section><button type="submit" data-weekly-reflection-submit>Continue with Bob</button><p class="platform-error" data-weekly-reflection-error role="alert" hidden></p></form></details>` : `<p class="platform-student-status">No Captain\u2019s Log is due today. Check the plan above for your next prompt.</p>`}</section>`;
+  return `<section class="platform-student-reflection platform-student-reflection-inline platform-student-zone platform-student-zone-review op-panel op-log platform-student-trail-stop platform-student-trail-stop-right" data-reflection-state="${reflectionStatus.state}" aria-labelledby="reflection-check-title">${optionalHeading(stepNumber, true)}<p class="platform-student-status" data-weekly-reflection-status>${reflectionStatus.remaining === 0 ? `Done! ${reflectionStatus.completed} finished this week.` : `Exit ticket \xB7 ${reflectionStatus.remaining} left this week \xB7 Due ${escapeHtml2(dueLabel)}.`}</p>${weekMap}${reflectionStatus.remaining === 0 ? "" : availableToday ? `<details class="platform-student-reflection-form"><summary>Open Looksee</summary><form data-form="weekly-reflection" data-coaching-started-at="${Date.now()}" novalidate>${promptChoice}<label for="weekly-reflection-activity">Activity Worked On Today</label><select id="weekly-reflection-activity" name="activityChoice" required><option value="">Choose an activity</option>${teacherActivities.map((activity) => `<option value="${escapeHtml2(activity)}">${escapeHtml2(activity)}</option>`).join("")}<option value="__other__">Other activity \u2014 type my own</option></select><label data-reflection-other-activity hidden>Type the activity name<input name="activityOther" maxlength="120"></label><label for="weekly-reflection-progress">Mission Progress</label><select id="weekly-reflection-progress" name="progress" required>${reflectionOptions(REFLECTION_PROGRESS_OPTIONS)}</select><label for="weekly-reflection-response">Your answer</label><textarea id="weekly-reflection-response" name="explanation" minlength="10" maxlength="500" required></textarea><button class="platform-reflection-speech-button" type="button" data-action="reflection-dictate" aria-pressed="false">Speak Answer</button><button class="platform-reflection-speech-stop" type="button" data-action="reflection-dictate-stop" hidden>Stop Speaking</button><p class="platform-reflection-speech-status" data-reflection-speech-status role="status">Type or speak.</p><label>Did you improve your idea?<select name="improved" required>${reflectionOptions(REFLECTION_IMPROVEMENT_OPTIONS)}</select></label><label>Badge<select name="badge" required>${reflectionOptions(REFLECTION_BADGE_OPTIONS)}</select></label><label>Need help next class?<select name="help" required>${reflectionOptions(REFLECTION_HELP_OPTIONS)}</select></label><label>Could you help someone?<select name="helpOther" required>${reflectionOptions(REFLECTION_HELP_OTHER_OPTIONS)}</select></label><label>How did it go?<select name="rating" required>${reflectionOptions(REFLECTION_ACTIVITY_RATING_OPTIONS)}</select></label><section class="platform-bob-coaching" data-bob-coaching hidden aria-labelledby="bob-coaching-title"><h3 id="bob-coaching-title">Bob\u2019s Next Questions</h3><p>Show a little more of your thinking.</p><div data-bob-coaching-questions></div></section><button type="submit" data-weekly-reflection-submit>Continue with Bob</button><p class="platform-error" data-weekly-reflection-error role="alert" hidden></p></form></details>` : `<p class="platform-student-status">No Looksee prompt is due today. Check the plan above for your next prompt.</p>`}</section>`;
 }
 function captainsLogPlannerMarkup(classId) {
   const editorWeek = captainLogEditorWeek(classId), activeWeek = currentRotationWeek(classId);
@@ -7995,7 +8550,7 @@ function captainsLogPlannerMarkup(classId) {
   }).join("");
   const enabledCount = CAPTAINS_LOG_WEEKDAYS.filter((day) => plan.days[day].enabled).length;
   const assignedCount = CAPTAINS_LOG_WEEKDAYS.filter((day) => plan.days[day].enabled && (plan.days[day].assignment ?? day) !== "Daily student choice").length;
-  return `<section class="platform-command-card platform-captains-log-planner" aria-labelledby="captains-log-planner-title" data-captains-log-editor-week="${editorWeek}"><p class="platform-command-label">Exit tickets</p><h3 id="captains-log-planner-title">Plan the Captain\u2019s Log</h3><p>Each class keeps seven separate five-day plans. Editing a future week does not change what students see.</p><div class="platform-captains-log-week-controls"><label>Edit plan for<select data-captains-log-editor-week>${CAPTAINS_LOG_PRESET_PROMPTS.map((item) => `<option value="${item.week}"${editorWeek === item.week ? " selected" : ""}>Week ${item.week}</option>`).join("")}</select></label><p><strong>Students are on Week ${activeWeek}.</strong> Change the Current Rotation Week in Class Setup.</p></div><form data-form="captains-log-week-plan" novalidate><input type="hidden" name="week" value="${editorWeek}"><div class="platform-captains-log-weekly-goal"><label>Weekly Goal<strong>Students complete</strong><span><select name="required" data-captains-log-required>${[0, 1, 2, 3, 4, 5].map((count) => `<option value="${count}"${required === count ? " selected" : ""}>${count}</option>`).join("")}</select> different Captain\u2019s Logs this week.</span></label><p data-captains-log-summary><strong>${required} required \xB7 ${enabledCount} prompts available</strong><span>${assignedCount} assigned to specific days \xB7 ${enabledCount - assignedCount} student choices</span></p></div><div class="platform-captains-log-days">${dayRows}</div><button type="submit">Save Week ${editorWeek} Plan</button><p data-captains-log-status role="status">Week ${editorWeek}: ${enabledCount} Captain\u2019s Log${enabledCount === 1 ? "" : "s"} planned.${editorWeek === activeWeek ? " This is the class\u2019s current rotation week." : ` Students are currently on Week ${activeWeek}.`}</p></form>${otherClasses.length ? `<details class="platform-captains-log-copy"><summary>Copy Week ${editorWeek} to other classes</summary><fieldset><legend>Copy to</legend>${otherClasses.map((item) => `<label><input type="checkbox" data-captains-log-copy-target value="${escapeHtml2(item.id)}"> ${escapeHtml2(item.periodLabel || item.displayName)}${item.periodLabel ? ` \u2014 ${escapeHtml2(item.displayName)}` : ""}</label>`).join("")}</fieldset><button type="button" data-action="copy-captains-log-week">Copy Week ${editorWeek} Plan</button><p data-captains-log-copy-status role="status">Choose one or more classes.</p></details>` : ""}${library.length ? `<details class="platform-captains-log-library"><summary>My Prompt Library (${library.length})</summary>${library.map((item) => `<div><span>${escapeHtml2(item.prompt)}</span><button type="button" data-action="delete-captains-log-prompt" data-prompt-id="${escapeHtml2(item.id)}">Delete</button></div>`).join("")}</details>` : ""}</section>`;
+  return `<section class="platform-command-card platform-captains-log-planner" aria-labelledby="captains-log-planner-title" data-captains-log-editor-week="${editorWeek}"><p class="platform-command-label">Exit tickets</p><h3 id="captains-log-planner-title">Plan Looksee</h3><p>Each class keeps seven separate five-day plans. Editing a future week does not change what students see.</p><div class="platform-captains-log-week-controls"><label>Edit plan for<select data-captains-log-editor-week>${CAPTAINS_LOG_PRESET_PROMPTS.map((item) => `<option value="${item.week}"${editorWeek === item.week ? " selected" : ""}>Week ${item.week}</option>`).join("")}</select></label><p><strong>Students are on Week ${activeWeek}.</strong> Change the Current Rotation Week in Class Setup.</p></div><form data-form="captains-log-week-plan" novalidate><input type="hidden" name="week" value="${editorWeek}"><div class="platform-captains-log-weekly-goal"><label>Weekly Goal<strong>Students complete</strong><span><select name="required" data-captains-log-required>${[0, 1, 2, 3, 4, 5].map((count) => `<option value="${count}"${required === count ? " selected" : ""}>${count}</option>`).join("")}</select> different Looksee prompts this week.</span></label><p data-captains-log-summary><strong>${required} required \xB7 ${enabledCount} prompts available</strong><span>${assignedCount} assigned to specific days \xB7 ${enabledCount - assignedCount} student choices</span></p></div><div class="platform-captains-log-days">${dayRows}</div><button type="submit">Save Week ${editorWeek} Plan</button><p data-captains-log-status role="status">Week ${editorWeek}: ${enabledCount} Looksee prompt${enabledCount === 1 ? "" : "s"} planned.${editorWeek === activeWeek ? " This is the class\u2019s current rotation week." : ` Students are currently on Week ${activeWeek}.`}</p></form>${otherClasses.length ? `<details class="platform-captains-log-copy"><summary>Copy Week ${editorWeek} to other classes</summary><fieldset><legend>Copy to</legend>${otherClasses.map((item) => `<label><input type="checkbox" data-captains-log-copy-target value="${escapeHtml2(item.id)}"> ${escapeHtml2(item.periodLabel || item.displayName)}${item.periodLabel ? ` \u2014 ${escapeHtml2(item.displayName)}` : ""}</label>`).join("")}</fieldset><button type="button" data-action="copy-captains-log-week">Copy Week ${editorWeek} Plan</button><p data-captains-log-copy-status role="status">Choose one or more classes.</p></details>` : ""}${library.length ? `<details class="platform-captains-log-library"><summary>My Prompt Library (${library.length})</summary>${library.map((item) => `<div><span>${escapeHtml2(item.prompt)}</span><button type="button" data-action="delete-captains-log-prompt" data-prompt-id="${escapeHtml2(item.id)}">Delete</button></div>`).join("")}</details>` : ""}</section>`;
 }
 function weeklyReflectionTeacherMarkup(classId) {
   const required = weeklyReflections.requirement(classId);
@@ -8055,6 +8610,7 @@ async function loadEvidenceArchive(state, next = null) {
 function renderEvidenceLogEntries(state) {
   const gallery = document.querySelector("[data-weekly-evidence]");
   if (gallery) gallery.outerHTML = weeklyEvidenceMarkup(state);
+  root.querySelector(".iw")?.checkEvidence?.();
   const region = document.querySelector("[data-evidence-log-entries]");
   if (!region) return;
   const expanded = new Set([...region.querySelectorAll("details[open][data-evidence-folder]")].map((node) => node.dataset.evidenceFolder));
@@ -8146,8 +8702,143 @@ function screenshotGuideMarkup() {
       </li>
     </ol>`;
 }
+var optionalSample = ["briefing", "looksee"].find((k) => new URLSearchParams(location.search).get(k) === "sample");
+function optionalHeading(step2, log = false) {
+  const icon = log ? "captains-log" : "mission-briefing";
+  return `<style>
+  .op-panel.op-panel{--ink:#112f53;--accent:#226496;--wash:#edf6fd;--student-zone-color:var(--accent);--student-zone-soft:var(--wash);background:linear-gradient(115deg,#fff 10%,var(--wash))!important;color:#15354a;box-sizing:border-box;min-width:0;border:1px solid #c6d4dd;border-top:7px solid var(--accent)!important;border-radius:22px;padding:clamp(12px,2vw,24px);box-shadow:0 6px 20px #102f451a;font:500 1rem/1.45 Lexend,system-ui,sans-serif}
+  .op-panel.op-log{--ink:#482039;--accent:#8e3655;--wash:#fff3f3}
+  .op-panel.op-panel:not([hidden]){display:grid;gap:15px;grid-template-columns:minmax(0,1fr)}
+  .op-panel[hidden],.op-panel [hidden]{display:none!important}
+  .op-panel .op-banner{display:flex;align-items:center;gap:14px;padding:10px clamp(10px,2vw,20px);background:linear-gradient(110deg,var(--ink),var(--accent));border-radius:14px;border-bottom:4px solid #e9b54e}
+  .op-panel .op-banner img{width:clamp(48px,7vw,80px);height:auto}
+  .op-panel .op-banner h2{font:800 clamp(1.28rem,3vw,2.25rem)/1.2 "Roboto Slab",Georgia,serif;color:#fff7de;margin:0;text-shadow:none}
+  .op-panel .op-banner small{display:block;font-size:clamp(.62rem,1.6vw,.78rem);letter-spacing:.12em;font-weight:800;text-transform:uppercase;color:#ffe19a}
+  .op-panel.op-panel > :is(.op-card,.platform-weekly-evidence,.platform-captains-log-week-map,.platform-student-captains-log-brief,details,.platform-student-status){background:white;color:#15354a;padding:clamp(12px,1.6vw,20px);margin:0;border:1px solid #cbd9e1;border-radius:14px;min-width:0;overflow-wrap:anywhere}
+  .op-panel.op-panel h3,.op-panel.op-panel details>summary{font:800 1.2rem/1.3 Lexend,system-ui,sans-serif;color:#12364a;border-left:6px solid var(--accent);padding-left:10px;margin:0 0 10px;background:none}
+  .op-panel .op-card ul{margin:0;padding-left:1.4em}
+  .op-panel .op-card li::marker{color:var(--accent)}
+  .op-panel .op-card li+li{margin-top:8px}
+  .op-panel .op-card p:last-child{margin-bottom:0}
+  .op-panel.op-panel details>summary{cursor:pointer;margin:0}
+  .op-panel.op-panel button:not([disabled]){border-radius:10px;background:var(--accent);color:white;border:0;font-weight:700;padding:11px 16px;cursor:pointer}
+  .op-panel.op-panel button:hover{background:var(--ink)}
+  .op-panel.op-panel :is(textarea,select){width:100%;max-width:100%;min-width:0;box-sizing:border-box;background:#fff;color:#15354a;border:1px solid #8aa2b3;padding:10px;border-radius:9px;font:inherit}
+  .op-panel textarea{min-height:110px}
+  .op-sample{max-width:1110px;margin:auto;padding:16px}
+  body:has(.op-sample){background:#e7eff3;margin:0}
+  .op-sample nav{display:flex;align-items:center;flex-wrap:wrap;gap:14px;padding:0 4px 14px;font:700 1rem Lexend,system-ui,sans-serif;color:#15354a}
+  .op-sample nav strong{margin-right:auto}
+  .op-sample a{color:#174f70}
+  </style><div class="op-banner"><img src="./assets/images/student-path/${icon}-brass-badge.png" alt=""><div><small>Step ${step2} \xB7 BOBISCOOL</small><h2 id="${log ? "reflection-check-title" : "current-goal-title"}">${log ? "Looksee" : "Today\u2019s Spark"}</h2></div></div>`;
+}
+function renderOptionalExample() {
+  const log = optionalSample === "looksee", main = document.createElement("main");
+  main.className = "op-sample";
+  main.innerHTML = `<nav><strong>Student preview \xB7 Sample class</strong>
+    <a href="?briefing=sample">Today\u2019s Spark</a><a href="?workshop=sample">The Thinkery</a><a href="?vault=sample">Evidence Vault</a><a href="?looksee=sample">Looksee</a></nav>
+    <section class="op-panel ${log ? "op-log" : ""}">${optionalHeading(log ? 4 : 1, log)}
+    ${log ? `<div class="op-card"><h3>Your Week</h3><strong>1 of 2 prompts complete</strong> \xB7 One left this week</div>
+      <form class="op-card"><h3>Bridge Challenge</h3>
+      <label for="sample-answer">What did you change after your first test? How did it help your bridge?</label>
+      <p><textarea id="sample-answer" required placeholder="At first, my bridge\u2026"></textarea></p>
+      <button>Finish practice reflection</button><p role="status">Practice only. Your answer clears when you leave.</p></form>` : `<div class="op-card"><h3>Today\u2019s Goals</h3>${missionGoalsMarkup(["Build a paper bridge that spans the gap between two books.", "Test how many coins it holds. Change one thing and test again.", "Save a photo of your strongest design in the Evidence Vault."])}</div>
+      ${weeklyEvidenceMarkup({}, true)}
+      <div class="op-card"><h3>Looksee</h3><p>One prompt left this week.</p><a href="?looksee=sample">Start Looksee \u2192</a></div>`}
+    </section>`;
+  root.style.display = "none";
+  root.after(main);
+  main.querySelector("form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    main.querySelector(".op-card strong").parentElement.textContent = "2 of 2 prompts complete";
+    e.currentTarget.querySelector("[role=status]").textContent = "Practice complete. Your answer stays on this page only.";
+    e.currentTarget.querySelector("button").disabled = true;
+    main.querySelector("textarea").readOnly = true;
+  });
+}
+var vaultSample = new URLSearchParams(location.search).get("vault") === "sample";
+function vaultHeading(step2) {
+  return `<style>
+  .platform-student-show.ev{--student-zone-color:#10705b;--student-zone-soft:#e8f6ef;display:grid;gap:16px;min-width:0;width:100%;padding:clamp(12px,2vw,24px);box-sizing:border-box;border-radius:22px;background:linear-gradient(120deg,#fff 8%,#f2faf7 95%);border:1px solid #bdd3cd;border-top:7px solid #11725e;box-shadow:0 6px 20px #102f451a;color:#15394a;font:500 1rem/1.42 Lexend,system-ui,sans-serif}
+  .ev [hidden]{display:none!important}
+  .ev .ev-banner{display:flex;align-items:center;gap:14px;padding:10px 20px;border-radius:14px;background:linear-gradient(110deg,#083b36,#095f4a 78%,#12654d);border-bottom:4px solid #e9b54e}
+  .ev .ev-banner img{width:clamp(56px,7vw,80px);height:auto}
+  .ev .ev-banner h2{font:800 clamp(1.4rem,3vw,2.25rem)/1.2 "Roboto Slab",Georgia,serif;color:#fff7de;margin:0;text-shadow:none}
+  .ev .ev-banner small{display:block;font-size:.78rem;letter-spacing:.12em;font-weight:800;text-transform:uppercase;color:#ffe19a}
+  .ev .platform-evidence-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin:0;min-width:0}
+  .ev .ev-line,.ev .platform-evidence-context,.ev .platform-evidence-drop{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between}
+  .ev .ev-line h3,.ev #weekly-evidence-title,.ev #evidence-log-title,.ev #evidence-capture-title{font:800 clamp(1.08rem,2vw,1.36rem)/1.25 Lexend,system-ui,sans-serif;color:#113952;margin:0;padding-left:12px;border-left:7px solid #148367;border-radius:4px;scroll-margin-top:98px}
+  .ev .platform-evidence-context{justify-content:flex-start;background:#e1f2eb;border:1px solid #b3d8c8;color:#0b503e;border-radius:10px;padding:8px 14px;font-size:.94rem;max-width:100%;overflow-wrap:anywhere}
+  .ev .platform-evidence-context span{font-size:.84rem;color:#285b50}
+  .ev .platform-evidence-actions{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+  .ev .platform-evidence-actions button[data-evidence-type]{background:#fff;color:#12364a;display:flex;align-items:center;justify-content:flex-start;gap:12px;text-align:left;min-width:0;padding:14px;border-radius:14px;border:1px solid #bed6d0;box-shadow:0 3px 0 #d6e7e2;min-height:85px;cursor:pointer;font:700 clamp(.93rem,1.35vw,1.06rem)/1.3 Lexend,system-ui,sans-serif}
+  .ev .platform-evidence-actions button[data-evidence-type]:is(:hover,[aria-pressed=true]){background:#ecf9f2;border-color:#08765b;box-shadow:0 3px 0 #0a7057}
+  .ev .ev-icon{flex:none;display:grid;place-items:center;background:var(--ev-bg);color:var(--ev-ink);width:50px;height:50px;border-radius:14px}
+  .ev .platform-evidence-drop{padding:13px 16px;background:#f4fbf8;border:2px dashed #78ac9c;border-radius:13px;color:#24534c}
+  .ev .platform-evidence-drop label,.ev .ev-line button[data-action="evidence-open-log"],.ev .platform-evidence-capture button[data-action="evidence-save"]{display:inline-flex;align-items:center;justify-content:center;position:relative;min-height:44px;padding:8px 16px;margin:0;border:0;border-radius:10px;background:#09634e;color:white;font:700 1rem/1.3 Lexend,system-ui,sans-serif;cursor:pointer}
+  .ev .platform-evidence-drop label{background:#d7eee6;color:#104c3e;border:1px solid #98c6b8}
+  .ev .platform-evidence-drop input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+  .ev .platform-evidence-drop label:focus-within,.ev :is(button,input,textarea,summary,a):focus-visible{outline:3px solid #e2a623;outline-offset:3px}
+  .ev .platform-evidence-drop.is-evidence-drag-over,.ev .platform-evidence-capture.is-evidence-drag-over{background:#fff2bf;border-color:#aa7100}
+  .ev .ev-log-line{border-top:1px solid #c6ded5;padding-top:15px}
+  .ev .platform-evidence-capture,.ev .platform-weekly-evidence,.ev .platform-evidence-log{border:1px solid #b2d2c6;border-radius:14px;padding:16px;background:white;min-width:0;overflow-wrap:anywhere}
+  .ev .platform-evidence-capture{display:grid;gap:12px}
+  .ev .platform-evidence-capture .platform-stem-work-label,.ev .platform-evidence-notice:empty{display:none}
+  .ev .platform-evidence-capture :is(input,textarea){max-width:100%;box-sizing:border-box;font:inherit}
+  .ev .platform-evidence-capture :is(textarea,input:not([type=file])){border:1px solid #85b2a7;padding:10px;width:100%;border-radius:8px;background:#f7fcfa;color:#103648}
+  .ev .platform-evidence-log :is(img,video){max-width:100%}
+  .ev .platform-evidence-log li{border-color:#c1ddd4;background:#f3faf7}
+  .ev .platform-evidence-notice{color:#0a624b}
+  .ev .platform-evidence-boundary{display:block;color:#47615c;border:0;padding:0;margin:0;font-size:.87rem}
+  .ev .platform-evidence-capture button[data-action="evidence-save"]:hover,.ev .ev-line button[data-action="evidence-open-log"]:hover{background:#074839}
+  .ev .platform-weekly-evidence{margin:0}
+  .ev-sample {max-width:1110px;padding:16px;margin:0 auto}
+  body:has(.ev-sample){margin:0;background:#dfedea}
+  .ev-sample nav{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:0 4px 12px;font:700 1rem Lexend,system-ui,sans-serif;color:#12364a}
+  .ev-sample nav a{color:#0d5b4c}
+  .ev{container-type:inline-size}
+  @container (max-width:850px){.ev .platform-evidence-actions button[data-evidence-type]{flex-direction:column;text-align:center;gap:6px;padding:10px 5px}}
+  @container (max-width:560px){.ev .platform-evidence-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.ev .ev-banner{gap:8px;padding:10px}.ev .platform-evidence-context{width:100%}.ev .platform-evidence-drop label{width:100%}.ev .platform-evidence-log li{grid-template-columns:minmax(0,1fr)}}
+  </style>
+  <div class="ev-banner"><img src="./assets/images/student-path/evidence-vault-brass-badge.png" alt=""><div><small>${step2 ? `Step ${step2} \xB7 ` : ""}Bobiscool</small><h2 id="evidence-connections-title">Evidence Vault</h2></div></div>`;
+}
+function vaultActions(draft) {
+  const buttons = [
+    ["Photo", "#dbf3e5", "#08624a", '<path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11H2V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/>'],
+    ["Screenshot", "#def0ff", "#145d93", '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 12V8h4m2 5h4V9"/>'],
+    ["Video", "#ffe4db", "#a34629", '<rect x="2" y="6" width="13" height="12" rx="3"/><path d="m15 10 7-4v12l-7-4Z"/>'],
+    ["Reflection", "#ebe5ff", "#62469d", '<path d="M11 5H4a1 1 0 0 0-1 1v14h15v-7M8 15l1-4 9-9 4 4-9 9-5 1Zm8-11 4 4"/>'],
+    ["Google Slides", "#fff0be", "#895809", '<rect x="2" y="4" width="20" height="14" rx="2"/><path d="M12 18v3m-4 0h8M6 8h12M6 12h6"/>'],
+    ["Google Vids", "#e7e4ff", "#5443a5", '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M10 8v8l6-4Z" fill="currentColor"/>'],
+    ["Project Link", "#d4f3f5", "#126272", '<path d="m9 15 6-6M8 11l-4 4a4 4 0 1 0 5 5l4-4m-2-8 4-4a4 4 0 1 1 5 5l-4 4"/>'],
+    ["More Evidence", "#ffebd3", "#8c4d16", '<path d="M3 19V5h7l2 3h9v11Zm6-5h6m-3-3v6"/>']
+  ];
+  return buttons.map(([label, bg, ink, svg]) => {
+    const vids = label === "Google Vids";
+    const selected = draft?.googleProject === "vids" ? vids : !vids && draft?.type === label;
+    return `<button type="button" data-action="evidence-start" data-evidence-type="${vids ? "Project Link" : label}"${vids ? ' data-google-project="vids"' : ""} aria-pressed="${selected}">
+      <span aria-hidden="true" class="ev-icon" style="--ev-bg:${bg};--ev-ink:${ink}"><svg width="29" height="29" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${svg}</svg></span>${label}</button>`;
+  }).join("");
+}
+function renderVaultExample() {
+  const state = { classId: "", studentId: "student-preview-1" };
+  const main = document.createElement("main");
+  main.id = "platform-main";
+  main.className = "ev-sample";
+  const renderMarkup = (demo) => evidenceCaptureMarkup(state, true, demo);
+  main.innerHTML = `<nav><strong>Student preview \xB7 Sample class</strong><a href="./?workshop=sample">View The Thinkery \u2192</a></nav>
+    <section class="platform-student-show ev" data-evidence-foundation aria-labelledby="evidence-connections-title">
+    ${vaultHeading(2)}${renderMarkup({ items: [], draft: null, logOpen: false })}</section>`;
+  root.style.display = "none";
+  root.after(main);
+  const dispose = mountStudentEvidenceDemo({ document, renderMarkup, types: EVIDENCE_TYPES, projectUrl: evidenceProjectUrl, isActive: () => main.isConnected });
+  window.addEventListener("pagehide", () => dispose(), { once: true });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) location.reload();
+  });
+}
 function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
-  const activity = escapeHtml2((preview ? missionSettings(state.classId).activity : currentEvidenceActivity()) || "No activity set");
+  const activity = escapeHtml2((preview ? vaultSample ? "Bridge Challenge" : missionSettings(state.classId).activity : currentEvidenceActivity()) || "No activity set");
   const draft = demo ? demo.draft : preview ? null : evidenceDraft;
   const logOpen = demo ? demo.logOpen : !preview && evidenceLogOpen;
   const inputAccept = draft?.type === EVIDENCE_TYPES.VIDEO ? "video/*" : draft?.type === EVIDENCE_TYPES.MORE ? "*/*" : "image/*";
@@ -8155,20 +8846,16 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
   const needsFile = draft && ![EVIDENCE_TYPES.REFLECTION, EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft.type);
   return `
     <div class="platform-evidence-workspace">
-      <div class="platform-evidence-context"><span>Current activity</span><strong>${activity}</strong><small>Added automatically to new evidence</small></div>
-      <div class="platform-evidence-actions" aria-label="Add evidence">
-        ${["Photo", "Screenshot", "Video", "Reflection", "More Evidence"].map((type) => `<button type="button" data-action="evidence-start" data-evidence-type="${type}">${type}</button>`).join("")}
-        <button type="button" data-action="evidence-start" data-evidence-type="Google Slides">Google Slides</button>
-        <button type="button" data-action="evidence-start" data-evidence-type="Project Link">Project Link</button>
-        <button type="button" data-action="evidence-start" data-evidence-type="Project Link" data-google-project="vids">Google Vids</button>
-        <button class="platform-button platform-button-secondary" type="button" data-action="evidence-open-log" aria-controls="student-evidence-log" aria-expanded="${logOpen}">${logOpen ? "Close Evidence Log" : "Open Evidence Log"}</button>
+      <div class="ev-line"><h3>Add Evidence</h3>
+        <div class="platform-evidence-context" title="New evidence uses this activity label"><span>Current activity</span><strong>${activity}</strong></div>
       </div>
+      <div class="platform-evidence-actions" role="group" aria-label="Add evidence">${vaultActions(draft)}</div>
       ${showGuide ? "" : `<div class="platform-evidence-drop" tabindex="0">
-        Drag a file here from Files, or press Ctrl+V to paste an image.
-        <label>Browse files<input data-evidence-file type="file"></label>
+        <span>Drop a file here or press <kbd>Ctrl</kbd> + <kbd>V</kbd> to paste an image.</span>
+        <label>Browse files<input aria-label="Browse files" data-evidence-file type="file"></label>
       </div>`}
       ${draft ? `<section class="platform-evidence-capture" aria-labelledby="evidence-capture-title">
-        <p class="platform-stem-work-label">Capture</p><h4 id="evidence-capture-title" tabindex="-1">Add ${escapeHtml2(draft.type)}</h4>
+        <p class="platform-stem-work-label">Capture</p><h4 id="evidence-capture-title" tabindex="-1">Add ${draft.googleProject === "vids" ? "Google Vids" : escapeHtml2(draft.type)}</h4>
         ${showGuide ? screenshotGuideMarkup() : ""}
         ${needsFile ? `<label class="platform-evidence-file">Choose ${draft.type.toLowerCase()}<input data-evidence-file type="file" accept="${inputAccept}"></label>` : [EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft.type) ? `<div>
           ${draft.type === EVIDENCE_TYPES.SLIDES || draft.googleProject === "vids" ? `<a href="${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].url}" target="_blank" rel="noopener noreferrer">Open ${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].title}</a>` : ""}
@@ -8190,11 +8877,12 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
         <p class="platform-error" data-evidence-error role="alert" hidden></p>
       </section>` : ""}
       <p class="platform-evidence-notice" role="status" aria-live="polite">${escapeHtml2(demo?.notice ?? (preview ? "" : evidenceNotice))}</p>
+      <div class="ev-line ev-log-line"><h3>My Saved Evidence</h3><button class="platform-button platform-button-secondary" type="button" data-action="evidence-open-log" aria-controls="student-evidence-log" aria-expanded="${logOpen}">${logOpen ? "Close Evidence Log" : "Open Evidence Log"}</button></div>
       <section class="platform-evidence-log" id="student-evidence-log" aria-labelledby="evidence-log-title"${logOpen ? "" : " hidden"}>
         <div>${productionIdentityConfig.enabled ? "" : '<p class="platform-stem-work-label">Fictional pilot data</p>'}<h4 id="evidence-log-title" tabindex="-1">Evidence Timeline</h4></div>
         <div data-evidence-log-entries>${evidenceLogEntries(state, preview, void 0, demo?.items)}</div>
       </section>
-      <p class="platform-evidence-boundary">${demo ? "Practice evidence clears when the preview closes or its timer ends. Links open outside the demo." : productionIdentityConfig.enabled ? "Your teacher can see evidence details and available previews. Project links are sent to your teacher. Access is managed in the project\u2019s sharing settings." : "Fictional pilot only. Photo and Screenshot use the teacher-owned Drive when the local pilot service is running; all other evidence remains in this browser session."}</p>
+      <p class="platform-evidence-boundary">${demo ? vaultSample ? "Practice only. Your evidence clears when you reload or leave this page." : "Practice evidence clears when the preview closes or its timer ends. Links open outside the demo." : productionIdentityConfig.enabled ? "Your teacher can see evidence details and available previews. Project links are sent to your teacher. Access is managed in the project\u2019s sharing settings." : "Fictional pilot only. Photo and Screenshot use the teacher-owned Drive when the local pilot service is running; all other evidence remains in this browser session."}</p>
     </div>`;
 }
 function teacherEvidenceReviewMarkup() {
@@ -8578,7 +9266,7 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
     </div>` : ""}
     ${destinations.length ? `<details><summary>Move to Another Class</summary>
       <label>Destination class<select name="destinationClassId"><option value="">Choose a class</option>${destinations.map((item) => `<option value="${escapeHtml2(item.id)}">${escapeHtml2(teacherClassLabel(item))}</option>`).join("")}</select></label>
-      <label><input type="checkbox" name="moveCurrentYearWork" checked> Move this school year\u2019s Evidence Vault and Captain\u2019s Log records</label>
+      <label><input type="checkbox" name="moveCurrentYearWork" checked> Move this school year\u2019s Evidence Vault and Looksee records</label>
       <small>For a new school year, clear this checkbox so the work stays in the original class.</small>
       <button type="submit" name="operation" value="move-student">Move Student</button>
     </details>` : ""}
@@ -8781,7 +9469,7 @@ function classTimerScheduleMarkup(classId = "class-preview-1", { showBackToToday
   return `<section id="teacher-class-schedule" class="platform-classroom-setup platform-class-timer-schedule platform-manage-step" aria-labelledby="class-timer-schedule-title" data-manage-step="2">
     <div class="platform-manage-step-heading"><span aria-hidden="true">2</span><div><p class="platform-command-label">Set it once</p><h3 id="class-timer-schedule-title">Class Schedule</h3><p>Choose when this class meets. Detailed timer options are available below.</p></div></div>
     <form data-form="class-timer-schedule" novalidate>
-      <label class="platform-current-rotation-week"><strong>Current Rotation Week</strong><select name="rotationWeek" data-current-rotation-week>${CAPTAINS_LOG_PRESET_PROMPTS.map((item) => `<option value="${item.week}"${rotationWeek === item.week ? " selected" : ""}>Week ${item.week}</option>`).join("")}</select><small>Captain\u2019s Log and student activities follow this class week automatically.</small></label>
+      <label class="platform-current-rotation-week"><strong>Current Rotation Week</strong><select name="rotationWeek" data-current-rotation-week>${CAPTAINS_LOG_PRESET_PROMPTS.map((item) => `<option value="${item.week}"${rotationWeek === item.week ? " selected" : ""}>Week ${item.week}</option>`).join("")}</select><small>Looksee and student activities follow this class week automatically.</small></label>
       <label class="platform-evidence-drive-confirmation"><input type="checkbox" name="enabled" value="yes"${schedule.enabled ? " checked" : ""}> Automatically run the timer on scheduled school days.</label>
       <fieldset><legend>Weekdays</legend>${WEEKDAYS.map((day) => `<label><input type="checkbox" name="weekdays" value="${day}"${schedule.weekdays.includes(day) ? " checked" : ""}> ${day}</label>`).join("")}</fieldset>
       <label>Class start time<input type="time" name="startTime" value="${schedule.startTime}" required></label>
@@ -9067,10 +9755,10 @@ function missionGoalsMarkup(goals) {
   return goals.length ? `<ul>${goals.map((goal) => `<li>${escapeHtml2(goal)}</li>`).join("")}</ul>` : "<p>No goals set for this class.</p>";
 }
 var MISSION_STEPS = [
-  { id: "teacher-mission-briefing", icon: "mission-briefing", title: "Mission Briefing" },
-  { id: "teacher-mission-workshop", icon: "inventors-workshop", title: "Inventor\u2019s Workshop" },
+  { id: "teacher-mission-briefing", icon: "mission-briefing", title: "Today\u2019s Spark" },
+  { id: "teacher-mission-workshop", icon: "inventors-workshop", title: "The Thinkery" },
   { id: "teacher-mission-evidence", icon: "evidence-vault", title: "Evidence Vault" },
-  { id: "teacher-mission-captains-log", icon: "captains-log", title: "Captain\u2019s Log" }
+  { id: "teacher-mission-captains-log", icon: "captains-log", title: "Looksee" }
 ];
 var selectedTeacherMissionStep = MISSION_STEPS[0].id;
 function teacherMissionStepHeading(index) {
@@ -9111,13 +9799,13 @@ function teacherMissionRouteMarkup(classId) {
 function teacherAuxiliaryMachinesMarkup(classId) {
   const selected = missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
   return `<section aria-labelledby="teacher-auxiliary-machines-title">
-    <h3 id="teacher-auxiliary-machines-title">Auxiliary Machines</h3>
-    <p>Check which machines students can open from Inventor\u2019s Workshop.</p>
+    <h3 id="teacher-auxiliary-machines-title">Optional apps</h3>
+    <p>Choose the apps students can explore as Tinkerings.</p>
     <form data-form="teacher-mission-tools">
-      ${workshopStartSelect(classId, "machinesStart")}
+
       <div class="platform-teacher-machine-grid">${STUDENT_WORKSHOP_TOOLS.map(({ name, theme }) => `<label><input type="checkbox" name="tool" value="${theme}"${selected.includes(theme) ? " checked" : ""}>
           <img src="./assets/images/workshop-launcher/${theme}-title.webp" alt="${escapeHtml2(name)}"></label>`).join("")}</div>
-      <button type="submit">Save Auxiliary Machines</button>
+      <button type="submit">Save optional apps</button>
       <p data-mission-settings-status role="status"></p>
     </form>
   </section>`;
@@ -9223,19 +9911,19 @@ function missionWorkReviewMarkup(classId) {
   const remaining = progress?.filter((student) => student.completed < required) ?? [];
   const kind = state?.filter === "captains-log" ? "captains-log" : "evidence";
   return `<section data-mission-work-review data-class-id="${escapeHtml2(classId)}" aria-labelledby="teacher-mission-data-title">
-    <h3 id="teacher-mission-data-title" tabindex="-1">Student Evidence &amp; Captain\u2019s Log Data</h3>
+    <h3 id="teacher-mission-data-title" tabindex="-1">Student Evidence &amp; Looksee Data</h3>
     <div class="platform-actions">
       <button type="button" data-action="load-mission-data" data-kind="evidence" aria-pressed="${kind === "evidence"}">Evidence</button>
-      <button type="button" data-action="load-mission-data" data-kind="captains-log" aria-pressed="${kind === "captains-log"}">Captain\u2019s Log Data</button>
+      <button type="button" data-action="load-mission-data" data-kind="captains-log" aria-pressed="${kind === "captains-log"}">Looksee Data</button>
       <button type="button" data-action="load-mission-data" data-kind="${kind}" data-offset="${state?.offset ?? 0}">Refresh</button>
     </div>
     ${kind === "captains-log" && progress ? `<p><strong>${remaining.length} of ${progress.length} students still need to finish this week.</strong></p>
       ${remaining.length ? `<ul>${remaining.map((student) => `<li>${escapeHtml2(student.student)} \xB7 ${student.completed} of ${required} complete</li>`).join("")}</ul>` : ""}` : ""}
     <p data-mission-work-status role="status">${state?.unavailable ? "The classroom service could not be reached." : !state?.work ? "Choose a view to load class data." : state.work.length ? "" : "No student entries in this view yet."}</p>
     ${kind === "evidence" && state?.work?.length ? "<p>Use \u2191 and \u2193 to review entries, or Tab to move through the list and its links.</p>" : ""}
-    ${state?.work?.length ? `<ul class="platform-mission-work-list" aria-label="${kind === "evidence" ? "Student evidence entries" : "Captain\u2019s Log entries"}">${state.work.map((row) => `<li><button type="button" data-action="open-mission-work"${kind === "evidence" ? ' data-mission-evidence-row aria-expanded="false"' : ""} data-entry-id="${escapeHtml2(row.id)}" data-student-id="${escapeHtml2(row.studentId)}">
+    ${state?.work?.length ? `<ul class="platform-mission-work-list" aria-label="${kind === "evidence" ? "Student evidence entries" : "Looksee entries"}">${state.work.map((row) => `<li><button type="button" data-action="open-mission-work"${kind === "evidence" ? ' data-mission-evidence-row aria-expanded="false"' : ""} data-entry-id="${escapeHtml2(row.id)}" data-student-id="${escapeHtml2(row.studentId)}">
         ${kind === "evidence" ? '<span class="platform-mission-work-thumbnail" data-mission-inline-preview></span>' : ""}
-        <span><strong>${escapeHtml2(row.student)}</strong> \xB7 ${escapeHtml2(row.title || row.activity || "Captain\u2019s Log")}
+        <span><strong>${escapeHtml2(row.student)}</strong> \xB7 ${escapeHtml2(row.title || row.activity || "Looksee")}
         <small>${escapeHtml2(new Date(row.savedAt).toLocaleString())}</small></span>
       </button>${kind === "evidence" ? '<div data-mission-inline-link></div><div data-mission-video hidden></div><div class="platform-mission-inline-detail" data-mission-inline-detail tabindex="-1" hidden></div>' : ""}</li>`).join("")}</ul>` : ""}
     <div class="platform-actions">
@@ -9293,7 +9981,7 @@ function missionWorkThumbnailMarkup(entry) {
 function missionWorkDetailMarkup(entry) {
   const preview = missionWorkThumbnailMarkup(entry);
   const projectLink = evidenceProjectLinkMarkup(entry);
-  return `<h4>${escapeHtml2(entry.title || entry.prompt || "Captain\u2019s Log")}</h4>
+  return `<h4>${escapeHtml2(entry.title || entry.prompt || "Looksee")}</h4>
     <p>${escapeHtml2(entry.activity || "No activity set")} \xB7 ${escapeHtml2(new Date(entry.savedAt).toLocaleString())}</p>
     ${preview}${projectLink}
     ${entry.type && !preview && !projectLink && !entry.detail ? `<p>${escapeHtml2(entry.type)} \xB7 no preview available</p>` : ""}
@@ -9308,7 +9996,7 @@ function activeClassroomTools(classId) {
   const settings = missionSettings(classId);
   const backup = backupAssignments.get(classId);
   return resolveClassroomTools(settings.classroomTools, classroomToolsDate(), {
-    directions: Boolean(settings.goals?.length || activityDirections.releasedForStudents(classId).length),
+    directions: Boolean(settings.goals?.length),
     message: Boolean(teacherMemo.read().text),
     timer: classTimerSchedule.readEffective().enabled,
     reflection: Boolean(Object.keys(settings.plans ?? {}).length),
@@ -9402,18 +10090,10 @@ function showTodaysStudentPreview() {
     resource.after(link);
   });
   preview.content.querySelectorAll("button").forEach((button) => {
-    const supported = button.closest("[data-evidence-foundation], [data-student-bob-name]") || button.matches('[data-action="start-due-captains-log"], [data-action="toggle-backup-assignment"], [data-action="open-assigned-research"]') || button.matches("[data-activity-launch]") && button.closest(activities) || button.type === "submit" && button.closest('[data-form="weekly-reflection"], [data-form="save-student-recovery"]');
+    const supported = button.closest("[data-tk-finish], [data-evidence-foundation], [data-student-bob-name]") || button.matches('[data-action="start-due-captains-log"], [data-action="toggle-backup-assignment"], [data-action="open-assigned-research"]') || button.matches("[data-activity-launch]") && button.closest(activities) || button.type === "submit" && button.closest('[data-form="weekly-reflection"], [data-form="save-student-recovery"]');
     if (!supported) button.disabled = true;
   });
-  if (teacherId === "teacher-preview-1" && !Array.from(preview.content.querySelectorAll("[data-home-activity]")).some((button) => !button.disabled && !button.closest("[hidden]"))) {
-    const sample = document.createElement("section");
-    sample.className = "platform-student-zone";
-    sample.innerHTML = `<h2>Practice example</h2>${activityLaunchMarkup(
-      { url: "https://builder.thinkamigbob.com/", title: "Sample: STEM Builder" },
-      "Try sample: STEM Builder"
-    )}`;
-    preview.content.querySelector(".platform-student-home").append(sample);
-  }
+  syncWorkshopChoices(preview.content.querySelector(".iw"));
   const sampleRoster = studentSignInRosterMarkup({
     name: classroom.displayName,
     pictureLoginEnabled: true,
@@ -9502,11 +10182,16 @@ function showTodaysStudentPreview() {
   frame.addEventListener("load", () => {
     const page = frame.contentDocument;
     if (!page?.querySelector("[data-demo-student-dashboard]") || !timer.check()) return;
+    const panel2 = page.querySelector(".iw");
+    mountTinkerings(panel2);
     unmount = mountStudentEvidenceDemo({
       document: page,
       types: EVIDENCE_TYPES,
       projectUrl: evidenceProjectUrl,
-      renderMarkup: (demo) => evidenceCaptureMarkup(state, true, demo),
+      renderMarkup: (demo) => {
+        panel2?.checkEvidence?.(demo.items.length > 0);
+        return evidenceCaptureMarkup(state, true, demo);
+      },
       isActive: timer.check
     });
     mountStudentSignInDemo(page, { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices });
@@ -9522,7 +10207,7 @@ function showTodaysStudentPreview() {
       onEvidence: () => {
         const link = page.querySelector('.platform-student-quest-map a[href="about:srcdoc#evidence-connections-title"]');
         if (link) unmountCastle?.showTool(link.dataset.missionStop);
-        else window.alert("Finish your Captain\u2019s Log first.");
+        else window.alert("Finish your Looksee first.");
       },
       onHelp: () => window.alert("Practice mode: ask your teacher for help. No message is sent from this preview.")
     });
@@ -9541,7 +10226,7 @@ function showTodaysStudentPreview() {
         if (!response.reportValidity()) return;
         const status2 = page.createElement("p");
         status2.setAttribute("role", "status");
-        status2.textContent = "Captain\u2019s Log saved in this demo.";
+        status2.textContent = "Looksee saved in this demo.";
         const written = page.createElement("p");
         written.textContent = response.value.trim();
         event.target.replaceWith(status2, written);
@@ -9748,11 +10433,11 @@ function teacherDashboardView(state) {
           <div data-my-tools${classRecord ? "" : " data-no-class"}>
             <h2 id="teacher-overview-title" class="dashboard-title">Teacher dashboard</h2>
             ${classRecord ? `<div data-areas role="group" aria-label="Dashboard sections"></div>
-            <p data-hint></p><div data-shortcuts></div>` : `<a class="platform-button" href="#${ROUTES.TEACHER_CLASSES}">Create a class</a>`}
+            <p data-hint></p>${quickMarkup(className)}<div data-shortcuts></div>` : `<a class="platform-button" href="#${ROUTES.TEACHER_CLASSES}">Create a class</a>`}
           </div>
           ${classRecord ? `${classroomStudentPreviewMarkup()}` : ""}
           <section class="platform-live-lesson-hub" aria-label="Live Lesson Dashboard">
-            ${currentClassPlanMarkup(classRecord?.id, state.teacherId)}
+            ${currentClassPlanMarkup(classRecord?.id, state.teacherId, { detailsOpen: false })}
             ${teacherStudentWorkMarkup(classRecord?.id, className)}
           </section>
           ${classroomTools.message ? `<details hidden class="platform-classroom-tools-chooser">
@@ -10389,7 +11074,7 @@ function studentMissionRouteMarkup(stops) {
           data-action="open-student-quest-step"${locked ? ' data-prompt-locked="true"' : ""}>
           ${stops.length > 1 ? `<span class="platform-student-quest-number">${index + 1}</span>` : ""}
           <img class="platform-student-quest-icon" src="./assets/images/student-path/${icon}-brass-badge.png" alt="">
-          <strong>${title2}</strong><small>${locked ? "\u{1F512} Finish Captain\u2019s Log first" : description}</small>
+          <strong>${title2}</strong><small>${locked ? "\u{1F512} Finish Looksee first" : description}</small>
         </a>`).join("")}
     </nav>
   </section>`;
@@ -10404,12 +11089,13 @@ function studentDashboardView(state, { previewClass } = {}) {
   const reflectionStatus = weeklyReflections.status(state.classId, state.studentId);
   const captainLogObligations = weeklyReflections.captainLogObligations(state.classId, state.studentId);
   const classroomTools = activeClassroomTools(state.classId);
-  const showWorkshop = classroomTools.directions || classroomTools.extras || classResourceSharing.resourcesForStudent(state.classId, state.studentId).length > 0;
+  const quickCards = activityDirections.read(state.classId).cards.filter((c) => quickEnd(c.id) !== null && quickVisible(c));
+  const showWorkshop = true;
   const promptGate = !previewClass && classroomTools.reflection && captainLogObligations.due;
   const backupActive = classroomTools.backup && isUsingBackupAssignment(state) && backupAssignments.get(state.classId)?.status === "released";
   const evidencePromptGate = promptGate && !backupActive;
   const routeStops = [
-    { visible: classroomTools.directions, target: "current-goal-title", description: "See today\u2019s directions" },
+    { visible: classroomTools.directions, target: "current-goal-title", description: "See today\u2019s goals" },
     { visible: showWorkshop, target: "student-todays-activities", description: "Open activities and tools", locked: promptGate },
     { visible: true, target: "evidence-connections-title", description: "Add photos, videos, and other evidence", locked: evidencePromptGate },
     { visible: classroomTools.reflection, target: "reflection-check-title", description: "Answer your reflection prompt" }
@@ -10424,12 +11110,13 @@ function studentDashboardView(state, { previewClass } = {}) {
   const teacherActivities = [...new Set([
     ...weeklyReflections.activities(state.classId).map((entry) => entry.title),
     ...sharedResourceActivities,
+    ...quickCards.map((c) => c.title),
     ...activeClassResources.map((resource) => resource.title),
     todaysMission.read().title
   ].filter(Boolean))];
   const reflectionOptions = (options) => `<option value="">Choose one</option>${options.map((option) => `<option value="${escapeHtml2(option)}">${escapeHtml2(option)}</option>`).join("")}`;
-  const assignedReflection = studentReflectionMarkup(reflectionStatus, teacherActivities, reflectionOptions, state.classId, state.studentId, logStepNumber);
-  const finishMarkup = assignedReflection || `<section class="platform-student-finish platform-student-zone platform-student-zone-review platform-student-trail-stop platform-student-trail-stop-right" aria-labelledby="reflection-check-title"><p class="platform-student-section-label">Step ${logStepNumber}</p><div class="platform-student-step-heading"><img src="./assets/images/student-path/captains-log-brass-badge.png" alt=""><h2 id="reflection-check-title">Captain\u2019s Log</h2></div><p>Mission complete for today!</p></section>`;
+  const assignedReflection = classroomTools.reflection && studentReflectionMarkup(reflectionStatus, teacherActivities, reflectionOptions, state.classId, state.studentId, logStepNumber);
+  const finishMarkup = assignedReflection || `<section class="platform-student-finish platform-student-zone platform-student-zone-review op-panel op-log platform-student-trail-stop platform-student-trail-stop-right" aria-labelledby="reflection-check-title">${optionalHeading(logStepNumber, true)}<div class="op-card"><h3>Your Week</h3><p>No Looksee prompt is assigned right now.</p></div></section>`;
   const rawStudentName = previewClass ? "Sample Student" : productionStudentDisplayLabel || student?.displayName || "Student";
   const studentName = escapeHtml2(rawStudentName);
   const className = escapeHtml2(classRecord?.displayName ?? "STEM Class");
@@ -10439,13 +11126,7 @@ function studentDashboardView(state, { previewClass } = {}) {
       ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
       ${productionIdentityConfig.enabled && !previewClass && state.studentId !== "student-preview-1" ? `<student-bob-studio data-room="${escapeHtml2(state.classId)}" data-student="${escapeHtml2(state.studentId)}"></student-bob-studio>` : ""}
       ${studentMissionRouteMarkup(routeStops)}
-      ${!previewClass && state.studentId !== "student-preview-1" ? `<section class="platform-student-whiteboard-callout" data-student-whiteboard-launch hidden>
-        <div><h3>Assigned Whiteboard</h3><p>The teacher has assigned you a whiteboard. Open it and follow the teacher's directions.</p></div>
-        <button type="button" data-action="student-load-whiteboards">Open My Whiteboard</button>
-        <div class="platform-actions" data-student-whiteboard-list></div>
-        <p data-student-whiteboard-launch-status role="status"></p>
-      </section>
-      <dialog data-student-whiteboard-permission aria-labelledby="whiteboard-permission-title">
+      ${!previewClass && state.studentId !== "student-preview-1" ? `<dialog data-student-whiteboard-permission aria-labelledby="whiteboard-permission-title">
         <h3 id="whiteboard-permission-title">Did the teacher tell you to open this?</h3>
         <form method="dialog" class="platform-actions">
           <button value="no" autofocus>No</button><button value="yes">Yes</button>
@@ -10475,42 +11156,40 @@ function studentDashboardView(state, { previewClass } = {}) {
 
       ${skillPassportMarkup(state)}
 
-      <section${classroomTools.directions ? "" : " hidden"} class="platform-student-goal platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-left" aria-labelledby="current-goal-title">
-        <p class="platform-student-section-label">Step 1</p>
-        <div class="platform-student-step-heading"><img src="./assets/images/student-path/mission-briefing-brass-badge.png" alt=""><h2 id="current-goal-title">Mission Briefing</h2></div>
+      <section${classroomTools.directions ? "" : " hidden"} class="platform-student-goal op-panel platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-left" aria-labelledby="current-goal-title">
+        ${optionalHeading(1)}
+        <div class="op-card"><h3>Today\u2019s Goals</h3>
         ${missionSettings(state.classId).goals ? missionGoalsMarkup(missionSettings(state.classId).goals) : previewClass ? "<p>No mission goal has been shared yet.</p>" : '<div data-pb002j-current-goal><p class="platform-student-empty-state">Checking your goal\u2026</p></div>'}
+        </div>
         ${classroomTools.directions ? weeklyEvidenceMarkup(state, Boolean(previewClass)) : ""}
         <div${classroomTools.reflection ? "" : " hidden"} class="platform-student-captains-log-brief" data-captains-log-obligation="${promptGate ? "due" : "clear"}">
-          <strong>Captain\u2019s Log: ${reflectionStatus.remaining} prompt${reflectionStatus.remaining === 1 ? "" : "s"} left this week</strong>
-          <p>${promptGate ? captainLogObligations.choiceDue ? `Choose and finish ${captainLogObligations.choiceDue} prompt${captainLogObligations.choiceDue === 1 ? "" : "s"} today.` : "A prompt from a day you attended still needs to be finished." : reflectionStatus.remaining ? "Watch the class phase. Complete a prompt during the yellow phase or final 10 minutes." : "Your Captain\u2019s Log is complete for this week."}</p>
-          ${reflectionStatus.remaining ? `<button type="button" data-action="start-due-captains-log">Start Captain\u2019s Log</button>` : ""}
+          <h3>Looksee</h3><strong>${reflectionStatus.remaining} prompt${reflectionStatus.remaining === 1 ? "" : "s"} left this week</strong>
+          <p>${promptGate ? captainLogObligations.choiceDue ? `Choose and finish ${captainLogObligations.choiceDue} prompt${captainLogObligations.choiceDue === 1 ? "" : "s"} today.` : "A prompt from a day you attended still needs to be finished." : reflectionStatus.remaining ? "Watch the class phase. Complete a prompt during the yellow phase or final 10 minutes." : "Your Looksee is complete for this week."}</p>
+          ${reflectionStatus.remaining ? `<button type="button" data-action="start-due-captains-log">Start Looksee</button>` : ""}
         </div>
       </section>
 
-      <a${showWorkshop && classroomTools.directions ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to Inventor\u2019s Workshop"><span>Next: Workshop</span><b aria-hidden="true">\u2198</b></a>
+      <a${showWorkshop && classroomTools.directions ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to The Thinkery"><span>Next: The Thinkery</span><b aria-hidden="true">\u2198</b></a>
 
-      ${showWorkshop ? todaysLessonStudentMarkup(state.classId, state.studentId, assignedResearch, promptGate, classroomTools, stepNumber("student-todays-activities")) : ""}
+      ${showWorkshop ? todaysLessonStudentMarkup(state.classId, state.studentId, assignedResearch, promptGate, classroomTools, stepNumber("student-todays-activities"), !previewClass && state.studentId !== "student-preview-1") : ""}
 
       <a${showWorkshop ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-left" href="#evidence-connections-title" aria-label="Go to Evidence Vault"><span>Next: Evidence Vault</span><b aria-hidden="true">\u2199</b></a>
 
-      <section class="platform-student-show platform-student-zone platform-student-zone-tools platform-student-trail-stop platform-student-trail-stop-left${evidencePromptGate ? " is-captains-log-locked" : ""}" aria-labelledby="evidence-connections-title" data-evidence-foundation${evidencePromptGate ? ' aria-disabled="true"' : ""}>
-        ${evidencePromptGate ? `<p class="platform-student-prompt-gate">\u{1F512} Finish the Captain\u2019s Log that is due before adding evidence.</p>` : ""}
-        ${routeStops.length > 1 ? `<p class="platform-student-section-label">Step ${stepNumber("evidence-connections-title")}</p>` : ""}
-        <div class="platform-student-step-heading"><img src="./assets/images/student-path/evidence-vault-brass-badge.png" alt=""><h2 id="evidence-connections-title">Evidence Vault</h2></div>
-        <p>Add evidence.</p>
-        ${previewClass ? "" : studentGoogleAssignmentsMarkup(state)}
+      <section class="platform-student-show ev platform-student-zone platform-student-zone-tools platform-student-trail-stop platform-student-trail-stop-left${evidencePromptGate ? " is-captains-log-locked" : ""}" aria-labelledby="evidence-connections-title" data-evidence-foundation${evidencePromptGate ? ' aria-disabled="true"' : ""}>
+        ${evidencePromptGate ? `<p class="platform-student-prompt-gate">\u{1F512} Finish your Looksee prompt before adding evidence.</p>` : ""}
+        ${vaultHeading(stepNumber("evidence-connections-title"))}
         ${evidenceCaptureMarkup(state, Boolean(previewClass))}
         ${classroomTools.directions ? "" : weeklyEvidenceMarkup(state, Boolean(previewClass))}
       </section>
 
-      <a${classroomTools.reflection ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#reflection-check-title" aria-label="Go to Captain\u2019s Log"><span>Next: Captain\u2019s Log</span><b aria-hidden="true">\u2198</b></a>
+      <a${classroomTools.reflection ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#reflection-check-title" aria-label="Go to Looksee"><span>Next: Looksee</span><b aria-hidden="true">\u2198</b></a>
 
       ${classroomTools.reflection ? finishMarkup : ""}
 
       <aside class="platform-student-captains-log-reminder" data-student-captains-log-reminder data-captains-log-due="${promptGate ? "true" : "false"}" role="dialog" aria-labelledby="captains-log-reminder-title" hidden>
-        <h2 id="captains-log-reminder-title">Captain\u2019s Log time</h2>
+        <h2 id="captains-log-reminder-title">Looksee time</h2>
         <p>${classroomTools.reflection ? reflectionStatus.remaining : 0} prompt${reflectionStatus.remaining === 1 ? " is" : "s are"} still needed this week. Start the prompt that is due.</p>
-        <div><button type="button" data-action="start-due-captains-log">Start Captain\u2019s Log</button><button type="button" data-action="dismiss-captains-log-reminder">Not yet</button></div>
+        <div><button type="button" data-action="start-due-captains-log">Start Looksee</button><button type="button" data-action="dismiss-captains-log-reminder">Not yet</button></div>
       </aside>
       <aside class="platform-student-captains-log-wrap-warning" data-student-captains-log-wrap-warning role="status" hidden><strong>About 6 minutes left</strong><span>Finish your answer and Bob\u2019s questions.</span></aside>
 
@@ -11338,6 +12017,36 @@ async function handleSubmit(event) {
     if (status2) status2.textContent = `${parsed.links.length} approved link${parsed.links.length === 1 ? "" : "s"} saved in this browser for the current class.`;
     return;
   }
+  if (form.dataset.form === "tinkering-access") {
+    const classId = currentTeacherClass(session.read().teacherId)?.id;
+    const rule = event.submitter?.value === "open" ? "anytime" : data.get("startRule");
+    if (!classId || !Object.hasOwn(WORKSHOP_START_OPTIONS, rule) || form.dataset.saving) return;
+    const status2 = form.querySelector("[data-rule-status]");
+    form.dataset.saving = "1";
+    const select = form.querySelector("select");
+    select.disabled = true;
+    status2.textContent = "Saving\u2026";
+    try {
+      const ok = await saveMissionSettings(classId, { machinesStart: rule, sidePathsStart: rule });
+      if (!ok) throw Error();
+      const current2 = session.read();
+      if (productionIdentityConfig.enabled && current2.teacherId !== "teacher-preview-1") {
+        const result = await classroomLesson.workspace({ classId, since: Date.now() });
+        if (!result.ok || !result.settings || ["machinesStart", "sidePathsStart"].some((key2) => (result.settings[key2] ?? "anytime") !== rule)) {
+          status2.textContent = "Couldn\u2019t confirm this rule for your class. Check Student View before using it.";
+          return;
+        }
+      }
+      select.value = rule;
+      status2.textContent = activeClassroomTools(classId).extras ? rule === "anytime" ? "Tinkerings are open." : "Rule saved for this class." : "Rule saved. Enable Tinkerings in Student access to show them.";
+    } catch {
+      status2.textContent = "Couldn\u2019t save this rule. Try again.";
+    } finally {
+      select.disabled = false;
+      delete form.dataset.saving;
+    }
+    return;
+  }
   if (form.dataset.form === "classroom-tools") {
     const state = session.read();
     const current2 = currentTeacherClass(state.teacherId);
@@ -11401,7 +12110,7 @@ async function handleSubmit(event) {
     if (button.disabled) return;
     button.disabled = true;
     const pathsForm = form.dataset.form === "teacher-side-paths";
-    const patch = pathsForm ? { sidePaths: data.getAll("sidePathActivity"), sidePathsStart: data.get("startRule") } : form.dataset.form === "teacher-mission-tools" ? { tools: data.getAll("tool"), machinesStart: data.get("startRule") } : { activity: String(data.get("activity") ?? "").trim() };
+    const patch = pathsForm ? { sidePaths: data.getAll("sidePathActivity") } : form.dataset.form === "teacher-mission-tools" ? { tools: data.getAll("tool") } : { activity: String(data.get("activity") ?? "").trim() };
     const prior = missionSettings(classId);
     const saved = await saveMissionSettings(classId, patch);
     if (!form.isConnected) return;
@@ -11607,6 +12316,7 @@ async function handleSubmit(event) {
     status2.textContent = "Label saved.";
     const gallery = document.querySelector("[data-weekly-evidence]");
     if (gallery) gallery.outerHTML = weeklyEvidenceMarkup(state);
+    root.querySelector(".iw")?.checkEvidence?.();
     return;
   }
   if (form.dataset.form === "captains-log-plan") {
@@ -11621,7 +12331,7 @@ async function handleSubmit(event) {
     if (status2) status2.textContent = result.ok ? `Saved: Week ${result.plan.week} \xB7 ${result.plan.schedule} \xB7 ${result.plan.required} log${result.plan.required === 1 ? "" : "s"} this week.` : "Add a prompt and choose a week, day, and number of logs.";
     if (result.ok) {
       render();
-      offerActivitySharing(classId, "Captain\u2019s Log \xB7 Week " + result.plan.week, (target) => weeklyReflections.saveCaptainLogPlan(target, result.plan).ok);
+      offerActivitySharing(classId, "Looksee \xB7 Week " + result.plan.week, (target) => weeklyReflections.saveCaptainLogPlan(target, result.plan).ok);
     }
     return;
   }
@@ -11637,10 +12347,10 @@ async function handleSubmit(event) {
     const requestedGoal = Number(data.get("required"));
     const result = weeklyReflections.saveCaptainLogWeekPlan(classId, { week: Number(data.get("week")), days, required: requestedGoal });
     const status2 = form.querySelector("[data-captains-log-status]");
-    if (status2) status2.textContent = result.ok ? `Saved: students complete ${result.plan.required} of ${CAPTAINS_LOG_WEEKDAYS.filter((day) => days[day].enabled).length} available Captain\u2019s Logs in Week ${result.plan.week}.` : result.reason === "goal-exceeds-prompts" ? `Add more prompts or lower the weekly goal. Students cannot complete ${requestedGoal} different logs with fewer available prompts.` : result.reason === "goal-below-assigned" ? "Raise the weekly goal or change some assigned-day prompts to student choices." : "Every selected prompt needs text.";
+    if (status2) status2.textContent = result.ok ? `Saved: students complete ${result.plan.required} of ${CAPTAINS_LOG_WEEKDAYS.filter((day) => days[day].enabled).length} available Looksee prompts in Week ${result.plan.week}.` : result.reason === "goal-exceeds-prompts" ? `Add more prompts or lower the weekly goal. Students cannot complete ${requestedGoal} different logs with fewer available prompts.` : result.reason === "goal-below-assigned" ? "Raise the weekly goal or change some assigned-day prompts to student choices." : "Every selected prompt needs text.";
     if (result.ok) {
       const shared = await saveMissionSettings(classId, { plans: { [result.plan.week]: result.plan }, activeWeek: currentRotationWeek(classId) });
-      if (shared) offerActivitySharing(classId, "Captain\u2019s Log \xB7 Replace week " + result.plan.week, async (target) => {
+      if (shared) offerActivitySharing(classId, "Looksee \xB7 Replace week " + result.plan.week, async (target) => {
         if (!await saveMissionSettings(target, { plans: { [result.plan.week]: result.plan } })) return false;
         return weeklyReflections.saveCaptainLogWeekPlan(target, result.plan).ok;
       }, { removal: true });
@@ -11664,7 +12374,7 @@ async function handleSubmit(event) {
       if (region) region.hidden = false;
       form.dataset.coachingReady = "true";
       const submitButton2 = form.querySelector("[data-weekly-reflection-submit]");
-      if (submitButton2) submitButton2.textContent = "Submit Captain\u2019s Log";
+      if (submitButton2) submitButton2.textContent = "Submit Looksee";
       region?.scrollIntoView({ behavior: "smooth", block: "center" });
       region?.querySelector("textarea")?.focus({ preventScroll: true });
       return;
@@ -12661,6 +13371,7 @@ async function saveEvidenceDraft() {
   renderEvidenceFoundation();
   const gallery = document.querySelector("[data-weekly-evidence]");
   if (gallery) gallery.outerHTML = weeklyEvidenceMarkup(state);
+  root.querySelector(".iw")?.checkEvidence?.();
 }
 function updateVoiceMeterPresentation(value) {
   const threshold = readVoiceMeterActivity().target;
@@ -20535,7 +21246,7 @@ ${title2}`)) return;
     }
   }
   if (action.dataset.action === "delete-captains-log-prompt") {
-    if (window.confirm("Delete this Captain\u2019s Log prompt from My Library?")) {
+    if (window.confirm("Delete this Looksee prompt from My Library?")) {
       weeklyReflections.deleteCaptainLogPrompt(action.dataset.promptId);
       render();
     }
@@ -20711,6 +21422,7 @@ function render() {
   }
   document.querySelector(".class-copy-offer")?.remove();
   root.innerHTML = viewForRoute(allowedRoute, state);
+  syncWorkshopChoices(root.querySelector(".iw"));
   mountHub(root, allowedRoute === ROUTES.STUDENT_DASHBOARD ? state : null, productionIdentity, () => {
     if (evidenceCamera?.recorder?.state === "recording") {
       window.alert("Finish your recording before returning to Bobiscool.");
@@ -20722,7 +21434,10 @@ function render() {
   if (allowedRoute === ROUTES.STUDENT_ENTRY && productionIdentityConfig.studentEnabled) showEntry(root);
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
     mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, setTeacherStudentWorkView, pendingScrollTarget);
+    mountQuick(currentTeacherClass(state.teacherId)?.id, state.teacherId);
   }
+  if (allowedRoute === ROUTES.STUDENT_DASHBOARD) mountTinkerings(root.querySelector(".iw"), state);
+  watchQuickAssignments(allowedRoute === ROUTES.STUDENT_DASHBOARD ? state : null);
   window.clearInterval(studentWhiteboardAssignmentTimer);
   const studentLaunch = root.querySelector("[data-student-whiteboard-launch]");
   if (studentLaunch) {
@@ -20780,7 +21495,7 @@ function render() {
 }
 function installStudentReadAloudControls() {
   root.querySelectorAll(".platform-student-home section, .platform-student-home article").forEach((section) => {
-    if (section.matches(".platform-school-start-launcher") || section.querySelector(":scope > .platform-student-section-listen")) return;
+    if (section.matches(".platform-school-start-launcher,.iw-card,.iw") || section.querySelector(":scope > .platform-student-section-listen")) return;
     const heading = section.querySelector(":scope > h2, :scope > h3, :scope > h4, :scope > div > h2, :scope > div > h3, :scope > div > h4");
     if (!heading) return;
     const readable = [...section.childNodes].some((node) => node.nodeType === Node.TEXT_NODE ? node.textContent.trim() : node.matches?.("p, div:not(:has(section, article)), ul, ol"));
@@ -21266,7 +21981,7 @@ root.addEventListener("change", async (event) => {
         return saveProfileFields(target, { rotationWeek: week });
       });
       const status2 = rotationWeek.closest("form")?.querySelector("[data-class-timer-schedule-status]");
-      if (status2) status2.textContent = `Current Rotation Week saved as Week ${week}. Captain\u2019s Log and student activities now follow Week ${week}.`;
+      if (status2) status2.textContent = `Current Rotation Week saved as Week ${week}. Looksee and student activities now follow Week ${week}.`;
     }
     return;
   }
@@ -22230,6 +22945,7 @@ root.addEventListener("input", (event) => {
   }
 });
 window.addEventListener("hashchange", () => {
+  if (vaultSample || optionalSample) return;
   stopVoiceMeter();
   render();
 });
@@ -22400,6 +23116,7 @@ document.addEventListener("change", (event) => {
   if (state?.parsed?.rows) syncDriveAssignmentReview(select.form, state.parsed);
 });
 document.addEventListener("paste", (event) => {
+  if (vaultSample || optionalSample) return;
   const target = event.target;
   if (target.matches?.('[data-form="import-google-assignments"] textarea') && event.clipboardData) {
     const plain = event.clipboardData.getData("text/plain");
@@ -22532,14 +23249,17 @@ var activityPlayer = installActivityPlayer({
   },
   onEvidence: () => {
     const link = root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]');
-    if (!link) return window.alert("Finish your required Captain\u2019s Log before adding evidence.");
+    if (!link) return window.alert("Finish your required Looksee before adding evidence.");
     if (!openHubTask(link.dataset.missionStop)) link.click();
   },
   onHelp: () => {
     if (!openHubTask("")) window.alert("Ask your teacher for help. Your activity will be ready to resume.");
   }
 });
-void startPlatform();
+if (optionalSample) renderOptionalExample();
+else if (vaultSample) renderVaultExample();
+else if (workshopExample) renderWorkshopExample();
+else void startPlatform();
 function captainLogEditorWeek(classId) {
   try {
     return Math.max(1, Math.min(7, Number(JSON.parse(window.localStorage.getItem(CAPTAINS_LOG_EDITOR_WEEK_KEY) || "{}")[classId] ?? weeklyReflections.activeCaptainLogWeek(classId))));

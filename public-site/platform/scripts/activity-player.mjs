@@ -365,7 +365,7 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     validate();
     if (current !== active) return false;
     if (!canCaptureEvidence?.()) {
-      el("status").textContent = "Open Evidence Vault to finish unsaved work or complete the required Captain’s Log first.";
+      el("status").textContent = "Open Evidence Vault to finish unsaved work or complete the required Looksee first.";
       return false;
     }
     return true;
