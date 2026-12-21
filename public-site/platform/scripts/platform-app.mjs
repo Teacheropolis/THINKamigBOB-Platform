@@ -287,7 +287,7 @@ async function loadStudentGoogleAssignments(state) {
       active.studentId !== state.studentId || active.classId !== state.classId) return;
   studentGoogleAssignments.set(JSON.stringify([state.classId, state.studentId]), result.assignments ?? []);
   const list = document.querySelector("[data-student-google-assignments]");
-  if (list) list.outerHTML = studentGoogleAssignmentsMarkup(state);
+  if (list) { list.outerHTML = studentGoogleAssignmentsMarkup(state); syncWorkshopChoices(root.querySelector(".iw")); }
 }
 
 function studentGoogleAssignmentsMarkup(state) {
@@ -1709,7 +1709,7 @@ function classResourceTeacherMarkup(classId) {
 }
 
 function classResourceStudentMarkup(classId, studentId) {
-  const activeResources = classResourceSharing.resourcesForStudent(classId, studentId);
+  const activeResources = classResourceSharing.resourcesForStudent(classId, studentId).filter(r=>r.type!=="Side Path");
   return `<section id="student-lesson-resources" class="platform-student-shared-resource" aria-labelledby="student-shared-resource-title" data-class-resource-student>
     <p class="platform-student-section-label">Activities and resources</p>
     <h3 id="student-shared-resource-title">Lesson Resources</h3>
@@ -1921,8 +1921,8 @@ function activityDirectionsStudentMarkup(classId) {
   const cards = lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId).filter(c=>quickEnd(c.id)===null));
   const starred = new Set(settings.starredLessonSteps);
   return `<section class="platform-activity-directions platform-activity-directions-student platform-student-zone platform-student-zone-now" aria-labelledby="student-directions-title">
-    <p class="platform-student-section-label">Teacher directions</p><h2 id="student-directions-title">${escapeHtml(state.title)}</h2>
-    ${settings.goals?.length ? `<h3>Today’s “I Can” Goals</h3>${missionGoalsMarkup(settings.goals)}` : ""}
+    <h3 id="student-directions-title">${escapeHtml(state.title)}</h3>
+
     ${cards.some((card) => starred.has(card.id)) ? "<p><strong>Do starred activities first.</strong></p>" : ""}
     ${cards.length ? `<ol class="platform-student-direction-list">${cards.map((card) => `<li><h3>${escapeHtml(card.title)} ${starred.has(card.id) ? '<span class="platform-lesson-priority">★ Must Do</span>' : ""}</h3><p>${escapeHtml(card.directions)}</p>${directionMediaMarkup({ ...card, mediaType: card.mediaType === "side-path" ? "none" : card.mediaType, resources: card.resources.filter((resource) => resource.mediaType !== "side-path") }, true)}</li>`).join("")}</ol>` : `<p class="platform-student-empty-state">Your teacher has not released any directions yet.</p>`}
   </section>`;
@@ -2232,15 +2232,8 @@ function mountQuick(classId, teacherId) {
 let quickPoll;
 function watchQuickAssignments(state) {
   clearInterval(quickPoll);
-  document.querySelector("[data-quick-home]")?.remove();
   const target = root.querySelector("[data-quick-student]");
   if (!target || !state?.studentId || state.studentId==="student-preview-1" || !productionIdentityConfig.enabled) return;
-  const mount=document.querySelector("#classCastleShell [data-home-activity-mount]");
-  const home=document.createElement("section");
-  home.dataset.quickHome="";
-  home.style.cssText="background:#e9f8f5;color:#12384b;max-height:22vh;overflow:auto;padding:8px 16px;font:600 16px system-ui";
-  home.hidden=true;
-  mount?.append(home);
   let pending=false, last="", cards=activityDirections.read(state.classId).cards;
   const active=()=>target.isConnected && session.read().studentId===state.studentId && session.read().classId===state.classId;
   function draw(){
@@ -2250,8 +2243,8 @@ function watchQuickAssignments(state) {
     if(next===last)return;
     last=next;
     target.innerHTML=quickStudentMarkup(quick);
-    home.hidden=!quick.length||target.dataset.locked==="true";
-    home.innerHTML=home.hidden?"":quick.map(c=>`<div style="padding:3px;overflow-wrap:anywhere"><strong>${escapeHtml(c.title)}</strong> · ${escapeHtml(c.directions)}</div>`).join("");
+    syncWorkshopChoices(target.closest(".iw"));
+    installStudentReadAloudControls();
   }
   async function refresh(){
     if(!active()||document.hidden||pending)return;
@@ -2268,8 +2261,109 @@ function watchQuickAssignments(state) {
   draw();
   quickPoll=setInterval(refresh,12000);
 }
+// Both the standalone sample and the classroom use the same Workshop cards.
+const workshopExample = new URLSearchParams(location.search).get("workshop")==="sample";
+function workshopUrl(value) {
+  try { const u=new URL(value,location.href);return u.origin+u.pathname.replace(/\/$/,"")+u.search+u.hash; }
+  catch { return ""; }
+}
+function workshopStyles(){
+  return `<style>
+  #student-todays-activities.iw {box-sizing:border-box;display:grid;gap:20px;padding:clamp(12px,2vw,24px);width:100%;min-width:0;color:#12364a;background:#f7f4ea;border:1px solid #b8c8c8;border-radius:22px;box-shadow:0 6px 20px #102f4518;line-height:1.4;font-family:Lexend,system-ui,sans-serif}
+  #student-todays-activities.iw [hidden]{display:none!important}
+  #student-todays-activities.iw .iw-head{display:flex;align-items:center;gap:14px;border-radius:14px;padding:10px 20px;background:linear-gradient(110deg,#0b2d44,#155265);border-bottom:4px solid #e9b54e}
+  #student-todays-activities.iw .iw-head img{width:clamp(56px,7vw,80px);height:auto}
+  #student-todays-activities.iw .iw-head h2{color:#fff7de;font:800 clamp(1.4rem,3vw,2.25rem)/1.2 "Roboto Slab",Georgia,serif;margin:0;text-shadow:none}
+  #student-todays-activities.iw .iw-head small{display:block;color:#ffe19a;letter-spacing:.12em;font-size:.78rem;font-weight:800;text-transform:uppercase}
+  #student-todays-activities.iw .iw-group{display:grid;gap:12px;min-width:0;padding:0;border:0;box-shadow:none;background:none}
+  #student-todays-activities.iw .iw-heading {display:flex;align-items:center;gap:10px;font:800 clamp(1.1rem,2vw,1.38rem)/1.25 Lexend,system-ui,sans-serif;color:#113952;margin:0;text-shadow:none}
+  .iw-heading:before{content:"";display:block;width:7px;height:1.3em;background:#2278a0;border-radius:5px}
+  .iw-choices .iw-heading:before{background:#188367}
+  .iw-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));align-items:stretch}
+  .iw-grid:empty{display:none}
+  #student-todays-activities .iw-card {display:flex;flex-direction:column;min-width:0;overflow:hidden;position:relative;border-radius:16px;border:1px solid #bed1d6;box-shadow:0 3px 0 #d2dfe0;background:white;margin:0;padding:0}
+  #student-todays-activities .iw-art {display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#d6eff7,#a7d4e6);height:116px;position:relative;overflow:hidden}
+  #student-todays-activities .iw-art img{display:block;height:100%;width:100%;object-fit:contain;border:0;margin:0;padding:0;max-height:none;background:none}
+  #student-todays-activities .iw-card[data-art=rocket] img{object-fit:cover}
+  #student-todays-activities .iw-card[data-art=hands] .iw-art{background:linear-gradient(135deg,#fff2cf,#ffcf76)}
+  #student-todays-activities .iw-card[data-art=builder] .iw-art{background:#cce6f7}
+  #student-todays-activities .iw-card[data-art=dance] .iw-art{background:linear-gradient(135deg,#e5ddff,#baa7ea)}
+  #student-todays-activities .iw-card[data-art=zap] .iw-art{background:#bce6d6}
+  #student-todays-activities .iw-card[data-art=studio] .iw-art{background:#ffdfab}
+  .iw-art span{position:absolute;bottom:8px;left:10px;font:700 .76rem/1.25 Lexend,system-ui,sans-serif;background:#103248;color:#fff9e6;border-radius:20px;padding:5px 10px}
+  #student-todays-activities .iw-body{display:flex;flex-direction:column;gap:8px;padding:14px;flex:1;overflow-wrap:anywhere}
+  #student-todays-activities .iw-body h4{font:800 1.1rem/1.25 Lexend,system-ui,sans-serif;margin:0;color:#103247}
+  #student-todays-activities .iw-body p,#student-todays-activities .iw-empty{font:500 1rem/1.42 Lexend,system-ui,sans-serif;margin:0;color:#2c5061;white-space:pre-line}
+  #student-todays-activities .iw-foot{margin-top:auto;padding-top:5px;display:grid;gap:8px}
+  #student-todays-activities .iw-go {box-sizing:border-box;text-align:center;display:block;width:100%;cursor:pointer;text-decoration:none;color:white;font:700 1rem/1.25 Lexend,system-ui,sans-serif;background:#125779;padding:11px 14px;border:0;border-radius:10px}
+  #student-todays-activities .iw-go::-webkit-details-marker{display:none}
+  #student-todays-activities .iw-go:hover{filter:brightness(1.12)}
+  #student-todays-activities .iw-go:focus-visible{outline:3px solid #db9000;outline-offset:2px}
+  #student-todays-activities .iw-choices .iw-go{background:#08664f}
+  .iw-body details[open] .iw-go {margin-bottom:10px}
+  .iw-body details[open] .iw-go span,.iw-body details:not([open]) .iw-go b{display:none}
+  .iw-body details p{padding:10px;background:#fff5d6;border-radius:9px}
+  .iw-sample {max-width:1110px;margin:0 auto;padding:16px}
+  .iw-sample-nav {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:0 4px 12px;color:#153d51;flex-wrap:wrap}
+  .iw-sample-nav a {color:#0a594d;font-weight:bold}
+  body:has(.iw-sample){margin:0;background:#dfedea}
+  .iw-group:has([data-quick-student]:not(:empty),[data-student-google-assignments]:not([hidden]),[data-student-whiteboard-launch]:not([hidden]),.platform-activity-directions-student,[data-class-resource-student],.platform-assigned-research) .iw-empty{display:none}
+  @media(min-width:960px){.iw-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  @media(max-width:560px){.iw-sample{padding:8px}#student-todays-activities.iw .iw-head{padding:10px;gap:8px}}
+  </style>`;
+}
+function workshopCard(card, tool=null, choice=false) {
+  const resources=card.resources||[];
+  const first=resources[0];
+  const app=tool||STUDENT_WORKSHOP_TOOLS.find(t=>first?.url&&workshopUrl(t.url)===workshopUrl(first.url));
+  const art=app?.theme||(!first?"hands":/pixilart|space|rocket/i.test(card.title+" "+first.url)?"rocket":"web");
+  const image=app?"workshop-launcher/"+(app.artwork||app.theme+"-art")+".webp":art==="hands"?"builder-robot.png":art==="rocket"?"sky-banner-rocket.png":"desk.png";
+  const type=app?"Bob app":!first?"Hands-on":/docs\.google\.com\/presentation/.test(first.url)?"Slides":first.mediaType==="pdf"?"PDF":"Website";
+  const title=escapeHtml(card.title);
+  const directions=escapeHtml(card.directions||"");
+  const launch=(r,label)=>{
+    if(workshopExample&&!location.hash)return `<a class="iw-go" href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer" aria-label="Start ${title}">${label}</a>`;
+    if(lessonAssignmentReference(r.url)||["image","youtube","google-slides"].includes(r.mediaType))return directionResourceMarkup(r,card.title,true);
+    return activityLaunchMarkup({...r,title:r.title||card.title},label,{className:"iw-go",home:false}).replace('class="iw-go"',`class="iw-go" aria-label="${escapeHtml(label)} · ${title}"`);
+  };
+  const action=first?resources.map(r=>launch(r,resources.length===1?"Start →":r.title||"Start")).join(""):
+    `<details><summary class="iw-go"><span>Start →</span><b>Close directions</b></summary><p>${directions}</p></details>`;
+  return `<article class="iw-card" data-art="${art}"${choice?` data-choice-url="${escapeHtml(workshopUrl(first.url))}"`:""}>
+    <div class="iw-art"><img alt="" src="./assets/images/${image}"><span>${type}</span></div>
+    <div class="iw-body"><h4>${title}</h4><p>${first?directions:"Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
+}
 function quickStudentMarkup(cards){
-  return cards.map(c=>`<article class="platform-command-card"><h3>${escapeHtml(c.title)}</h3><p>${escapeHtml(c.directions)}</p>${directionMediaMarkup(c,true)}</article>`).join("");
+  return cards.map(card=>workshopCard(card)).join("");
+}
+function syncWorkshopChoices(workshop){
+  if(!workshop)return;
+  const assigned=new Set([...workshop.querySelectorAll(".iw-assigned [data-activity-url],.iw-assigned a[href]")].map(el=>workshopUrl(el.dataset.activityUrl||el.href)));
+  for(const card of workshop.querySelectorAll("[data-choice-url]"))card.hidden=assigned.has(card.dataset.choiceUrl);
+  const choices=workshop.querySelector(".iw-choices");
+  if(choices)choices.hidden=!choices.querySelector("[data-choice-url]:not([hidden]),[data-student-side-paths]");
+}
+function workshopPanel({assignmentContent,choices,paths="",locked=false,step="",rule=""}){
+  return `<section class="iw platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked?" is-captains-log-locked":""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked?' aria-disabled="true"':""}>
+    ${workshopStyles()}
+    <div class="iw-head"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div><small>${step?"Step "+step+" · ":""}Bobiscool</small><h2 id="student-todays-lesson-title">Inventor’s Workshop</h2></div></div>
+    ${locked?'<p class="platform-student-prompt-gate">Finish your Captain’s Log before starting an activity.</p>':""}
+    <section class="iw-group iw-assigned"><h3 class="iw-heading">Assigned by My Teacher</h3>${assignmentContent}<p class="iw-empty">No assignments right now.</p></section>
+    <section class="iw-group iw-choices" ${!choices&&!paths?"hidden":""}><h3 class="iw-heading">My Activity Choices</h3>${rule}<div class="iw-grid">${choices}</div>${paths}</section>
+  </section>`;
+}
+function workshopApps(selected){
+  return STUDENT_WORKSHOP_TOOLS.filter(t=>selected.includes(t.theme)).map(t=>workshopCard({
+    title:t.name.replace("THINKamigBOB ",""),directions:t.description,resources:[{title:t.name,url:t.url,launchMode:"embedded"}]
+  },t,true)).join("");
+}
+function renderWorkshopExample(){
+  const cards=[
+    {title:"Bridge Challenge",directions:"Use 12 craft sticks and tape to span two books. Test your bridge with pennies, then take a photo for the Evidence Vault.",resources:[]},
+    quickInput("https://www.pixilart.com/draw","Pixel Art Rocket","Use five colors to design a rocket for your mission."),
+    quickInput("https://zap.thinkamigbob.com/","Zap the Back","Remove the background from a picture of your invention.")
+  ];
+  root.innerHTML=`<main class="iw-sample" id="platform-main"><nav class="iw-sample-nav"><strong>Student preview · Sample class</strong><a href="./#/preview/teacher">Try Quick Add as a teacher →</a></nav>
+  ${workshopPanel({assignmentContent:'<div class="iw-grid" data-quick-student>'+quickStudentMarkup(cards)+'</div>',choices:workshopApps(["builder","dance","studio"])})}</main>`;
 }
 
 function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, className) {
@@ -2427,7 +2521,7 @@ function openTeacherSidePaths() {
   section.querySelector("h3")?.focus({ preventScroll: true });
 }
 
-function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked, tools, stepNumber) {
+function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked, tools, stepNumber, liveStudent) {
   const releasedSidePaths = activityDirections.releasedForStudents(classId)
     .flatMap((card) => card.resources ?? []).filter((resource) => resource.mediaType === "side-path" && resource.url);
   const assignedSidePaths = classResourceSharing.resourcesForStudent(classId, studentId)
@@ -2439,24 +2533,27 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked,
   const catalogSidePaths = studentCatalogSidePathsMarkup(classId);
   const sidePathLaunches = [...sidePathsByUrl.values()].map(resource => activityLaunchMarkup(resource, resource.title || "Side Path", {className: "platform-school-start-launch-link platform-school-start-launch-link-side-path", html: `<strong>${escapeHtml(resource.title || "Side Path")}</strong>`})).join("");
   const selectedTools = missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
-  const toolLaunches = STUDENT_WORKSHOP_TOOLS.filter(({ theme }) => selectedTools.includes(theme)).map(({ name, url, description, theme, artwork = `${theme}-art` }) =>
-    activityLaunchMarkup({url, title: name, launchMode: "embedded"}, name, {className: `platform-school-start-launch-link platform-workshop-program platform-workshop-program-${theme}`, html: `
-      <img class="platform-workshop-program-title" src="./assets/images/workshop-launcher/${theme}-title.webp" alt="${name}" loading="lazy">
-      ${theme === "builder" ? '<span class="platform-builder-card-stage">' : ""}
-      <img class="platform-workshop-program-art" src="./assets/images/workshop-launcher/${artwork}.webp" alt="" loading="lazy">
-      ${theme === "builder" ? "</span>" : ""}
-      <small>${description}</small>
-    ` })).join("");
   const researchMarkup = assignedResearch.topic || assignedResearch.links.length ? `<section class="platform-assigned-research platform-assigned-research-student" aria-labelledby="assigned-research-student-title"><p class="platform-student-section-label">Teacher links</p><h3 id="assigned-research-student-title">Research</h3>${assignedResearch.topic ? `<p>${escapeHtml(assignedResearch.topic)}</p>` : ""}${assignedResearch.links.length ? `<div class="platform-assigned-research-links">${assignedResearch.links.map((link) => `<button type="button" data-action="open-assigned-research" data-research-url="${escapeHtml(link.url)}">${escapeHtml(link.title)}</button>`).join("")}</div>` : ""}</section>` : "";
-  return `<section class="platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? " aria-disabled=\"true\"" : ""}>${locked ? `<p class="platform-student-prompt-gate">🔒 Finish the Captain’s Log that is due before continuing. Listen and accessibility tools are still available.</p>` : ""}<div class="platform-student-step-heading"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div class="platform-student-step-title"><p class="platform-student-section-label">Step ${stepNumber}</p><h2 id="student-todays-lesson-title">Inventor’s Workshop</h2></div></div><div data-quick-student data-locked="${locked}">${quickStudentMarkup(activityDirections.read(classId).cards.filter(c=>quickEnd(c.id)!==null&&quickVisible(c)))}</div>${tools.directions ? activityDirectionsStudentMarkup(classId) : ""}${classResourceStudentMarkup(classId, studentId)}<section${tools.extras || sidePathLaunches ? "" : " hidden"} class="platform-school-start-launcher platform-school-start-launcher-inline" aria-label="Extra activities"><div${tools.extras ? "" : " hidden"}><h3 id="school-start-launcher-title">Auxiliary Machines</h3><p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).machinesStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>${toolLaunches ? `<div class="platform-school-start-launch-grid platform-workshop-program-grid">${toolLaunches}</div>` : "<p>Your teacher hasn’t opened any machines.</p>"}</div>
-    <section aria-labelledby="student-side-paths-title">
-      <h4 id="student-side-paths-title">Side Paths</h4>
-      <p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).sidePathsStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>
-      ${tools.extras && catalogSidePaths ? `<div data-student-side-paths>${catalogSidePaths}</div>` : ""}
-      ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : ""}
-      ${(tools.extras && catalogSidePaths) || sidePathLaunches ? "" : "<p>No Side Paths assigned yet.</p>"}
-    </section>
-    <button class="platform-student-listen-button" type="button" data-action="read-student-launches" aria-pressed="false">Listen</button></section>${researchMarkup}</section>`;
+  const quick = activityDirections.read(classId).cards.filter(c=>quickEnd(c.id)!==null&&quickVisible(c));
+  const planned = tools.directions && activityDirections.releasedForStudents(classId).some(c=>quickEnd(c.id)===null);
+  const choices = tools.extras ? workshopApps(selectedTools) : "";
+  const paths = (tools.extras && catalogSidePaths)||sidePathLaunches ? `<div><h4 id="student-side-paths-title">Side Paths</h4>
+    <p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).sidePathsStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>
+    ${tools.extras && catalogSidePaths ? `<div data-student-side-paths>${catalogSidePaths}</div>` : ""}
+    ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : ""}</div>` : "";
+  const rule = choices ? `<p class="platform-workshop-start-rule">${WORKSHOP_START_OPTIONS[missionSettings(classId).machinesStart] ?? WORKSHOP_START_OPTIONS.anytime}.</p>` : "";
+  const assignmentContent=`<div data-quick-student class="iw-grid" aria-live="polite">${quickStudentMarkup(quick)}</div>
+    ${planned ? activityDirectionsStudentMarkup(classId) : ""}
+    ${classResourceSharing.resourcesForStudent(classId,studentId).some(r=>r.type!=="Side Path") ? classResourceStudentMarkup(classId,studentId) : ""}
+    ${liveStudent?studentGoogleAssignmentsMarkup({classId,studentId}):""}
+    ${liveStudent?`<section class="platform-student-whiteboard-callout" data-student-whiteboard-launch hidden>
+        <div><h3>Assigned Whiteboard</h3><p>The teacher has assigned you a whiteboard. Open it and follow the teacher's directions.</p></div>
+        <button type="button" data-action="student-load-whiteboards">Open My Whiteboard</button>
+        <div class="platform-actions" data-student-whiteboard-list></div>
+        <p data-student-whiteboard-launch-status role="status"></p>
+      </section>`:""}
+    ${researchMarkup}`;
+  return workshopPanel({assignmentContent,choices,paths,locked,step:stepNumber,rule});
 }
 
 function captainsLogStudentWeekMarkup(classId, studentId) {
@@ -4011,14 +4108,7 @@ function showTodaysStudentPreview() {
       (button.type === "submit" && button.closest('[data-form="weekly-reflection"], [data-form="save-student-recovery"]'));
     if (!supported) button.disabled = true;
   });
-  if (teacherId === "teacher-preview-1" &&
-      !Array.from(preview.content.querySelectorAll("[data-home-activity]")).some(button => !button.disabled && !button.closest("[hidden]"))) {
-    const sample = document.createElement("section");
-    sample.className = "platform-student-zone";
-    sample.innerHTML = `<h2>Practice example</h2>${activityLaunchMarkup(
-      {url:"https://builder.thinkamigbob.com/",title:"Sample: STEM Builder"}, "Try sample: STEM Builder")}`;
-    preview.content.querySelector(".platform-student-home").append(sample);
-  }
+  syncWorkshopChoices(preview.content.querySelector(".iw"));
   const sampleRoster = studentSignInRosterMarkup({
     name: classroom.displayName, pictureLoginEnabled: true, pictureRequired: false,
     students: [{ id: state.studentId, name: demoStudentName }],
@@ -5018,7 +5108,8 @@ function studentDashboardView(state, { previewClass } = {}) {
   const captainLogObligations = weeklyReflections.captainLogObligations(state.classId, state.studentId);
   const classroomTools = activeClassroomTools(state.classId);
   const quickCards=activityDirections.read(state.classId).cards.filter(c=>quickEnd(c.id)!==null && quickVisible(c));
-  const showWorkshop = quickCards.length > 0 || classroomTools.directions || classroomTools.extras || classResourceSharing.resourcesForStudent(state.classId, state.studentId).length > 0;
+  // Keep the Workshop reachable even before the first live assignment arrives.
+  const showWorkshop = true;
   const promptGate = !previewClass && classroomTools.reflection && captainLogObligations.due;
   const backupActive = classroomTools.backup && isUsingBackupAssignment(state) && backupAssignments.get(state.classId)?.status === "released";
   const evidencePromptGate = promptGate && !backupActive;
@@ -5056,13 +5147,7 @@ function studentDashboardView(state, { previewClass } = {}) {
       ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
       ${productionIdentityConfig.enabled && !previewClass && state.studentId !== "student-preview-1" ? `<student-bob-studio data-room="${escapeHtml(state.classId)}" data-student="${escapeHtml(state.studentId)}"></student-bob-studio>` : ""}
       ${studentMissionRouteMarkup(routeStops)}
-      ${!previewClass && state.studentId !== "student-preview-1" ? `<section class="platform-student-whiteboard-callout" data-student-whiteboard-launch hidden>
-        <div><h3>Assigned Whiteboard</h3><p>The teacher has assigned you a whiteboard. Open it and follow the teacher's directions.</p></div>
-        <button type="button" data-action="student-load-whiteboards">Open My Whiteboard</button>
-        <div class="platform-actions" data-student-whiteboard-list></div>
-        <p data-student-whiteboard-launch-status role="status"></p>
-      </section>
-      <dialog data-student-whiteboard-permission aria-labelledby="whiteboard-permission-title">
+      ${!previewClass && state.studentId !== "student-preview-1" ? `<dialog data-student-whiteboard-permission aria-labelledby="whiteboard-permission-title">
         <h3 id="whiteboard-permission-title">Did the teacher tell you to open this?</h3>
         <form method="dialog" class="platform-actions">
           <button value="no" autofocus>No</button><button value="yes">Yes</button>
@@ -5108,8 +5193,7 @@ function studentDashboardView(state, { previewClass } = {}) {
 
       <a${showWorkshop && classroomTools.directions ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to Inventor’s Workshop"><span>Next: Workshop</span><b aria-hidden="true">↘</b></a>
 
-      ${!showWorkshop ? `<div data-quick-student data-locked="${promptGate}" class="${promptGate?"is-captains-log-locked":""}"></div>` : ""}
-      ${showWorkshop ? todaysLessonStudentMarkup(state.classId, state.studentId, assignedResearch, promptGate, classroomTools, stepNumber("student-todays-activities")) : ""}
+      ${showWorkshop ? todaysLessonStudentMarkup(state.classId, state.studentId, assignedResearch, promptGate, classroomTools, stepNumber("student-todays-activities"),!previewClass && state.studentId!=="student-preview-1") : ""}
 
       <a${showWorkshop ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-left" href="#evidence-connections-title" aria-label="Go to Evidence Vault"><span>Next: Evidence Vault</span><b aria-hidden="true">↙</b></a>
 
@@ -5118,7 +5202,7 @@ function studentDashboardView(state, { previewClass } = {}) {
         ${routeStops.length > 1 ? `<p class="platform-student-section-label">Step ${stepNumber("evidence-connections-title")}</p>` : ""}
         <div class="platform-student-step-heading"><img src="./assets/images/student-path/evidence-vault-brass-badge.png" alt=""><h2 id="evidence-connections-title">Evidence Vault</h2></div>
         <p>Add evidence.</p>
-        ${previewClass ? "" : studentGoogleAssignmentsMarkup(state)}
+
         ${evidenceCaptureMarkup(state, Boolean(previewClass))}
         ${classroomTools.directions ? "" : weeklyEvidenceMarkup(state, Boolean(previewClass))}
       </section>
@@ -13231,6 +13315,7 @@ function render() {
   }
   document.querySelector(".class-copy-offer")?.remove();
   root.innerHTML = viewForRoute(allowedRoute, state);
+  syncWorkshopChoices(root.querySelector(".iw"));
   mountHub(root,allowedRoute===ROUTES.STUDENT_DASHBOARD?state:null,productionIdentity,()=>{
     if(evidenceCamera?.recorder?.state==='recording'){window.alert('Finish your recording before returning to Bobiscool.');return false}
     releaseEvidenceCamera();
@@ -13300,7 +13385,7 @@ function render() {
 
 function installStudentReadAloudControls() {
   root.querySelectorAll(".platform-student-home section, .platform-student-home article").forEach((section) => {
-    if (section.matches(".platform-school-start-launcher") || section.querySelector(":scope > .platform-student-section-listen")) return;
+    if (section.matches(".platform-school-start-launcher,.iw-card,.iw") || section.querySelector(":scope > .platform-student-section-listen")) return;
     const heading = section.querySelector(":scope > h2, :scope > h3, :scope > h4, :scope > div > h2, :scope > div > h3, :scope > div > h4");
     if (!heading) return;
     const readable = [...section.childNodes].some((node) => node.nodeType === Node.TEXT_NODE ? node.textContent.trim() : node.matches?.("p, div:not(:has(section, article)), ul, ol"));
@@ -14864,7 +14949,7 @@ const activityPlayer = installActivityPlayer({
     if (!openHubTask("")) window.alert("Ask your teacher for help. Your activity will be ready to resume.");
   },
 });
-void startPlatform();
+if(workshopExample)renderWorkshopExample();else void startPlatform();
 function captainLogEditorWeek(classId) {
   try { return Math.max(1, Math.min(7, Number(JSON.parse(window.localStorage.getItem(CAPTAINS_LOG_EDITOR_WEEK_KEY) || "{}")[classId] ?? weeklyReflections.activeCaptainLogWeek(classId)))); }
   catch { return weeklyReflections.activeCaptainLogWeek(classId); }
