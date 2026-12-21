@@ -2496,7 +2496,7 @@ function renderWorkshopExample(){
     quickInput("https://zap.thinkamigbob.com/","Zap the Back","Remove the background from a picture of your invention.")
   ];
   root.innerHTML=`<main class="iw-sample" id="platform-main"><nav class="iw-sample-nav"><strong>Student preview · Sample class</strong><a href="./?vault=sample">View Evidence Vault →</a><a href="./#/preview/teacher">Try Quick Add as a teacher →</a></nav>
-  <div data-tk-demo><label for="tk-test">Try a teacher rule</label><select id="tk-test">${Object.entries(WORKSHOP_START_OPTIONS).filter(([key])=>key!=="after-starred").map(([key,label])=>`<option value="${key}">${label}</option>`).join("")}</select>
+  <div data-tk-demo><label for="tk-test">Preview Tinkering Access</label><select id="tk-test">${Object.entries(WORKSHOP_START_OPTIONS).filter(([key])=>key!=="after-starred").map(([key,label])=>`<option value="${key}">${label}</option>`).join("")}</select>
   <button type="button" hidden>Open now</button><span role="status"></span></div>
   ${workshopPanel({assignmentContent:'<div class="iw-grid" data-quick-student>'+quickStudentMarkup(cards)+'</div>',choices:workshopApps(["builder","dance","studio"])})}</main>`;
   const panel=root.querySelector(".iw"),select=root.querySelector("#tk-test"),demo=root.querySelector("[data-tk-demo]"),button=demo.querySelector("button");
