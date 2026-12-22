@@ -355,3 +355,20 @@ the staging server and explicit default-off reply flag; practice data and
 Apple Watch behavior have not changed. No automatic replies or AI calls.
 See docs/TEACHER-POCKET-STAGING.md for the fictional-only write constraint,
 idempotent retries and remaining deployment gates.
+
+## Interactive Mac classroom rehearsal (Debug iPhone simulator)
+
+From the repository root, run:
+
+```sh
+node scripts/pocket-rehearsal/server.mjs
+```
+
+Keep the terminal running and open http://127.0.0.1:8793/ in your Mac browser.
+Open this project's TeacherPocket scheme in Xcode, run on the iPhone simulator
+in Debug, then go to Settings → Connect teacher account → Connect to Mac
+rehearsal. Select the fictional Grade 4 · STEM rehearsal class. Send a note
+from the browser and approve a private response in the simulator. See the
+reply in the browser. The watch remains in separate practice mode. Stop or
+restart the server to clear fictional data. No physical device or App Store
+account is required. See docs/TEACHER-POCKET-STAGING.md for isolation details.

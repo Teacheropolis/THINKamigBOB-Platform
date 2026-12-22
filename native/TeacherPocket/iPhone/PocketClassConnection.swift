@@ -109,6 +109,14 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     private var generation = UUID()
     private var expiryTask: Task<Void, Never>?
     var configured: Bool { origin != nil }
+    @Published private(set) var localMode = false
+    private var rehearsalOrigin: URL? {
+#if DEBUG && targetEnvironment(simulator)
+        URL(string: "http://localhost:8793")
+#else
+        nil
+#endif
+    }
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
@@ -122,13 +130,34 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return nil }
         return encode(Data(bytes))
     }
-    private func endpoint(_ name: String) -> URL? {
-        origin?.appendingPathComponent("api/auth/v1/pocket/\(name)")
+    private func endpoint(_ name: String, local: Bool = false) -> URL? {
+        let base = local ? rehearsalOrigin : origin
+        return base?.appendingPathComponent(name == "local-connect" && local ? "rehearsal/connect" : "api/auth/v1/pocket/\(name)")
     }
+#if DEBUG && targetEnvironment(simulator)
+    func connectLocal() {
+        guard !busy, !connected else { return }
+        localMode = true
+        busy = true
+        let attempt = UUID()
+        generation = attempt
+        notice = "Connecting to the fictional classroom on your Mac…"
+        Task {
+            do {
+                let bytes = try await request("local-connect", method: "POST", body: ["confirmFictional": "yes"], localOverride: true)
+                let grant = try JSONDecoder().decode(PilotGrant.self, from: bytes)
+                try await acceptGrant(grant, attempt: attempt, requestedScope: .replies, local: true)
+            } catch {
+                if attempt == generation { clear("Mac rehearsal not available. Start the local rehearsal server and try again.") }
+            }
+        }
+    }
+#endif
     func connect(_ requestedScope: PilotScope) {
         guard !busy, !connected, let route = endpoint("authorize"),
               let verifier = random(), let state = random(),
               var parts = URLComponents(url: route, resolvingAgainstBaseURL: false) else { return }
+        localMode = false
         let attempt = UUID()
         generation = attempt
         let challenge = encode(Data(SHA256.hash(data: Data(verifier.utf8))))
@@ -156,13 +185,15 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         auth = flow
         if !flow.start() { clear("Could not open teacher sign-in.") }
     }
-    private func request(_ path: String, method: String, bearer: String? = nil, body: [String: String]? = nil, query: [URLQueryItem] = []) async throws -> Data {
-        guard let url = endpoint(path), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw URLError(.badURL) }
+    private func request(_ path: String, method: String, bearer: String? = nil, body: [String: String]? = nil, query: [URLQueryItem] = [], localOverride: Bool? = nil) async throws -> Data {
+        let local = localOverride ?? localMode
+        guard let url = endpoint(path, local: local), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { throw URLError(.badURL) }
         if !query.isEmpty { parts.queryItems = query }
         guard let target = parts.url else { throw URLError(.badURL) }
         var req = URLRequest(url: target)
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if local { req.setValue("1", forHTTPHeaderField: "X-Pocket-Rehearsal") }
         if let bearer { req.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization") }
         if let body {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -176,33 +207,36 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     }
     private func exchange(code: String, verifier: String, attempt: UUID, requestedScope: PilotScope) async {
         do {
-            let bytes = try await request("exchange", method: "POST", body: ["code": code, "verifier": verifier])
+            let bytes = try await request("exchange", method: "POST", body: ["code": code, "verifier": verifier], localOverride: false)
             let grant = try JSONDecoder().decode(PilotGrant.self, from: bytes)
-            guard attempt == generation else {
-                _ = try? await request("signout", method: "POST", bearer: grant.accessToken)
-                return
-            }
-            let expiry = Date(timeIntervalSince1970: grant.expiresAt / 1000)
-            guard grant.scope == requestedScope.rawValue, grant.accessToken.count == 43,
-                  expiry > Date(), expiry.timeIntervalSinceNow <= 16 * 60 else { throw URLError(.badServerResponse) }
-            token = grant.accessToken
-            scope = requestedScope
-            expires = expiry
-            connected = true
-            expiryTask?.cancel()
-            expiryTask = Task { [weak self] in
-                let seconds = max(0, expiry.timeIntervalSinceNow)
-                try? await Task.sleep(for: .seconds(seconds))
-                guard !Task.isCancelled, let self, self.generation == attempt else { return }
-                self.clear("Connection expired. Sign in again to view classes.")
-            }
-            await fetchClasses(attempt: attempt)
+            try await acceptGrant(grant, attempt: attempt, requestedScope: requestedScope, local: false)
         } catch {
             if attempt == generation { clear("Connection unavailable. Verify school pilot setup and sign in again.") }
         }
     }
+    private func acceptGrant(_ grant: PilotGrant, attempt: UUID, requestedScope: PilotScope, local: Bool) async throws {
+        guard attempt == generation else {
+            _ = try? await request("signout", method: "POST", bearer: grant.accessToken, localOverride: local)
+            return
+        }
+        let expiry = Date(timeIntervalSince1970: grant.expiresAt / 1000)
+        guard grant.scope == requestedScope.rawValue, grant.accessToken.count == 43,
+              expiry > Date(), expiry.timeIntervalSinceNow <= 16 * 60, local == localMode else { throw URLError(.badServerResponse) }
+        token = grant.accessToken
+        scope = requestedScope
+        expires = expiry
+        connected = true
+        expiryTask?.cancel()
+        expiryTask = Task { [weak self] in
+            let seconds = max(0, expiry.timeIntervalSinceNow)
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled, let self, self.generation == attempt else { return }
+            self.clear("Connection expired. Sign in again to view classes.")
+        }
+        await fetchClasses(attempt: attempt)
+    }
     private func fetchClasses(attempt: UUID) async {
-        guard let token, let expires, expires > Date() else {
+        guard attempt == generation, let token, let expires, expires > Date() else {
             if attempt == generation { clear("Connection expired. Sign in again.") }
             return
         }
@@ -213,7 +247,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             guard expires > Date() else { clear("Connection expired. Sign in again."); return }
             classes = result.classes
             busy = false
-            notice = scope == .replies ? "Connected · Teacher-approved replies pilot" : scope == .inbox ? "Connected · Read-only class inbox" : "Connected · Read-only class names"
+            notice = localMode ? "Connected · Mac rehearsal (fictional only)" : scope == .replies ? "Connected · Teacher-approved replies pilot" : scope == .inbox ? "Connected · Read-only class inbox" : "Connected · Read-only class names"
         } catch {
             if attempt == generation { clear("Connection unavailable or revoked. Sign in again.") }
         }
@@ -248,9 +282,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         inboxRevision = revision
         let attempt = generation
         inboxBusy = true
+        let local = localMode
         Task {
+            guard attempt == generation, revision == inboxRevision else { return }
             do {
-                let bytes = try await request("inbox", method:"GET", bearer:token, query:[URLQueryItem(name:"classId",value:id)])
+                let bytes = try await request("inbox", method:"GET", bearer:token, query:[URLQueryItem(name:"classId",value:id)], localOverride: local)
                 let result = try JSONDecoder().decode(PilotInbox.self, from:bytes)
                 guard attempt == generation, revision == inboxRevision, selectedClass == id else { return }
                 guard result.classId == id, (scope == .replies || result.readOnly), result.items.count <= 20, expires > Date() else {
@@ -310,10 +346,12 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         let attempt = generation
         sendingReply = true
         replyNotice = "Sending approved reply…"
+        let local = localMode
         Task {
+            guard attempt == generation else { return }
             do {
                 let bytes = try await request("reply",method:"POST",bearer:token,body:[
-                    "classId":approved.classId,"noteId":approved.noteId,"requestId":approved.requestId,"text":approved.text])
+                    "classId":approved.classId,"noteId":approved.noteId,"requestId":approved.requestId,"text":approved.text], localOverride: local)
                 let receipt = try JSONDecoder().decode(PilotReplyReceipt.self,from:bytes)
                 guard attempt == generation, pendingReply?.requestId == approved.requestId else { return }
                 guard receipt.ok, receipt.noteId == approved.noteId, receipt.requestId == approved.requestId else { throw URLError(.badServerResponse) }
@@ -337,6 +375,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         auth?.cancel()
         auth = nil
         token = nil
+        localMode = false
         expires = nil
         classes = []
         clearInbox()
@@ -347,8 +386,9 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     }
     func disconnect() {
         let previousToken = token
+        let wasLocal = localMode
         clear("Disconnected. No school class data is retained.")
-        if let previousToken { Task { _ = try? await request("signout", method: "POST", bearer: previousToken) } }
+        if let previousToken { Task { _ = try? await request("signout", method: "POST", bearer: previousToken, localOverride: wasLocal) } }
     }
 }
 
@@ -363,17 +403,21 @@ struct PocketClassConnectionView: View {
             List {
                 Section("School connection · pilot") {
                     Text("Use fictional classroom accounts to read the inbox or send teacher-approved replies. The queue and Apple Watch remain in practice mode.")
-                    if !connection.configured {
-                        Label("Not configured yet", systemImage: "lock.fill")
-                        Text("A school test server must be configured before teacher sign-in is available.")
-                            .font(.footnote)
-                    } else if connection.connected {
+                    if connection.connected {
                         Button("Refresh class list") { connection.refresh() }.disabled(connection.busy || connection.sendingReply || connection.pendingReply != nil)
                         Button("Disconnect", role: .destructive) { connection.disconnect() }
                     } else {
-                        Button("Connect inbox & approved replies") { connection.connect(.replies) }.disabled(connection.busy)
-                        Button("Connect classes & inbox (read only)") { connection.connect(.inbox) }.disabled(connection.busy)
-                        Button("Connect class names only") { connection.connect(.classes) }.disabled(connection.busy)
+#if DEBUG && targetEnvironment(simulator)
+                        Button("Connect to Mac rehearsal") { connection.connectLocal() }.disabled(connection.busy)
+                        Text("Fictional students only. Start the rehearsal server on this Mac first.").font(.footnote)
+#endif
+                        if connection.configured {
+                            Button("Connect inbox & approved replies") { connection.connect(.replies) }.disabled(connection.busy)
+                            Button("Connect classes & inbox (read only)") { connection.connect(.inbox) }.disabled(connection.busy)
+                            Button("Connect class names only") { connection.connect(.classes) }.disabled(connection.busy)
+                        } else {
+                            Label("School server not configured", systemImage: "lock.fill")
+                        }
                     }
                     if connection.busy { ProgressView() }
                     Text(connection.notice).font(.footnote)

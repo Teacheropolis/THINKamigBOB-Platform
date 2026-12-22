@@ -128,3 +128,24 @@ bindings. Native UI and remote signing still require interactive validation.
 Next Mac step: configure a trusted test origin reachable by the simulator or
 continue testing the practice app. No need for paid Apple membership to test
 in Simulator. No production site changes.
+
+## Mac-only interactive rehearsal
+
+From the repository root, run `node scripts/pocket-rehearsal/server.mjs` and
+keep the terminal open. Visit http://127.0.0.1:8793/ on the Mac. The page lets
+you act as three fictional students and send new check-ins or messages.
+Open the native project in Xcode 26.3, select the TeacherPocket scheme and
+an iPhone simulator, and run the Debug build. Open Settings → Connect teacher
+account → Connect to Mac rehearsal, choose Grade 4 · STEM rehearsal, and
+reply to the fictional note using Review & send → Approve & send. The student
+page refreshes automatically; the phone refreshes every 15 seconds while
+the school connection screen is active.
+
+The runner is an in-memory integration fixture, not a deployment. It binds
+only to 127.0.0.1 and requires a local client header. No real credentials,
+classes, student records, Google sign-in or Cloudflare services are used.
+Stop it with Control-C to discard all data; restart for a clean class.
+The debug simulator alone can connect through the fixed localhost endpoint.
+All normal builds retain HTTPS-only school configuration and the ordinary
+consent flow. The watch remains in the separate fictional practice mode;
+no private messages or school tokens are sent to WatchConnectivity.
