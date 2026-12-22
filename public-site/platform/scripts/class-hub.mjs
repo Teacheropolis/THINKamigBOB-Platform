@@ -1,8 +1,9 @@
+import {showNotebook} from './notebook-looksee.mjs';
 import {castles} from './shared-signin.mjs';
 const castle='https://bobiscool.thinkamigbob.com';
 let current;
 export function openHubTask(id) { if (!current) return false; current.show(id); return true; }
-export function mountHub(root,state,identity,leave,launchActivity){
+export function mountHub(root,state,identity,leave,launchActivity,notebook){
  const student=root.querySelector('.platform-student-home student-bob-studio');
  if(!student||!state?.studentId){current?.dispose();return}
  const key=JSON.stringify([state.classId,state.studentId]);
@@ -52,7 +53,10 @@ export function mountHub(root,state,identity,leave,launchActivity){
   const list=[...tasks()].map(([id,t])=>({id,locked:!!t.locked}));
   if(JSON.stringify(list)===previous)return;
   previous=JSON.stringify(list);
-  send({type:'hub:tasks',tasks:list});
+  send({type:'hub:tasks',tasks:list,sketch:!!notebook});
+ }
+ function lookseeForm(){
+  return active==='captains-log'&&notebook?.current(key)&&tasks().has(active)&&root.querySelector('form[data-form="weekly-reflection"]');
  }
  function show(id,reset=true){
   const task=tasks().get(id);
@@ -76,6 +80,11 @@ export function mountHub(root,state,identity,leave,launchActivity){
    const keep=node.matches('dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]');
    node.classList.toggle('hub-away',!focus&&!keep);
    node.classList.toggle('hub-focus',focus);
+  }
+  const form=lookseeForm();
+  if(form){
+   if(!form.querySelector('[data-notebook]'))showNotebook(form,[],signal);
+   if(ready)send({type:'hub:request-notes'});
   }
   if(reset){window.scrollTo(0,0);bar.querySelector('button').focus({preventScroll:true})}
  }
@@ -108,6 +117,18 @@ export function mountHub(root,state,identity,leave,launchActivity){
     if(!signal.aborted&&typeof alias==='string'&&alias.trim())send({type:'thinkamigbob:profile',bobName:alias.trim().slice(0,40)});
    }).catch(()=>{});
    window.dispatchEvent(new Event('bob-castle-connected'));
+  }
+  if(ready&&e.data?.type==='hub:notes'){
+   const form=lookseeForm();
+   if(form&&Array.isArray(e.data.rows))showNotebook(form,e.data.rows,signal);
+   return
+  }
+  if(ready&&e.data?.type==='hub:sketch'){
+   const file=e.data.file, task=tasks().get('evidence-vault');
+   const ok=!!(task&&!task.locked&&notebook?.current(key)&&file instanceof File&&
+    file.type==='image/png'&&file.size>0&&file.size<8000000&&notebook.stage(file));
+   if(ok)show('evidence-vault');
+   send({type:'hub:sketch-result',ok});return
   }
   if(!ready||e.data?.type!=='hub:open')return;
   const id=e.data.task;

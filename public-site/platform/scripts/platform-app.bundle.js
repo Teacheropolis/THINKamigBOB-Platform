@@ -1,3 +1,97 @@
+// platform/scripts/notebook-looksee.mjs
+function notesFromBook(book) {
+  if (!Array.isArray(book?.pages)) throw Error();
+  return book.pages.flatMap((page) => Array.isArray(page?.entries) ? page.entries.map((entry) => ({ ...entry, project: page.title })) : []);
+}
+var clues = {
+  Imagine: /idea|imagin|problem|brainstorm/i,
+  Plan: /plan|material|design|sketch/i,
+  Build: /build|built|assembl|connect|made/i,
+  Test: /test|tried|measur|result|fail|work(ed)?\b/i,
+  Improve: /improv|change|again|better|next time|fix/i,
+  Reflect: /learn|reflect|discover|proud|surpris/i
+};
+function suggestions(rows, activity, prompt) {
+  const clean2 = (s) => s.trim().toLowerCase();
+  const score = (r) => (activity && clean2(activity) === clean2(r.project) ? 4 : 0) + (clues[r.title].test(prompt) ? 2 : 0);
+  return rows.filter((r) => typeof r?.title === "string" && Object.hasOwn(clues, r.title) && typeof r.project === "string" && typeof r.text === "string" && r.text.trim() && Number.isFinite(r.at)).sort((a, b) => score(b) - score(a) || b.at - a.at);
+}
+function showNotebook(form, rows, signal) {
+  const answer = form.querySelector("#weekly-reflection-response");
+  if (!answer || signal.aborted) return;
+  let box = form.querySelector("[data-notebook]");
+  if (box) {
+    box.updateRows(rows);
+    return;
+  }
+  box = document.createElement("section");
+  box.dataset.notebook = "";
+  box.style.cssText = "padding:14px;background:#effaf9;color:#11344b;border:2px solid #168781;border-radius:14px;margin:12px 0;display:grid;gap:8px;min-width:0";
+  box.innerHTML = `<strong>Bob\u2019s Engineering Notebook</strong>
+ <label>My saved entries<select aria-label="My saved entries" style="width:100%;min-width:0"></select></label>
+ <textarea rows="3" aria-label="Notebook excerpt" style="width:100%;box-sizing:border-box"></textarea>
+ <button type="button">Add to my answer</button>
+ <small role="status"></small>
+ <label>Open a downloaded notebook<input type="file" accept=".json,application/json" style="max-width:100%"></label>`;
+  form.querySelector('label[for="weekly-reflection-response"]').before(box);
+  const pick = box.querySelector("select"), excerpt = box.querySelector("textarea"), add = box.querySelector("button"), status2 = box.querySelector("small");
+  const field = (name) => form.elements.namedItem(name);
+  let imported = [], list = [];
+  function check() {
+    const space = answer.maxLength - answer.value.length - (answer.value ? 1 : 0);
+    const text = excerpt.value.trim();
+    add.disabled = !text || text.length > space || answer.value.includes(text);
+    status2.textContent = !list.length ? "Use Add entry in your notebook or open a saved book here." : !text ? "Choose words from your entry." : answer.value.includes(text) ? "Already in your answer." : text.length > space ? "Shorten this excerpt to " + Math.max(0, space) + " characters. Your original entry stays the same." : "Edit the excerpt to fit your prompt. Review your answer before you submit.";
+  }
+  function preview() {
+    excerpt.value = list[pick.selectedIndex]?.text || "";
+    check();
+  }
+  function refresh() {
+    const activity = field("activityChoice")?.value;
+    const prompt = field("promptId")?.selectedOptions?.[0]?.textContent || form.querySelector(".platform-captains-log-prompt")?.textContent || "";
+    list = suggestions([...rows, ...imported], activity === "__other__" ? field("activityOther")?.value : activity, prompt);
+    pick.replaceChildren(...list.map((r, i) => new Option(r.project.slice(0, 80) + " \xB7 " + r.title + " \xB7 " + new Date(r.at).toLocaleDateString() + " \xB7 " + r.text.slice(0, 45), i)));
+    for (const node of [pick.parentElement, excerpt, add]) node.hidden = !list.length;
+    preview();
+  }
+  box.updateRows = (next) => {
+    if (JSON.stringify(rows) === JSON.stringify(next)) return;
+    rows = next;
+    refresh();
+  };
+  form.addEventListener("change", (e) => {
+    if (["activityChoice", "activityOther", "promptId"].includes(e.target.name)) refresh();
+  });
+  pick.onchange = preview;
+  excerpt.oninput = check;
+  answer.addEventListener("input", check);
+  add.onclick = () => {
+    check();
+    if (add.disabled || signal.aborted) return;
+    answer.value += (answer.value ? "\n" : "") + excerpt.value.trim();
+    answer.dispatchEvent(new Event("input", { bubbles: true }));
+    answer.focus();
+  };
+  box.querySelector("input").onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      if (file.size > 128e6) throw Error();
+      const notes = notesFromBook(JSON.parse(await file.text()));
+      if (signal.aborted || !box.isConnected) return;
+      imported = suggestions(notes, "", "");
+      refresh();
+      if (!imported.length) status2.textContent = "No saved written entries in that book.";
+    } catch {
+      status2.textContent = "Choose a notebook JSON file up to 128 MB.";
+    }
+  };
+  signal.addEventListener("abort", () => box.remove(), { once: true });
+  refresh();
+}
+
 // platform/scripts/shared-signin.mjs
 var allowed = /* @__PURE__ */ new Set([
   "https://bobiscool.thinkamigbob.com",
@@ -103,7 +197,7 @@ function openHubTask(id) {
   current.show(id);
   return true;
 }
-function mountHub(root2, state, identity, leave, launchActivity) {
+function mountHub(root2, state, identity, leave, launchActivity, notebook) {
   const student = root2.querySelector(".platform-student-home student-bob-studio");
   if (!student || !state?.studentId) {
     current?.dispose();
@@ -159,7 +253,10 @@ function mountHub(root2, state, identity, leave, launchActivity) {
     const list = [...tasks()].map(([id, t]) => ({ id, locked: !!t.locked }));
     if (JSON.stringify(list) === previous) return;
     previous = JSON.stringify(list);
-    send({ type: "hub:tasks", tasks: list });
+    send({ type: "hub:tasks", tasks: list, sketch: !!notebook });
+  }
+  function lookseeForm() {
+    return active === "captains-log" && notebook?.current(key2) && tasks().has(active) && root2.querySelector('form[data-form="weekly-reflection"]');
   }
   function show(id, reset = true) {
     const task = tasks().get(id);
@@ -188,6 +285,11 @@ function mountHub(root2, state, identity, leave, launchActivity) {
       const keep = node.matches("dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]");
       node.classList.toggle("hub-away", !focus && !keep);
       node.classList.toggle("hub-focus", focus);
+    }
+    const form = lookseeForm();
+    if (form) {
+      if (!form.querySelector("[data-notebook]")) showNotebook(form, [], signal);
+      if (ready) send({ type: "hub:request-notes" });
     }
     if (reset) {
       window.scrollTo(0, 0);
@@ -241,6 +343,18 @@ function mountHub(root2, state, identity, leave, launchActivity) {
       }).catch(() => {
       });
       window.dispatchEvent(new Event("bob-castle-connected"));
+    }
+    if (ready && e.data?.type === "hub:notes") {
+      const form = lookseeForm();
+      if (form && Array.isArray(e.data.rows)) showNotebook(form, e.data.rows, signal);
+      return;
+    }
+    if (ready && e.data?.type === "hub:sketch") {
+      const file = e.data.file, task = tasks().get("evidence-vault");
+      const ok = !!(task && !task.locked && notebook?.current(key2) && file instanceof File && file.type === "image/png" && file.size > 0 && file.size < 8e6 && notebook.stage(file));
+      if (ok) show("evidence-vault");
+      send({ type: "hub:sketch-result", ok });
+      return;
     }
     if (!ready || e.data?.type !== "hub:open") return;
     const id = e.data.task;
@@ -7216,7 +7330,8 @@ async function shareLessonStep(classId, card) {
     const key2 = reference.type === "whiteboard" ? matches[0].id : matches[0].title;
     resources.push({ ...resource, url: `./?lesson-${reference.type}=${encodeURIComponent(key2)}` });
   }
-  const id = await copiedStepId(classId, card.id);
+  const sharedId = await copiedStepId(classId, card.id);
+  const id = String(card.id).startsWith("quick-0-write-") ? "quick-0-write-" + sharedId : sharedId;
   const sharedCard = { ...card, id, resources };
   if (productionIdentityConfig.enabled && session.read().teacherId !== "teacher-preview-1") {
     const target = await classroomLesson.teacherSteps(classId);
@@ -7723,7 +7838,171 @@ function quickInput(raw, name = "", notes = "", evidence = false) {
   const directions = (notes.trim() || (url ? "Open the activity below." : "Follow your teacher\u2019s directions for this activity.")) + (evidence ? " Add your work to the Evidence Vault when you finish." : "");
   return { title: title2, directions, resources: url ? [{ title: title2, url: url.href, mediaType: "webpage", launchMode: "external" }] : [] };
 }
-function quickMarkup(className) {
+function thinkeryTitle(tool) {
+  return '<img class="tb-title" alt="" src="./assets/images/workshop-launcher/' + tool.theme + (tool.theme === "builder" ? "-title" : "-card") + '.webp?v=engineer56">';
+}
+function thinkeryFlags(card, teacher = false) {
+  const end = quickEnd(card.id), proof = (card.directions || "").endsWith("Add your work to the Evidence Vault when you finish.");
+  const time = end === 0 ? "Until removed" : end ? "Until " + new Date(end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+  return '<div class="tb-flags">' + (time ? "<span>" + escapeHtml2(time) + "</span>" : "") + (proof ? '<span class="tb-proof">Evidence requested</span>' : "") + (teacher ? '<span class="tb-class">Whole class</span>' : "") + "</div>";
+}
+function thinkeryTeacherCard(tile, card, title2, favorite, remove, button, classId, teacherId) {
+  const body = document.createElement("div"), actions = document.createElement("div");
+  title2.querySelector("small")?.remove();
+  tile.classList.add("tb-compact");
+  const hero = document.createElement("div");
+  hero.className = "tb-hero";
+  const app2 = STUDENT_WORKSHOP_TOOLS.find((t) => card.resources.some((r) => workshopUrl(r.url) === workshopUrl(t.url)));
+  hero.innerHTML = app2 ? thinkeryTitle(app2) : workshopIcon(card.resources.length ? "web" : "hands", card.title);
+  const heading = document.createElement("div");
+  heading.className = "tb-heading";
+  heading.append(title2, favorite);
+  body.className = "tb-info";
+  body.append(heading);
+  body.insertAdjacentHTML("beforeend", thinkeryFlags(card, true));
+  const notes = (card.directions || "").replace(/ Add your work to the Evidence Vault when you finish\.$/, "");
+  if (notes) {
+    const p = document.createElement("p"), expand = document.createElement("button");
+    p.textContent = notes;
+    expand.type = "button";
+    expand.className = "tb-expand";
+    expand.hidden = true;
+    expand.textContent = "Show more";
+    expand.setAttribute("aria-expanded", "false");
+    expand.onclick = () => {
+      const open = p.classList.toggle("tb-open");
+      expand.textContent = open ? "Show less" : "Show more";
+      expand.setAttribute("aria-expanded", String(open));
+    };
+    body.append(p, expand);
+    if (typeof ResizeObserver === "function") new ResizeObserver(() => {
+      expand.hidden = !p.classList.contains("tb-open") && p.scrollHeight <= p.clientHeight + 1;
+    }).observe(p);
+    else p.classList.add("tb-open");
+  }
+  for (const r of card.resources) {
+    const url = activityUrl(r.url, location.href, "external");
+    if (!url || lessonAssignmentReference(r.url) || !/^https:\/\//i.test(url)) continue;
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "\u2197 " + url;
+    link.title = url;
+    body.append(link);
+  }
+  actions.className = "tb-actions";
+  if (!card.board) {
+    const edit = button("Edit", () => {
+      const panel2 = root.querySelector("[data-activity-directions-teacher]");
+      for (let node = panel2; node && node !== root; node = node.parentElement) if (node.tagName === "DETAILS") node.open = true;
+    }, "Edit");
+    edit.dataset.action = "edit-direction-card";
+    edit.dataset.directionId = card.id;
+    actions.append(edit);
+    if (teacherClassOptions(teacherId).some((x) => x.id !== classId && x.status !== "inactive")) {
+      actions.append(button("Copy", () => openClassPicker(classId, card.title, (target) => shareLessonStep(target, card), { linkedAssignments: card.resources.some((r) => lessonAssignmentReference(r.url)) }), "Copy"));
+    }
+  }
+  const preview = button("Student Preview", () => {
+    if (card.board) {
+      showTodaysStudentPreview();
+      return;
+    }
+    const modal = document.createElement("dialog"), x = window.scrollX, y = window.scrollY;
+    modal.className = "tb-preview";
+    modal.setAttribute("aria-label", "Student preview of " + card.title);
+    modal.innerHTML = '<header><button type="button" autofocus>\u2190 Back to teacher</button><strong>Student Preview</strong></header>' + workshopStyles().replaceAll("#student-todays-activities", ".tb-student") + '<div class="tb-student">' + workshopCard(card) + "</div>";
+    modal.querySelector("header button").onclick = () => modal.close();
+    modal.onclose = () => {
+      modal.remove();
+      if (preview.isConnected) {
+        preview.focus({ preventScroll: true });
+        window.scrollTo({ left: x, top: y, behavior: "instant" });
+      }
+    };
+    modal.querySelectorAll(".iw-go:not(summary)").forEach((control) => {
+      if (control.tagName === "A") {
+        control.removeAttribute("href");
+        control.setAttribute("aria-disabled", "true");
+      } else control.disabled = true;
+    });
+    root.append(modal);
+    modal.showModal();
+  }, "Student preview for");
+  actions.append(preview);
+  const more = document.createElement("details"), summary = document.createElement("summary");
+  summary.textContent = "\u2022\u2022\u2022";
+  summary.setAttribute("aria-label", "More actions for " + card.title);
+  more.append(summary, remove);
+  actions.append(more);
+  tile.replaceChildren(hero, body, actions);
+}
+function teacherThinkeryNav(classId) {
+  const lanes = [["core", "Thinkerings (Core)"], ["extra", "Tinkerings (Enrichment)"], ["write", "Writing Prompts"]];
+  const jump = ([key2, label]) => '<button type="button" data-tb-go="' + key2 + '">' + label + "</button>";
+  return '<nav class="tb-next" aria-label="Go to another section">' + lanes.map(jump).join("") + (activeClassroomTools(classId).directions ? jump(["spark", "Today\u2019s Spark"]) : "") + jump(["vault", "Evidence Vault"]) + jump(["look", "Looksee"]) + "</nav>";
+}
+function teacherThinkeryMount(area, classId, draw) {
+  const get = (q) => area.querySelector(q);
+  const core = get("[data-tb-core]"), extra = get("[data-tb-extra]"), write = get("[data-tb-write]");
+  const optional = root.querySelector(".platform-workshop-start-settings");
+  if (!optional) for (const b of area.querySelectorAll("[data-tb-go=extra]")) b.hidden = true;
+  const goto = (node) => {
+    if (!node) return;
+    for (let p = node; p && p !== root; p = p.parentElement) if (p.tagName === "DETAILS") p.open = true;
+    node.tabIndex = -1;
+    node.focus({ preventScroll: true });
+    node.scrollIntoView({ block: "start" });
+  };
+  const choose = (key2, move = true) => {
+    area.dataset.tbLane = key2;
+    for (const b of area.querySelectorAll("[data-tb-go]")) {
+      if (b.closest(".tb-next")) b.hidden = b.dataset.tbGo === key2 || !optional && b.dataset.tbGo === "extra";
+      else b.setAttribute("aria-pressed", String(b.dataset.tbGo === key2));
+    }
+    core.hidden = key2 !== "core";
+    extra.hidden = key2 !== "extra";
+    write.hidden = key2 !== "write";
+    if (optional && key2 === "extra") {
+      if (optional.parentElement !== extra) extra.append(optional);
+      optional.hidden = false;
+    }
+    if (move) goto(get(".tb-tabs [data-tb-go=" + key2 + "]"));
+  };
+  for (const b of area.querySelectorAll("[data-tb-go]")) b.onclick = () => {
+    const k = b.dataset.tbGo;
+    if (k === "spark") {
+      root.querySelector('#teacher-mission-briefing [data-action="open-class-readiness"]')?.click();
+      return;
+    }
+    if (k === "look") {
+      const section = root.querySelector("#teacher-mission-captains-log");
+      if (section) {
+        section.hidden = false;
+        goto(section);
+      }
+      return;
+    }
+    if (k === "vault") {
+      root.querySelector('[data-areas] [data-area="data"]')?.click();
+      setTeacherStudentWorkView("evidence");
+      goto(root.querySelector("#teacher-mission-data"));
+      return;
+    }
+    choose(k);
+  };
+  if (optional) {
+    root.querySelector("[data-shortcuts]")?.addEventListener("click", (e) => {
+      if (e.target.closest("button")?.textContent === "Extra activities") choose("extra");
+    });
+    root.querySelector("[data-areas]")?.addEventListener("click", (e) => {
+      if (e.target.closest("button")?.dataset.area === "students" && area.dataset.tbLane === "extra") choose("extra", false);
+    });
+  }
+  choose("core", false);
+}
+function quickMarkup(className, classId) {
   return `<section id="quick-assign" aria-label="Quick Add">
   <style>
   .platform-teacher-mission-layout:not([data-dashboard-area=students]) #quick-assign {display:none!important}
@@ -7748,10 +8027,58 @@ function quickMarkup(className) {
   #quick-assign output:empty {display:none}
   #quick-assign output {display:block;font-weight:700}
   #quick-assign output[data-error=true]{color:#9b2632}
+  #quick-assign [data-live]{grid-template-columns:repeat(auto-fill,minmax(min(100%,max(284px,calc((100% - 20px)/3))),1fr));max-height:none;align-items:start;gap:10px}
+  #quick-assign .tb-compact{display:block;padding:0;overflow:hidden;border:1px solid #acd2d4;border-radius:15px;min-width:0}
+  .tb-hero{display:grid;place-items:center;background:#e3f3fb;height:70px;overflow:hidden}
+  .tb-hero svg{width:100%;height:68px}
+  .tb-hero img,#student-todays-activities .iw-art img.tb-title,.tb-student .iw-art img.tb-title{display:block;width:100%;object-fit:contain;background:#020623}
+  .tb-hero img{height:70px}
+  .iw-art:has(.tb-title)>span{display:none!important}
+  #quick-assign .tb-info{display:grid;gap:6px;padding:10px;overflow-wrap:anywhere;grid-template-columns:minmax(0,1fr)}
+  #quick-assign .tb-heading,.tb-actions,.tb-flags,.tb-preview header{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+  #quick-assign .tb-heading strong{font-size:1.05rem}
+  #quick-assign .tb-info p{font-size:.95rem;white-space:pre-wrap;line-height:1.4;margin:0;color:#234457}
+  #quick-assign .tb-info p:not(.tb-open){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  #quick-assign .tb-info a{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#065970}
+  #quick-assign button.tb-expand{justify-self:start;background:none;padding:0;min-height:26px;color:#08624d;text-decoration:underline;border:0}
+  .tb-actions{padding:7px;background:#eff9f9;border-top:1px solid #d1e4e4}
+  #quick-assign .tb-actions button,#quick-assign .tb-actions summary{font-size:.84rem;min-height:34px;background:white;border:1px solid #217680;color:#0b5260;border-radius:8px;padding:5px 7px}
+  #quick-assign .tb-actions summary{list-style:none;box-sizing:border-box}
+  #quick-assign .tb-actions details[open]{flex:1 0 100%}
+  #quick-assign .tb-actions details[open] summary{width:max-content;margin-left:auto}
+  #quick-assign .tb-actions details button{color:#8f2222}
+  #quick-assign .tb-actions>button{flex:auto}
+  #quick-assign .tb-actions>button:first-child,.tb-preview header button,.platform-todays-student-preview header form[method=dialog] button{background:#0e6974;color:white;border:0;border-radius:9px;padding:8px;font-weight:bold;cursor:pointer}
+  .tb-flags:empty{display:none}
+  .tb-flags span,#quick-assign .tb-flags span{background:#e3f1fa;color:#103f5b;font:700 .8rem/1.3 system-ui;padding:5px 7px;border-radius:8px}
+  .tb-flags span.tb-proof,#quick-assign .tb-flags .tb-proof{background:#ffdc78;color:#241903}
+  #quick-assign .tb-flags .tb-class{background:#d5f2e4;color:#11553d}
+  dialog.tb-preview{background:white;width:min(400px,94vw);max-height:90vh;box-sizing:border-box;overscroll-behavior:contain;overflow:auto;padding:12px;border:2px solid #167580;border-radius:16px}
+  dialog.tb-preview::backdrop{background:#06263899}
+  dialog.tb-preview header,dialog.platform-todays-student-preview>header{position:sticky;top:0;z-index:20}
+  dialog.tb-preview header{background:white;justify-content:space-between;padding:8px 0;color:#12394c}
+  #quick-assign input[name=activity]{background:#fff9e9}
+  #quick-assign [data-tb-core],#quick-assign [data-tb-write]{display:grid;gap:10px;min-width:0}
+  #quick-assign [data-tb-write] {padding:12px;background:#f4ecfb;border-left:5px solid #68418a}
+  #quick-assign [data-tb-write] button[type=submit]{background:#68418a;color:white}
+  #quick-assign [data-tb-extra]{background:#e6f7ed;border-left:5px solid #09644e;padding:10px}
+  #quick-assign .tb-tabs,#quick-assign .tb-next{display:flex;gap:7px;flex-wrap:wrap}
+  #quick-assign .tb-next{border-top:2px solid #c0dada;padding-top:14px}
+  #quick-assign button[data-tb-go]{flex:1 1 max-content;color:var(--dest,#0e6974);background:white;border:1px solid currentColor;border-top-width:4px}
+  #quick-assign [data-tb-go=extra]{--dest:#09644e}
+  #quick-assign [data-tb-go=write],#quick-assign [data-tb-go=look]{--dest:#68418a}
+  #quick-assign [data-tb-go=spark]{--dest:#90550d}
+  #quick-assign [data-tb-go=vault]{--dest:#24649a}
+  #quick-assign button[data-tb-go]:is([aria-pressed=true],:hover){color:white;background:var(--dest,#0e6974);border-color:var(--dest,#0e6974)}
+  #quick-assign [data-tb-prompts]{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
+  #quick-assign [data-tb-prompts] .tb-hero{background:#e5d4f8}
+  #quick-assign [data-tb-prompts] .tb-actions{background:#f4ecfb}
   #quick-assign.qa-over {outline:4px dashed #ffd052}
   [data-dashboard-area=students] .platform-current-plan-details:not([open]) {margin:0}
   </style>
-  <div class="qa-line"><strong class="qa-fill" style="font-size:1.2rem">Quick Add \xB7 ${escapeHtml2(className)}</strong><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div>
+  <div class="qa-line"><strong class="qa-fill" style="font-size:1.2rem">The Thinkery \xB7 ${escapeHtml2(className)}</strong><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div>
+  <nav class="tb-tabs" aria-label="The Thinkery"><button type="button" data-tb-go="core">Thinkerings (Core)</button><button type="button" data-tb-go="extra">Tinkerings (Enrichment)</button><button type="button" data-tb-go="write">Writing Prompts</button></nav>
+  <div data-tb-core>
   <form><div class="qa-line"><input class="qa-fill" name="activity" aria-label="Activity name or website" placeholder="Type an activity or paste a link" autocomplete="off" maxlength="1500"><button type="submit" class="qa-primary">Assign Now</button></div>
   <details><summary>Options \xB7 Whole class \xB7 <span data-duration></span></summary>
     <div class="qa-line"><input name="label" class="qa-fill" maxlength="100" placeholder="Optional display title" aria-label="Display title">
@@ -7759,12 +8086,21 @@ function quickMarkup(className) {
     <label><input type="checkbox" name="proof"> Ask for evidence</label></div>
     <textarea name="notes" rows="2" maxlength="1850" placeholder="Optional directions" aria-label="Optional directions"></textarea>
   </details></form>
-  <div class="qa-line"><button type="button" data-upload>Choose file</button><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden><small class="qa-fill">Or drop a PDF or image here to assign a class whiteboard until paused.</small></div>
-  <output role="status" aria-live="polite"></output>
+  <div class="qa-line"><button type="button" data-upload>Drop files here or choose a file</button><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden><small class="qa-fill">Or drop a PDF or image here to assign a class whiteboard until paused.</small></div>
+
   <strong data-count>Today\u2019s Thinkerings</strong><div class="qa-list" data-live></div>
+  <strong>Activity Library <span aria-hidden="true">\u2606</span></strong><small>Choose \u2606 on a card to save it to Favorites in the Activity Library.</small>
   <div class="qa-line"><input type="search" class="qa-fill" placeholder="Search activities" aria-label="Search activities">
   <select aria-label="Activity library" data-filter>${["All activities", "My Activities", "Favorites", "Recent", "Hands-on", "Bob apps", "Side Paths", "Files"].map((x) => `<option>${x}</option>`).join("")}</select></div>
-  <div class="qa-list" data-library></div>
+  <div class="qa-list" data-library></div></div>
+  <div data-tb-extra hidden></div>
+  <div data-tb-write hidden><details><summary>\uFF0B Add new writing prompt</summary>
+  <form data-tb-prompt><input name="promptTitle" maxlength="100" aria-label="Prompt title" placeholder="Optional title">
+  <textarea name="promptText" required maxlength="1500" rows="4" aria-label="Writing prompt" placeholder="What would you like students to write about?"></textarea>
+  <small>Whole class \xB7 Until removed. Students can respond in Evidence Vault using Reflection.</small>
+  <button type="submit">Assign now</button></form></details><div data-tb-prompts></div></div>
+  <output role="status" aria-live="polite"></output>
+  ${teacherThinkeryNav(classId)}
   </section>`;
 }
 async function quickFilePages(file) {
@@ -7799,6 +8135,20 @@ function mountQuick(classId, teacherId) {
   };
   const current2 = () => area.isConnected && session.read().teacherId === teacherId && currentTeacherClass(teacherId)?.id === classId;
   const prefKey = JSON.stringify(["quick-favorites", teacherId, classId]);
+  const promptList = el("[data-tb-prompts]"), promptForm = el("[data-tb-prompt]");
+  promptForm.onsubmit = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    void run(async () => {
+      const words2 = promptForm.elements.promptText.value.trim();
+      if (!words2) throw Error("Enter a writing prompt.");
+      const task = quickInput("Writing prompt", promptForm.elements.promptTitle.value.trim() || "Writing prompt", words2 + " Respond in Evidence Vault using Reflection.", true);
+      await assign(task, true, true);
+      promptForm.reset();
+      promptForm.closest("details").open = false;
+    });
+  };
+  teacherThinkeryMount(area, classId, draw);
   let favorites = /* @__PURE__ */ new Set(), busy = false;
   try {
     favorites = new Set(JSON.parse(localStorage.getItem(prefKey) || "[]"));
@@ -7838,6 +8188,7 @@ function mountQuick(classId, teacherId) {
     const boards = (classroomPlanAssignments.get(classId)?.whiteboards || []).filter((b) => b.status !== "archived").map((b) => ({ ...b, board: true, group: "Files", resources: [] }));
     const live = el("[data-live]"), library = el("[data-library]");
     live.replaceChildren();
+    promptList.replaceChildren();
     library.replaceChildren();
     const seen = /* @__PURE__ */ new Set();
     const rows = [...saved, ...boards, ...catalog];
@@ -7890,8 +8241,20 @@ function mountQuick(classId, teacherId) {
       const action = on ? c.board ? "Pause" : "Remove" : c.board ? "Resume" : "Assign";
       const b = button(action, () => run(() => assign(c, !on)), action);
       if (!on) b.className = "qa-primary";
-      (on ? live : library).append(tile);
+      if (on) thinkeryTeacherCard(tile, c, title2, favorite, b, button, classId, teacherId);
+      else {
+        const tool = STUDENT_WORKSHOP_TOOLS.find((t) => c.resources.some((r) => r.url === t.url));
+        if (tool) {
+          const art = document.createElement("div");
+          art.style.cssText = "width:92px;max-width:30%";
+          art.innerHTML = thinkeryTitle(tool);
+          art.firstElementChild.style.width = "100%";
+          tile.prepend(art);
+        }
+      }
+      (on ? String(c.id).startsWith("quick-0-write-") ? promptList : live : library).append(tile);
     }
+    if (!promptList.childElementCount) promptList.textContent = "No writing prompts assigned yet.";
     el("[data-count]").textContent = "Today\u2019s Thinkerings \xB7 " + live.childElementCount;
     if (!live.childElementCount) live.textContent = "No activities assigned yet.";
     if (!library.childElementCount) library.textContent = "No matching activities. Use \u2606 to save favorites.";
@@ -7916,7 +8279,7 @@ function mountQuick(classId, teacherId) {
       }
     }
   }
-  async function assign(c, on) {
+  async function assign(c, on, writing = false) {
     if (c.board) {
       const next = on ? "active" : "paused";
       const reply = await classroomLesson.saveWorkspace({ kind: "whiteboard-assignment-status", classId, assignmentId: c.id, status: next });
@@ -7933,8 +8296,9 @@ function mountQuick(classId, teacherId) {
     const planned = original && quickEnd(original.id) === null;
     const card = { ...c, status: on ? "released" : "draft", updatedAt: Date.now(), releasedAt: on ? Date.now() : null };
     if (on && !planned) {
-      const end = clock();
-      if (!original || quickEnd(original.id) !== end) card.id = "quick-" + end + "-" + crypto.randomUUID();
+      writing = writing || String(c.id).startsWith("quick-0-write-");
+      const end = writing ? 0 : clock();
+      if (!original || quickEnd(original.id) !== end) card.id = "quick-" + end + "-" + (writing ? "write-" : "") + crypto.randomUUID();
     }
     if (!current2()) return;
     if (onlineClass()) {
@@ -8071,6 +8435,13 @@ function workshopUrl(value) {
 }
 function workshopStyles() {
   return `<style>
+  .tb-hero img,#student-todays-activities .iw-art img.tb-title,.tb-student .iw-art img.tb-title{display:block;width:100%;object-fit:contain;background:#020623}
+  .tb-hero img{height:70px}
+  .iw-art:has(.tb-title)>span{display:none!important}
+  .tb-flags:empty{display:none}
+  .tb-flags span,#quick-assign .tb-flags span{background:#e3f1fa;color:#103f5b;font:700 .8rem/1.3 system-ui;padding:5px 7px;border-radius:8px}
+  .tb-flags span.tb-proof,#quick-assign .tb-flags .tb-proof{background:#ffdc78;color:#241903}
+  #quick-assign .tb-flags .tb-class{background:#d5f2e4;color:#11553d}
   #student-todays-activities.iw {box-sizing:border-box;display:grid;gap:20px;padding:clamp(12px,2vw,24px);width:100%;min-width:0;color:#12364a;background:#f7f4ea;border:1px solid #b8c8c8;border-radius:22px;box-shadow:0 6px 20px #102f4518;line-height:1.4;font-family:Lexend,system-ui,sans-serif}
   #student-todays-activities.iw [hidden]{display:none!important}
   #student-todays-activities.iw .iw-head{display:flex;align-items:center;gap:14px;border-radius:14px;padding:10px 20px;background:linear-gradient(110deg,#0b2d44,#155265);border-bottom:4px solid #e9b54e}
@@ -8150,7 +8521,7 @@ function workshopCard(card, tool = null, choice = false) {
   const first = resources[0];
   const app2 = tool || STUDENT_WORKSHOP_TOOLS.find((t) => first?.url && workshopUrl(t.url) === workshopUrl(first.url));
   const art = app2?.theme || (!first ? "hands" : /pixilart|space|rocket/i.test(card.title + " " + first.url) ? "rocket" : "web");
-  const image = app2 ? `<img alt="" src="./assets/images/workshop-launcher/${app2.artwork || app2.theme + "-art"}.webp">` : workshopIcon(art, card.title);
+  const image = app2 ? thinkeryTitle(app2) : workshopIcon(art, card.title);
   const type = app2 ? "Bob app" : !first ? "Hands-on" : /docs\.google\.com\/presentation/.test(first.url) ? "Slides" : first.mediaType === "pdf" ? "PDF" : "Website";
   const title2 = escapeHtml2(card.title);
   const directions = escapeHtml2(card.directions || "");
@@ -8159,10 +8530,10 @@ function workshopCard(card, tool = null, choice = false) {
     if (lessonAssignmentReference(r.url) || ["image", "youtube", "google-slides"].includes(r.mediaType)) return directionResourceMarkup(r, card.title, true);
     return activityLaunchMarkup({ ...r, title: r.title || card.title }, label, { className: "iw-go", home: false }).replace('class="iw-go"', `class="iw-go" aria-label="${escapeHtml2(label)} \xB7 ${title2}"`);
   };
-  const action = first ? resources.map((r) => launch(r, resources.length === 1 ? "Start \u2192" : r.title || "Start")).join("") : `<details><summary class="iw-go"><span>Start \u2192</span><b>Close directions</b></summary><p>${directions}</p></details>`;
+  const action = String(card.id).startsWith("quick-0-write-") ? '<a class="iw-go" href="#evidence-connections-title">Go to Evidence Vault</a>' : first ? resources.map((r) => launch(r, resources.length === 1 ? "Start \u2192" : r.title || "Start")).join("") : `<details><summary class="iw-go"><span>Start \u2192</span><b>Close directions</b></summary><p>${directions}</p></details>`;
   return `<article class="iw-card" data-art="${art}"${choice ? ` data-choice-url="${escapeHtml2(workshopUrl(first.url))}"` : ""}>
-    <div class="iw-art">${image}<span>${type}</span></div>
-    <div class="iw-body"><h4>${title2}</h4><p>${first ? directions : "Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
+    <div class="iw-art">${image}<span>${String(card.id).startsWith("quick-0-write-") ? "Writing Prompt" : type}</span></div>
+    <div class="iw-body"><h4>${title2}</h4>${choice ? "" : thinkeryFlags(card)}<p>${first || String(card.id).startsWith("quick-0-write-") ? directions : "Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
 }
 function quickStudentMarkup(cards) {
   return cards.map((card) => workshopCard(card)).join("");
@@ -9804,7 +10175,7 @@ function teacherAuxiliaryMachinesMarkup(classId) {
     <form data-form="teacher-mission-tools">
 
       <div class="platform-teacher-machine-grid">${STUDENT_WORKSHOP_TOOLS.map(({ name, theme }) => `<label><input type="checkbox" name="tool" value="${theme}"${selected.includes(theme) ? " checked" : ""}>
-          <img src="./assets/images/workshop-launcher/${theme}-title.webp" alt="${escapeHtml2(name)}"></label>`).join("")}</div>
+          <img src="./assets/images/workshop-launcher/${theme}${theme === "builder" ? "-title" : "-card"}.webp?v=engineer56" alt="${escapeHtml2(name)}"></label>`).join("")}</div>
       <button type="submit">Save optional apps</button>
       <p data-mission-settings-status role="status"></p>
     </form>
@@ -10026,7 +10397,7 @@ function classroomStudentPreviewMarkup() {
           <button type="submit" class="platform-button platform-button-secondary">Set time</button>
           <span>Time left <strong role="timer" data-preview-clock></strong></span>
         </form>
-        <form method="dialog"><button class="platform-button platform-button-secondary" type="submit">Close Preview</button></form>
+        <form method="dialog"><button class="platform-button platform-button-secondary" type="submit">\u2190 Back to teacher</button></form>
       </header>
       <p data-preview-notice role="status"></p>
       <div data-preview-ended hidden>
@@ -10433,7 +10804,7 @@ function teacherDashboardView(state) {
           <div data-my-tools${classRecord ? "" : " data-no-class"}>
             <h2 id="teacher-overview-title" class="dashboard-title">Teacher dashboard</h2>
             ${classRecord ? `<div data-areas role="group" aria-label="Dashboard sections"></div>
-            <p data-hint></p>${quickMarkup(className)}<div data-shortcuts></div>` : `<a class="platform-button" href="#${ROUTES.TEACHER_CLASSES}">Create a class</a>`}
+            <p data-hint></p>${quickMarkup(className, classRecord.id)}<div data-shortcuts></div>` : `<a class="platform-button" href="#${ROUTES.TEACHER_CLASSES}">Create a class</a>`}
           </div>
           ${classRecord ? `${classroomStudentPreviewMarkup()}` : ""}
           <section class="platform-live-lesson-hub" aria-label="Live Lesson Dashboard">
@@ -13076,6 +13447,11 @@ function resetEvidenceDraft(type) {
   releaseEvidenceCamera();
   if (evidenceDraft?.previewUrl) URL.revokeObjectURL(evidenceDraft.previewUrl);
   evidenceDraft = type ? { type, detail: "", fileName: "", file: null, previewUrl: "", hasSelection: false } : null;
+}
+function stageScreenshot(file) {
+  if (evidenceSaving || evidenceDraft || !root.querySelector('[data-evidence-foundation]:not([aria-disabled="true"])') || !root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]')) return false;
+  stageEvidenceFile(file, EVIDENCE_TYPES.SCREENSHOT);
+  return true;
 }
 function stageEvidenceFile(file, type) {
   const image = file.type.startsWith("image/");
@@ -21430,7 +21806,13 @@ function render() {
     }
     releaseEvidenceCamera();
     return true;
-  }, (source, button) => activityPlayer.launchAssigned(source, button));
+  }, (source, button) => activityPlayer.launchAssigned(source, button), {
+    current(key2) {
+      const student = session.read();
+      return currentRoute() === ROUTES.STUDENT_DASHBOARD && student?.role === PLATFORM_ROLES.STUDENT && JSON.stringify([student.classId, student.studentId]) === key2;
+    },
+    stage: stageScreenshot
+  });
   if (allowedRoute === ROUTES.STUDENT_ENTRY && productionIdentityConfig.studentEnabled) showEntry(root);
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
     mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, setTeacherStudentWorkView, pendingScrollTarget);
@@ -23242,11 +23624,7 @@ var activityPlayer = installActivityPlayer({
     return panel2?.querySelector("[data-student-pomodoro-time]")?.textContent;
   },
   canCaptureEvidence: () => !evidenceSaving && !evidenceDraft && Boolean(root.querySelector('[data-evidence-foundation]:not([aria-disabled="true"])') && root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]')),
-  onScreenshot: (file) => {
-    if (evidenceSaving || evidenceDraft || !root.querySelector('[data-evidence-foundation]:not([aria-disabled="true"])') || !root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]')) return false;
-    stageEvidenceFile(file, EVIDENCE_TYPES.SCREENSHOT);
-    return true;
-  },
+  onScreenshot: stageScreenshot,
   onEvidence: () => {
     const link = root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]');
     if (!link) return window.alert("Finish your required Looksee before adding evidence.");

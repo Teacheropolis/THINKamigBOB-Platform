@@ -7506,6 +7506,14 @@ function resetEvidenceDraft(type) {
   evidenceDraft = type ? { type, detail: "", fileName: "", file: null, previewUrl: "", hasSelection: false } : null;
 }
 
+function stageScreenshot(file) {
+  if (evidenceSaving || evidenceDraft ||
+      !root.querySelector('[data-evidence-foundation]:not([aria-disabled="true"])') ||
+      !root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]')) return false;
+  stageEvidenceFile(file, EVIDENCE_TYPES.SCREENSHOT);
+  return true;
+}
+
 function stageEvidenceFile(file, type) {
   const image = file.type.startsWith("image/");
   const video = file.type.startsWith("video/");
@@ -13830,7 +13838,14 @@ function render() {
     if(evidenceCamera?.recorder?.state==='recording'){window.alert('Finish your recording before returning to Bobiscool.');return false}
     releaseEvidenceCamera();
     return true;
-  }, (source, button) => activityPlayer.launchAssigned(source, button));
+  }, (source, button) => activityPlayer.launchAssigned(source, button), {
+    current(key) {
+      const student=session.read();
+      return currentRoute()===ROUTES.STUDENT_DASHBOARD && student?.role===PLATFORM_ROLES.STUDENT &&
+        JSON.stringify([student.classId,student.studentId])===key;
+    },
+    stage: stageScreenshot
+  });
   if (allowedRoute === ROUTES.STUDENT_ENTRY && productionIdentityConfig.studentEnabled) showEntry(root);
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
     mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, setTeacherStudentWorkView, pendingScrollTarget);
@@ -15446,13 +15461,7 @@ const activityPlayer = installActivityPlayer({
   canCaptureEvidence: () => !evidenceSaving && !evidenceDraft &&
     Boolean(root.querySelector('[data-evidence-foundation]:not([aria-disabled="true"])') &&
       root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]')),
-  onScreenshot: file => {
-    if (evidenceSaving || evidenceDraft ||
-        !root.querySelector('[data-evidence-foundation]:not([aria-disabled="true"])') ||
-        !root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]')) return false;
-    stageEvidenceFile(file, EVIDENCE_TYPES.SCREENSHOT);
-    return true;
-  },
+  onScreenshot: stageScreenshot,
   onEvidence: () => {
     const link = root.querySelector('.platform-student-quest-map a[href="#evidence-connections-title"]');
     if (!link) return window.alert("Finish your required Looksee before adding evidence.");
