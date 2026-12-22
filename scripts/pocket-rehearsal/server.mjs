@@ -22,8 +22,18 @@ for(let i=0;i<students.length;i++) {
   const s=students[i];
   await fixture.studentNote(cookies[i],room,i,{mood:s.mood,text:s.text,personal:i<2,urgent:i===0});
 }
+// Preserve the three original help requests for practice and add a separate
+// fictional demo conversation showing an unread teacher reply.
+const example=await fixture.studentNote(cookies[0],room,0,{mood:"Happy",text:"Practice: I fixed one part of my circuit!",personal:true,urgent:false});
+const demoToken=await fixture.connect(teacher,"classes:read inbox:read inbox:reply");
+const exampleReply=await fixture.send("/api/auth/v1/pocket/reply",{method:"POST",bearer:demoToken,data:{
+  classId:room.classId,noteId:example.id,requestId:crypto.randomUUID(),text:"Practice example: Great persistence! Show me what you changed."
+}});
+if(!exampleReply.ok)throw Error("Unable to seed fictional reply example");
+await fixture.send("/api/auth/v1/pocket/signout",{method:"POST",bearer:demoToken});
 const page=await readFile(new URL("./student.html",import.meta.url));
 const js=await readFile(new URL("./student.js",import.meta.url));
+const inboxJS=await readFile(new URL("../../platform/scripts/student-reply-inbox.mjs",import.meta.url));
 const common={"cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer","x-frame-options":"DENY",
   "content-security-policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"};
 function out(res,status,value,type="application/json; charset=utf-8") {
@@ -46,6 +56,7 @@ const server=createServer(async(req,res)=>{
     if(!hosts.has(url.host)) return out(res,403,{error:"loopback-only"});
     if(req.method==="GET"&&url.pathname==="/") return out(res,200,page,"text/html; charset=utf-8");
     if(req.method==="GET"&&url.pathname==="/student.js") return out(res,200,js,"application/javascript; charset=utf-8");
+    if(req.method==="GET"&&url.pathname==="/student-reply-inbox.mjs") return out(res,200,inboxJS,"application/javascript; charset=utf-8");
     if(req.headers.origin && !localOrigins.has(req.headers.origin)) return out(res,403,{error:"local-origin-only"});
     // The custom header prevents cross-site HTML forms from triggering these APIs.
     if(req.headers["x-pocket-rehearsal"]!=="1") return out(res,403,{error:"rehearsal-client-required"});
@@ -74,6 +85,14 @@ const server=createServer(async(req,res)=>{
       if(i<0)return out(res,400,{error:"choose-student"});
       const s=room.students[i];
       const result=await fixture.send("/api/bob-notes",{method:"POST",cookie:cookies[i],data:{staff:false,action:"list",classroom:room.classId,expected:s.studentId}});
+      return out(res,result.status,await result.json());
+    }
+    if(url.pathname==="/rehearsal/student/read"&&req.method==="POST"){
+      if(!localOrigins.has(req.headers.origin))return out(res,403,{error:"local-origin-only"});
+      const input=await body(req),i=indexOf(input?.student);
+      if(i<0||typeof input?.id!=="string"||!Number.isSafeInteger(input?.until))return out(res,400,{error:"invalid-reply"});
+      const s=room.students[i];
+      const result=await fixture.send("/api/bob-notes",{method:"POST",cookie:cookies[i],data:{staff:false,action:"seen",classroom:room.classId,expected:s.studentId,viewer:s.studentId,id:input.id,until:input.until}});
       return out(res,result.status,await result.json());
     }
     if(url.pathname==="/rehearsal/student/send"&&req.method==="POST"){

@@ -1,3 +1,4 @@
+import { renderStudentReplyInbox, unreadTeacherReplies } from "./student-reply-inbox.mjs";
 // The castle is now a presentation inside the authenticated student page.
 // Assets are the owner's original public castle layers. The little Bob renderer
 // uses the local, same-origin Bob Studio and never needs the external castle.
@@ -20,7 +21,7 @@ function createNotes(root, {practice, state, signal}) {
     <p data-note-status role="status"></p></form><section data-note-history aria-label="My messages"></section>`;
   root.append(dialog);
   const form=dialog.querySelector('form'),status=dialog.querySelector('[data-note-status]'),history=dialog.querySelector('[data-note-history]'),send=form.querySelector('[data-note-send]');
-  let sample=[],viewer=null,openToken=0,busy=false;
+  let sample=[],viewer=null,openToken=0,busy=false,revision=0,renderKey='',polling=false;
   const request=async(action,data={})=>{
     if(practice) {
       if(action==='list')return {viewer:'sample',items:sample,now:Date.now()};
@@ -32,28 +33,48 @@ function createNotes(root, {practice, state, signal}) {
     if(!response.ok)throw Error(response.status===401||response.status===409?'Please sign in again.':'Messages are unavailable. Please try again.');
     return response.json();
   };
+  const messageButton=root.querySelector('[data-bob-message]');
+  const badge=document.createElement('span');
+  badge.className='student-reply-badge';badge.hidden=true;
+  messageButton.append(badge);
+  const updateBadge=items=>{
+    const count=items.reduce((sum,item)=>sum+unreadTeacherReplies(item).length,0);
+    badge.hidden=!count;badge.textContent=count===1?'✉ New reply':'✉ '+count+' new replies';
+  };
   const refresh=async token=>{
+    const attempt=++revision;
     const result=await request('list');
-    if(signal.aborted||token!==openToken||!dialog.open)return;
+    if(signal.aborted||token!==openToken||attempt!==revision||!root.isConnected||root.hidden)return;
     if(!practice&&result.viewer!==state.studentId)throw Error('Your sign-in changed. Reopen your messages.');
+    const items=result.items||[];
+    updateBadge(items);
+    if(!dialog.open)return;
     viewer=result.viewer;
+    const key=JSON.stringify(items);
+    if(key===renderKey)return;
+    renderKey=key;
     history.replaceChildren();
     const heading=document.createElement('h3');heading.textContent='My messages';history.append(heading);
-    if(!result.items?.length){const p=document.createElement('p');p.textContent='No messages yet.';history.append(p)}
-    for(const item of result.items||[]){
-      const article=document.createElement('article');
-      const add=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;article.append(e)};
-      add('strong',[item.mood,item.text].filter(Boolean).join(' · '));
-      if(item.at)add('small',new Date(item.at).toLocaleString());
-      for(const reply of item.replies||[])add('p',(reply.bob?'Bob: ':'Teacher: ')+reply.text);
-      history.append(article);
-    }
-    // Only mark replies after they were actually displayed.
-    if(!practice&&Number.isSafeInteger(result.now))void request('seen',{viewer,until:result.now}).catch(()=>{});
+    renderStudentReplyInbox(history,items,async(id,until)=>{
+      if(signal.aborted||token!==openToken||!dialog.open||!viewer)return;
+      await request('seen',{viewer,id,until});
+      if(token===openToken&&dialog.open){renderKey='';await refresh(token)}
+    });
   };
+  // Refresh on a visible, authenticated student dashboard, and immediately
+  // on return to the tab. Do not poll practice, hidden or disposed views.
+  const poll=async()=>{
+    if(practice||signal.aborted||root.hidden||!root.isConnected||document.hidden||polling||busy||!state?.studentId||!state?.classId)return;
+    polling=true;
+    try{await refresh(openToken)}catch{}finally{polling=false}
+  };
+  const timer=setInterval(poll,10000);
+  signal.addEventListener('abort',()=>clearInterval(timer),{once:true});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void poll()},{signal});
+  queueMicrotask(poll);
   const close=()=>dialog.close();
   dialog.querySelector('[data-note-close]').addEventListener('click',close,{signal});
-  dialog.addEventListener('close',()=>{openToken++;viewer=null;form.reset();status.textContent='';history.replaceChildren()},{signal});
+  dialog.addEventListener('close',()=>{openToken++;revision++;viewer=null;renderKey='';form.reset();status.textContent='';history.replaceChildren()},{signal});
   form.addEventListener('submit',async event=>{
     event.preventDefault();
     if(busy||!dialog.open)return;
@@ -72,14 +93,14 @@ function createNotes(root, {practice, state, signal}) {
   },{signal});
   return {open(kind){
     if(dialog.open)return;
-    const token=++openToken;viewer=null;form.reset();history.replaceChildren();
+    const token=++openToken;viewer=null;renderKey='';form.reset();history.replaceChildren();
     dialog.querySelector('h2').textContent=kind==='checkin'?'Check in with Bob':'Message my teacher';
     dialog.querySelector('[data-note-mood]').hidden=kind!=='checkin';
     status.textContent=practice?'Practice only. No real messages are sent.':'Connecting…';
     send.textContent=practice?'Save practice message':'Send to my teacher';
     dialog.showModal();
     refresh(token).then(()=>{if(!signal.aborted&&token===openToken&&!practice)status.textContent=''}).catch(error=>{if(!signal.aborted&&token===openToken)status.textContent=error.message});
-  },dispose(){if(dialog.open)dialog.close();sample=[];dialog.remove()}};
+  },dispose(){clearInterval(timer);if(dialog.open)dialog.close();sample=[];dialog.remove()}};
 }
 export function installNativeBobiscool({mount,practice=false,state, getStudio, onSettings, onSignOut}) {
   const control=new AbortController(),{signal}=control;

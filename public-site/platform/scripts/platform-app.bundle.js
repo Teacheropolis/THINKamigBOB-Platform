@@ -1,3 +1,63 @@
+// platform/scripts/student-reply-inbox.mjs
+function unreadTeacherReplies(item) {
+  const seen = Number.isSafeInteger(item?.seen) ? item.seen : 0;
+  return (item?.replies || []).filter((reply) => !reply.bob && Number.isSafeInteger(reply.at) && reply.at > seen);
+}
+function prioritizeReplyThreads(items = []) {
+  const latest = (item) => Math.max(0, ...unreadTeacherReplies(item).map((reply) => reply.at));
+  return [...items].sort((a, b) => latest(b) - latest(a));
+}
+function renderStudentReplyInbox(root2, items, onRead) {
+  const add = (parent, tag, text, className) => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    if (className) node.className = className;
+    parent.append(node);
+    return node;
+  };
+  const count = items.reduce((sum, item) => sum + unreadTeacherReplies(item).length, 0);
+  const announcement = add(root2, "div", count === 1 ? "\u2709 You have a new teacher reply!" : count ? "\u2709 You have " + count + " new teacher replies!" : "", "student-reply-alert");
+  announcement.setAttribute("role", "status");
+  announcement.hidden = !count;
+  if (!items.length) add(root2, "p", "No messages yet.", "student-reply-muted");
+  for (const item of prioritizeReplyThreads(items)) {
+    const unread = unreadTeacherReplies(item);
+    const article = add(root2, "article", "", "student-reply-thread" + (unread.length ? " student-reply-unread" : ""));
+    if (unread.length) add(article, "strong", "\u2709 New teacher reply", "student-reply-new-label");
+    if (item.at) {
+      const time = add(article, "time", new Date(item.at).toLocaleString(), "student-reply-muted");
+      time.dateTime = new Date(item.at).toISOString();
+    }
+    add(article, "div", "Your message", "student-reply-label");
+    if (item.mood) add(article, "strong", item.mood);
+    if (item.text) add(article, "p", item.text);
+    for (const reply of item.replies || []) {
+      const isNew = unread.includes(reply);
+      const box = add(article, "div", "", "student-reply-response" + (isNew ? " student-reply-response-new" : ""));
+      add(box, "strong", reply.bob ? "Bob (automatic)" : "Teacher replied");
+      add(box, "p", reply.text);
+    }
+    if (!item.replies?.length) add(article, "p", "Waiting for a reply.", "student-reply-muted");
+    if (unread.length) {
+      const button = add(article, "button", "\u2713 I read it", "student-reply-read");
+      button.type = "button";
+      button.setAttribute("aria-label", "Mark teacher reply as read");
+      const feedback = add(article, "p", "", "student-reply-muted");
+      feedback.setAttribute("role", "status");
+      const until = Math.max(...unread.map((reply) => reply.at));
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          await onRead(item.id, until);
+        } catch {
+          feedback.textContent = "Could not mark as read. Please try again.";
+          button.disabled = false;
+        }
+      });
+    }
+  }
+}
+
 // platform/scripts/native-bobiscool.mjs
 var defaultBobLook = Object.freeze({ grade: 3, gear: [], body: "Original", trim: "Original", glitter: "Off", mood: -1, attitude: 1, paused: false });
 function studentNotePayload(view, action, data = {}) {
@@ -17,7 +77,7 @@ function createNotes(root2, { practice, state, signal }) {
     <p data-note-status role="status"></p></form><section data-note-history aria-label="My messages"></section>`;
   root2.append(dialog);
   const form = dialog.querySelector("form"), status2 = dialog.querySelector("[data-note-status]"), history2 = dialog.querySelector("[data-note-history]"), send = form.querySelector("[data-note-send]");
-  let sample = [], viewer = null, openToken = 0, busy = false;
+  let sample = [], viewer = null, openToken = 0, busy = false, revision = 0, renderKey = "", polling = false;
   const request = async (action, data = {}) => {
     if (practice) {
       if (action === "list") return { viewer: "sample", items: sample, now: Date.now() };
@@ -32,40 +92,64 @@ function createNotes(root2, { practice, state, signal }) {
     if (!response.ok) throw Error(response.status === 401 || response.status === 409 ? "Please sign in again." : "Messages are unavailable. Please try again.");
     return response.json();
   };
+  const messageButton = root2.querySelector("[data-bob-message]");
+  const badge = document.createElement("span");
+  badge.className = "student-reply-badge";
+  badge.hidden = true;
+  messageButton.append(badge);
+  const updateBadge = (items) => {
+    const count = items.reduce((sum, item) => sum + unreadTeacherReplies(item).length, 0);
+    badge.hidden = !count;
+    badge.textContent = count === 1 ? "\u2709 New reply" : "\u2709 " + count + " new replies";
+  };
   const refresh = async (token) => {
+    const attempt = ++revision;
     const result = await request("list");
-    if (signal.aborted || token !== openToken || !dialog.open) return;
+    if (signal.aborted || token !== openToken || attempt !== revision || !root2.isConnected || root2.hidden) return;
     if (!practice && result.viewer !== state.studentId) throw Error("Your sign-in changed. Reopen your messages.");
+    const items = result.items || [];
+    updateBadge(items);
+    if (!dialog.open) return;
     viewer = result.viewer;
+    const key2 = JSON.stringify(items);
+    if (key2 === renderKey) return;
+    renderKey = key2;
     history2.replaceChildren();
     const heading = document.createElement("h3");
     heading.textContent = "My messages";
     history2.append(heading);
-    if (!result.items?.length) {
-      const p = document.createElement("p");
-      p.textContent = "No messages yet.";
-      history2.append(p);
-    }
-    for (const item of result.items || []) {
-      const article = document.createElement("article");
-      const add = (tag, value) => {
-        const e = document.createElement(tag);
-        e.textContent = value;
-        article.append(e);
-      };
-      add("strong", [item.mood, item.text].filter(Boolean).join(" \xB7 "));
-      if (item.at) add("small", new Date(item.at).toLocaleString());
-      for (const reply of item.replies || []) add("p", (reply.bob ? "Bob: " : "Teacher: ") + reply.text);
-      history2.append(article);
-    }
-    if (!practice && Number.isSafeInteger(result.now)) void request("seen", { viewer, until: result.now }).catch(() => {
+    renderStudentReplyInbox(history2, items, async (id, until) => {
+      if (signal.aborted || token !== openToken || !dialog.open || !viewer) return;
+      await request("seen", { viewer, id, until });
+      if (token === openToken && dialog.open) {
+        renderKey = "";
+        await refresh(token);
+      }
     });
   };
+  const poll = async () => {
+    if (practice || signal.aborted || root2.hidden || !root2.isConnected || document.hidden || polling || busy || !state?.studentId || !state?.classId) return;
+    polling = true;
+    try {
+      await refresh(openToken);
+    } catch {
+    } finally {
+      polling = false;
+    }
+  };
+  const timer = setInterval(poll, 1e4);
+  signal.addEventListener("abort", () => clearInterval(timer), { once: true });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void poll();
+  }, { signal });
+  queueMicrotask(poll);
   const close = () => dialog.close();
   dialog.querySelector("[data-note-close]").addEventListener("click", close, { signal });
   dialog.addEventListener("close", () => {
     openToken++;
+    revision++;
     viewer = null;
+    renderKey = "";
     form.reset();
     status2.textContent = "";
     history2.replaceChildren();
@@ -107,6 +191,7 @@ function createNotes(root2, { practice, state, signal }) {
     if (dialog.open) return;
     const token = ++openToken;
     viewer = null;
+    renderKey = "";
     form.reset();
     history2.replaceChildren();
     dialog.querySelector("h2").textContent = kind === "checkin" ? "Check in with Bob" : "Message my teacher";
@@ -120,6 +205,7 @@ function createNotes(root2, { practice, state, signal }) {
       if (!signal.aborted && token === openToken) status2.textContent = error.message;
     });
   }, dispose() {
+    clearInterval(timer);
     if (dialog.open) dialog.close();
     sample = [];
     dialog.remove();

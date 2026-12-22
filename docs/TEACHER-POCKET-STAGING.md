@@ -149,3 +149,18 @@ The debug simulator alone can connect through the fixed localhost endpoint.
 All normal builds retain HTTPS-only school configuration and the ordinary
 consent flow. The watch remains in the separate fictional practice mode;
 no private messages or school tokens are sent to WatchConnectivity.
+
+### Student reply visibility
+The local rehearsal now starts with a clearly labeled fictional example
+reply for Sam in addition to the three original practice requests. New
+teacher replies appear in a green-highlighted conversation at the top of
+the student inbox. The student can select "I read it" to acknowledge that
+conversation; the server records only the displayed reply timestamp for the
+authenticated student's own note. Automatic Bob replies are not counted as
+new teacher replies. Existing messages stay available after acknowledgment.
+
+The same inbox renderer and a new-reply badge for the Bobiscool student
+dashboard are prepared in this branch's platform source and public build.
+The rehearsal polls every four seconds while visible; the platform polls
+every ten seconds while the signed-in student dashboard is visible. These
+changes are local only; no live website was deployed.

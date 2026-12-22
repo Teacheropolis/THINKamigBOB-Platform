@@ -81,6 +81,11 @@ CREATE INDEX IF NOT EXISTS bob_thread ON bob_replies(parent,sent);
   }
   if(!staff&&input.action==="seen"){
     if(!Number.isSafeInteger(input.until)||input.until>now)return json({},400);
+    if(input.id!==undefined){
+      if(typeof input.id!=="string"||!input.id||input.id.length>128)return json({},400);
+      const updated=await query('UPDATE bob_notes SET seen=max(seen,?) WHERE id=? AND '+scope,input.until,input.id,...args).run();
+      return updated.meta.changes?json({ok:true}):json({},403);
+    }
     await query('UPDATE bob_notes SET seen=max(seen,?) WHERE '+scope,input.until,...args).run();
     return json({ok:true});
   }
