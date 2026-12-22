@@ -5,6 +5,17 @@
 Apple Watch SwiftUI implementation on the `teacher-pocket-dashboard` branch.
 It does not modify or deploy the existing THINKamigBOB or Bobiscool websites.
 
+## Approved publication name
+
+- Official App Store name: **THINKamigBOB Teacher Pocket**.
+- Installed iPhone and Apple Watch display name: **Teacher Pocket**.
+- Brand tagline: Your classroom at your fingertips.
+
+Approved by the product owner on December 21, 2026. This records the intended
+branding only; the App Store name has not been reserved, and trademark
+clearance has not been completed. Confirm both before public distribution.
+The existing app bundle identifiers and display names remain unchanged.
+
 ## Open and run
 1. Install Xcode compatible with your Mac from Apple's developer downloads
    (https://developer.apple.com/download/all/). Xcode 26 supports macOS 15.6 or
