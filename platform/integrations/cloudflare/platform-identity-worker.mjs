@@ -1,3 +1,4 @@
+import { POCKET_PUBLIC_PREFIX, POCKET_INTERNAL_PREFIX, pocketAccessEnabled } from "./teacher-pocket-access.mjs";
 import { normalizeClassroomCode } from "./classroom-code-words.mjs";
 import { randomInt, timingSafeEqual } from "node:crypto";
 import { createGoogleIdTokenVerifier } from "./google-id-token-verifier.mjs";
@@ -88,9 +89,23 @@ export function createPlatformIdentityWorker({ verifierFactory = (options) => cr
     async fetch(request, env) {
       const url = new URL(request.url);
       if (url.pathname === HEALTH_PATH && request.method === "GET") return json(200, { ok: true, productionReady: ready(env) });
-      if (![GOOGLE_PATH, STUDENT_ROSTER_PATH, STUDENT_PATH, STUDENT_PICTURE_PATH, SIGNOUT_PATH, SESSION_PATH, CLASSROOMS_PATH, CLASS_ROSTER_PATH, STUDENT_BOB_NAME_PATH, STUDENT_RECOVERY_PATH, LESSON_STEPS_PATH, MISSION_WORKSPACE_PATH, EVIDENCE_MEDIA_PATH].includes(url.pathname)) return json(404, { error: "not-found" });
+      if (!url.pathname.startsWith(POCKET_PUBLIC_PREFIX) && ![GOOGLE_PATH, STUDENT_ROSTER_PATH, STUDENT_PATH, STUDENT_PICTURE_PATH, SIGNOUT_PATH, SESSION_PATH, CLASSROOMS_PATH, CLASS_ROSTER_PATH, STUDENT_BOB_NAME_PATH, STUDENT_RECOVERY_PATH, LESSON_STEPS_PATH, MISSION_WORKSPACE_PATH, EVIDENCE_MEDIA_PATH].includes(url.pathname)) return json(404, { error: "not-found" });
       if (!ready(env)) return json(503, { status: "setup-required" });
       const origin = new URL(env.PLATFORM_ORIGIN).origin;
+      // Forward only the dedicated Pocket paths; preserve browser Origin for consent.
+      if (url.pathname.startsWith(POCKET_PUBLIC_PREFIX)) {
+        if (!pocketAccessEnabled(env) || url.origin !== origin || typeof env.POCKET_ACCESS_RATE_LIMIT?.limit !== "function") return json(503, { status: "setup-required" });
+        const endpoint = url.pathname.slice(POCKET_PUBLIC_PREFIX.length);
+        if (!["authorize", "exchange", "classes", "signout", "inbox"].includes(endpoint)) return json(404, { error: "not-found" });
+        if (endpoint === "inbox" && env.POCKET_INBOX_READ_ENABLED !== "true") return json(503,{status:"inbox-setup-required"});
+        const target = new URL(`https://platform-auth.internal${POCKET_INTERNAL_PREFIX}${endpoint}`);
+        target.search = url.search;
+        try {
+          const rate = await env.POCKET_ACCESS_RATE_LIMIT.limit({ key: `pocket:${endpoint}:${request.headers.get("cf-connecting-ip") || "unknown"}` });
+          if (!rate.success) return json(429, { error: "too-many-requests" }, { "retry-after": "60" });
+          return await env.PLATFORM_AUTH.fetch(new Request(target, request));
+        } catch { return json(503, { error: "connection-unavailable" }); }
+      }
       try {
         if (url.pathname === SESSION_PATH && request.method === "GET") {
           const result = await internal(env.PLATFORM_AUTH, PLATFORM_IDENTITY_INTERNAL_PATHS.session, {}, request, "GET");

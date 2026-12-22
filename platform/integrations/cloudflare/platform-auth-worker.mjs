@@ -1,3 +1,4 @@
+import { POCKET_INTERNAL_PREFIX, handleTeacherPocketAccess, cleanupTeacherPocketAccess } from "./teacher-pocket-access.mjs";
 import { whiteboardBackgroundMedia } from "./whiteboard-background-media.mjs";
 import { studentEvidenceMedia } from "./student-evidence-media.mjs";
 import { classroomMissionWorkspace } from "./classroom-mission-workspace.mjs";
@@ -49,12 +50,13 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
       const auditPolicy = evaluatePlatformAuditPolicy(env);
       const productionReady = env?.PRODUCTION_ENABLED === "true" && typeof env?.AUTH_DB?.prepare === "function" && Boolean(env?.CLASSROOM_CODE_HASH_KEY) && auditPolicy.ready;
       if (path === "/health") return json(200, { ok: true, productionReady });
-      if (![SESSION_PATH, ASSIGNMENT_PREVIEW_PATH, CLASS_PATH, TEACHER_SESSION_PATH, STUDENT_ROSTER_PATH, STUDENT_SESSION_PATH, STUDENT_PICTURE_PATH, REVOKE_SESSION_PATH, CLASSROOMS_PATH, CLASS_ROSTER_PATH, STUDENT_BOB_NAME_PATH, STUDENT_RECOVERY_PATH, LESSON_STEPS_PATH, MISSION_WORKSPACE_PATH, EVIDENCE_MEDIA_PATH, AUDIT_RETENTION_STATUS_PATH].includes(path)) return json(404, { error: "not-found" });
+      if (!path.startsWith(POCKET_INTERNAL_PREFIX) && ![SESSION_PATH, ASSIGNMENT_PREVIEW_PATH, CLASS_PATH, TEACHER_SESSION_PATH, STUDENT_ROSTER_PATH, STUDENT_SESSION_PATH, STUDENT_PICTURE_PATH, REVOKE_SESSION_PATH, CLASSROOMS_PATH, CLASS_ROSTER_PATH, STUDENT_BOB_NAME_PATH, STUDENT_RECOVERY_PATH, LESSON_STEPS_PATH, MISSION_WORKSPACE_PATH, EVIDENCE_MEDIA_PATH, AUDIT_RETENTION_STATUS_PATH].includes(path)) return json(404, { error: "not-found" });
       if (!productionReady) return json(503, { status: "setup-required" });
       try {
         const repository = repositoryFactory({ database: env.AUTH_DB, classroomCodeKey: env.CLASSROOM_CODE_HASH_KEY });
         const token = sessionToken(request);
         const session = token ? await repository.findSession(token) : null;
+        if (path.startsWith(POCKET_INTERNAL_PREFIX)) return await handleTeacherPocketAccess(request, { env, session, platformToken: token, now: now() });
 
         if (path === AUDIT_RETENTION_STATUS_PATH && request.method === "GET") {
           return json(200, { retention: evaluateAuditRetentionHealth(await repository.readAuditRetentionStatus(), { now: now() }) });
@@ -234,6 +236,10 @@ export function createPlatformAuthWorker({ repositoryFactory = ({ database, clas
         })
         .catch(() => console.error(JSON.stringify({ event: "platform-audit-retention-error", reason: "cleanup-failed" })));
       context.waitUntil(cleanup);
+      if (env.POCKET_ACCESS_CLEANUP_ENABLED === "true") {
+        context.waitUntil(cleanupTeacherPocketAccess(env.AUTH_DB,now())
+          .catch(() => console.error(JSON.stringify({event:"teacher-pocket-retention-error",reason:"cleanup-failed"}))));
+      }
     },
   });
 }
