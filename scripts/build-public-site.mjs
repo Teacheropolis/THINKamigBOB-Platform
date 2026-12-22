@@ -266,6 +266,18 @@ async function build() {
   // separately generated and reviewed Platform application instead of
   // replacing it with only the public holding page.
   await cp(join(outputDirectory, "platform"), join(temporaryDirectory, "platform"), { recursive: true });
+  // Rebuild the browser entry with the same options as build:cloudflare.
+  // Keep the existing production HTML and its access settings intact.
+  const { build: bundle } = await import("esbuild");
+  await bundle({
+    entryPoints: [join(repositoryRoot, "platform", "scripts", "platform-app.mjs")],
+    bundle: true,
+    format: "esm",
+    platform: "browser",
+    target: "es2022",
+    outfile: join(temporaryDirectory, "platform", "scripts", "platform-app.bundle.js"),
+    logLevel: "info",
+  });
   // Preserve only the two reviewed Bob Studio assets alongside Platform.
   await mkdir(join(temporaryDirectory, "bob-studio"), { recursive: true });
   for (const name of ["index.html", "studio.js"]) {
