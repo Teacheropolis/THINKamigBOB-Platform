@@ -47,3 +47,28 @@ export async function readPocketInbox({ notesDb, classId, authorizedStudents, no
   }
   return [...notes.values()].map(note => ({...note,replies:note.replies.sort((a,b)=>a.at-b.at)}));
 }
+
+export const REPLY_SCOPE = "classes:read inbox:read inbox:reply";
+export async function findPocketNote(notesDb,classId,noteId) {
+  return primary(notesDb).prepare("SELECT id, student FROM bob_notes WHERE classroom=?1 AND id=?2").bind(classId,noteId).first();
+}
+
+// Existing Bobiscool reply rows are the source of truth. Use an idempotent
+// deterministic reply ID, scoped to teacher/class/note/client request.
+// The authorization worker verifies current membership immediately before
+// this batch. Cross-database revocation cannot be atomic; staging pilot only.
+export async function writePocketReply({notesDb,classId,noteId,studentId,teacherId,replyId,text,now}) {
+  const db=primary(notesDb);
+  await db.batch([
+    db.prepare(`INSERT INTO bob_replies(id,parent,sent,teacher,answer)
+      SELECT ?1,id,?2,?3,?4 FROM bob_notes WHERE id=?5 AND classroom=?6 AND student=?7
+      ON CONFLICT(id) DO NOTHING`).bind(replyId,now,teacherId,text,noteId,classId,studentId),
+    db.prepare(`UPDATE bob_notes SET reviewed=1 WHERE id=?1 AND classroom=?2 AND student=?3
+      AND EXISTS (SELECT 1 FROM bob_replies WHERE id=?4 AND parent=?1 AND teacher=?5 AND answer=?6)`)
+      .bind(noteId,classId,studentId,replyId,teacherId,text)
+  ]);
+  const saved=await db.prepare(`SELECT r.parent,r.teacher,r.answer FROM bob_replies r
+    JOIN bob_notes n ON n.id=r.parent WHERE r.id=?1 AND n.classroom=?2 AND n.student=?3`).bind(replyId,classId,studentId).first();
+  if(!saved || saved.parent!==noteId || saved.teacher!==teacherId || saved.answer!==text) return false;
+  return true;
+}

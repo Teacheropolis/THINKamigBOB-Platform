@@ -1,4 +1,4 @@
-import { POCKET_PUBLIC_PREFIX, POCKET_INTERNAL_PREFIX, pocketAccessEnabled } from "./teacher-pocket-access.mjs";
+import { POCKET_PUBLIC_PREFIX, POCKET_INTERNAL_PREFIX, pocketAccessEnabled, pocketReplyEnabled } from "./teacher-pocket-access.mjs";
 import { normalizeClassroomCode } from "./classroom-code-words.mjs";
 import { randomInt, timingSafeEqual } from "node:crypto";
 import { createGoogleIdTokenVerifier } from "./google-id-token-verifier.mjs";
@@ -96,8 +96,9 @@ export function createPlatformIdentityWorker({ verifierFactory = (options) => cr
       if (url.pathname.startsWith(POCKET_PUBLIC_PREFIX)) {
         if (!pocketAccessEnabled(env) || url.origin !== origin || typeof env.POCKET_ACCESS_RATE_LIMIT?.limit !== "function") return json(503, { status: "setup-required" });
         const endpoint = url.pathname.slice(POCKET_PUBLIC_PREFIX.length);
-        if (!["authorize", "exchange", "classes", "signout", "inbox"].includes(endpoint)) return json(404, { error: "not-found" });
+        if (!["authorize", "exchange", "classes", "signout", "inbox", "reply"].includes(endpoint)) return json(404, { error: "not-found" });
         if (endpoint === "inbox" && env.POCKET_INBOX_READ_ENABLED !== "true") return json(503,{status:"inbox-setup-required"});
+        if (endpoint === "reply" && !pocketReplyEnabled(env)) return json(503,{status:"reply-setup-required"});
         const target = new URL(`https://platform-auth.internal${POCKET_INTERNAL_PREFIX}${endpoint}`);
         target.search = url.search;
         try {

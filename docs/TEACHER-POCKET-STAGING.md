@@ -93,3 +93,38 @@ The Pages config references the new private project only.
    privacy, lock-screen behavior and district approval before real data.
    APNs signing, device registration, TestFlight, and App Store publication
    remain future milestones.
+
+## Teacher-approved reply revision
+
+The separate `classes:read inbox:read inbox:reply` consent is now implemented
+for the isolated fictional classroom pilot. The 0023 migration adds a
+default-off reply permission to previous grants. Both workers must explicitly
+enable `POCKET_INBOX_REPLY_ENABLED` and the configured origin must be the
+dedicated pocket-staging host; generated configs default off. The updated
+native screen offers mood-specific local suggestions and free-text replies,
+shows the full draft and recipient, and only sends after a second explicit
+approval. No AI is used. Replying updates the same Bobiscool message and
+marks it reviewed, just as the teacher website does. Private text stays on
+the iPhone; Watch and the practice model remain separate.
+
+The mobile request uses a stable random ID so duplicate delivery of the same
+approved reply does not create duplicate replies. If an acknowledgement is
+lost the teacher can explicitly retry the exact approved message. Do not
+automatically retry, or use a new ID for an unconfirmed send. If a session
+ends before confirmation, check the inbox before attempting another reply.
+Scopes, class membership, teacher identity, active student and note identity
+are checked server-side before writing. The existing reply and note review
+are stored in a single batch in the notes DB.
+
+Important: auth and notes are separate databases; a narrowly timed revocation
+between the final auth check and the notes transaction cannot be made atomic.
+This write path is restricted to the dedicated fictional staging pilot;
+production writes require a reviewed transactional authorization design,
+district/privacy approval, actual D1 verification and physical device testing.
+Neither live student data nor remote resources have been used. The two-way
+test uses the real existing Bobiscool message service with local SQLite-backed
+bindings. Native UI and remote signing still require interactive validation.
+
+Next Mac step: configure a trusted test origin reachable by the simulator or
+continue testing the practice app. No need for paid Apple membership to test
+in Simulator. No production site changes.

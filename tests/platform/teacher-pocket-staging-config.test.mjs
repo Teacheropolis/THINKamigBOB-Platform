@@ -10,6 +10,8 @@ test("staging configuration is isolated and disabled by default",()=>{
  const {auth,identity,pages}=generateTeacherPocketStagingConfig(input);
  assert.equal(auth.vars.POCKET_CLASS_LIST_ENABLED,"false");
  assert.equal(identity.vars.POCKET_INBOX_READ_ENABLED,"false");
+ assert.equal(identity.vars.POCKET_INBOX_REPLY_ENABLED,"false");
+ assert.equal(auth.vars.POCKET_INBOX_REPLY_ENABLED,"false");
  assert.equal(identity.vars.STUDENT_ACCESS_ENABLED,"false");
  assert.equal(identity.vars.ALLOWED_TEACHER_EMAILS,"");
  assert.equal(auth.vars.POCKET_ACCESS_CLEANUP_ENABLED,"false");

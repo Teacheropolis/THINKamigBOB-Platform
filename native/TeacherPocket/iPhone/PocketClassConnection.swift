@@ -5,7 +5,7 @@ import CryptoKit
 import Security
 import UIKit
 
-// Read-only pilot. The token lives in memory, never in WatchConnectivity,
+// Scoped fictional classroom pilot. The token lives in memory, never in WatchConnectivity,
 // preferences, URLs or the shared practice model.
 private struct PilotClass: Decodable, Identifiable {
     let id: String
@@ -15,6 +15,8 @@ private struct PilotClassList: Decodable { let classes: [PilotClass] }
 private enum PilotScope: String {
     case classes = "classes:read"
     case inbox = "classes:read inbox:read"
+    case replies = "classes:read inbox:read inbox:reply"
+    var hasInbox: Bool { self != .classes }
 }
 private struct PilotReply: Decodable {
     let source: String
@@ -40,6 +42,17 @@ private struct PilotInbox: Decodable {
     let readOnly: Bool
 }
 private enum PilotRequestError: Error { case unauthorized }
+private struct PilotReplyReceipt: Decodable {
+    let ok: Bool
+    let noteId: String
+    let requestId: String
+}
+private struct PendingApprovedReply {
+    let noteId: String
+    let classId: String
+    let requestId: String
+    let text: String
+}
 private struct PilotGrant: Decodable {
     let accessToken: String
     let expiresAt: Double
@@ -80,6 +93,14 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     @Published private(set) var inboxBusy = false
     @Published private(set) var inboxNotice = ""
     @Published private(set) var scope: PilotScope = .classes
+    @Published private(set) var serverCanReply = false
+    @Published private(set) var replyTarget: PilotNote?
+    @Published var replyDraft = ""
+    @Published private(set) var sendingReply = false
+    @Published private(set) var pendingReply: PendingApprovedReply?
+    @Published private(set) var replyNotice = ""
+    var canReply: Bool { scope == .replies && serverCanReply && connected }
+    var canCompose: Bool { canReply && !sendingReply && pendingReply == nil }
     private var inboxRevision = UUID()
     @Published private(set) var notice = "Connect to a configured school test environment."
     private var auth: ASWebAuthenticationSession?
@@ -192,13 +213,13 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             guard expires > Date() else { clear("Connection expired. Sign in again."); return }
             classes = result.classes
             busy = false
-            notice = scope == .inbox ? "Connected · Read-only class inbox" : "Connected · Read-only class names"
+            notice = scope == .replies ? "Connected · Teacher-approved replies pilot" : scope == .inbox ? "Connected · Read-only class inbox" : "Connected · Read-only class names"
         } catch {
             if attempt == generation { clear("Connection unavailable or revoked. Sign in again.") }
         }
     }
     func refresh() {
-        guard connected, !busy else { return }
+        guard connected, !busy, !sendingReply, pendingReply == nil else { return }
         busy = true
         classes = []
         clearInbox()
@@ -211,15 +232,17 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         notes = []
         inboxBusy = false
         inboxNotice = ""
+        serverCanReply = false
+        clearReply()
     }
     func chooseClass(_ id: String) {
-        guard connected, scope == .inbox, classes.contains(where: { $0.id == id }) else { return }
+        guard connected, scope.hasInbox, !sendingReply, pendingReply == nil, classes.contains(where: { $0.id == id }) else { return }
         clearInbox()
         selectedClass = id
         refreshInbox()
     }
     func refreshInbox() {
-        guard connected, scope == .inbox, !inboxBusy, let id = selectedClass,
+        guard connected, scope.hasInbox, !inboxBusy, !sendingReply, pendingReply == nil, let id = selectedClass,
               let token, let expires, expires > Date() else { return }
         let revision = UUID()
         inboxRevision = revision
@@ -230,11 +253,13 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                 let bytes = try await request("inbox", method:"GET", bearer:token, query:[URLQueryItem(name:"classId",value:id)])
                 let result = try JSONDecoder().decode(PilotInbox.self, from:bytes)
                 guard attempt == generation, revision == inboxRevision, selectedClass == id else { return }
-                guard result.classId == id, result.readOnly, result.items.count <= 20, expires > Date() else {
+                guard result.classId == id, (scope == .replies || result.readOnly), result.items.count <= 20, expires > Date() else {
                     clear("Connection expired or returned invalid data. Sign in again.")
                     return
                 }
                 notes = result.items
+                serverCanReply = !result.readOnly && scope == .replies
+                if !serverCanReply || (replyTarget != nil && !notes.contains(where: {$0.id == replyTarget?.id})) { clearReply() }
                 inboxBusy = false
                 inboxNotice = "Updated " + Date().formatted(date:.omitted,time:.shortened)
             } catch PilotRequestError.unauthorized {
@@ -243,8 +268,65 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
             } catch {
                 guard attempt == generation, revision == inboxRevision else { return }
                 notes = []
+                serverCanReply = false
+                clearReply()
                 inboxBusy = false
                 inboxNotice = "Inbox unavailable. Refresh to try again."
+            }
+        }
+    }
+    private func clearReply() {
+        replyTarget = nil
+        replyDraft = ""
+        pendingReply = nil
+        sendingReply = false
+        replyNotice = ""
+    }
+    func compose(_ note: PilotNote) {
+        guard canCompose, notes.contains(where: {$0.id == note.id}) else { return }
+        clearReply()
+        replyTarget = note
+    }
+    func cancelDraft() {
+        guard !sendingReply, pendingReply == nil else { return }
+        clearReply()
+    }
+    func sendApprovedReply() {
+        guard canCompose, !inboxBusy, let note = replyTarget, let id = selectedClass,
+              notes.contains(where: {$0.id == note.id}) else { return }
+        let text = replyDraft.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !text.isEmpty, text.utf16.count <= 400 else { return }
+        let approved = PendingApprovedReply(noteId:note.id,classId:id,requestId:UUID().uuidString.lowercased(),text:text)
+        pendingReply = approved
+        deliver(approved)
+    }
+    func retryApprovedReply() {
+        guard let approved = pendingReply, !sendingReply else { return }
+        deliver(approved)
+    }
+    private func deliver(_ approved: PendingApprovedReply) {
+        guard canReply, !sendingReply, selectedClass == approved.classId, let token,
+              let expires, expires > Date() else { return }
+        let attempt = generation
+        sendingReply = true
+        replyNotice = "Sending approved reply…"
+        Task {
+            do {
+                let bytes = try await request("reply",method:"POST",bearer:token,body:[
+                    "classId":approved.classId,"noteId":approved.noteId,"requestId":approved.requestId,"text":approved.text])
+                let receipt = try JSONDecoder().decode(PilotReplyReceipt.self,from:bytes)
+                guard attempt == generation, pendingReply?.requestId == approved.requestId else { return }
+                guard receipt.ok, receipt.noteId == approved.noteId, receipt.requestId == approved.requestId else { throw URLError(.badServerResponse) }
+                clearReply()
+                replyNotice = "Reply sent to Bobiscool."
+                refreshInbox()
+            } catch PilotRequestError.unauthorized {
+                guard attempt == generation else { return }
+                clear("Access ended. Delivery was not confirmed; check the Bobiscool inbox before sending again.")
+            } catch {
+                guard attempt == generation, pendingReply?.requestId == approved.requestId else { return }
+                sendingReply = false
+                replyNotice = "Delivery not confirmed. Retry this same approved reply to avoid duplicate messages."
             }
         }
     }
@@ -274,21 +356,23 @@ struct PocketClassConnectionView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @StateObject private var connection = PocketClassConnection()
+    @State private var confirmReply = false
     private let pulse = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
     var body: some View {
         NavigationStack {
             List {
                 Section("School connection · pilot") {
-                    Text("Choose class names only or read your selected class’s Bobiscool inbox. No replies or reviews are sent. The queue and Apple Watch remain in practice mode.")
+                    Text("Use fictional classroom accounts to read the inbox or send teacher-approved replies. The queue and Apple Watch remain in practice mode.")
                     if !connection.configured {
                         Label("Not configured yet", systemImage: "lock.fill")
                         Text("A school test server must be configured before teacher sign-in is available.")
                             .font(.footnote)
                     } else if connection.connected {
-                        Button("Refresh class list") { connection.refresh() }.disabled(connection.busy)
+                        Button("Refresh class list") { connection.refresh() }.disabled(connection.busy || connection.sendingReply || connection.pendingReply != nil)
                         Button("Disconnect", role: .destructive) { connection.disconnect() }
                     } else {
-                        Button("Connect classes & inbox") { connection.connect(.inbox) }.disabled(connection.busy)
+                        Button("Connect inbox & approved replies") { connection.connect(.replies) }.disabled(connection.busy)
+                        Button("Connect classes & inbox (read only)") { connection.connect(.inbox) }.disabled(connection.busy)
                         Button("Connect class names only") { connection.connect(.classes) }.disabled(connection.busy)
                     }
                     if connection.busy { ProgressView() }
@@ -298,22 +382,23 @@ struct PocketClassConnectionView: View {
                     Section("Your active classes") {
                         if connection.classes.isEmpty && !connection.busy { Text("No active classes found.") }
                         ForEach(connection.classes) { classroom in
-                            if connection.scope == .inbox {
+                            if connection.scope.hasInbox {
                                 Button { connection.chooseClass(classroom.id) } label: {
                                     HStack {
                                         Text(classroom.name)
                                         Spacer()
                                         if connection.selectedClass == classroom.id { Image(systemName:"checkmark.circle.fill") }
                                     }
-                                }
+                                }.disabled(connection.sendingReply || connection.pendingReply != nil)
                             } else { Text(classroom.name) }
                         }
                     }
                 }
-                if connection.scope == .inbox, let id = connection.selectedClass {
-                    Section("Class inbox · read only") {
+                if connection.scope.hasInbox, let id = connection.selectedClass {
+                    Section(connection.canReply ? "Class inbox · approved replies" : "Class inbox · read only") {
                         Text(connection.classes.first(where: { $0.id == id })?.name ?? "Selected class").font(.headline)
-                        Button("Refresh inbox") { connection.refreshInbox() }.disabled(connection.inboxBusy)
+                        Button("Refresh inbox") { connection.refreshInbox() }.disabled(connection.inboxBusy || connection.sendingReply || connection.pendingReply != nil)
+                        if !connection.replyNotice.isEmpty { Text(connection.replyNotice).font(.caption) }
                         if connection.inboxBusy { ProgressView() }
                         if !connection.inboxNotice.isEmpty { Text(connection.inboxNotice).font(.caption) }
                         if connection.notes.isEmpty && !connection.inboxBusy { Text("No messages to display.").font(.subheadline) }
@@ -335,12 +420,48 @@ struct PocketClassConnectionView: View {
                                     }.padding(8).frame(maxWidth:.infinity,alignment:.leading)
                                         .background(Color.secondary.opacity(0.15),in:RoundedRectangle(cornerRadius:8))
                                 }
+                                if connection.canReply {
+                                    if connection.replyTarget?.id == note.id {
+                                        VStack(alignment:.leading,spacing:8) {
+                                            if connection.pendingReply == nil {
+                                                Text("Suggested responses").font(.caption.weight(.semibold))
+                                                let suggestions = CheckInMood.suggestions(for:note.mood)
+                                                ForEach(suggestions.recommended,id:\.self) { suggestion in
+                                                    Button(suggestion) { connection.replyDraft = suggestion }.buttonStyle(.bordered)
+                                                }
+                                                DisclosureGroup("Other responses") {
+                                                    ForEach(suggestions.alternatives,id:\.self) { suggestion in
+                                                        Button(suggestion) { connection.replyDraft = suggestion }.buttonStyle(.borderless)
+                                                    }
+                                                }
+                                                TextField("Type your own reply",text:$connection.replyDraft,axis:.vertical)
+                                                    .textFieldStyle(.roundedBorder)
+                                                    .foregroundStyle(.primary)
+                                                Text("\(connection.replyDraft.utf16.count)/400").font(.caption)
+                                                Button("Review & send") { confirmReply = true }
+                                                    .buttonStyle(.borderedProminent)
+                                                    .disabled(connection.inboxBusy || connection.replyDraft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || connection.replyDraft.utf16.count > 400)
+                                                Button("Cancel draft") { connection.cancelDraft() }
+                                            } else if connection.sendingReply {
+                                                ProgressView("Sending…")
+                                            } else {
+                                                Button("Retry approved reply") { connection.retryApprovedReply() }.buttonStyle(.borderedProminent)
+                                            }
+                                        }
+                                    } else {
+                                        Button("Reply privately") { connection.compose(note) }.disabled(!connection.canCompose).buttonStyle(.bordered)
+                                    }
+                                }
                             }.padding(.vertical,6)
                         }
                         Text("Up to 20 prioritized notes and the 3 latest teacher replies per note. Automatically refreshes while this screen is open.").font(.caption)
                     }
                 }
             }
+            .confirmationDialog("Send private reply to " + (connection.replyTarget?.student ?? "student") + "?",isPresented:$confirmReply,titleVisibility:.visible) {
+                Button("Approve & send") { connection.sendApprovedReply() }
+                Button("Keep editing",role:.cancel) {}
+            } message: { Text(connection.replyDraft) }
             .privacySensitive()
             .overlay { if phase != .active { Color.black.ignoresSafeArea() } }
             .onReceive(pulse) { _ in if phase == .active { connection.refreshInbox() } }

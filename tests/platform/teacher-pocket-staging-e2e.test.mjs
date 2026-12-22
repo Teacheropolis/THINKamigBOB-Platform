@@ -189,3 +189,66 @@ test("student, class-only token and disabled staging features fail closed throug
     assert.equal((await f.send("/api/auth/v1/pocket/classes",{bearer})).status,503);
   } finally { f.close(); }
 });
+
+test("teacher explicitly grants reply access; Pocket reply appears in student inbox exactly once",async()=>{
+  const f=staging();
+  try {
+    f.authEnv.POCKET_INBOX_REPLY_ENABLED="true";
+    f.identityEnv.POCKET_INBOX_REPLY_ENABLED="true";
+    const teacher=await f.teacher("fictional-teacher-one");
+    const other=await f.teacher("fictional-teacher-two");
+    const room=await f.classroom(teacher,"Grade 4 STEM",["Sam Robot"]);
+    const foreign=await f.classroom(other,"Other class",["Avery Gear"]);
+    const student=await f.student(room), foreignStudent=await f.student(foreign);
+    const {id}=await f.studentNote(student,room,0,{mood:"Worried",text:"I cannot finish my circuit.",personal:true});
+    const foreignNote=await f.studentNote(foreignStudent,foreign,0,{mood:"Happy",text:"Other classroom message"});
+    const readOnly=await f.connect(teacher,scope);
+    const bearer=await f.connect(teacher,scope+" inbox:reply");
+    const inboxPath="/api/auth/v1/pocket/inbox?classId="+room.classId;
+    assert.equal((await (await f.send(inboxPath,{bearer})).json()).readOnly,false);
+    assert.equal((await (await f.send(inboxPath,{bearer:readOnly})).json()).readOnly,true);
+    const approved={classId:room.classId,noteId:id,requestId:crypto.randomUUID(),text:"Thank you for telling me. I'll come check your circuit."};
+    const reply=(data,token=bearer)=>f.send("/api/auth/v1/pocket/reply",{method:"POST",bearer:token,data});
+    assert.equal((await reply(approved,readOnly)).status,401);
+    assert.equal((await reply({...approved,classId:foreign.classId,noteId:foreignNote.id})).status,401);
+    assert.equal((await reply({...approved,noteId:foreignNote.id})).status,401);
+    assert.equal((await reply({...approved,text:" "})).status,400);
+    assert.equal(f.notesSql.prepare("SELECT COUNT(*) AS n FROM bob_replies").get().n,0);
+    const receipts=await Promise.all([reply(approved),reply(approved)]);
+    for(const receipt of receipts){assert.equal(receipt.status,200);assert.equal((await receipt.json()).requestId,approved.requestId);}
+    assert.equal((await reply({...approved,text:"Different reply using same request"})).status,409);
+    assert.equal(f.notesSql.prepare("SELECT COUNT(*) AS n FROM bob_replies").get().n,1);
+    const list=await (await f.send("/api/bob-notes",{method:"POST",cookie:student,data:{staff:false,action:"list",classroom:room.classId,expected:room.students[0].studentId}})).json();
+    assert.equal(list.items[0].replies.length,1);
+    assert.equal(list.items[0].replies[0].text,approved.text);
+    const teacherInbox=await (await f.send(inboxPath,{bearer})).json();
+    assert.equal(teacherInbox.items[0].reviewed,true);
+    assert.equal(teacherInbox.items[0].replies[0].text,approved.text);
+    f.authSql.prepare("UPDATE platform_student_entries SET status='inactive' WHERE student_id=?").run(room.students[0].studentId);
+    assert.equal((await reply({...approved,requestId:crypto.randomUUID()})).status,401);
+    assert.equal(f.notesSql.prepare("SELECT COUNT(*) AS n FROM bob_replies").get().n,1);
+    assert.equal((await f.send("/api/auth/v1/signout",{method:"POST",cookie:teacher})).status,200);
+    assert.equal((await reply({...approved,requestId:crypto.randomUUID()})).status,401);
+  } finally { f.close(); }
+});
+test("reply flags must be on in both services and only dedicated staging origin is eligible",async()=>{
+  const f=staging();
+  try {
+    const teacher=await f.teacher("fictional-teacher-one");
+    const room=await f.classroom(teacher,"Grade 5 STEM",["Sam Robot"]);
+    const params=new URLSearchParams({challenge:hash(random()),state:random(),scope:scope+" inbox:reply"});
+    assert.equal((await f.send("/api/auth/v1/pocket/authorize?"+params,{cookie:teacher})).status,503);
+    f.authEnv.POCKET_INBOX_REPLY_ENABLED="true";
+    f.identityEnv.POCKET_INBOX_REPLY_ENABLED="true";
+    const bearer=await f.connect(teacher,scope+" inbox:reply");
+    const student=await f.student(room);
+    const {id}=await f.studentNote(student,room,0,{mood:"Okay",text:"Fictional note"});
+    const data={classId:room.classId,noteId:id,requestId:crypto.randomUUID(),text:"Test reply."};
+    f.identityEnv.POCKET_INBOX_REPLY_ENABLED="false";
+    assert.equal((await f.send("/api/auth/v1/pocket/reply",{method:"POST",bearer,data})).status,503);
+    f.identityEnv.POCKET_INBOX_REPLY_ENABLED="true";
+    f.authEnv.POCKET_INBOX_REPLY_ENABLED="false";
+    assert.equal((await f.send("/api/auth/v1/pocket/reply",{method:"POST",bearer,data})).status,503);
+    assert.equal(f.notesSql.prepare("SELECT COUNT(*) AS n FROM bob_replies").get().n,0);
+  } finally { f.close(); }
+});

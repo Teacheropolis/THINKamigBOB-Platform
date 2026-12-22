@@ -20,7 +20,7 @@ export function generateTeacherPocketStagingConfig(input={}) {
     workers_dev:false,preview_urls:false,observability:{enabled:false}});
   const authDb={binding:"AUTH_DB",database_name:prefix+"-auth-db",database_id:input.authDatabaseId,migrations_dir:"../../auth-migrations"};
   const notesDb={binding:"BOB_NOTES",database_name:prefix+"-notes-db",database_id:input.notesDatabaseId,migrations_dir:"../../../../../messaging/staging-migrations"};
-  const common={PRODUCTION_ENABLED:"false",PLATFORM_ORIGIN:url.origin,POCKET_CLASS_LIST_ENABLED:"false",POCKET_INBOX_READ_ENABLED:"false"};
+  const common={PRODUCTION_ENABLED:"false",PLATFORM_ORIGIN:url.origin,POCKET_CLASS_LIST_ENABLED:"false",POCKET_INBOX_READ_ENABLED:"false",POCKET_INBOX_REPLY_ENABLED:"false"};
   const auth={...base(prefix+"-auth","../../platform-auth-worker.mjs"),
     d1_databases:[authDb,notesDb],triggers:{crons:["17 3 * * *"]},
     vars:{...common,POCKET_ACCESS_CLEANUP_ENABLED:"false",AUDIT_POLICY_APPROVED:"false",

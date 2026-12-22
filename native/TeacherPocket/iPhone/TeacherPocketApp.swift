@@ -567,7 +567,7 @@ private let parchment = PocketColors.parchment
         List {
             Section("School connection") {
                 Button("Connect teacher account") { showSchoolConnection = true }
-                Text("Read-only pilot. Practice mode remains separate.").font(.footnote)
+                Text("Fictional classroom inbox and approved reply pilot. Practice mode remains separate.").font(.footnote)
             }
             Section("Apple Watch") {
                 Label(store.watchStatus, systemImage: "applewatch")

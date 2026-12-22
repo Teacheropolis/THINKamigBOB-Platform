@@ -11,7 +11,7 @@ const origin = "https://school.test";
 const clock = 1_000_000_000;
 function fixture() {
   const sql = new DatabaseSync(":memory:");
-  for (const migration of ["0001_platform_auth.sql", "0002_identity_entry.sql", "0021_teacher_pocket_class_access.sql", "0022_teacher_pocket_inbox_scope.sql"]) {
+  for (const migration of ["0001_platform_auth.sql", "0002_identity_entry.sql", "0021_teacher_pocket_class_access.sql", "0022_teacher_pocket_inbox_scope.sql","0023_teacher_pocket_reply_permission.sql"]) {
     sql.exec(readFileSync(new URL("../../platform/integrations/cloudflare/auth-migrations/" + migration, import.meta.url), "utf8"));
   }
   const token = random();

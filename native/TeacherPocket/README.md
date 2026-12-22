@@ -344,3 +344,14 @@ grants, class/student isolation, read-only behavior and revocation during a
 cross-database read. The updated iPhone Swift sources type-checked against
 iOS 26.2. Actual staging deployment, signed device run, live sign-in and
 notification tests are not yet verified.
+
+## Approved reply pilot revision
+
+The staging integration branch adds a separate reply grant and an iPhone
+composer under School connection. Select classes & approved replies, approve
+the web consent, select a class and a note, choose a mood-specific suggestion
+or type a private reply, review it, then tap Approve & send. This requires
+the staging server and explicit default-off reply flag; practice data and
+Apple Watch behavior have not changed. No automatic replies or AI calls.
+See docs/TEACHER-POCKET-STAGING.md for the fictional-only write constraint,
+idempotent retries and remaining deployment gates.
