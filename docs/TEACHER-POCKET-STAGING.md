@@ -137,7 +137,7 @@ you act as three fictional students and send new check-ins or messages.
 Open the native project in Xcode 26.3, select the TeacherPocket scheme and
 an iPhone simulator, and run the Debug build. Open Settings → Connect teacher
 account → Connect to Mac rehearsal, choose Grade 4 · STEM rehearsal, and
-reply to the fictional note using Review & send → Approve & send. The student
+reply to the fictional note using Review reply → Approve & send. The student
 page refreshes automatically; the phone refreshes every 15 seconds while
 the school connection screen is active.
 

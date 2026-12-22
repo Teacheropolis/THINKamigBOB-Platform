@@ -5,6 +5,10 @@ enum PocketColors {
     static let brass = Color(red: 0.87, green: 0.69, blue: 0.39)
     static let sharedHelp = Color(red: 0.34, green: 0.87, blue: 0.80)
     static let sharedHelpPanel = Color(red: 0.05, green: 0.22, blue: 0.21)
+    // Blue indicates a pending review; bright green always indicates a send action or success.
+    static let replyReview = Color(red: 0.51, green: 0.80, blue: 1.0)
+    static let replySend = Color(red: 0.56, green: 0.91, blue: 0.45)
+    static let replyApprovalPanel = Color(red: 0.07, green: 0.17, blue: 0.29)
     static let quietAction = Color(red: 0.18, green: 0.20, blue: 0.22)
     static let parchment = Color(red: 0.98, green: 0.94, blue: 0.84)
 }

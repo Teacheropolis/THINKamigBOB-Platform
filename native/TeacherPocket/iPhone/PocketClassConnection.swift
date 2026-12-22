@@ -47,6 +47,12 @@ private struct PilotReplyReceipt: Decodable {
     let noteId: String
     let requestId: String
 }
+// A review belongs to one class, one student note and the exact reviewed text.
+private struct ReplyReview {
+    let noteId: String
+    let classId: String
+    let text: String
+}
 private struct PendingApprovedReply {
     let noteId: String
     let classId: String
@@ -96,9 +102,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     @Published private(set) var serverCanReply = false
     @Published private(set) var replyTarget: PilotNote?
     @Published var replyDraft = ""
+    @Published private(set) var replyReview: ReplyReview?
     @Published private(set) var sendingReply = false
     @Published private(set) var pendingReply: PendingApprovedReply?
     @Published private(set) var replyNotice = ""
+    @Published private(set) var replyNoticeNoteID: String?
     var canReply: Bool { scope == .replies && serverCanReply && connected }
     var canCompose: Bool { canReply && !sendingReply && pendingReply == nil }
     private var inboxRevision = UUID()
@@ -314,9 +322,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     private func clearReply() {
         replyTarget = nil
         replyDraft = ""
+        replyReview = nil
         pendingReply = nil
         sendingReply = false
         replyNotice = ""
+        replyNoticeNoteID = nil
     }
     func compose(_ note: PilotNote) {
         guard canCompose, notes.contains(where: {$0.id == note.id}) else { return }
@@ -327,12 +337,25 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         guard !sendingReply, pendingReply == nil else { return }
         clearReply()
     }
-    func sendApprovedReply() {
+    func reviewReply() {
         guard canCompose, !inboxBusy, let note = replyTarget, let id = selectedClass,
               notes.contains(where: {$0.id == note.id}) else { return }
         let text = replyDraft.trimmingCharacters(in:.whitespacesAndNewlines)
         guard !text.isEmpty, text.utf16.count <= 400 else { return }
-        let approved = PendingApprovedReply(noteId:note.id,classId:id,requestId:UUID().uuidString.lowercased(),text:text)
+        replyReview = ReplyReview(noteId:note.id,classId:id,text:text)
+    }
+    func editReviewedReply() {
+        guard pendingReply == nil, !sendingReply else { return }
+        replyReview = nil
+    }
+    func sendApprovedReply() {
+        guard canCompose, !inboxBusy, let review = replyReview, let note = replyTarget,
+              review.noteId == note.id, review.classId == selectedClass,
+              notes.contains(where: {$0.id == note.id}),
+              review.text == replyDraft.trimmingCharacters(in:.whitespacesAndNewlines),
+              !review.text.isEmpty, review.text.utf16.count <= 400 else { return }
+        let approved = PendingApprovedReply(noteId:review.noteId,classId:review.classId,requestId:UUID().uuidString.lowercased(),text:review.text)
+        replyReview = nil
         pendingReply = approved
         deliver(approved)
     }
@@ -345,6 +368,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
               let expires, expires > Date() else { return }
         let attempt = generation
         sendingReply = true
+        replyNoticeNoteID = approved.noteId
         replyNotice = "Sending approved reply…"
         let local = localMode
         Task {
@@ -356,6 +380,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
                 guard attempt == generation, pendingReply?.requestId == approved.requestId else { return }
                 guard receipt.ok, receipt.noteId == approved.noteId, receipt.requestId == approved.requestId else { throw URLError(.badServerResponse) }
                 clearReply()
+                replyNoticeNoteID = approved.noteId
                 replyNotice = "Reply sent to Bobiscool."
                 refreshInbox()
             } catch PilotRequestError.unauthorized {
@@ -396,116 +421,73 @@ struct PocketClassConnectionView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @StateObject private var connection = PocketClassConnection()
-    @State private var confirmReply = false
+    @FocusState private var draftFocused: Bool
     private let pulse = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
     var body: some View {
         NavigationStack {
-            List {
-                Section("School connection · pilot") {
-                    Text("Use fictional classroom accounts to read the inbox or send teacher-approved replies. The queue and Apple Watch remain in practice mode.")
-                    if connection.connected {
-                        Button("Refresh class list") { connection.refresh() }.disabled(connection.busy || connection.sendingReply || connection.pendingReply != nil)
-                        Button("Disconnect", role: .destructive) { connection.disconnect() }
-                    } else {
-#if DEBUG && targetEnvironment(simulator)
-                        Button("Connect to Mac rehearsal") { connection.connectLocal() }.disabled(connection.busy)
-                        Text("Fictional students only. Start the rehearsal server on this Mac first.").font(.footnote)
-#endif
-                        if connection.configured {
-                            Button("Connect inbox & approved replies") { connection.connect(.replies) }.disabled(connection.busy)
-                            Button("Connect classes & inbox (read only)") { connection.connect(.inbox) }.disabled(connection.busy)
-                            Button("Connect class names only") { connection.connect(.classes) }.disabled(connection.busy)
+            ScrollViewReader { inboxScroll in
+                List {
+                    Section("School connection · pilot") {
+                        Text("Use fictional classroom accounts to read the inbox or send teacher-approved replies. The queue and Apple Watch remain in practice mode.")
+                        if connection.connected {
+                            Button("Refresh class list") { connection.refresh() }.disabled(connection.busy || connection.sendingReply || connection.pendingReply != nil)
+                            Button("Disconnect", role: .destructive) { connection.disconnect() }
                         } else {
-                            Label("School server not configured", systemImage: "lock.fill")
+#if DEBUG && targetEnvironment(simulator)
+                            Button("Connect to Mac rehearsal") { connection.connectLocal() }.disabled(connection.busy)
+                            Text("Fictional students only. Start the rehearsal server on this Mac first.").font(.footnote)
+#endif
+                            if connection.configured {
+                                Button("Connect inbox & approved replies") { connection.connect(.replies) }.disabled(connection.busy)
+                                Button("Connect classes & inbox (read only)") { connection.connect(.inbox) }.disabled(connection.busy)
+                                Button("Connect class names only") { connection.connect(.classes) }.disabled(connection.busy)
+                            } else {
+                                Label("School server not configured", systemImage: "lock.fill")
+                            }
                         }
+                        if connection.busy { ProgressView() }
+                        Text(connection.notice).font(.footnote)
                     }
-                    if connection.busy { ProgressView() }
-                    Text(connection.notice).font(.footnote)
-                }
-                if connection.connected {
-                    Section("Your active classes") {
-                        if connection.classes.isEmpty && !connection.busy { Text("No active classes found.") }
-                        ForEach(connection.classes) { classroom in
-                            if connection.scope.hasInbox {
-                                Button { connection.chooseClass(classroom.id) } label: {
-                                    HStack {
-                                        Text(classroom.name)
-                                        Spacer()
-                                        if connection.selectedClass == classroom.id { Image(systemName:"checkmark.circle.fill") }
-                                    }
-                                }.disabled(connection.sendingReply || connection.pendingReply != nil)
-                            } else { Text(classroom.name) }
-                        }
-                    }
-                }
-                if connection.scope.hasInbox, let id = connection.selectedClass {
-                    Section(connection.canReply ? "Class inbox · approved replies" : "Class inbox · read only") {
-                        Text(connection.classes.first(where: { $0.id == id })?.name ?? "Selected class").font(.headline)
-                        Button("Refresh inbox") { connection.refreshInbox() }.disabled(connection.inboxBusy || connection.sendingReply || connection.pendingReply != nil)
-                        if !connection.replyNotice.isEmpty { Text(connection.replyNotice).font(.caption) }
-                        if connection.inboxBusy { ProgressView() }
-                        if !connection.inboxNotice.isEmpty { Text(connection.inboxNotice).font(.caption) }
-                        if connection.notes.isEmpty && !connection.inboxBusy { Text("No messages to display.").font(.subheadline) }
-                        ForEach(connection.notes) { note in
-                            VStack(alignment:.leading, spacing:8) {
-                                HStack {
-                                    Text(note.student).font(.headline)
-                                    Spacer()
-                                    Text(note.status).font(.caption.weight(.semibold))
-                                        .foregroundStyle(!note.reviewed && note.priority == 2 ? Color.orange : Color.primary)
-                                }
-                                Text(note.date.formatted(date:.abbreviated,time:.shortened)).font(.caption)
-                                if !note.mood.isEmpty { Label(note.mood,systemImage:"heart.text.clipboard").font(.subheadline) }
-                                if !note.text.isEmpty { Text(note.text).font(.body) }
-                                ForEach(Array(note.replies.enumerated()), id:\.offset) { _, reply in
-                                    VStack(alignment:.leading,spacing:3) {
-                                        Text(reply.source).font(.caption.weight(.semibold))
-                                        Text(reply.text).font(.subheadline)
-                                    }.padding(8).frame(maxWidth:.infinity,alignment:.leading)
-                                        .background(Color.secondary.opacity(0.15),in:RoundedRectangle(cornerRadius:8))
-                                }
-                                if connection.canReply {
-                                    if connection.replyTarget?.id == note.id {
-                                        VStack(alignment:.leading,spacing:8) {
-                                            if connection.pendingReply == nil {
-                                                Text("Suggested responses").font(.caption.weight(.semibold))
-                                                let suggestions = CheckInMood.suggestions(for:note.mood)
-                                                ForEach(suggestions.recommended,id:\.self) { suggestion in
-                                                    Button(suggestion) { connection.replyDraft = suggestion }.buttonStyle(.bordered)
-                                                }
-                                                DisclosureGroup("Other responses") {
-                                                    ForEach(suggestions.alternatives,id:\.self) { suggestion in
-                                                        Button(suggestion) { connection.replyDraft = suggestion }.buttonStyle(.borderless)
-                                                    }
-                                                }
-                                                TextField("Type your own reply",text:$connection.replyDraft,axis:.vertical)
-                                                    .textFieldStyle(.roundedBorder)
-                                                    .foregroundStyle(.primary)
-                                                Text("\(connection.replyDraft.utf16.count)/400").font(.caption)
-                                                Button("Review & send") { confirmReply = true }
-                                                    .buttonStyle(.borderedProminent)
-                                                    .disabled(connection.inboxBusy || connection.replyDraft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || connection.replyDraft.utf16.count > 400)
-                                                Button("Cancel draft") { connection.cancelDraft() }
-                                            } else if connection.sendingReply {
-                                                ProgressView("Sending…")
-                                            } else {
-                                                Button("Retry approved reply") { connection.retryApprovedReply() }.buttonStyle(.borderedProminent)
-                                            }
+                    if connection.connected {
+                        Section("Your active classes") {
+                            if connection.classes.isEmpty && !connection.busy { Text("No active classes found.") }
+                            ForEach(connection.classes) { classroom in
+                                if connection.scope.hasInbox {
+                                    Button { connection.chooseClass(classroom.id) } label: {
+                                        HStack {
+                                            Text(classroom.name)
+                                            Spacer()
+                                            if connection.selectedClass == classroom.id { Image(systemName:"checkmark.circle.fill") }
                                         }
-                                    } else {
-                                        Button("Reply privately") { connection.compose(note) }.disabled(!connection.canCompose).buttonStyle(.bordered)
-                                    }
-                                }
-                            }.padding(.vertical,6)
+                                    }.disabled(connection.sendingReply || connection.pendingReply != nil)
+                                } else { Text(classroom.name) }
+                            }
                         }
-                        Text("Up to 20 prioritized notes and the 3 latest teacher replies per note. Automatically refreshes while this screen is open.").font(.caption)
+                    }
+                    if connection.scope.hasInbox, let id = connection.selectedClass {
+                        Section(connection.canReply ? "Class inbox · approved replies" : "Class inbox · read only") {
+                            Text(connection.classes.first(where: { $0.id == id })?.name ?? "Selected class").font(.headline)
+                            Button("Refresh inbox") { connection.refreshInbox() }.disabled(connection.inboxBusy || connection.sendingReply || connection.pendingReply != nil)
+                            if !connection.replyNotice.isEmpty,
+                               !connection.notes.contains(where: { $0.id == connection.replyNoticeNoteID }) {
+                                Text(connection.replyNotice).font(.caption)
+                            }
+                            if connection.inboxBusy { ProgressView() }
+                            if !connection.inboxNotice.isEmpty { Text(connection.inboxNotice).font(.caption) }
+                            if connection.notes.isEmpty && !connection.inboxBusy { Text("No messages to display.").font(.subheadline) }
+                            ForEach(connection.notes) { note in
+                                noteCard(note).id(note.id)
+                            }
+                            Text("Up to 20 prioritized notes and the 3 latest teacher replies per note. Automatically refreshes while this screen is open.").font(.caption)
+                        }
+                    }
+                }
+                .onChange(of: connection.replyReview?.noteId) { _, noteID in
+                    if let noteID {
+                        withAnimation(.easeInOut(duration: 0.2)) { inboxScroll.scrollTo(noteID, anchor: .bottom) }
                     }
                 }
             }
-            .confirmationDialog("Send private reply to " + (connection.replyTarget?.student ?? "student") + "?",isPresented:$confirmReply,titleVisibility:.visible) {
-                Button("Approve & send") { connection.sendApprovedReply() }
-                Button("Keep editing",role:.cancel) {}
-            } message: { Text(connection.replyDraft) }
             .privacySensitive()
             .overlay { if phase != .active { Color.black.ignoresSafeArea() } }
             .onReceive(pulse) { _ in if phase == .active { connection.refreshInbox() } }
@@ -515,5 +497,112 @@ struct PocketClassConnectionView: View {
             .onChange(of: phase) { if phase == .background && connection.connected { connection.disconnect() } }
             .onDisappear { connection.disconnect() }
         }
+    }
+
+    private func noteCard(_ note: PilotNote) -> some View {
+        VStack(alignment:.leading, spacing:8) {
+            HStack {
+                Text(note.student).font(.headline)
+                Spacer()
+                Text(note.status).font(.caption.weight(.semibold))
+                    .foregroundStyle(!note.reviewed && note.priority == 2 ? Color.orange : Color.primary)
+            }
+            Text(note.date.formatted(date:.abbreviated,time:.shortened)).font(.caption)
+            if !note.mood.isEmpty { Label(note.mood,systemImage:"heart.text.clipboard").font(.subheadline) }
+            if !note.text.isEmpty { Text(note.text).font(.body) }
+            ForEach(Array(note.replies.enumerated()), id:\.offset) { _, reply in
+                VStack(alignment:.leading,spacing:3) {
+                    Text(reply.source).font(.caption.weight(.semibold))
+                    Text(reply.text).font(.subheadline)
+                }.padding(8).frame(maxWidth:.infinity,alignment:.leading)
+                    .background(Color.secondary.opacity(0.15),in:RoundedRectangle(cornerRadius:8))
+            }
+            if connection.canReply {
+                if connection.replyTarget?.id == note.id {
+                    VStack(alignment:.leading,spacing:8) {
+                        if let review = connection.replyReview, review.noteId == note.id {
+                            replyApprovalPanel(note: note, review: review)
+                        } else if connection.pendingReply == nil {
+                            Text("Suggested responses").font(.caption.weight(.semibold))
+                            let suggestions = CheckInMood.suggestions(for:note.mood)
+                            ForEach(suggestions.recommended,id:\.self) { suggestion in
+                                Button(suggestion) { connection.replyDraft = suggestion }.buttonStyle(.bordered)
+                            }
+                            DisclosureGroup("Other responses") {
+                                ForEach(suggestions.alternatives,id:\.self) { suggestion in
+                                    Button(suggestion) { connection.replyDraft = suggestion }.buttonStyle(.borderless)
+                                }
+                            }
+                            TextField("Type your own reply",text:$connection.replyDraft,axis:.vertical)
+                                .textFieldStyle(.roundedBorder)
+                                .foregroundStyle(.primary)
+                                .focused($draftFocused)
+                            Text("\(connection.replyDraft.utf16.count)/400").font(.caption)
+                            Button {
+                                draftFocused = false
+                                connection.reviewReply()
+                            } label: {
+                                Label("Review reply", systemImage: "checkmark.bubble")
+                            }
+                                .buttonStyle(PocketActionStyle(fill: PocketColors.replyReview, fullWidth: true))
+                                .disabled(connection.inboxBusy || connection.replyDraft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || connection.replyDraft.utf16.count > 400)
+                            Button("Cancel draft") { connection.cancelDraft() }
+                        } else if connection.sendingReply {
+                            ProgressView("Sending…")
+                        } else {
+                            Button("Retry approved reply") { connection.retryApprovedReply() }
+                                .buttonStyle(PocketActionStyle(fill: PocketColors.replySend, fullWidth: true))
+                        }
+                    }
+                } else {
+                    Button("Reply privately") { connection.compose(note) }
+                        .disabled(!connection.canCompose || connection.replyReview != nil).buttonStyle(.bordered)
+                }
+            }
+            if connection.replyNoticeNoteID == note.id, !connection.replyNotice.isEmpty {
+                Label(connection.replyNotice, systemImage: connection.pendingReply == nil ? "checkmark.circle.fill" : connection.sendingReply ? "clock" : "exclamationmark.triangle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(connection.pendingReply == nil ? PocketColors.replySend : .orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("reply-delivery-status")
+            }
+        }.padding(.vertical,6)
+    }
+
+    private func replyApprovalPanel(note: PilotNote, review: ReplyReview) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("REPLY AWAITING YOUR APPROVAL", systemImage: "exclamationmark.bubble.fill")
+                .font(.caption.weight(.heavy))
+                .foregroundStyle(PocketColors.replyReview)
+                .accessibilityAddTraits(.isHeader)
+            Text("Send private reply to \(note.student)?")
+                .font(.headline)
+                .foregroundStyle(.white)
+            Text(review.text)
+                .font(.body)
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Color.black.opacity(0.30), in: RoundedRectangle(cornerRadius: 10))
+            Button {
+                connection.sendApprovedReply()
+            } label: {
+                Label("Approve & send", systemImage: "paperplane.fill")
+            }
+            .buttonStyle(PocketActionStyle(fill: PocketColors.replySend, fullWidth: true))
+            .disabled(connection.inboxBusy)
+            .accessibilityIdentifier("approve-private-reply")
+            Button("Keep editing") { connection.editReviewedReply() }
+                .buttonStyle(PocketActionStyle(fill: PocketColors.quietAction, ink: .white, fullWidth: true))
+            Text("Nothing is sent until you approve.")
+                .font(.caption)
+                .foregroundStyle(.white)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(PocketColors.replyApprovalPanel, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(PocketColors.replyReview, lineWidth: 2))
+        .accessibilityIdentifier("reply-approval-panel")
     }
 }

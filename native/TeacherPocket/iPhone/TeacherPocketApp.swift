@@ -387,7 +387,7 @@ private let parchment = PocketColors.parchment
                         replyError = "Not sent. Check the recipient and reply, or reopen the conversation."
                     }
                 }
-                .buttonStyle(PocketActionStyle(fullWidth: true))
+                .buttonStyle(PocketActionStyle(fill: PocketColors.replySend, fullWidth: true))
                 .disabled(context == nil || approvedText.isEmpty || approvedText.count > 400)
                 Text("Suggestions are drafts. Nothing is sent until you approve.")
                     .font(.caption).foregroundStyle(parchment)
