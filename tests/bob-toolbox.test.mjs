@@ -3,12 +3,15 @@ import assert from "node:assert/strict";
 import {captureActivityScreenshot} from "../platform/scripts/activity-player.mjs";
 import {bobToolbox} from "../platform/scripts/bob-toolbox.mjs";
 
-test("one browser frame, stopped before encoding, no display or window capture", async () => {
+for(const mode of ["toolbox","external","embedded","window"]){
+ const required=mode==="toolbox"?"window":"browser";
+ test(mode+" accepts only "+required+" and ends sharing before encoding", async () => {
   for (const surface of ["monitor","window","browser",undefined]){
     let stops=0,draws=0;
     const track={getSettings:()=>({displaySurface:surface}),stop(){stops++}};
     const media={async getDisplayMedia(opts){
-      assert.equal(opts.video.displaySurface,"browser");
+      assert.equal(opts.video.displaySurface,required);
+      assert.equal(opts.surfaceSwitching,"exclude");
       assert.equal(opts.audio,false);
       assert.equal(opts.monitorTypeSurfaces,"exclude");
       return {getTracks:()=>[track],getVideoTracks:()=>[track]};
@@ -16,13 +19,15 @@ test("one browser frame, stopped before encoding, no display or window capture",
     const page={createElement:tag=>tag==="video"?
       {readyState:3,videoWidth:800,videoHeight:600,play(){},pause(){}}:
       {getContext:()=>({drawImage(){draws++}}),toBlob(cb){assert.equal(stops,1);cb(new Blob(["a"]));}}};
-    const shot=captureActivityScreenshot({mode:"toolbox",media,page});
-    if(surface==="browser")assert.equal((await shot).type,"image/png");
+    const shot=captureActivityScreenshot({mode,media,page});
+    if(surface===required)assert.equal((await shot).type,"image/png");
     else await assert.rejects(shot);
-    assert.equal(draws,Number(surface==="browser"));
+    assert.equal(draws,Number(surface===required));
     assert.equal(stops,1);
   }
 });
+
+}
 
 test("floating and inline controls, preview, messages, navigation and cleanup", async t=>{
   const win=Object.assign(new EventTarget(),{setInterval,clearInterval,navigator:{},resizeTo(){},close(){this.closed=true}});
@@ -69,8 +74,12 @@ test("floating and inline controls, preview, messages, navigation and cleanup", 
       await click("return");assert.equal(route,"inventors-workshop");
       await click("coach");
       await click("more");assert.equal(node("#instructions").textContent,"Fold.");
+      assert.match(node("#snap").title,floating?/Choose Window/:/Choose Chrome Tab/);
+      assert.match(shadow.innerHTML,/id="snap">📷 Screenshot/);
+      assert.match(shadow.innerHTML,/id="keep">Save to Evidence Vault/);
+      assert.match(shadow.innerHTML,/id="retry">Retake/);
       await click("snap");assert.equal(node("#preview").hidden,false);assert.match(node("#bob").src,/#photo$/);
-      await click("cancel");assert.equal(staged,0);
+      await click("cancel");assert.equal(staged,0);assert.equal(node("#snap").textContent,"📷 Screenshot");
       await click("snap");await click("retry");await click("keep");assert.equal(staged,1);
       await click("help");
       const help=node("#help-flow");

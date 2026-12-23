@@ -41,7 +41,7 @@ export function pageDirections(panel,id){
   switch(type){
     case 'Photo':return {title,prop,detail:'Point the camera at your work. '+(step?'Select Take photo and save.':'Select Take Photo.')+save+' Choose Video to show moving parts or explain your design.'};
     case 'Video':return {title,prop,detail:'Show the parts, movement or explanation. Select Start Recording and wait for the countdown. You have up to 30 seconds. '+(step?'Select Stop and save video when you’re done.':'Stop when you’re done, then review and save.')};
-    case 'Screenshot':return {title,prop,detail:'Remember your screenshot! '+(find('[data-capture-banner] button')?'Choose just the tab or window showing your work, or paste an image.':'Paste your screenshot or choose an image file.')+' Check the image before saving.'};
+    case 'Screenshot':return {title,prop,detail:'Remember your screenshot! '+(find('[data-capture-banner] button')?'Choose the Chrome tab showing your work, or paste an image.':'Paste your screenshot or choose an image file.')+' Check the image before saving.'};
     case 'Reflection':return {title:'Tell me what you noticed.',prop:'sketch',detail:'Write about something you tried or changed. Then select Save Evidence.'};
     case 'More Evidence':return {title:'Choose your file.',prop:'reflect',detail:'Check that it’s the right file, then select Save Evidence.'};
     default:
