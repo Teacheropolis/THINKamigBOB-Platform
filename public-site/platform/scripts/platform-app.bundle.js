@@ -1,3 +1,286 @@
+// platform/scripts/thinkery-time.mjs
+var minutes = [5, 10, 15, 20];
+var esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+var options = minutes.map((n) => '<option value="' + n + '">' + n + " minutes</option>").join("");
+var duration = '<select aria-label="Thinkery Time duration">' + options + "</select>";
+var styles = `<style>
+.tt-panel{color:#113557;background:#fff;border:2px solid #c4dcd8;border-radius:16px;padding:16px;margin:12px 0}
+.tt-panel h3,.tt-panel p{margin:4px 0 10px}.tt-panel select,.tt-ask select{background:white;color:#13365a;border:1px solid #73969d;border-radius:9px;padding:9px;max-width:100%}
+.tt-line{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 0;border-top:1px solid #cfe4df}
+.tt-line strong{margin-right:auto}.tt-line label{display:flex;align-items:center;gap:6px}
+.tt-line input[type=checkbox]{width:20px;height:20px}.tt-panel button{border:none;border-radius:10px;background:#08664f;color:white;padding:10px 14px;cursor:pointer}
+.tt-panel button[data-later]{background:#e5eef4;color:#123556}.tt-panel button:disabled{opacity:.55}
+.tt-ask{display:grid;gap:6px}.tt-ask strong{color:#13365a;background:#fff1c7;border-radius:10px;padding:12px;text-align:center}
+#student-todays-activities .tt-ask button.iw-go{background:#16598c}
+#student-todays-activities .iw-choices button.iw-go{color:#fff!important}
+#student-todays-activities .iw-foot [hidden]{display:none!important}
+</style>`;
+function connect(room, student, render2, fail) {
+  const abort = new AbortController();
+  let pending = false, queued;
+  async function send(body) {
+    if (abort.signal.aborted) return;
+    if (pending) {
+      if (body) queued = body;
+      return;
+    }
+    pending = true;
+    const headers = {};
+    if (student) headers["X-Bob-Viewer"] = encodeURIComponent(JSON.stringify([room, student]));
+    if (body) headers["Content-Type"] = "application/json";
+    try {
+      const response = await fetch("/api/thinkery-time?classId=" + encodeURIComponent(room), {
+        cache: "no-store",
+        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(1e4)]),
+        headers,
+        method: body ? "POST" : "GET",
+        body: body && JSON.stringify(body)
+      });
+      if (!response.ok) {
+        if ([409, 429].includes(response.status)) {
+          fail(response.status === 429 ? "You already have a request or a timer." : "The class list changed. Check it and try again.");
+          if (body) setTimeout(() => send(), 200);
+        } else fail("Thinkery Time is unavailable. Please try again.");
+        return;
+      }
+      const data = await response.json();
+      if (!abort.signal.aborted) render2(data, body);
+    } catch {
+      if (!abort.signal.aborted) fail("Couldn\u2019t connect to Thinkery Time. Retrying\u2026");
+    } finally {
+      pending = false;
+      if (queued) {
+        const next = queued;
+        queued = null;
+        send(next);
+      }
+    }
+  }
+  const refresh = () => {
+    if (!document.hidden) send();
+  };
+  document.addEventListener("visibilitychange", refresh, { signal: abort.signal });
+  const poll = setInterval(refresh, 12e3);
+  send();
+  return { send, stop() {
+    clearInterval(poll);
+    abort.abort();
+  } };
+}
+function teacherTime(host, room, apps, tab) {
+  host.innerHTML = styles + '<section class="tt-panel"><h3>Thinkery Time</h3><p>Choose access for the apps you share below. Timers start when you approve. Students get a two-minute warning.</p><p role="status"></p><div data-tt-body></div></section>';
+  const body = host.querySelector("[data-tt-body]"), status2 = host.querySelector("[role=status]");
+  const title2 = (key2) => esc(apps.find((a) => a.theme === key2)?.name || key2);
+  let last = "", revision;
+  const report = (text) => status2.textContent = text;
+  const service = connect(room, null, (data, sent) => {
+    const { entries, roster, modes } = data;
+    revision = data.revision;
+    const waiting = entries.filter((e) => e.status === "waiting");
+    if (tab) tab.textContent = "Tinkerings (Enrichment)" + (waiting.length ? " \xB7 " + waiting.length + " waiting" : "");
+    const key2 = JSON.stringify([revision, entries, roster]);
+    if (sent) report(sent.action === "grant" ? "Thinkery Time started." : sent.action === "decline" ? "Student notified." : "Access updated.");
+    if (key2 === last) return;
+    last = key2;
+    const groupWasOpen = body.querySelector("[data-group]")?.open;
+    const selected = Array.from(body.querySelectorAll("[data-person]:checked"), (el) => el.value);
+    const activity = body.querySelector("[data-reward]")?.value;
+    const period = body.querySelector('[data-group] [aria-label="Thinkery Time duration"]')?.value;
+    const grants = apps.filter((a) => modes[a.theme] === "ask");
+    const rows = waiting.map((e) => `<div class="tt-line" data-token="${e.token}" data-app="${e.app}" data-id="${esc(e.id)}">
+      <strong>${esc(roster.find((s) => s.id === e.id)?.name)} \xB7 ${title2(e.app)} \xB7 ${e.reason}</strong>
+      ${duration}<button type="button" data-approve>Approve</button><button type="button" data-later>Not now</button></div>`).join("");
+    body.innerHTML = `<h4>Requests (${waiting.length})</h4>${rows || "<p>No requests waiting.</p>"}
+      <details open><summary>App access</summary>${apps.map((a) => `<label class="tt-line"><strong>${title2(a.theme)}</strong>
+        <select data-mode="${a.theme}">${[["rule", "Follow class rule"], ["ask", "Ask My Teacher"], ["soon", "Coming Soon"]].map(([v, label]) => `<option value="${v}" ${modes[a.theme] === v ? "selected" : ""}>${label}</option>`).join("")}</select></label>`).join("")}</details>
+      ${grants.length ? `<details data-group><summary>Give time to students or the whole class</summary>
+        <div class="tt-line"><select aria-label="Activity" data-reward>${grants.map((a) => `<option value="${a.theme}">${title2(a.theme)}</option>`).join("")}</select>${duration}
+        <label><input type="checkbox" data-all>Whole class</label><button type="button" data-grant>Give time</button></div>
+        <div class="tt-line">${roster.map((s) => `<label><input type="checkbox" data-person value="${esc(s.id)}">${esc(s.name)}</label>`).join("")}</div></details>` : "<p>Choose Ask My Teacher to offer timed access.</p>"}
+      ${entries.filter((e) => e.status === "playing").map((e) => `<p>${esc(roster.find((s) => s.id === e.id).name)} \xB7 ${title2(e.app)} until ${new Date(e.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>`).join("")}`;
+    const group = body.querySelector("[data-group]");
+    if (group && groupWasOpen && !sent) {
+      group.open = true;
+      for (const box of group.querySelectorAll("[data-person]")) box.checked = selected.includes(box.value);
+      if (grants.some((a) => a.theme === activity)) group.querySelector("[data-reward]").value = activity;
+      group.querySelector('[aria-label="Thinkery Time duration"]').value = period;
+    }
+  }, (text) => {
+    report(text);
+    last = "";
+  });
+  body.onchange = ({ target: t }) => {
+    if (t.matches("[data-mode]")) service.send({ action: "set", app: t.dataset.mode, mode: t.value, revision });
+    if (t.matches("[data-all]")) for (const box of body.querySelectorAll("[data-person]")) box.checked = t.checked;
+    if (t.matches("[data-person]")) body.querySelector("[data-all]").checked = false;
+  };
+  body.onclick = ({ target: t }) => {
+    if (!t.matches("button")) return;
+    const row = t.closest(".tt-line"), { token, app: app2, id } = row.dataset;
+    const ids = id ? [id] : Array.from(body.querySelectorAll("[data-person]:checked"), (el) => el.value);
+    if (!ids.length) return report("Choose one or more students.");
+    service.send({
+      action: t.hasAttribute("data-later") ? "decline" : "grant",
+      ids,
+      app: app2 || row.querySelector("[data-reward]").value,
+      minutes: Number(row.querySelector('[aria-label="Thinkery Time duration"]').value),
+      token,
+      revision
+    });
+  };
+  return service.stop;
+}
+function bobNotice() {
+  const box = document.createElement("aside");
+  box.setAttribute("role", "status");
+  box.setAttribute("popover", "manual");
+  box.style.cssText = "position:fixed;inset:auto 14px 14px auto;z-index:2147483647;margin:0;padding:15px;max-width:min(340px,83vw);border-radius:18px;border:3px solid #ffcc60;background:#102d49;color:white;font:700 17px/1.45 system-ui;box-shadow:0 6px 24px #00122566";
+  box.innerHTML = '<img src="./assets/images/whiteboard-bob.webp" alt="Bob" style="float:left;width:64px;height:70px;object-fit:contain;margin-right:10px"><span></span><br><button type="button" style="margin:7px 4px 0 0;padding:6px 12px;border-radius:14px;background:#ffd272;color:#09243e">Open The Thinkery</button><button type="button" style="padding:6px;border-radius:12px">Mute</button>';
+  let hide, spoken, muted = false;
+  const [go, mute] = box.querySelectorAll("button");
+  const key2 = "thinkamigbob.screenshotVoice";
+  try {
+    muted = localStorage.getItem(key2) === "off";
+  } catch {
+  }
+  mute.onclick = () => {
+    muted = !muted;
+    mute.textContent = muted ? "Unmute" : "Mute";
+    if (muted && spoken) window.speechSynthesis?.cancel();
+    try {
+      localStorage.setItem(key2, muted ? "off" : "on");
+    } catch {
+    }
+  };
+  return {
+    hide() {
+      clearTimeout(hide);
+      box.remove();
+    },
+    say(text, open) {
+      this.hide();
+      box.querySelector("span").textContent = text;
+      go.hidden = !open;
+      go.onclick = () => {
+        this.hide();
+        open?.();
+      };
+      mute.textContent = muted ? "Unmute" : "Mute";
+      document.body.append(box);
+      box.showPopover?.();
+      hide = setTimeout(() => this.hide(), 15e3);
+      if (!muted && window.speechSynthesis) {
+        const voices = speechSynthesis.getVoices().filter((v) => /^en[-_]US/i.test(v.lang));
+        const voice = voices[3] || voices.find((v) => /voice 0?4/i.test(v.name)) || voices[0];
+        spoken = new SpeechSynthesisUtterance(text);
+        spoken.lang = "en-US";
+        if (voice) spoken.voice = voice;
+        speechSynthesis.speak(spoken);
+      }
+    }
+  };
+}
+function studentTime(panel2, state, player, open) {
+  const notice = bobNotice();
+  const key2 = JSON.stringify([state.classId, state.studentId]);
+  const status2 = document.createElement("div");
+  status2.innerHTML = styles + '<div role="status"></div>';
+  panel2.querySelector(".iw-head").after(status2);
+  const report = (text) => status2.lastChild.textContent = text;
+  let snapshot, deadline = 0;
+  function announceOnce(entry, phase, text, action) {
+    const marker = JSON.stringify(["thinkery", key2, phase]);
+    try {
+      if (sessionStorage.getItem(marker) === entry.token) return;
+      sessionStorage.setItem(marker, entry.token);
+    } catch {
+    }
+    notice.say(text, action);
+  }
+  function draw() {
+    const entry = snapshot?.entry;
+    for (const card of panel2.querySelectorAll("[data-tt-app]")) {
+      const app2 = card.dataset.ttApp;
+      const group = card.closest("[data-tk-rule]");
+      const action = card.querySelector("[data-activity-launch]");
+      if (!group || !action) continue;
+      const mode = snapshot?.modes[app2] || "rule";
+      const locked = !group.querySelector(".tk-lock").hidden;
+      const playing = mode === "ask" && entry?.app === app2 && entry.status === "playing" && deadline > Date.now();
+      const allowed2 = snapshot && (playing || mode === "rule" && !locked);
+      if (action.hidden !== !allowed2) action.hidden = !allowed2;
+      if (action.disabled !== !allowed2) action.disabled = !allowed2;
+      if (playing) action.dataset.thinkeryTicket = entry.token;
+      else delete action.dataset.thinkeryTicket;
+      if (allowed2) {
+        const label = playing ? "Play Now \xB7 " + Math.ceil((deadline - Date.now()) / 6e4) + " min left" : "Play Now";
+        if (action.textContent !== label) action.textContent = label;
+        action.setAttribute("aria-label", label + " \xB7 " + card.querySelector("h4").textContent);
+      }
+      let ui = card.querySelector(".tt-ask");
+      if (!ui) {
+        ui = document.createElement("div");
+        ui.className = "tt-ask";
+        action.after(ui);
+      }
+      if (ui.hidden !== !!allowed2) ui.hidden = !!allowed2;
+      if (allowed2) continue;
+      const message = !snapshot ? "Checking access\u2026" : mode === "soon" ? "\u{1F512} Coming Soon" : mode === "rule" ? group.querySelector(".tk-lock").textContent : entry?.status === "later" ? "Not now \xB7 Ask again in a few minutes" : entry?.status === "waiting" ? entry.app === app2 ? "Request sent \u2713" : "Another request is waiting" : entry ? "Thinkery Time in progress" : "";
+      if (ui.dataset.message === message) continue;
+      ui.dataset.message = message;
+      if (message) ui.innerHTML = "<strong>" + esc(message) + "</strong>";
+      else {
+        ui.innerHTML = '<select aria-label="Why would you like time?"><option>Brain break</option><option>Reward</option></select><button type="button" class="iw-go">Ask My Teacher</button>';
+        ui.querySelector("button").onclick = () => service.send({ action: "ask", app: app2, reason: ui.querySelector("select").value });
+      }
+    }
+  }
+  panel2.drawRewards = draw;
+  draw();
+  function tick() {
+    const e = snapshot?.entry;
+    if (!e) return;
+    if (Date.now() >= deadline) {
+      snapshot.entry = null;
+      if (e.status === "playing") {
+        const ended = player.endThinkery(e.token);
+        if (ended) open();
+        notice.say("Thinkery Time is over. Return to your assigned work.");
+      }
+      draw();
+    } else if (e.status === "playing") {
+      if (deadline - Date.now() <= 12e4) announceOnce(e, "warning", "Two minutes left in Thinkery Time. Save your work.");
+      draw();
+    }
+  }
+  const service = connect(state.classId, state.studentId, (data) => {
+    tick();
+    const old = snapshot?.entry;
+    const e = data.entry;
+    if (old?.status === "playing" && old.token !== e?.token) player.endThinkery(old.token);
+    snapshot = data;
+    report("");
+    deadline = e ? Date.now() + e.until - data.now : 0;
+    draw();
+    if (e?.status === "playing") {
+      player.setThinkery(e.token, deadline);
+      if (deadline - Date.now() > 12e4) announceOnce(e, "start", "Great job! You\u2019ve earned " + e.minutes + " minutes of Thinkery Time!", () => {
+        open();
+        panel2.querySelector("[data-thinkery-ticket]")?.scrollIntoView({ block: "center" });
+      });
+      tick();
+    }
+    if (e?.status === "later") announceOnce(e, "later", "Your teacher said not now. Keep working on your Thinkerings.");
+  }, report);
+  const timer = setInterval(tick, 1e3);
+  return () => {
+    clearInterval(timer);
+    service.stop();
+    notice.hide();
+    delete panel2.drawRewards;
+  };
+}
+
 // platform/scripts/recording-countdown.mjs
 function countdown(button, status2, ready, start, video = null) {
   const doc = button.ownerDocument;
@@ -604,15 +887,15 @@ function activitySandbox(url, base2) {
   const origin = new URL(url).origin;
   return "allow-scripts allow-forms" + (origin !== new URL(base2).origin && ownOrigins.has(origin) ? " allow-same-origin" : "");
 }
-var esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc2 = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function activityLaunchMarkup(resource, label, { className = "platform-button platform-button-secondary", html = null, home: home2 = true } = {}) {
   const mode = launchModeFor(resource);
   const url = activityUrl(resource.url, window.location.href, mode);
-  const content = html ?? esc(label);
+  const content = html ?? esc2(label);
   if (!url) return '<span class="platform-activity-unavailable">This link is unavailable. Ask your teacher.</span>';
-  const attributes = `data-activity-launch${home2 ? " data-home-activity" : ""} data-activity-mode="${mode}" data-activity-url="${esc(url)}" data-activity-title="${esc(resource.title || label)}"`;
-  if (mode === "external") return `<a class="${esc(className)}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" ${attributes}>${content}</a>`;
-  return `<button type="button" class="${esc(className)}" ${attributes}>${content}</button>`;
+  const attributes = `data-activity-launch${home2 ? " data-home-activity" : ""} data-activity-mode="${mode}" data-activity-url="${esc2(url)}" data-activity-title="${esc2(resource.title || label)}"`;
+  if (mode === "external") return `<a class="${esc2(className)}" href="${esc2(url)}" target="_blank" rel="noopener noreferrer" ${attributes}>${content}</a>`;
+  return `<button type="button" class="${esc2(className)}" ${attributes}>${content}</button>`;
 }
 function launchModeOptions(resource = {}) {
   const mode = launchModeFor(resource);
@@ -760,7 +1043,24 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   mount.append(dialog, resume);
   const controller = new AbortController();
   const el = (name) => dialog.querySelector(`[data-player-${name}]`);
+  let reward = null;
+  function setThinkery(token, deadline) {
+    reward = { token, deadline };
+  }
+  function endThinkery(token) {
+    if (reward?.token === token) reward = null;
+    if (!token || current2?.ticket !== token) return false;
+    const visible = dialog.open;
+    finish();
+    return visible;
+  }
   const updateTimer = () => {
+    if (current2?.ticket && current2.ticket === reward?.token) {
+      const seconds = Math.max(0, Math.ceil((reward.deadline - Date.now()) / 1e3));
+      el("timer").hidden = false;
+      el("timer").textContent = "Thinkery Time \xB7 " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+      return;
+    }
     const value = !current2?.preview && getTimer?.();
     el("timer").hidden = !value;
     el("timer").textContent = value ? `Class timer: ${value}` : "";
@@ -803,7 +1103,9 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     }
     const context = getContext();
     if (!context || (preview ? context.role !== "teacher" : context.role !== "student")) return;
-    if (current2?.url === url && current2.preview === preview && current2.key === context.key && current2.mode === mode) {
+    const ticket = button?.dataset?.thinkeryTicket;
+    if (ticket && (ticket !== reward?.token || Date.now() >= reward.deadline || mode !== "embedded")) return;
+    if (current2?.ticket === ticket && current2?.url === url && current2.preview === preview && current2.key === context.key && current2.mode === mode) {
       trigger = button;
       resume.hidden = true;
       if (!dialog.open) dialog.showModal();
@@ -813,7 +1115,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     if (current2 && ["embedded", "window"].includes(current2.mode) && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
     finish();
     trigger = button;
-    current2 = { url, title: resource.title || "Website activity", key: context.key, preview, mode };
+    current2 = { ticket, url, title: resource.title || "Website activity", key: context.key, preview, mode };
     dialog.querySelector("h2").textContent = current2.title;
     el("kind").textContent = preview ? "Teacher preview \xB7 no student information" : practice ? "Practice student \xB7 no student information" : "THINKamigBOB \xB7 Activity Player";
     el("back").textContent = preview ? "\u2190 Back to setup" : "\u2190 Back to activities";
@@ -1012,7 +1314,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     if (!root2.contains(source) || !source.matches("[data-activity-launch][data-home-activity]") || !isAvailableActivity(source)) return;
     open({ url: source.dataset.activityUrl, title: source.dataset.activityTitle, launchMode: source.dataset.activityMode }, false, homeButton);
   }
-  return { finish, validate, dispose, launchAssigned };
+  return { finish, validate, dispose, launchAssigned, setThinkery, endThinkery };
 }
 
 // platform/scripts/bob-inbox.mjs
@@ -1355,8 +1657,8 @@ customElements.define("bob-grades", BobGrades);
 // platform/scripts/student-preview-timer.mjs
 var defaultMinutes = 15;
 var maxMinutes = 1440;
-function validMinutes(minutes) {
-  return Number.isInteger(minutes) && minutes >= 1 && minutes <= maxMinutes;
+function validMinutes(minutes2) {
+  return Number.isInteger(minutes2) && minutes2 >= 1 && minutes2 <= maxMinutes;
 }
 var key = (teacherId, classId) => JSON.stringify(["student-preview-minutes", teacherId, classId]);
 function readMinutes(teacherId, classId) {
@@ -1367,10 +1669,10 @@ function readMinutes(teacherId, classId) {
   }
   return defaultMinutes;
 }
-function saveMinutes(teacherId, classId, minutes) {
-  if (!validMinutes(minutes)) return false;
+function saveMinutes(teacherId, classId, minutes2) {
+  if (!validMinutes(minutes2)) return false;
   try {
-    localStorage.setItem(key(teacherId, classId), String(minutes));
+    localStorage.setItem(key(teacherId, classId), String(minutes2));
     return true;
   } catch {
     return false;
@@ -1397,10 +1699,10 @@ function previewTimer(display, expire) {
     display(Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0"));
     timer = setTimeout(tick, (ms - 1) % 1e3 + 1);
   }
-  function start(minutes) {
-    if (!validMinutes(minutes)) return false;
+  function start(minutes2) {
+    if (!validMinutes(minutes2)) return false;
     stop();
-    deadline = Date.now() + minutes * 6e4;
+    deadline = Date.now() + minutes2 * 6e4;
     tick();
     return true;
   }
@@ -3001,7 +3303,7 @@ var STUDENT_RECOVERY_QUESTIONS = [
   ["season", "Favorite season", ["Spring", "Summer", "Fall", "Winter"]]
 ];
 function validRecoveryAnswers(answers) {
-  return STUDENT_RECOVERY_QUESTIONS.every(([key2, , options]) => options.includes(answers?.[key2]));
+  return STUDENT_RECOVERY_QUESTIONS.every(([key2, , options2]) => options2.includes(answers?.[key2]));
 }
 
 // platform/scripts/classroom-tools.mjs
@@ -3420,12 +3722,12 @@ function sanitizeState2(value) {
 function formatLessonTime(totalSeconds) {
   const seconds = Math.max(0, Math.floor(Number(totalSeconds) || 0));
   const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor(seconds % 3600 / 60);
+  const minutes2 = Math.floor(seconds % 3600 / 60);
   const remainder = seconds % 60;
   if (hours > 0) {
-    return `${hours}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+    return `${hours}:${String(minutes2).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
   }
-  return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
+  return `${String(minutes2).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
 }
 function createLessonTimer({ storage, now = () => Date.now() } = {}) {
   let memoryState = createReadyState();
@@ -3465,8 +3767,8 @@ function createLessonTimer({ storage, now = () => Date.now() } = {}) {
   }
   return Object.freeze({
     read,
-    setDuration(minutes) {
-      const numericMinutes = Number(minutes);
+    setDuration(minutes2) {
+      const numericMinutes = Number(minutes2);
       if (!Number.isInteger(numericMinutes) || numericMinutes < MIN_LESSON_MINUTES || numericMinutes > MAX_LESSON_MINUTES) {
         return { ok: false, state: read() };
       }
@@ -3479,13 +3781,13 @@ function createLessonTimer({ storage, now = () => Date.now() } = {}) {
       return persist({ ...current2, status: LESSON_TIMER_STATES.RUNNING, endsAt: now() + current2.remainingSeconds * 1e3 });
     },
     startScheduled(durationMinutes, remainingSeconds) {
-      const duration = Number(durationMinutes);
+      const duration2 = Number(durationMinutes);
       const remaining = Number(remainingSeconds);
-      if (!Number.isInteger(duration) || duration < MIN_LESSON_MINUTES || duration > MAX_LESSON_MINUTES || !Number.isInteger(remaining) || remaining <= 0 || remaining > duration * 60) return { ok: false, state: read() };
+      if (!Number.isInteger(duration2) || duration2 < MIN_LESSON_MINUTES || duration2 > MAX_LESSON_MINUTES || !Number.isInteger(remaining) || remaining <= 0 || remaining > duration2 * 60) return { ok: false, state: read() };
       const state = persist({
         version: 1,
         status: LESSON_TIMER_STATES.RUNNING,
-        durationSeconds: duration * 60,
+        durationSeconds: duration2 * 60,
         remainingSeconds: remaining,
         endsAt: now() + remaining * 1e3
       });
@@ -3607,11 +3909,11 @@ function validPhases(value, durationMinutes) {
   return starts.every((start) => Number.isInteger(start) && start >= 0 && start < durationMinutes) && starts[0] === 0 && starts[0] < starts[1] && starts[1] < starts[2] && starts[2] < starts[3];
 }
 function recommendedTimerPhases(durationMinutes, names = DEFAULT_SCHEDULE.phases.map((phase) => phase.name)) {
-  const duration = Math.max(16, Math.min(240, Number(durationMinutes) || DEFAULT_SCHEDULE.durationMinutes));
+  const duration2 = Math.max(16, Math.min(240, Number(durationMinutes) || DEFAULT_SCHEDULE.durationMinutes));
   return DEFAULT_SCHEDULE.phases.map((phase, index) => ({
     ...phase,
     name: String(names[index] ?? phase.name),
-    startMinute: [0, 5, duration - 10, duration - 5][index]
+    startMinute: [0, 5, duration2 - 10, duration2 - 5][index]
   }));
 }
 function zonedParts(now, timeZone) {
@@ -3996,12 +4298,12 @@ function createPB002JClasswideClient({ windowRef = window, fetchImpl = windowRef
   let teacherKey = "";
   let revision = 0;
   let classContextId = "";
-  async function request(path, options = {}) {
+  async function request(path, options2 = {}) {
     const response = await fetchImpl(`${baseUrl}${path}`, {
       mode: "cors",
       credentials: "omit",
       cache: "no-store",
-      ...options
+      ...options2
     });
     const body = await response.json().catch(() => ({ error: "invalid-service-response" }));
     if (!response.ok) throw Object.assign(new Error(body.error ?? "prototype-service-error"), { status: response.status, body });
@@ -4320,9 +4622,9 @@ function createEvidenceUploadClient({ brokerOrigin, fetchImpl = globalThis.fetch
     }
   });
 }
-async function requestJson(fetchImpl, url, options) {
+async function requestJson(fetchImpl, url, options2) {
   try {
-    const response = await fetchImpl(url, options);
+    const response = await fetchImpl(url, options2);
     const result = await response.json();
     return response.ok && result.ok ? result : { ok: false, reason: result.error || "pilot-service-request-failed" };
   } catch {
@@ -4598,10 +4900,10 @@ function productionIdentityConfiguration({ documentRef = document, locationRef =
   return Object.freeze({ enabled, studentEnabled: enabled && studentRequested, clientId, googleEnabled: enabled && Boolean(clientId) });
 }
 function createProductionIdentityClient({ fetchImpl = globalThis.fetch, enabled = false, origin = globalThis.location?.origin } = {}) {
-  async function request(path, options = {}) {
+  async function request(path, options2 = {}) {
     if (!enabled) return { ok: false, reason: "setup-required" };
     try {
-      const response = await fetchImpl(`${origin}${path}`, { credentials: "same-origin", ...options });
+      const response = await fetchImpl(`${origin}${path}`, { credentials: "same-origin", ...options2 });
       const value = await response.json();
       return response.ok ? { ok: true, value } : { ok: false, reason: value.error || value.status || "request-failed", status: response.status };
     } catch {
@@ -4656,8 +4958,8 @@ function createProductionIdentityClient({ fetchImpl = globalThis.fetch, enabled 
 }
 
 // platform/scripts/classroom-lesson-client.mjs
-async function requestJson2(fetchImpl, url, options = {}) {
-  const response = await fetchImpl(url, { credentials: "include", cache: "no-store", ...options });
+async function requestJson2(fetchImpl, url, options2 = {}) {
+  const response = await fetchImpl(url, { credentials: "include", cache: "no-store", ...options2 });
   let payload = {};
   try {
     payload = await response.json();
@@ -6560,11 +6862,11 @@ function voiceActivitySummary(history2, classId, { editable = true } = {}) {
   const earnedWeekdays = new Set([...days.values()].filter((items) => (soundGoalPercentage(items) ?? 0) >= starGoal).map((items) => (new Date(items[0].usedAt).getDay() + 6) % 7).filter((index) => index < 5));
   const stars = earnedWeekdays.size;
   const goalAchieved = lastUsedPercentage != null && lastUsedPercentage >= starGoal;
-  const minutes = (seconds) => seconds ? `${Math.max(1, Math.round(seconds / 60))} min` : "0 min";
+  const minutes2 = (seconds) => seconds ? `${Math.max(1, Math.round(seconds / 60))} min` : "0 min";
   const resultLabel = lastUsedPercentage >= 90 ? "Excellent sound balance" : goalAchieved ? "Sound goal achieved" : lastUsedPercentage >= 65 ? "Almost there" : "Try adjusting the goal or microphone sensitivity";
   const comparison = weeklyDifference == null ? "A comparison will appear after both weeks have data." : weeklyDifference >= 0 ? `This week is ${weeklyDifference}% higher than last week \u{1F389}` : `This week is ${Math.abs(weeklyDifference)}% below last week. Let\u2019s try for one more star tomorrow.`;
   const weekdayStars = ["Mon", "Tue", "Wed", "Thu", "Fri"].map((day, index) => `<span data-earned="${earnedWeekdays.has(index)}"><b>${earnedWeekdays.has(index) ? "\u2605" : "\u2606"}</b><small>${day}</small></span>`).join("");
-  const activityDetails = `<details class="platform-voice-activity-details"><summary>Activity minutes and sound patterns</summary><div class="platform-voice-history-summary"><div><span>\u{1F469}\u200D\u{1F3EB}</span><strong>${minutes(totals["teacher-led"])}</strong><small>Likely teacher-led</small></div><div><span>\u{1F92B}</span><strong>${minutes(totals.independent)}</strong><small>Independent</small></div><div><span>\u{1F465}</span><strong>${minutes(totals.collaborative)}</strong><small>Collaborative</small></div></div><p>The meter estimates sound patterns; it does not identify individual speakers.</p></details>`;
+  const activityDetails = `<details class="platform-voice-activity-details"><summary>Activity minutes and sound patterns</summary><div class="platform-voice-history-summary"><div><span>\u{1F469}\u200D\u{1F3EB}</span><strong>${minutes2(totals["teacher-led"])}</strong><small>Likely teacher-led</small></div><div><span>\u{1F92B}</span><strong>${minutes2(totals.independent)}</strong><small>Independent</small></div><div><span>\u{1F465}</span><strong>${minutes2(totals.collaborative)}</strong><small>Collaborative</small></div></div><p>The meter estimates sound patterns; it does not identify individual speakers.</p></details>`;
   if (!latest) return `<p>No voice-meter sessions have been saved yet.</p>${activityDetails}`;
   return `<section class="platform-voice-motivation"><div class="platform-voice-today-result" data-result="${goalAchieved ? "achieved" : "progress"}"><small>Last monitored \xB7 ${escapeHtml2(latestDateKey)}</small><strong>${lastUsedPercentage}%</strong><span>${goalAchieved ? "\u{1F642}" : "\u{1F331}"} ${resultLabel}</span></div><div class="platform-voice-weekly-progress"><div><strong>${stars} of ${weeklyStarGoal} goal days</strong><small>This week \xB7 ${thisWeekPercentage == null ? "No data" : `${thisWeekPercentage}% within goal`}</small></div><div class="platform-voice-weekday-stars" aria-label="${stars} daily sound-goal stars this week">${weekdayStars}</div><p>${comparison}</p></div></section>${activityDetails}${editable ? `<details class="platform-voice-goal-settings"><summary>Adjust Sound Goals</summary><label>Award a daily star at <input type="number" min="50" max="100" step="1" value="${starGoal}" data-voice-star-goal>% within goal</label><label>Weekly goal <input type="number" min="1" max="5" step="1" value="${weeklyStarGoal}" data-voice-weekly-star-goal> successful days</label><p>Activity thresholds are selected automatically. Microphone sensitivity remains available in the Voice Meter.</p></details>` : ""}`;
 }
@@ -7174,11 +7476,11 @@ function teacherClassLabel(classroom) {
 function classSharingPreference(teacherId) {
   return `thinkamigbob.share-with-all-classes.${teacherId}`;
 }
-function offerActivitySharing(classId, activity, saveForClass, options = {}) {
+function offerActivitySharing(classId, activity, saveForClass, options2 = {}) {
   const { teacherId, role } = session.read();
   if (!classId || role !== PLATFORM_ROLES.TEACHER || !teacherId || !teacherClassOptions(teacherId).some((item) => item.id !== classId)) return;
   offerCopy(activity, () => {
-    if (teacherId === session.read().teacherId) openClassPicker(classId, activity, saveForClass, options);
+    if (teacherId === session.read().teacherId) openClassPicker(classId, activity, saveForClass, options2);
   });
 }
 function saveProfileFields(id, fields) {
@@ -7467,11 +7769,11 @@ function iCanGoal(goal) {
 function suggestedClassTimeline(classId) {
   const profile = classSetupProfiles.profile(classId) ?? {};
   const classMinutes = Number(profile.schedule?.durationMinutes || classTimerSchedule.read().durationMinutes) || 45;
-  const duration = Math.max(15, classMinutes);
-  const launch = Math.max(3, Math.round(duration * 0.15));
-  const reflect = Math.max(5, Math.round(duration * 0.2));
-  const work = Math.max(5, duration - launch - reflect);
-  return { classMinutes, duration, summary: `${launch} min launch \xB7 ${work} min work time \xB7 ${reflect} min reflection` };
+  const duration2 = Math.max(15, classMinutes);
+  const launch = Math.max(3, Math.round(duration2 * 0.15));
+  const reflect = Math.max(5, Math.round(duration2 * 0.2));
+  const work = Math.max(5, duration2 - launch - reflect);
+  return { classMinutes, duration: duration2, summary: `${launch} min launch \xB7 ${work} min work time \xB7 ${reflect} min reflection` };
 }
 function todaysGoalInputsMarkup(classId) {
   const profile = classSetupProfiles.profile(classId) ?? {};
@@ -8197,7 +8499,7 @@ function mountQuick(classId, teacherId) {
   const area = root.querySelector("#quick-assign");
   if (!area || !classId) return;
   const el = (selector) => area.querySelector(selector);
-  const form = el("form"), input = form.elements.activity, duration = form.elements.duration;
+  const form = el("form"), input = form.elements.activity, duration2 = form.elements.duration;
   const search = el('[type="search"]'), filter = el("[data-filter]"), file = el('[type="file"]');
   const status2 = (message, error = false) => {
     el("output").textContent = message;
@@ -8227,11 +8529,11 @@ function mountQuick(classId, teacherId) {
   let expiryTimer;
   const clock = () => {
     const occurrence = classTimerSchedule.activeOccurrence();
-    const seconds = duration.value === "class" ? occurrence.active ? occurrence.remainingSeconds : classTimerSchedule.readEffective().durationMinutes * 60 : Number(duration.value) * 60;
+    const seconds = duration2.value === "class" ? occurrence.active ? occurrence.remainingSeconds : classTimerSchedule.readEffective().durationMinutes * 60 : Number(duration2.value) * 60;
     el("[data-duration]").textContent = seconds ? Math.ceil(seconds / 60) + " min" : "Until removed";
     return seconds ? Date.now() + seconds * 1e3 : 0;
   };
-  duration.onchange = clock;
+  duration2.onchange = clock;
   const catalog = [
     ...STUDENT_WORKSHOP_TOOLS.map((tool) => ({ ...quickInput(tool.url, tool.name, tool.description), group: "Bob apps" })),
     ...SIDE_PATH_CATALOG.flatMap((path) => path.activities.map(([, title2, slide, directions, url]) => ({
@@ -8601,7 +8903,7 @@ function workshopCard(card, tool = null, choice = false) {
     return activityLaunchMarkup({ ...r, title: r.title || card.title }, label, { className: "iw-go", home: false }).replace('class="iw-go"', `class="iw-go" aria-label="${escapeHtml2(label)} \xB7 ${title2}"`);
   };
   const action = String(card.id).startsWith("quick-0-write-") ? '<a class="iw-go" href="#evidence-connections-title">Go to Evidence Vault</a>' : first ? resources.map((r) => launch(r, resources.length === 1 ? "Start \u2192" : r.title || "Start")).join("") : `<details><summary class="iw-go"><span>Start \u2192</span><b>Close directions</b></summary><p>${directions}</p></details>`;
-  return `<article class="iw-card" data-art="${art}"${choice ? ` data-choice-url="${escapeHtml2(workshopUrl(first.url))}"` : ""}>
+  return `<article class="iw-card" data-art="${art}"${choice ? ` data-tt-app="${escapeHtml2(app2.theme)}" data-choice-url="${escapeHtml2(workshopUrl(first.url))}"` : ""}>
     <div class="iw-art">${image}<span>${String(card.id).startsWith("quick-0-write-") ? "Writing Prompt" : type}</span></div>
     <div class="iw-body"><h4>${title2}</h4>${choice ? "" : thinkeryFlags(card)}<p>${first || String(card.id).startsWith("quick-0-write-") ? directions : "Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
 }
@@ -8634,7 +8936,7 @@ function savedEvidenceToday(state) {
   const now = Date.now(), start = new Date(now).setHours(0, 0, 0, 0);
   return [...evidenceFoundation.currentWeek(state), ...archiveItems(state)].some((item) => (!item.classId || item.classId === state.classId) && item.savedAt >= start && item.savedAt <= now);
 }
-function mountTinkerings(panel2, state = null) {
+function mountTinkerings(panel2, state = null, managed = false) {
   if (!panel2) return;
   const key2 = () => JSON.stringify(["thinkery-finished", state?.classId, state?.studentId]);
   let done = "", evidence = false;
@@ -8658,10 +8960,13 @@ function mountTinkerings(panel2, state = null) {
       const notice = group.querySelector(".tk-lock");
       notice.hidden = !reason;
       notice.textContent = reason ? "\u{1F512} " + group.querySelector("[data-tk-label]").textContent + " \xB7 " + reason : "";
-      group.querySelector("[data-tk-content]").hidden = !!reason;
+      const browsable = managed && group.querySelector("[data-tt-app]");
+      group.querySelector("[data-tk-content]").hidden = !!reason && !browsable;
+      if (browsable) notice.style.display = "none";
       needsDone ||= rule === "after-thinkering" || rule === "after-starred";
       starred ||= rule === "after-starred";
     }
+    panel2.drawRewards?.();
     button.hidden = !needsDone || !finished && !panel2.querySelector(".iw-assigned :is(.iw-card,[data-student-google-assignments]:not([hidden]),[data-student-whiteboard-launch]:not([hidden]),.platform-assigned-research)");
     button.setAttribute("aria-pressed", String(finished));
     button.textContent = finished ? "\u2713 Finished \xB7 Undo" : starred ? "I finished my starred Thinkerings" : "I finished a Thinkering";
@@ -8761,6 +9066,7 @@ function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, 
           </form><section hidden class="platform-workshop-start-settings" aria-labelledby="workshop-start-title">
       <h3 id="workshop-start-title">Tinkerings \xB7 Optional side quests</h3>
       ${tinkeringSettings(classId)}
+      <div data-thinkery-time></div>
       ${teacherAuxiliaryMachinesMarkup(classId)}
       ${teacherSidePathsMarkup(classId)}
     </section><details hidden data-lesson-builder="research"><summary>Approved Research</summary>${assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, className)}</details>${backupAssignmentTeacherMarkup(classId)}</div></section>`;
@@ -10109,8 +10415,8 @@ function handleActivitySideTimerAction(action) {
   if (!name?.startsWith("activity-side-timer-")) return false;
   const timer = currentActivitySideTimer();
   if (name === "activity-side-timer-set") {
-    const minutes = Math.max(1, Math.min(60, Number(action.dataset.activityMinutes || action.closest("[data-smartboard-tool]")?.querySelector("[data-activity-side-timer-minutes]")?.value || 5)));
-    activitySideTimer = { durationSeconds: minutes * 60, remainingSeconds: minutes * 60, status: "ready", endsAt: 0 };
+    const minutes2 = Math.max(1, Math.min(60, Number(action.dataset.activityMinutes || action.closest("[data-smartboard-tool]")?.querySelector("[data-activity-side-timer-minutes]")?.value || 5)));
+    activitySideTimer = { durationSeconds: minutes2 * 60, remainingSeconds: minutes2 * 60, status: "ready", endsAt: 0 };
   }
   if (name === "activity-side-timer-start") {
     activitySideTimer.status = "running";
@@ -10555,7 +10861,7 @@ function showTodaysStudentPreview() {
       ${roster.innerHTML}
     </div>
   </div>`;
-  const styles = [...document.querySelectorAll('link[rel="stylesheet"]')].map((link) => `<link rel="stylesheet" href="${escapeHtml2(link.href)}">`).join("");
+  const styles2 = [...document.querySelectorAll('link[rel="stylesheet"]')].map((link) => `<link rel="stylesheet" href="${escapeHtml2(link.href)}">`).join("");
   const frame = dialog.querySelector("[data-preview-demo]");
   clearStudentDashboardDemo?.();
   const form = dialog.querySelector(".preview-duration");
@@ -10564,13 +10870,13 @@ function showTodaysStudentPreview() {
   const notice = dialog.querySelector("[data-preview-notice]");
   const ended = dialog.querySelector("[data-preview-ended]");
   const abort = new AbortController();
-  const options = { signal: abort.signal };
+  const options2 = { signal: abort.signal };
   let unmount;
   let unmountCastle;
   let practiceActivityPlayer;
-  let minutes = readMinutes(teacherId, classroom.id);
+  let minutes2 = readMinutes(teacherId, classroom.id);
   let changed = false;
-  input.value = minutes;
+  input.value = minutes2;
   notice.textContent = "";
   function discardWork() {
     practiceActivityPlayer?.dispose();
@@ -10603,22 +10909,22 @@ function showTodaysStudentPreview() {
     if (changed && session.read().teacherId === teacherId) {
       offerActivitySharing(
         classroom.id,
-        "Student preview \xB7 " + minutes + (minutes === 1 ? " minute" : " minutes"),
-        (target) => saveMinutes(teacherId, target, minutes),
+        "Student preview \xB7 " + minutes2 + (minutes2 === 1 ? " minute" : " minutes"),
+        (target) => saveMinutes(teacherId, target, minutes2),
         { note: "This changes only the teacher preview timer on this browser." }
       );
     }
-  }, options);
+  }, options2);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     if (!timer.check() || !timer.start(input.valueAsNumber)) return;
-    minutes = input.valueAsNumber;
-    const saved = saveMinutes(teacherId, classroom.id, minutes);
+    minutes2 = input.valueAsNumber;
+    const saved = saveMinutes(teacherId, classroom.id, minutes2);
     changed = saved;
     notice.textContent = saved ? "Timer restarted. Saved for this class on this browser." : "Timer restarted. This browser couldn\u2019t save your preference.";
-  }, options);
-  document.addEventListener("visibilitychange", timer.check, options);
-  window.addEventListener("pageshow", timer.check, options);
+  }, options2);
+  document.addEventListener("visibilitychange", timer.check, options2);
+  window.addEventListener("pageshow", timer.check, options2);
   frame.addEventListener("load", () => {
     const page = frame.contentDocument;
     if (!page?.querySelector("[data-demo-student-dashboard]") || !timer.check()) return;
@@ -10695,7 +11001,7 @@ function showTodaysStudentPreview() {
   }, { signal: abort.signal });
   const initialPage = `<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="script-src 'none'; form-action 'none'">
-    <meta name="viewport" content="width=device-width,initial-scale=1"><title>Student dashboard preview</title>${styles}
+    <meta name="viewport" content="width=device-width,initial-scale=1"><title>Student dashboard preview</title>${styles2}
     <style>
       html[data-preview-tool] :is(.platform-page-heading,.platform-header,.platform-student-quest-map,.platform-student-trail-arrow,.platform-footer,.platform-student-demo-navigation) {display:none!important}
       .preview-tool-hidden {display:none!important}
@@ -10712,15 +11018,15 @@ function showTodaysStudentPreview() {
     frame.hidden = false;
     form.hidden = false;
     ended.hidden = true;
-    input.value = minutes;
+    input.value = minutes2;
     notice.textContent = "";
-    timer.start(minutes);
+    timer.start(minutes2);
     frame.srcdoc = initialPage;
   }
   ended.querySelector("button").addEventListener("click", () => {
     start();
     input.focus();
-  }, options);
+  }, options2);
   start();
   dialog.showModal();
 }
@@ -10955,7 +11261,7 @@ function teacherDashboardView(state) {
               <details class="platform-alternate-timers">
                 <summary>Start a Different Timer</summary>
                 <p>Open one choice below. Starting it will replace the current class countdown.</p>
-                <details name="teacher-quick-timer"><summary>Instant Timer</summary><div>${[1, 3, 5, 10, 15].map((minutes) => `<button type="button" data-action="instant-timer" data-instant-minutes="${minutes}">${minutes} min</button>`).join("")}</div></details>
+                <details name="teacher-quick-timer"><summary>Instant Timer</summary><div>${[1, 3, 5, 10, 15].map((minutes2) => `<button type="button" data-action="instant-timer" data-instant-minutes="${minutes2}">${minutes2} min</button>`).join("")}</div></details>
                 <details name="teacher-quick-timer"><summary>Stopwatch</summary><output data-stopwatch-output>${formatLessonTime(stopwatchSeconds)}</output><div><button type="button" data-action="stopwatch-start">Start</button><button type="button" data-action="stopwatch-pause">Pause</button><button type="button" data-action="stopwatch-reset">Reset</button></div></details>
                 <details name="teacher-quick-timer"><summary>Custom Countdown</summary><form class="platform-timer-duration" data-form="lesson-timer-duration" novalidate><label for="lesson-duration">Minutes</label><div><input id="lesson-duration" name="duration" type="number" inputmode="numeric" min="${MIN_LESSON_MINUTES}" max="${MAX_LESSON_MINUTES}" step="1" value="${timerMinutes}" data-timer-duration><button type="submit" data-timer-set>Set Countdown</button></div><p class="platform-error platform-timer-error" data-timer-error role="alert" hidden></p></form><button type="button" data-action="timer-start">Start Countdown</button></details>
               </details>
@@ -11554,7 +11860,7 @@ function studentDashboardView(state, { previewClass } = {}) {
     ...activeClassResources.map((resource) => resource.title),
     todaysMission.read().title
   ].filter(Boolean))];
-  const reflectionOptions = (options) => `<option value="">Choose one</option>${options.map((option) => `<option value="${escapeHtml2(option)}">${escapeHtml2(option)}</option>`).join("")}`;
+  const reflectionOptions = (options2) => `<option value="">Choose one</option>${options2.map((option) => `<option value="${escapeHtml2(option)}">${escapeHtml2(option)}</option>`).join("")}`;
   const assignedReflection = classroomTools.reflection && studentReflectionMarkup(reflectionStatus, teacherActivities, reflectionOptions, state.classId, state.studentId, logStepNumber);
   const finishMarkup = assignedReflection || `<section class="platform-student-finish platform-student-zone platform-student-zone-review op-panel op-log platform-student-trail-stop platform-student-trail-stop-right" aria-labelledby="reflection-check-title">${optionalHeading(logStepNumber, true)}<div class="op-card"><h3>Your Week</h3><p>No Looksee prompt is assigned right now.</p></div></section>`;
   const rawStudentName = previewClass ? "Sample Student" : productionStudentDisplayLabel || student?.displayName || "Student";
@@ -15263,10 +15569,10 @@ function showWhiteboardCursiveModel(text, object, canvas, onComplete) {
     currentLetter?.querySelectorAll("path, circle, text").forEach((stroke) => {
       const isPath = stroke.tagName.toLowerCase() === "path";
       const isDot = stroke.tagName.toLowerCase() === "circle";
-      const duration = isPath ? Math.max(650, Math.min(2200, stroke.getTotalLength() * penSpeedMillisecondsPerUnit)) : isDot ? 180 : 1100;
+      const duration2 = isPath ? Math.max(650, Math.min(2200, stroke.getTotalLength() * penSpeedMillisecondsPerUnit)) : isDot ? 180 : 1100;
       stroke.style.setProperty("--stroke-delay", `${elapsedDrawingTime}ms`);
-      stroke.style.setProperty("--stroke-duration", `${duration}ms`);
-      elapsedDrawingTime += duration;
+      stroke.style.setProperty("--stroke-duration", `${duration2}ms`);
+      elapsedDrawingTime += duration2;
     });
     window.setTimeout(() => playLetter(index + 1), elapsedDrawingTime + pauseAfterLetter);
   };
@@ -18109,7 +18415,7 @@ function installCompactWhiteboardToolbar(display) {
       control.focus({ preventScroll: true });
     });
   };
-  for (const [label, command, symbol, options] of [
+  for (const [label, command, symbol, options2] of [
     ["Undo", "whiteboard-undo", "\u21B6"],
     ["Redo", "whiteboard-redo", "\u21B7"],
     ["Select", "whiteboard-tool-select", "\u27A4"],
@@ -18120,7 +18426,7 @@ function installCompactWhiteboardToolbar(display) {
     const shortcut = editingButton(label, command, symbol);
     if (command === "whiteboard-quick-tool") shortcut.dataset.whiteboardQuickTool = label.toLowerCase();
     if (command === "whiteboard-tool-select") shortcut.dataset.whiteboardQuickTool = "select";
-    if (options) shortcut.addEventListener("click", () => openEditingOptions(options));
+    if (options2) shortcut.addEventListener("click", () => openEditingOptions(options2));
   }
   for (const [label, selector, symbol] of [
     ["Image", "[data-whiteboard-image]", "\u25A7"],
@@ -21285,8 +21591,8 @@ ${title2}`)) return;
   }
   if (action.dataset.action === "timer-recommend-phases") {
     const form = action.closest('form[data-form="class-timer-schedule"]');
-    const duration = Number(form?.querySelector('[name="durationMinutes"]')?.value);
-    const recommended = recommendedTimerPhases(duration);
+    const duration2 = Number(form?.querySelector('[name="durationMinutes"]')?.value);
+    const recommended = recommendedTimerPhases(duration2);
     recommended.forEach((phase) => {
       const input = form?.querySelector(`[data-phase-start="${phase.key}"]`);
       if (input) input.value = String(phase.startMinute);
@@ -21865,6 +22171,7 @@ function renderGoogleConnectionPreview() {
   const region = document.querySelector("[data-google-connection-preview]");
   if (region) region.outerHTML = googleConnectionPreviewMarkup();
 }
+var stopThinkeryTime;
 function render() {
   if (evidenceCamera) {
     releaseEvidenceCamera();
@@ -21894,6 +22201,8 @@ function render() {
   const state = session.read();
   const allowedRoute = guardRoute(requestedRoute, state);
   if (allowedRoute !== requestedRoute) return navigate(allowedRoute, { replace: true });
+  stopThinkeryTime?.();
+  stopThinkeryTime = null;
   clearStudentDashboardDemo?.();
   closeGoogleAssignmentPreview();
   if (studentWhiteboard) {
@@ -21922,7 +22231,20 @@ function render() {
     mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, setTeacherStudentWorkView, pendingScrollTarget);
     mountQuick(currentTeacherClass(state.teacherId)?.id, state.teacherId);
   }
-  if (allowedRoute === ROUTES.STUDENT_DASHBOARD) mountTinkerings(root.querySelector(".iw"), state);
+  if (allowedRoute === ROUTES.TEACHER_DASHBOARD && productionIdentityConfig.enabled && state.teacherId !== "teacher-preview-1") {
+    const host = root.querySelector("[data-thinkery-time]"), room = currentTeacherClass(state.teacherId)?.id;
+    if (host && room) stopThinkeryTime = teacherTime(host, room, STUDENT_WORKSHOP_TOOLS, root.querySelector(".tb-tabs [data-tb-go=extra]"));
+  }
+  if (allowedRoute === ROUTES.STUDENT_DASHBOARD) {
+    const panel2 = root.querySelector(".iw");
+    const managed = productionIdentityConfig.enabled && state.studentId !== "student-preview-1" && !!root.querySelector("student-bob-studio");
+    mountTinkerings(panel2, state, managed);
+    if (managed && panel2) stopThinkeryTime = studentTime(panel2, state, activityPlayer, () => {
+      if (!panel2.isConnected || panel2.closest(".is-captains-log-locked")) return;
+      openHubTask("inventors-workshop");
+      panel2.scrollIntoView({ block: "start" });
+    });
+  }
   watchQuickAssignments(allowedRoute === ROUTES.STUDENT_DASHBOARD ? state : null);
   window.clearInterval(studentWhiteboardAssignmentTimer);
   const studentLaunch = root.querySelector("[data-student-whiteboard-launch]");
@@ -22254,7 +22576,7 @@ function openSmartboardToolPopout(sourceTool) {
     return existing;
   }
   const title2 = sourceTool.querySelector("header strong")?.textContent?.trim() || "Presentation Tool";
-  const styles = [...document.querySelectorAll('link[rel="stylesheet"]')].map((link) => `<link rel="stylesheet" href="${escapeHtml2(link.href)}">`).join("");
+  const styles2 = [...document.querySelectorAll('link[rel="stylesheet"]')].map((link) => `<link rel="stylesheet" href="${escapeHtml2(link.href)}">`).join("");
   const clone = sourceTool.cloneNode(true);
   clone.hidden = false;
   clone.removeAttribute("style");
@@ -22264,7 +22586,7 @@ function openSmartboardToolPopout(sourceTool) {
   const popout = sourceWindow.open("", `thinkamigbob-tool-${name}`, "popup=yes,width=520,height=640,resizable=yes");
   if (!popout) return null;
   smartboardToolPopouts.set(name, popout);
-  popout.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml2(title2)} \xB7 THINKamigBOB</title>${styles}<style>html,body{margin:0;min-height:100%;background:#dce9ee}.platform-smartboard-tool{position:relative!important;inset:auto!important;display:grid!important;width:auto!important;min-height:calc(100vh - 1rem);max-height:none!important;margin:.5rem}.platform-smartboard-resize-handle,.platform-floating-tool-switcher{display:none!important}</style></head><body class="platform-app">${clone.outerHTML}</body></html>`);
+  popout.document.write(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml2(title2)} \xB7 THINKamigBOB</title>${styles2}<style>html,body{margin:0;min-height:100%;background:#dce9ee}.platform-smartboard-tool{position:relative!important;inset:auto!important;display:grid!important;width:auto!important;min-height:calc(100vh - 1rem);max-height:none!important;margin:.5rem}.platform-smartboard-resize-handle,.platform-floating-tool-switcher{display:none!important}</style></head><body class="platform-app">${clone.outerHTML}</body></html>`);
   popout.document.close();
   popout.document.addEventListener("click", (event) => {
     const action = event.target.closest("[data-action]");
@@ -23379,26 +23701,26 @@ root.addEventListener("input", (event) => {
   const scheduleDuration = event.target.closest('form[data-form="class-timer-schedule"] [name="durationMinutes"]');
   if (scheduleDuration) {
     const form = scheduleDuration.closest("form");
-    const duration = Number(scheduleDuration.value);
-    recommendedTimerPhases(duration).forEach((phase) => {
+    const duration2 = Number(scheduleDuration.value);
+    recommendedTimerPhases(duration2).forEach((phase) => {
       const input = form?.querySelector(`[data-phase-start="${phase.key}"]`);
       if (input) {
         input.value = String(phase.startMinute);
-        input.max = String(Math.max(0, duration - 1));
+        input.max = String(Math.max(0, duration2 - 1));
       }
     });
-    if (Number.isInteger(duration) && duration >= MIN_LESSON_MINUTES && duration <= MAX_LESSON_MINUTES) {
+    if (Number.isInteger(duration2) && duration2 >= MIN_LESSON_MINUTES && duration2 <= MAX_LESSON_MINUTES) {
       const currentSchedule = classTimerSchedule.read();
-      const saved = classTimerSchedule.save({ ...currentSchedule, durationMinutes: duration, phases: recommendedTimerPhases(duration) });
+      const saved = classTimerSchedule.save({ ...currentSchedule, durationMinutes: duration2, phases: recommendedTimerPhases(duration2) });
       if (saved.ok) {
         offerTimerChange(currentSchedule, saved.schedule);
         preserveCurrentClassSetup(currentTeacherClass(session.read().teacherId)?.id);
         const status3 = form?.querySelector("[data-class-timer-schedule-status]");
-        if (status3) status3.textContent = `Class duration saved automatically at ${duration} minutes.`;
+        if (status3) status3.textContent = `Class duration saved automatically at ${duration2} minutes.`;
       }
     }
-    if (Number.isInteger(duration) && duration >= MIN_LESSON_MINUTES && duration <= MAX_LESSON_MINUTES && lessonTimer.read().status === LESSON_TIMER_STATES.READY) {
-      lessonTimer.setDuration(duration);
+    if (Number.isInteger(duration2) && duration2 >= MIN_LESSON_MINUTES && duration2 <= MAX_LESSON_MINUTES && lessonTimer.read().status === LESSON_TIMER_STATES.READY) {
+      lessonTimer.setDuration(duration2);
       syncLessonTimerPresentation();
     }
     return;

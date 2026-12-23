@@ -1,3 +1,4 @@
+import {teacherTime,studentTime} from './thinkery-time.mjs';
 import {countdown} from './recording-countdown.mjs';
 import { mountHub, mountStudentCastlePreview, openHubTask } from './class-hub.mjs';
 import { activityLaunchMarkup, activityUrl, installActivityPlayer, launchModeFor, launchModeOptions } from './activity-player.mjs';
@@ -2587,7 +2588,7 @@ function workshopCard(card, tool=null, choice=false) {
   };
   const action=String(card.id).startsWith("quick-0-write-")?'<a class="iw-go" href="#evidence-connections-title">Go to Evidence Vault</a>':first?resources.map(r=>launch(r,resources.length===1?"Start →":r.title||"Start")).join(""):
     `<details><summary class="iw-go"><span>Start →</span><b>Close directions</b></summary><p>${directions}</p></details>`;
-  return `<article class="iw-card" data-art="${art}"${choice?` data-choice-url="${escapeHtml(workshopUrl(first.url))}"`:""}>
+  return `<article class="iw-card" data-art="${art}"${choice?` data-tt-app="${escapeHtml(app.theme)}" data-choice-url="${escapeHtml(workshopUrl(first.url))}"`:""}>
     <div class="iw-art">${image}<span>${String(card.id).startsWith("quick-0-write-")?"Writing Prompt":type}</span></div>
     <div class="iw-body"><h4>${title}</h4>${choice?"":thinkeryFlags(card)}<p>${first||String(card.id).startsWith("quick-0-write-")?directions:"Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
 }
@@ -2616,7 +2617,7 @@ function savedEvidenceToday(state){
   return [...evidenceFoundation.currentWeek(state),...archiveItems(state)].some(item=>
     (!item.classId||item.classId===state.classId)&&item.savedAt>=start&&item.savedAt<=now);
 }
-function mountTinkerings(panel,state=null){
+function mountTinkerings(panel,state=null,managed=false){
   if(!panel)return;
   const key=()=>JSON.stringify(["thinkery-finished",state?.classId,state?.studentId]);
   let done="",evidence=false;
@@ -2637,10 +2638,13 @@ function mountTinkerings(panel,state=null){
       const notice=group.querySelector(".tk-lock");
       notice.hidden=!reason;
       notice.textContent=reason?"🔒 "+group.querySelector("[data-tk-label]").textContent+" · "+reason:"";
-      group.querySelector("[data-tk-content]").hidden=!!reason;
+      const browsable=managed&&group.querySelector("[data-tt-app]");
+      group.querySelector("[data-tk-content]").hidden=!!reason&&!browsable;
+      if(browsable)notice.style.display="none";
       needsDone ||= rule==="after-thinkering"||rule==="after-starred";
       starred ||= rule==="after-starred";
     }
+    panel.drawRewards?.();
     button.hidden=!needsDone || (!finished&&!panel.querySelector(".iw-assigned :is(.iw-card,[data-student-google-assignments]:not([hidden]),[data-student-whiteboard-launch]:not([hidden]),.platform-assigned-research)"));
     button.setAttribute("aria-pressed",String(finished));
     button.textContent=finished?"✓ Finished · Undo":starred?"I finished my starred Thinkerings":"I finished a Thinkering";
@@ -2727,6 +2731,7 @@ function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, 
           </form><section hidden class="platform-workshop-start-settings" aria-labelledby="workshop-start-title">
       <h3 id="workshop-start-title">Tinkerings · Optional side quests</h3>
       ${tinkeringSettings(classId)}
+      <div data-thinkery-time></div>
       ${teacherAuxiliaryMachinesMarkup(classId)}
       ${teacherSidePathsMarkup(classId)}
     </section><details hidden data-lesson-builder="research"><summary>Approved Research</summary>${assignedResearchTeacherMarkup(assignedResearch, researchLinkBank, className)}</details>${backupAssignmentTeacherMarkup(classId)}</div></section>`;
@@ -13826,6 +13831,7 @@ function renderGoogleConnectionPreview() {
   if (region) region.outerHTML = googleConnectionPreviewMarkup();
 }
 
+let stopThinkeryTime;
 function render() {
   if (evidenceCamera) {
     releaseEvidenceCamera();
@@ -13855,6 +13861,7 @@ function render() {
   const state = session.read();
   const allowedRoute = guardRoute(requestedRoute, state);
   if (allowedRoute !== requestedRoute) return navigate(allowedRoute, { replace: true });
+  stopThinkeryTime?.();stopThinkeryTime=null;
   clearStudentDashboardDemo?.();
   closeGoogleAssignmentPreview();
   if (studentWhiteboard) {
@@ -13881,7 +13888,20 @@ function render() {
     mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, setTeacherStudentWorkView, pendingScrollTarget);
     mountQuick(currentTeacherClass(state.teacherId)?.id,state.teacherId);
   }
-  if(allowedRoute===ROUTES.STUDENT_DASHBOARD)mountTinkerings(root.querySelector(".iw"),state);
+  if(allowedRoute===ROUTES.TEACHER_DASHBOARD&&productionIdentityConfig.enabled&&state.teacherId!=="teacher-preview-1"){
+    const host=root.querySelector("[data-thinkery-time]"),room=currentTeacherClass(state.teacherId)?.id;
+    if(host&&room)stopThinkeryTime=teacherTime(host,room,STUDENT_WORKSHOP_TOOLS,root.querySelector(".tb-tabs [data-tb-go=extra]"));
+  }
+  if(allowedRoute===ROUTES.STUDENT_DASHBOARD){
+    const panel=root.querySelector(".iw");
+    const managed=productionIdentityConfig.enabled&&state.studentId!=="student-preview-1"&&!!root.querySelector("student-bob-studio");
+    mountTinkerings(panel,state,managed);
+    if(managed&&panel)stopThinkeryTime=studentTime(panel,state,activityPlayer,()=>{
+      if(!panel.isConnected||panel.closest(".is-captains-log-locked"))return;
+      openHubTask("inventors-workshop");
+      panel.scrollIntoView({block:"start"});
+    });
+  }
   watchQuickAssignments(allowedRoute===ROUTES.STUDENT_DASHBOARD?state:null);
   window.clearInterval(studentWhiteboardAssignmentTimer);
   const studentLaunch = root.querySelector("[data-student-whiteboard-launch]");

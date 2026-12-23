@@ -249,7 +249,22 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
   mount.append(dialog, resume);
   const controller = new AbortController();
   const el = name => dialog.querySelector(`[data-player-${name}]`);
+  let reward=null;
+  function setThinkery(token,deadline){reward={token,deadline}}
+  function endThinkery(token){
+    if(reward?.token===token)reward=null;
+    if(!token||current?.ticket!==token)return false;
+    const visible=dialog.open;
+    finish();
+    return visible;
+  }
   const updateTimer = () => {
+    if(current?.ticket&&current.ticket===reward?.token){
+      const seconds=Math.max(0,Math.ceil((reward.deadline-Date.now())/1000));
+      el("timer").hidden=false;
+      el("timer").textContent="Thinkery Time · "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+      return;
+    }
     const value = !current?.preview && getTimer?.();
     el("timer").hidden = !value; el("timer").textContent = value ? `Class timer: ${value}` : "";
   };
@@ -280,7 +295,9 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     if (!url) { window.alert("Use a valid HTTPS activity address, or choose Browser Tab for an approved HTTP website."); return; }
     const context = getContext();
     if (!context || (preview ? context.role !== "teacher" : context.role !== "student")) return;
-    if (current?.url === url && current.preview === preview && current.key === context.key && current.mode === mode) {
+    const ticket=button?.dataset?.thinkeryTicket;
+    if(ticket&&(ticket!==reward?.token||Date.now()>=reward.deadline||mode!=="embedded"))return;
+    if (current?.ticket===ticket && current?.url === url && current.preview === preview && current.key === context.key && current.mode === mode) {
       trigger = button; resume.hidden = true; if (!dialog.open) dialog.showModal();
       if (mode === "window") returnToWindow();
       return;
@@ -288,7 +305,7 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     if (current && ["embedded","window"].includes(current.mode) && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
     finish();
     trigger = button;
-    current = {url, title: resource.title || "Website activity", key: context.key, preview, mode};
+    current = {ticket, url, title: resource.title || "Website activity", key: context.key, preview, mode};
     dialog.querySelector("h2").textContent = current.title;
     el("kind").textContent = preview ? "Teacher preview · no student information" : practice ? "Practice student · no student information" : "THINKamigBOB · Activity Player";
     el("back").textContent = preview ? "← Back to setup" : "← Back to activities";
@@ -483,5 +500,5 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
         !isAvailableActivity(source)) return;
     open({url:source.dataset.activityUrl,title:source.dataset.activityTitle,launchMode:source.dataset.activityMode}, false, homeButton);
   }
-  return {finish, validate, dispose, launchAssigned};
+  return {finish, validate, dispose, launchAssigned, setThinkery, endThinkery};
 }
