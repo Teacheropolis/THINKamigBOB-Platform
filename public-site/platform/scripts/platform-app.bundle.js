@@ -411,6 +411,13 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
     #reply:not(:empty){background:#fff0c5;border-left:4px solid #b37b2d;padding:9px}
     @media(max-width:355px){nav button,#more{padding-inline:4px}time{font-size:17px}}
     @media(max-width:260px){header{grid-template-columns:82px minmax(0,1fr)}#coach{grid-row:span 2}#more{min-height:32px}}
+    @media(max-height:175px) and (min-width:336px){
+      header{grid-template-columns:clamp(44px,calc(100dvh - 65px),96px) minmax(0,1fr) auto}
+      #heading{grid-template-columns:auto minmax(0,1fr);align-items:center}
+      #phase{grid-column:1/-1;grid-row:2}
+      #heading b{font-size:16px}
+      time{font-size:17px}
+    }
     @media(prefers-reduced-motion:no-preference){
       #bob.arrive{animation:walkIn 1.1s ease-out both}
       @keyframes walkIn{from{transform:translateX(-64%)}to{transform:translateX(0)}}
