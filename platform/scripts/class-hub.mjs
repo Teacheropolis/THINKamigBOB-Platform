@@ -108,6 +108,13 @@ export function mountHub(root,state,identity,leave,launchActivity,notebook){
  wait.querySelector('button').onclick=()=>location.reload();
  wait.querySelector('button:last-child').onclick=()=>root.querySelector('[data-action="sign-out"]')?.click();
  bar.querySelector('button').onclick=()=>{if(!leave())return;show('')};
+ root.addEventListener('bob-toolbox-open',event=>{
+   event.preventDefault();
+   const id=event.detail;
+   if(!['captains-log','inventors-workshop'].includes(id))return;
+   const task=tasks().get(id);
+   if(task&&!task.locked)show(id);
+ },{signal});
  root.addEventListener('click',e=>{
   if(e.target.closest('[data-action="start-due-captains-log"]'))show('captains-log');
  },{signal});

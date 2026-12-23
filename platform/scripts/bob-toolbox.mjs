@@ -1,0 +1,152 @@
+// A single student-owned view. No third-party page or student IDs are embedded.
+export function bobToolbox({host, root, active, valid, timer, capture, stage, navigate, onClose}) {
+  const win = host.ownerDocument.defaultView;
+  const shadow = host.attachShadow({mode:"open"});
+  shadow.innerHTML = `<style>
+    :host{display:block;color:#173751;font:600 15px/1.45 system-ui;text-align:left;overflow-wrap:anywhere}
+    *{box-sizing:border-box} [hidden]{display:none!important}
+    main{background:#fff6df;border:2px solid #b88744;border-radius:14px;overflow:hidden}
+    header,nav,footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px}
+    header{background:#11344d;color:#ffe19d;justify-content:space-between}
+    b{font:bold 19px Georgia} time{font:750 18px system-ui;font-variant-numeric:tabular-nums}
+    nav{background:#18475b;padding-top:2px}
+    button{flex:auto;min-height:40px;border-radius:10px;border:1px solid #855728;
+      padding:7px 9px;font:750 14px system-ui;cursor:pointer;color:#122e44;
+      background:linear-gradient(#ffedae,#e3b564);box-shadow:inset 0 1px #ffffff99,0 2px #825221}
+    header button{flex:none} button:hover{filter:brightness(1.08)}
+    button:focus-visible,textarea:focus-visible{outline:3px solid #29bffc;outline-offset:1px}
+    button:disabled{opacity:.65;cursor:wait}
+    section{padding:10px} h2,p{margin:0 0 7px} h2{font:bold 19px Georgia}
+    textarea{width:100%;font:16px system-ui;border-radius:8px;padding:8px}
+    footer button,section button{background:#21645e;color:white;border-color:#16493f;box-shadow:none}
+    footer button:nth-child(2){background:#53547d}
+    article{border-top:1px solid #c7a669;padding:7px 0;white-space:pre-wrap}
+    img{width:100%;max-height:43vh;object-fit:contain;background:white}
+    [role=status]:not(:empty){padding:8px;background:#fff1be}
+    #instructions{white-space:pre-line}
+  </style>
+  <main aria-label="BOB toolbox">
+    <header><b>⚙ BOB</b><time></time><button id="more" aria-expanded="false">More ▾</button></header>
+    <nav><button id="snap">📷 Evidence</button><button id="help">Help</button><button id="messages">Messages</button></nav>
+    <div role="status"></div>
+    <div id="tools" hidden>
+      <section id="directions"><h2></h2><p id="instructions"></p></section>
+      <section id="notes" hidden>
+        <label>Ask your teacher<textarea maxlength="260" rows="2" placeholder="What do you need help with?"></textarea></label>
+        <button id="send">Send to teacher</button> <button id="refresh">Refresh</button>
+        <div id="threads"></div>
+      </section>
+      <section id="preview" hidden><h2>Is this your work?</h2><img alt="Screenshot preview">
+        <button id="keep">Review in Vault</button> <button id="retry">Try again</button> <button id="cancel">Cancel</button>
+      </section>
+      <footer><button id="steps">Directions</button><button id="book">Notebook</button><button id="home">The Thinkery</button></footer>
+    </div>
+  </main>`;
+  const q = selector => shadow.querySelector(selector);
+  const button = (id,fn) => q("#"+id).onclick = () => { if (alive()) fn(); };
+  const life = new AbortController();
+  const alive = () => !life.signal.aborted && valid();
+  const tell = text => q("[role=status]").textContent = text;
+  const floating = win !== window;
+  let file, url, pending, revision=0;
+  function panel(name) {
+    q("#tools").hidden = !name;
+    q("#more").textContent = name ? "Less ▴" : "More ▾";
+    q("#more").setAttribute("aria-expanded",String(!!name));
+    for (const id of ["directions","notes","preview"]) q("#"+id).hidden = name !== id;
+    if (floating) {
+      try { win.resizeTo(Math.max(344,win.outerWidth), name ? 495 : 186); } catch {}
+    }
+  }
+  q("h2").textContent = active.title;
+  q("#instructions").textContent = active.directions || "Open The Thinkery for your class assignment.";
+  button("more",()=>panel(q("#tools").hidden ? file ? "preview" : "directions" : ""));
+  button("steps",()=>panel("directions"));
+  button("home",()=>navigate("inventors-workshop"));
+  button("book",()=>navigate("captains-log"));
+  function tick(){
+    const value=timer();
+    q("time").textContent=value.replace(/^Class timer: /,"");
+    q("time").title=root.querySelector("[data-student-pomodoro-phase]")?.textContent||"Class timer";
+  }
+  tick();
+  const clock=win.setInterval(tick,1000);
+  function clearImage(){
+    if(url) URL.revokeObjectURL(url);
+    file=url=null;
+    q("img").removeAttribute("src");
+    q("#snap").textContent="📷 Evidence";
+  }
+  async function snap(){
+    if(pending)return;
+    if(file){panel("preview");return;}
+    tell("Choose your project’s Chrome tab and click Share.");
+    pending=new AbortController();
+    q("#snap").disabled=true;
+    try{
+      const image=await capture({page:win.document,media:win.navigator.mediaDevices,signal:pending.signal});
+      if(!alive())return;
+      file=image;
+      url=URL.createObjectURL(image);
+      q("img").src=url;
+      q("#snap").textContent="📷 Review";
+      tell("Sharing stopped. Save only your own work.");
+      panel("preview");
+    }catch(error){
+      if(alive())tell(error.message==="vault"?"Finish your Looksee or Vault draft first.":"No picture taken. Choose a Chrome tab or paste a screenshot in the activity player.");
+    }finally{pending=null;q("#snap").disabled=false;}
+  }
+  button("snap",snap);
+  button("retry",()=>{clearImage();panel("");snap();});
+  button("cancel",()=>{clearImage();tell("");panel("");});
+  button("keep",()=>{if(file&&!stage(file))tell("Finish your Looksee or Vault draft first.");});
+  const studio=root.querySelector("student-bob-studio");
+  async function notes(action,text){
+    const {room,student}=studio?.dataset||{};
+    if(!room||!student||JSON.stringify([room,student])!==active.key||!alive())throw Error();
+    const response=await fetch("/api/bob-notes",{method:"POST",cache:"no-store",signal:life.signal,
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({action,text,viewer:student,expected:student,classroom:room,staff:false})});
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(!alive()||(action==="list"&&data.viewer!==student))throw Error();
+    return data;
+  }
+  async function read(){
+    const request=++revision;
+    try{
+      const data=await notes("list");
+      if(request!==revision)return;
+      const list=q("#threads");
+      list.replaceChildren();
+      if(!data.items.length)list.textContent="No messages yet.";
+      for(const item of data.items){
+        const row=document.createElement("article");
+        row.textContent=["You · "+(item.text||item.mood),...item.replies.map(r=>(r.bob?"BOB":"Teacher")+" · "+r.text)].join("\n");
+        list.append(row);
+      }
+    }catch{if(alive())tell("Messages unavailable. Try again or ask your teacher in person.");}
+  }
+  button("messages",()=>{panel("notes");tell("");read();});
+  button("refresh",()=>{tell("");read();});
+  button("help",()=>{panel("notes");tell("Describe where you’re stuck, then select Send.");q("textarea").focus();});
+  button("send",async()=>{
+    const field=q("textarea");
+    const text=field.value.trim();
+    if(!text){tell("Write a question first.");field.focus();return;}
+    field.disabled=q("#send").disabled=true;
+    try{
+      await notes("send","Help with "+active.title.slice(0,100)+" — "+text);
+      field.value="";tell("Sent to your teacher.");read();
+    }catch{if(alive())tell("Couldn’t confirm delivery. Check Messages before sending again.");}
+    finally{field.disabled=q("#send").disabled=false;}
+  });
+  function dispose(){
+    if(life.signal.aborted)return;
+    life.abort();pending?.abort();clearImage();win.clearInterval(clock);
+    host.remove();onClose();
+    if(floating&&!win.closed)win.close();
+  }
+  win.addEventListener("pagehide",dispose,{once:true,signal:life.signal});
+  return dispose;
+}

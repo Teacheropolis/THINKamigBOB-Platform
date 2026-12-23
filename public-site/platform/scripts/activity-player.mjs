@@ -1,3 +1,4 @@
+import {bobToolbox} from "./bob-toolbox.mjs";
 /** Teacher-assigned websites only; never inject identity or proxy outside sites. */
 export function launchModeFor(resource = {}) {
   if (["embedded", "window", "external"].includes(resource.launchMode)) return resource.launchMode;
@@ -112,7 +113,7 @@ export async function captureActivityScreenshot({mode, signal, title = "Activity
   if (signal?.aborted) throw abortError();
   if (!media?.getDisplayMedia) throw new Error("Screen capture unavailable");
   const stream = await media.getDisplayMedia({
-    video: { displaySurface: mode === "embedded" ? "browser" : "window" },
+    video: { displaySurface: ["embedded","toolbox"].includes(mode) ? "browser" : "window" },
     audio: false, monitorTypeSurfaces: "exclude",
     selfBrowserSurface: mode === "embedded" ? "include" : "exclude",
     surfaceSwitching: "exclude",
@@ -129,7 +130,7 @@ export async function captureActivityScreenshot({mode, signal, title = "Activity
     if (signal?.aborted) throw abortError();
     const track = stream.getVideoTracks()[0];
     const surface = track?.getSettings().displaySurface;
-    if (!track || (mode === "embedded" ? surface !== "browser" : !["window","browser"].includes(surface))) {
+    if (!track || (["embedded","toolbox"].includes(mode) ? surface !== "browser" : !["window","browser"].includes(surface))) {
       throw new Error("Choose the activity tab or window, not your whole screen.");
     }
     video = page.createElement("video");
@@ -243,12 +244,67 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
   dialog.className = "platform-activity-player";
   const titleId = practice ? "practice-activity-player-title" : "activity-player-title";
   dialog.setAttribute("aria-labelledby", titleId);
-  dialog.innerHTML = `<header class="activity-player-bar"><button type="button" data-player-back>← Back to activities</button><div class="activity-player-heading"><small data-player-kind>THINKamigBOB · Activity Player</small><h2 id="${titleId}"></h2></div><output data-player-timer hidden></output><button type="button" data-player-help>Help</button><button type="button" data-player-evidence>Evidence Vault</button><button type="button" data-player-expand aria-pressed="false">Expand</button><button type="button" class="activity-capture-button" data-player-capture>📷 Capture Evidence</button><button type="button" data-player-close>Finish Activity</button></header><div class="activity-player-info"><p role="status" data-player-status></p><button type="button" data-player-issue>Not loading?</button></div><div class="activity-player-frame" data-player-frame></div><section class="activity-window-return" data-player-window hidden><p data-player-window-message></p><div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-player-reopen>Open Activity Window</button><a class="platform-button platform-button-secondary" data-player-fallback target="_blank" rel="noopener noreferrer">Open New Browser Tab</a></div><p class="activity-window-origin" data-player-origin></p><p data-player-window-practice hidden>Practice preview: this outside website uses this browser’s normal website account and settings.</p></section>`;
+  dialog.innerHTML = `<header class="activity-player-bar"><button type="button" data-player-back>← Back to activities</button><div class="activity-player-heading"><small data-player-kind>THINKamigBOB · Activity Player</small><h2 id="${titleId}"></h2></div><output data-player-timer hidden></output><button type="button" data-player-tools hidden>⚙ Float BOB</button><button type="button" data-player-help>Help</button><button type="button" data-player-evidence>Evidence Vault</button><button type="button" data-player-expand aria-pressed="false">Expand</button><button type="button" class="activity-capture-button" data-player-capture>📷 Capture Evidence</button><button type="button" data-player-close>Finish Activity</button></header><div class="activity-player-info"><p role="status" data-player-status></p><button type="button" data-player-issue>Not loading?</button></div><div class="activity-player-frame" data-player-frame></div><section class="activity-window-return" data-player-window hidden><p data-player-window-message></p><div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-player-reopen>Open Activity Window</button><a class="platform-button platform-button-secondary" data-player-fallback target="_blank" rel="noopener noreferrer">Open New Browser Tab</a></div><p class="activity-window-origin" data-player-origin></p><p data-player-window-practice hidden>Practice preview: this outside website uses this browser’s normal website account and settings.</p></section>`;
   const resume = document.createElement("button");
   resume.type = "button"; resume.className = "platform-activity-resume"; resume.hidden = true;
   mount.append(dialog, resume);
   const controller = new AbortController();
   const el = name => dialog.querySelector(`[data-player-${name}]`);
+  let closeTools, opening;
+  function resetTools(){
+    opening=null;
+    closeTools?.();
+    el("tools").disabled=false;
+    el("tools").textContent="⚙ Float BOB";
+  }
+  el("tools").onclick=async()=>{
+    if(closeTools){resetTools();return;}
+    validate();
+    const active=current;
+    if(!active||active.preview||opening)return;
+    opening=active;
+    el("tools").disabled=true;
+    let pip;
+    try { pip=await window.documentPictureInPicture.requestWindow({width:355,height:130}); }
+    catch { /* The inline version works when floating windows are unavailable. */ }
+    if(opening!==active||current!==active||!dialog.open){pip?.close();return;}
+    opening=null;
+    el("tools").disabled=false;
+    const host=document.createElement("div");
+    if(pip){
+      pip.document.title="BOB toolbox";
+      pip.document.body.style.cssText="margin:0;background:#12354e";
+      pip.document.body.append(host);
+      el("status").textContent=active.mode==="embedded"?"BOB is ready.":"BOB is ready. Open your activity below or switch to its tab.";
+    }else{
+      host.style.cssText="position:absolute;right:8px;top:70px;width:min(355px,95%);max-height:70%;overflow:auto;z-index:10";
+      dialog.append(host);
+      el("status").textContent="BOB stays here on this device. Return to this tab for your tools.";
+    }
+    el("tools").textContent="Close toolbox";
+    const valid=()=>{validate();return current===active&&dialog.open;};
+    closeTools=bobToolbox({host,root,active,valid,timer:()=>el("timer").textContent,
+      capture:options=>{
+        if(!captureAllowed(active))throw Error("vault");
+        return takeScreenshot({...options,title:active.title,mode:"toolbox"});
+      },
+      stage:file=>{
+        if(!captureAllowed(active))return false;
+        window.focus();
+        reviewScreenshot(file,active);
+        return !dialog.open;
+      },
+      navigate:id=>{
+        const link=root.querySelector('.platform-student-quest-map [data-mission-stop="'+id+'"]');
+        if(!link||link.dataset.promptLocked==="true"||link.getAttribute("aria-disabled")==="true"){
+          (pip||window).alert("This tool is not available yet. Check your class plan.");return;
+        }
+        window.focus();back();
+        if(root.dispatchEvent(new CustomEvent("bob-toolbox-open",{cancelable:true,detail:id})))link.click();
+      },
+      onClose:()=>{closeTools=null;el("tools").textContent="⚙ Float BOB";}
+    });
+  };
   let reward=null;
   function setThinkery(token,deadline){reward={token,deadline}}
   function endThinkery(token){
@@ -269,6 +325,7 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     el("timer").hidden = !value; el("timer").textContent = value ? `Class timer: ${value}` : "";
   };
   function cancelCapture() {
+    resetTools();
     captureAbort?.abort();
     captureAbort = null;
     el("capture").disabled = false;
@@ -284,7 +341,7 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
   function back() {
     if (!current) return;
     cancelCapture();
-    if (current.preview || !["embedded", "window"].includes(current.mode)) { finish(); return; }
+    if (current.preview) { finish(); return; }
     dialog.close(); resume.hidden = false;
     resume.textContent = `Resume: ${current.title}`;
     if (trigger?.isConnected) trigger.focus({preventScroll:true});
@@ -299,13 +356,16 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     if(ticket&&(ticket!==reward?.token||Date.now()>=reward.deadline||mode!=="embedded"))return;
     if (current?.ticket===ticket && current?.url === url && current.preview === preview && current.key === context.key && current.mode === mode) {
       trigger = button; resume.hidden = true; if (!dialog.open) dialog.showModal();
-      if (mode === "window") returnToWindow();
+      if (mode === "window" && current.windowStarted) returnToWindow();
       return;
     }
     if (current && ["embedded","window"].includes(current.mode) && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
     finish();
     trigger = button;
-    current = {ticket, url, title: resource.title || "Website activity", key: context.key, preview, mode};
+    el("tools").hidden=preview;
+    const card=(resource.source||button)?.closest(".iw-card");
+    const directions=(card?.querySelector(".iw-body details p")||card?.querySelector(".iw-body p"))?.textContent;
+    current = {ticket, directions, url, title: resource.title || "Website activity", key: context.key, preview, mode};
     dialog.querySelector("h2").textContent = current.title;
     el("kind").textContent = preview ? "Teacher preview · no student information" : practice ? "Practice student · no student information" : "THINKamigBOB · Activity Player";
     el("back").textContent = preview ? "← Back to setup" : "← Back to activities";
@@ -334,6 +394,11 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
       dialog.showModal();
       // Open synchronously from the user click and retain the handle in
       // this activity/session only.
+      if(!preview&&!practice){
+        el("reopen").textContent="Open Activity Window";
+        el("window-message").textContent="Choose Float BOB first to keep your tools with you. Then open your activity below. Keep this tab open.";
+        return;
+      }
       if (mode === "window") startWindow();
       else window.open(url, "_blank", "noopener,noreferrer");
       return;
@@ -465,7 +530,7 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     if (!preview && button.dataset.activityMode === "external" && button.tagName === "A") {
       const context = getContext();
       if (context?.role !== "student") event.preventDefault();
-      return; // Preserve regular browser-tab link behavior.
+      if (practice || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     }
     event.preventDefault(); event.stopPropagation();
     if (preview) {
@@ -498,7 +563,7 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
   function launchAssigned(source, homeButton) {
     if (!root.contains(source) || !source.matches("[data-activity-launch][data-home-activity]") ||
         !isAvailableActivity(source)) return;
-    open({url:source.dataset.activityUrl,title:source.dataset.activityTitle,launchMode:source.dataset.activityMode}, false, homeButton);
+    open({source,url:source.dataset.activityUrl,title:source.dataset.activityTitle,launchMode:source.dataset.activityMode}, false, homeButton);
   }
   return {finish, validate, dispose, launchAssigned, setThinkery, endThinkery};
 }
