@@ -150,7 +150,7 @@ function bobNotice(){
   };
 }
 
-export function studentTime(panel,state,player,open){
+export function studentTime(panel,state,player,open,connection=connect){
   const notice=bobNotice();
   const key=JSON.stringify([state.classId,state.studentId]);
   const status=document.createElement('div');
@@ -225,7 +225,7 @@ export function studentTime(panel,state,player,open){
       draw();
     }
   }
-  const service=connect(state.classId,state.studentId,data=>{
+  const service=connection(state.classId,state.studentId,data=>{
     tick();
     const old=snapshot?.entry;
     const e=data.entry;

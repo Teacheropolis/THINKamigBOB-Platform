@@ -1,3 +1,4 @@
+import {startTour} from './student-tour.mjs';
 import {teacherTime,studentTime} from './thinkery-time.mjs';
 import {countdown} from './recording-countdown.mjs';
 import { mountHub, mountStudentCastlePreview, openHubTask } from './class-hub.mjs';
@@ -3205,7 +3206,8 @@ function renderOptionalExample(){
   main.addEventListener("click",handleWritingSpeech);
 }
 
-const vaultSample = new URLSearchParams(location.search).get("vault")==="sample";
+const studentSample=new URLSearchParams(location.search).get("student")==="sample";
+const vaultSample = studentSample||new URLSearchParams(location.search).get("vault")==="sample";
 function vaultHeading(step){
   return `<style>
   .platform-student-show.ev{--student-zone-color:#10705b;--student-zone-soft:#e8f6ef;display:grid;gap:16px;min-width:0;width:100%;padding:clamp(12px,2vw,24px);box-sizing:border-box;border-radius:22px;background:linear-gradient(120deg,#fff 8%,#f2faf7 95%);border:1px solid #bdd3cd;border-top:7px solid #11725e;box-shadow:0 6px 20px #102f451a;color:#15394a;font:500 1rem/1.42 Lexend,system-ui,sans-serif}
@@ -15521,7 +15523,22 @@ const activityPlayer = installActivityPlayer({
     if (!openHubTask("")) window.alert("Ask your teacher for help. Your activity will be ready to resume.");
   },
 });
-if(optionalSample)renderOptionalExample();else if(vaultSample)renderVaultExample();else if(workshopExample)renderWorkshopExample();else void startPlatform();
+function renderStudentTour(){
+  const state={classId:"sample-bridge",studentId:"student-preview-1"};
+  const renderEvidence=demo=>evidenceCaptureMarkup(state,true,demo);
+  const roster=studentSignInRosterMarkup({name:"Sample STEM Class",pictureLoginEnabled:true,pictureRequired:false,
+    students:[{id:state.studentId,name:demoStudentName}]},demoClassCode);
+  const bridge={title:"Bridge Challenge",directions:"Place two books a handspan apart. Make a bridge from one sheet of paper. Add coins one at a time. Fold the paper, test again and compare the results.",resources:[]};
+  const builder=STUDENT_WORKSHOP_TOOLS.find(tool=>tool.theme==="builder");
+  const model={title:"Model your bridge",directions:"Build a digital version of your bridge in STEM Builder. Take a screenshot of your design.",resources:[{title:builder.name,url:builder.url,launchMode:"embedded"}]};
+  startTour({root,roster,signIn:{recoveryAnswers,validRecoveryAnswers,randomNameBobChoices},
+    goals:optionalHeading(1)+'<div class="op-card"><h3>Bridge Challenge</h3>'+missionGoalsMarkup(["Build a paper bridge between two books.","Test how many coins it holds. Change one thing and test again.","Save a photo or write down your results in the Evidence Vault."])+'</div>',
+    workshop:workshopPanel({step:2,assignmentContent:'<div class="iw-grid" data-quick-student>'+workshopCard(bridge)+workshopCard(model)+'</div>',choices:workshopApps(["dance","studio","zap"])}),
+    mountApps:mountTinkerings,
+    vault:vaultHeading(3)+renderEvidence({items:[],draft:null,logOpen:false}),renderEvidence,types:EVIDENCE_TYPES,projectUrl:evidenceProjectUrl,
+    looksee:optionalHeading(4,true),speech:speechControls(),writing:handleWritingSpeech});
+}
+if(studentSample)renderStudentTour();else if(optionalSample)renderOptionalExample();else if(vaultSample)renderVaultExample();else if(workshopExample)renderWorkshopExample();else void startPlatform();
 function captainLogEditorWeek(classId) {
   try { return Math.max(1, Math.min(7, Number(JSON.parse(window.localStorage.getItem(CAPTAINS_LOG_EDITOR_WEEK_KEY) || "{}")[classId] ?? weeklyReflections.activeCaptainLogWeek(classId)))); }
   catch { return weeklyReflections.activeCaptainLogWeek(classId); }

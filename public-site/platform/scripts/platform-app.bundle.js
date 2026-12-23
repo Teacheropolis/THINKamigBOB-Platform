@@ -1,865 +1,3 @@
-// platform/scripts/thinkery-time.mjs
-var minutes = [5, 10, 15, 20];
-var esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
-var options = minutes.map((n) => '<option value="' + n + '">' + n + " minutes</option>").join("");
-var duration = '<select aria-label="Thinkery Time duration">' + options + "</select>";
-var styles = `<style>
-.tt-panel{color:#113557;background:#fff;border:2px solid #c4dcd8;border-radius:16px;padding:16px;margin:12px 0}
-.tt-panel h3,.tt-panel p{margin:4px 0 10px}.tt-panel select,.tt-ask select{background:white;color:#13365a;border:1px solid #73969d;border-radius:9px;padding:9px;max-width:100%}
-.tt-line{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 0;border-top:1px solid #cfe4df}
-.tt-line strong{margin-right:auto}.tt-line label{display:flex;align-items:center;gap:6px}
-.tt-line input[type=checkbox]{width:20px;height:20px}.tt-panel button{border:none;border-radius:10px;background:#08664f;color:white;padding:10px 14px;cursor:pointer}
-.tt-panel button[data-later]{background:#e5eef4;color:#123556}.tt-panel button:disabled{opacity:.55}
-.tt-ask{display:grid;gap:6px}.tt-ask strong{color:#13365a;background:#fff1c7;border-radius:10px;padding:12px;text-align:center}
-#student-todays-activities .tt-ask button.iw-go{background:#16598c}
-#student-todays-activities .iw-choices button.iw-go{color:#fff!important}
-#student-todays-activities .iw-foot [hidden]{display:none!important}
-</style>`;
-function connect(room, student, render2, fail) {
-  const abort = new AbortController();
-  let pending = false, queued;
-  async function send(body) {
-    if (abort.signal.aborted) return;
-    if (pending) {
-      if (body) queued = body;
-      return;
-    }
-    pending = true;
-    const headers = {};
-    if (student) headers["X-Bob-Viewer"] = encodeURIComponent(JSON.stringify([room, student]));
-    if (body) headers["Content-Type"] = "application/json";
-    try {
-      const response = await fetch("/api/thinkery-time?classId=" + encodeURIComponent(room), {
-        cache: "no-store",
-        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(1e4)]),
-        headers,
-        method: body ? "POST" : "GET",
-        body: body && JSON.stringify(body)
-      });
-      if (!response.ok) {
-        if ([409, 429].includes(response.status)) {
-          fail(response.status === 429 ? "You already have a request or a timer." : "The class list changed. Check it and try again.");
-          if (body) setTimeout(() => send(), 200);
-        } else fail("Thinkery Time is unavailable. Please try again.");
-        return;
-      }
-      const data = await response.json();
-      if (!abort.signal.aborted) render2(data, body);
-    } catch {
-      if (!abort.signal.aborted) fail("Couldn\u2019t connect to Thinkery Time. Retrying\u2026");
-    } finally {
-      pending = false;
-      if (queued) {
-        const next = queued;
-        queued = null;
-        send(next);
-      }
-    }
-  }
-  const refresh = () => {
-    if (!document.hidden) send();
-  };
-  document.addEventListener("visibilitychange", refresh, { signal: abort.signal });
-  const poll = setInterval(refresh, 12e3);
-  send();
-  return { send, stop() {
-    clearInterval(poll);
-    abort.abort();
-  } };
-}
-function teacherTime(host, room, apps, tab) {
-  host.innerHTML = styles + '<section class="tt-panel"><h3>Thinkery Time</h3><p>Choose access for the apps you share below. Timers start when you approve. Students get a two-minute warning.</p><p role="status"></p><div data-tt-body></div></section>';
-  const body = host.querySelector("[data-tt-body]"), status2 = host.querySelector("[role=status]");
-  const title2 = (key2) => esc(apps.find((a) => a.theme === key2)?.name || key2);
-  let last = "", revision;
-  const report = (text) => status2.textContent = text;
-  const service = connect(room, null, (data, sent) => {
-    const { entries, roster, modes } = data;
-    revision = data.revision;
-    const waiting = entries.filter((e) => e.status === "waiting");
-    if (tab) tab.textContent = "Tinkerings (Enrichment)" + (waiting.length ? " \xB7 " + waiting.length + " waiting" : "");
-    const key2 = JSON.stringify([revision, entries, roster]);
-    if (sent) report(sent.action === "grant" ? "Thinkery Time started." : sent.action === "decline" ? "Student notified." : "Access updated.");
-    if (key2 === last) return;
-    last = key2;
-    const groupWasOpen = body.querySelector("[data-group]")?.open;
-    const selected = Array.from(body.querySelectorAll("[data-person]:checked"), (el) => el.value);
-    const activity = body.querySelector("[data-reward]")?.value;
-    const period = body.querySelector('[data-group] [aria-label="Thinkery Time duration"]')?.value;
-    const grants = apps.filter((a) => modes[a.theme] === "ask");
-    const rows = waiting.map((e) => `<div class="tt-line" data-token="${e.token}" data-app="${e.app}" data-id="${esc(e.id)}">
-      <strong>${esc(roster.find((s) => s.id === e.id)?.name)} \xB7 ${title2(e.app)} \xB7 ${e.reason}</strong>
-      ${duration}<button type="button" data-approve>Approve</button><button type="button" data-later>Not now</button></div>`).join("");
-    body.innerHTML = `<h4>Requests (${waiting.length})</h4>${rows || "<p>No requests waiting.</p>"}
-      <details open><summary>App access</summary>${apps.map((a) => `<label class="tt-line"><strong>${title2(a.theme)}</strong>
-        <select data-mode="${a.theme}">${[["rule", "Follow class rule"], ["ask", "Ask My Teacher"], ["soon", "Coming Soon"]].map(([v, label]) => `<option value="${v}" ${modes[a.theme] === v ? "selected" : ""}>${label}</option>`).join("")}</select></label>`).join("")}</details>
-      ${grants.length ? `<details data-group><summary>Give time to students or the whole class</summary>
-        <div class="tt-line"><select aria-label="Activity" data-reward>${grants.map((a) => `<option value="${a.theme}">${title2(a.theme)}</option>`).join("")}</select>${duration}
-        <label><input type="checkbox" data-all>Whole class</label><button type="button" data-grant>Give time</button></div>
-        <div class="tt-line">${roster.map((s) => `<label><input type="checkbox" data-person value="${esc(s.id)}">${esc(s.name)}</label>`).join("")}</div></details>` : "<p>Choose Ask My Teacher to offer timed access.</p>"}
-      ${entries.filter((e) => e.status === "playing").map((e) => `<p>${esc(roster.find((s) => s.id === e.id).name)} \xB7 ${title2(e.app)} until ${new Date(e.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>`).join("")}`;
-    const group = body.querySelector("[data-group]");
-    if (group && groupWasOpen && !sent) {
-      group.open = true;
-      for (const box of group.querySelectorAll("[data-person]")) box.checked = selected.includes(box.value);
-      if (grants.some((a) => a.theme === activity)) group.querySelector("[data-reward]").value = activity;
-      group.querySelector('[aria-label="Thinkery Time duration"]').value = period;
-    }
-  }, (text) => {
-    report(text);
-    last = "";
-  });
-  body.onchange = ({ target: t }) => {
-    if (t.matches("[data-mode]")) service.send({ action: "set", app: t.dataset.mode, mode: t.value, revision });
-    if (t.matches("[data-all]")) for (const box of body.querySelectorAll("[data-person]")) box.checked = t.checked;
-    if (t.matches("[data-person]")) body.querySelector("[data-all]").checked = false;
-  };
-  body.onclick = ({ target: t }) => {
-    if (!t.matches("button")) return;
-    const row = t.closest(".tt-line"), { token, app: app2, id } = row.dataset;
-    const ids = id ? [id] : Array.from(body.querySelectorAll("[data-person]:checked"), (el) => el.value);
-    if (!ids.length) return report("Choose one or more students.");
-    service.send({
-      action: t.hasAttribute("data-later") ? "decline" : "grant",
-      ids,
-      app: app2 || row.querySelector("[data-reward]").value,
-      minutes: Number(row.querySelector('[aria-label="Thinkery Time duration"]').value),
-      token,
-      revision
-    });
-  };
-  return service.stop;
-}
-function bobNotice() {
-  const box = document.createElement("aside");
-  box.setAttribute("role", "status");
-  box.setAttribute("popover", "manual");
-  box.style.cssText = "position:fixed;inset:auto 14px 14px auto;z-index:2147483647;margin:0;padding:15px;max-width:min(340px,83vw);border-radius:18px;border:3px solid #ffcc60;background:#102d49;color:white;font:700 17px/1.45 system-ui;box-shadow:0 6px 24px #00122566";
-  box.innerHTML = '<img src="./assets/images/whiteboard-bob.webp" alt="Bob" style="float:left;width:64px;height:70px;object-fit:contain;margin-right:10px"><span></span><br><button type="button" style="margin:7px 4px 0 0;padding:6px 12px;border-radius:14px;background:#ffd272;color:#09243e">Open The Thinkery</button><button type="button" style="padding:6px;border-radius:12px">Mute</button>';
-  let hide, spoken, muted = false;
-  const [go, mute] = box.querySelectorAll("button");
-  const key2 = "thinkamigbob.screenshotVoice";
-  try {
-    muted = localStorage.getItem(key2) === "off";
-  } catch {
-  }
-  mute.onclick = () => {
-    muted = !muted;
-    mute.textContent = muted ? "Unmute" : "Mute";
-    if (muted && spoken) window.speechSynthesis?.cancel();
-    try {
-      localStorage.setItem(key2, muted ? "off" : "on");
-    } catch {
-    }
-  };
-  return {
-    hide() {
-      clearTimeout(hide);
-      box.remove();
-    },
-    say(text, open) {
-      this.hide();
-      box.querySelector("span").textContent = text;
-      go.hidden = !open;
-      go.onclick = () => {
-        this.hide();
-        open?.();
-      };
-      mute.textContent = muted ? "Unmute" : "Mute";
-      document.body.append(box);
-      box.showPopover?.();
-      hide = setTimeout(() => this.hide(), 15e3);
-      if (!muted && window.speechSynthesis) {
-        const voices = speechSynthesis.getVoices().filter((v) => /^en[-_]US/i.test(v.lang));
-        const voice = voices[3] || voices.find((v) => /voice 0?4/i.test(v.name)) || voices[0];
-        spoken = new SpeechSynthesisUtterance(text);
-        spoken.lang = "en-US";
-        if (voice) spoken.voice = voice;
-        speechSynthesis.speak(spoken);
-      }
-    }
-  };
-}
-function studentTime(panel2, state, player, open) {
-  const notice = bobNotice();
-  const key2 = JSON.stringify([state.classId, state.studentId]);
-  const status2 = document.createElement("div");
-  status2.innerHTML = styles + '<div role="status"></div>';
-  panel2.querySelector(".iw-head").after(status2);
-  const report = (text) => status2.lastChild.textContent = text;
-  let snapshot, deadline = 0;
-  function announceOnce(entry, phase, text, action) {
-    const marker = JSON.stringify(["thinkery", key2, phase]);
-    try {
-      if (sessionStorage.getItem(marker) === entry.token) return;
-      sessionStorage.setItem(marker, entry.token);
-    } catch {
-    }
-    notice.say(text, action);
-  }
-  function draw() {
-    const entry = snapshot?.entry;
-    for (const card of panel2.querySelectorAll("[data-tt-app]")) {
-      const app2 = card.dataset.ttApp;
-      const group = card.closest("[data-tk-rule]");
-      const action = card.querySelector("[data-activity-launch]");
-      if (!group || !action) continue;
-      const mode = snapshot?.modes[app2] || "rule";
-      const locked = !group.querySelector(".tk-lock").hidden;
-      const playing = mode === "ask" && entry?.app === app2 && entry.status === "playing" && deadline > Date.now();
-      const allowed2 = snapshot && (playing || mode === "rule" && !locked);
-      if (action.hidden !== !allowed2) action.hidden = !allowed2;
-      if (action.disabled !== !allowed2) action.disabled = !allowed2;
-      if (playing) action.dataset.thinkeryTicket = entry.token;
-      else delete action.dataset.thinkeryTicket;
-      if (allowed2) {
-        const label = playing ? "Play Now \xB7 " + Math.ceil((deadline - Date.now()) / 6e4) + " min left" : "Play Now";
-        if (action.textContent !== label) action.textContent = label;
-        action.setAttribute("aria-label", label + " \xB7 " + card.querySelector("h4").textContent);
-      }
-      let ui = card.querySelector(".tt-ask");
-      if (!ui) {
-        ui = document.createElement("div");
-        ui.className = "tt-ask";
-        action.after(ui);
-      }
-      if (ui.hidden !== !!allowed2) ui.hidden = !!allowed2;
-      if (allowed2) continue;
-      const message = !snapshot ? "Checking access\u2026" : mode === "soon" ? "\u{1F512} Coming Soon" : mode === "rule" ? group.querySelector(".tk-lock").textContent : entry?.status === "later" ? "Not now \xB7 Ask again in a few minutes" : entry?.status === "waiting" ? entry.app === app2 ? "Request sent \u2713" : "Another request is waiting" : entry ? "Thinkery Time in progress" : "";
-      if (ui.dataset.message === message) continue;
-      ui.dataset.message = message;
-      if (message) ui.innerHTML = "<strong>" + esc(message) + "</strong>";
-      else {
-        ui.innerHTML = '<select aria-label="Why would you like time?"><option>Brain break</option><option>Reward</option></select><button type="button" class="iw-go">Ask My Teacher</button>';
-        ui.querySelector("button").onclick = () => service.send({ action: "ask", app: app2, reason: ui.querySelector("select").value });
-      }
-    }
-  }
-  panel2.drawRewards = draw;
-  draw();
-  function tick() {
-    const e = snapshot?.entry;
-    if (!e) return;
-    if (Date.now() >= deadline) {
-      snapshot.entry = null;
-      if (e.status === "playing") {
-        const ended = player.endThinkery(e.token);
-        if (ended) open();
-        notice.say("Thinkery Time is over. Return to your assigned work.");
-      }
-      draw();
-    } else if (e.status === "playing") {
-      if (deadline - Date.now() <= 12e4) announceOnce(e, "warning", "Two minutes left in Thinkery Time. Save your work.");
-      draw();
-    }
-  }
-  const service = connect(state.classId, state.studentId, (data) => {
-    tick();
-    const old = snapshot?.entry;
-    const e = data.entry;
-    if (old?.status === "playing" && old.token !== e?.token) player.endThinkery(old.token);
-    snapshot = data;
-    report("");
-    deadline = e ? Date.now() + e.until - data.now : 0;
-    draw();
-    if (e?.status === "playing") {
-      player.setThinkery(e.token, deadline);
-      if (deadline - Date.now() > 12e4) announceOnce(e, "start", "Great job! You\u2019ve earned " + e.minutes + " minutes of Thinkery Time!", () => {
-        open();
-        panel2.querySelector("[data-thinkery-ticket]")?.scrollIntoView({ block: "center" });
-      });
-      tick();
-    }
-    if (e?.status === "later") announceOnce(e, "later", "Your teacher said not now. Keep working on your Thinkerings.");
-  }, report);
-  const timer = setInterval(tick, 1e3);
-  return () => {
-    clearInterval(timer);
-    service.stop();
-    notice.hide();
-    delete panel2.drawRewards;
-  };
-}
-
-// platform/scripts/recording-countdown.mjs
-function countdown(button, status2, ready, start, video = null) {
-  const doc = button.ownerDocument;
-  const original = button.textContent, message = status2.textContent;
-  const number = doc.createElement("span");
-  number.setAttribute("aria-hidden", "true");
-  number.style.cssText = "display:grid;place-items:center;border-radius:50%;background:#102f45ee;color:#ffdb65;border:4px solid white;font:bold 2rem system-ui;width:1.6em;height:1.6em;pointer-events:none";
-  if (video) {
-    number.style.cssText += ";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:clamp(2rem,10vw,5rem)";
-    video.after(number);
-  } else status2.before(number);
-  let timer, remaining = 3, done = false;
-  const events = new AbortController();
-  const listen = { signal: events.signal };
-  function finish() {
-    if (done) return;
-    done = true;
-    clearTimeout(timer);
-    events.abort();
-    number.remove();
-    button.textContent = original;
-    status2.textContent = message;
-  }
-  function tick() {
-    if (done) return;
-    if (!button.isConnected || doc.hidden || button.closest('[inert], [hidden], .hub-away, [aria-disabled="true"]') || !ready()) {
-      finish();
-      return;
-    }
-    if (!remaining) {
-      finish();
-      start();
-      return;
-    }
-    number.textContent = String(remaining);
-    status2.textContent = (video ? "Recording" : "Listening") + " starts in " + remaining + "\u2026";
-    remaining--;
-    timer = setTimeout(tick, 1e3);
-  }
-  button.textContent = "Cancel countdown";
-  button.addEventListener("click", (event) => {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    finish();
-  }, { capture: true, ...listen });
-  doc.addEventListener("visibilitychange", finish, listen);
-  doc.defaultView.addEventListener("pagehide", finish, listen);
-  tick();
-  return finish;
-}
-
-// platform/scripts/notebook-looksee.mjs
-function notesFromBook(book) {
-  if (!Array.isArray(book?.pages)) throw Error();
-  return book.pages.flatMap((page) => Array.isArray(page?.entries) ? page.entries.map((entry) => ({ ...entry, project: page.title })) : []);
-}
-var clues = {
-  Imagine: /idea|imagin|problem|brainstorm/i,
-  Plan: /plan|material|design|sketch/i,
-  Build: /build|built|assembl|connect|made/i,
-  Test: /test|tried|measur|result|fail|work(ed)?\b/i,
-  Improve: /improv|change|again|better|next time|fix/i,
-  Reflect: /learn|reflect|discover|proud|surpris/i
-};
-function suggestions(rows, activity, prompt) {
-  const clean2 = (s) => s.trim().toLowerCase();
-  const score = (r) => (activity && clean2(activity) === clean2(r.project) ? 4 : 0) + (clues[r.title].test(prompt) ? 2 : 0);
-  return rows.filter((r) => typeof r?.title === "string" && Object.hasOwn(clues, r.title) && typeof r.project === "string" && typeof r.text === "string" && r.text.trim() && Number.isFinite(r.at)).sort((a, b) => score(b) - score(a) || b.at - a.at);
-}
-function showNotebook(form, rows, signal) {
-  const answer = form.querySelector("#weekly-reflection-response");
-  if (!answer || signal.aborted) return;
-  let box = form.querySelector("[data-notebook]");
-  if (box) {
-    box.updateRows(rows);
-    return;
-  }
-  box = document.createElement("section");
-  box.dataset.notebook = "";
-  box.style.cssText = "padding:14px;background:#effaf9;color:#11344b;border:2px solid #168781;border-radius:14px;margin:12px 0;display:grid;gap:8px;min-width:0";
-  box.innerHTML = `<strong>Bob\u2019s Engineering Notebook</strong>
- <label>My saved entries<select aria-label="My saved entries" style="width:100%;min-width:0"></select></label>
- <textarea rows="3" aria-label="Notebook excerpt" style="width:100%;box-sizing:border-box"></textarea>
- <button type="button">Add to my answer</button>
- <small role="status"></small>
- <label>Open a downloaded notebook<input type="file" accept=".json,application/json" style="max-width:100%"></label>`;
-  form.querySelector('label[for="weekly-reflection-response"]').before(box);
-  const pick = box.querySelector("select"), excerpt = box.querySelector("textarea"), add = box.querySelector("button"), status2 = box.querySelector("small");
-  const field = (name) => form.elements.namedItem(name);
-  let imported = [], list = [];
-  function check() {
-    const space = answer.maxLength - answer.value.length - (answer.value ? 1 : 0);
-    const text = excerpt.value.trim();
-    add.disabled = !text || text.length > space || answer.value.includes(text);
-    status2.textContent = !list.length ? "Use Add entry in your notebook or open a saved book here." : !text ? "Choose words from your entry." : answer.value.includes(text) ? "Already in your answer." : text.length > space ? "Shorten this excerpt to " + Math.max(0, space) + " characters. Your original entry stays the same." : "Edit the excerpt to fit your prompt. Review your answer before you submit.";
-  }
-  function preview() {
-    excerpt.value = list[pick.selectedIndex]?.text || "";
-    check();
-  }
-  function refresh() {
-    const activity = field("activityChoice")?.value;
-    const prompt = field("promptId")?.selectedOptions?.[0]?.textContent || form.querySelector(".platform-captains-log-prompt")?.textContent || "";
-    list = suggestions([...rows, ...imported], activity === "__other__" ? field("activityOther")?.value : activity, prompt);
-    pick.replaceChildren(...list.map((r, i) => new Option(r.project.slice(0, 80) + " \xB7 " + r.title + " \xB7 " + new Date(r.at).toLocaleDateString() + " \xB7 " + r.text.slice(0, 45), i)));
-    for (const node of [pick.parentElement, excerpt, add]) node.hidden = !list.length;
-    preview();
-  }
-  box.updateRows = (next) => {
-    if (JSON.stringify(rows) === JSON.stringify(next)) return;
-    rows = next;
-    refresh();
-  };
-  form.addEventListener("change", (e) => {
-    if (["activityChoice", "activityOther", "promptId"].includes(e.target.name)) refresh();
-  });
-  pick.onchange = preview;
-  excerpt.oninput = check;
-  answer.addEventListener("input", check);
-  add.onclick = () => {
-    check();
-    if (add.disabled || signal.aborted) return;
-    answer.value += (answer.value ? "\n" : "") + excerpt.value.trim();
-    answer.dispatchEvent(new Event("input", { bubbles: true }));
-    answer.focus();
-  };
-  box.querySelector("input").onchange = async (e) => {
-    const file = e.target.files[0];
-    e.target.value = "";
-    if (!file) return;
-    try {
-      if (file.size > 128e6) throw Error();
-      const notes = notesFromBook(JSON.parse(await file.text()));
-      if (signal.aborted || !box.isConnected) return;
-      imported = suggestions(notes, "", "");
-      refresh();
-      if (!imported.length) status2.textContent = "No saved written entries in that book.";
-    } catch {
-      status2.textContent = "Choose a notebook JSON file up to 128 MB.";
-    }
-  };
-  signal.addEventListener("abort", () => box.remove(), { once: true });
-  refresh();
-}
-
-// platform/scripts/shared-signin.mjs
-var allowed = /* @__PURE__ */ new Set([
-  "https://bobiscool.thinkamigbob.com",
-  "https://bobs-challenge-test.jennifer-willi486100.chatgpt.site",
-  "https://thinkamigbob-sphero-mini-croquet.jennifer-willi486100.chatgpt.site",
-  "https://change-the-world-arcade.jennifer-willi486100.chatgpt.site",
-  "https://builder.thinkamigbob.com",
-  "https://thinkamigbob-morning-meetings.jennifer-willi486100.chatgpt.site",
-  "https://bob-3d-pen-coach.almond-knoll-9343.chatgpt.site",
-  "https://zap.thinkamigbob.com",
-  "https://dance.thinkamigbob.com",
-  "https://clipstudio-classroom.jennifer-willi486100.chatgpt.site",
-  "https://earth.thinkamigbob.com",
-  "https://games.thinkamigbob.com",
-  "https://thinkamigbob-classroom-test.pages.dev",
-  "https://thinkamigbob-builder-voxel-world.pages.dev"
-]);
-var home = "https://bobiscool.thinkamigbob.com/";
-var help = "https://docs.google.com/document/d/1_ukTaJ9y5k_fUz5TT1-wrFj_KfFh71dec84N9o05pzw/edit?tab=t.ifysvu9e4nn3";
-var app = new URL(location.href).searchParams.get("app");
-var launched = allowed.has(app);
-function notify(event) {
-  if (launched && window.opener && !window.opener.closed) {
-    window.opener.postMessage({ type: "thinkamigbob:" + event }, app);
-  }
-}
-var castleOrigin = new URL(home).origin;
-var castles = /* @__PURE__ */ new Set();
-function sendCastle(data) {
-  for (const tab of castles) {
-    if (tab.closed) castles.delete(tab);
-    else tab.postMessage(data, castleOrigin);
-  }
-}
-var stopWatching = () => {
-};
-function studentExit() {
-  stopWatching();
-  sendCastle({ type: "thinkamigbob:exit" });
-  castles.clear();
-  notify("exit");
-}
-function studentRedirect(redirect) {
-  const url = new URL(redirect, location.href);
-  if (url.origin !== location.origin) return;
-  if (launched) url.searchParams.set("app", app);
-  url.searchParams.set("signedIn", "1");
-  location.replace(url.href);
-}
-function popup(container, title2, content) {
-  const dialog = document.createElement("dialog");
-  dialog.setAttribute("aria-label", title2);
-  dialog.style.cssText = "margin:auto;inset:0;width:min(94vw,640px);max-height:90dvh;overflow:auto;background:white;color:#132e47;border:none;border-radius:18px;padding:0;box-shadow:0 20px 80px #00193466";
-  dialog.innerHTML = '<style>dialog[aria-label]::backdrop{background:#071f35bf}.bob-options{display:flex;gap:12px;flex-wrap:wrap}.bob-options button{flex:auto;min-height:48px;border:2px solid #11334d;border-radius:12px;background:#ffd064;color:#11334d;font:bold 17px system-ui;cursor:pointer}.bob-options button:first-child{background:#0c5070;color:white}</style><h2 style="background:#102f45;color:white;padding:18px 22px;margin:0;border-bottom:4px solid #e3ac28;font:bold 25px system-ui">' + title2 + '</h2><div style="padding:20px">' + content + "</div>";
-  container.append(dialog);
-  return dialog;
-}
-function showEntry(root2) {
-  const form = root2.querySelector("[data-production-student-signin]");
-  if (!form) return;
-  const footer = document.createElement("div");
-  footer.innerHTML = '<a target="_blank" rel="noopener noreferrer" href="' + help + '" style="display:flex;align-items:center;justify-content:flex-end;gap:10px;color:#11334d;margin:18px 0 3px;font:bold 16px system-ui">need help signing in? <span aria-hidden="true" style="display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:linear-gradient(#ffe67d,#ffb800);border:2px solid #173554;box-shadow:0 2px 0 #173554;font:900 26px system-ui">?</span></a>';
-  if (!launched) {
-    form.after(footer);
-    return;
-  }
-  const dialog = popup(root2, "Student Entry", "");
-  const slot = dialog.lastElementChild;
-  const parent = form.parentElement;
-  slot.append(form, footer);
-  dialog.onclose = () => {
-    if (parent.isConnected) parent.prepend(form, footer);
-    dialog.remove();
-  };
-  dialog.showModal();
-  notify("entry");
-}
-function destination(identity, student) {
-  const url = new URL(location.href);
-  if (!launched && url.searchParams.get("signedIn") !== "1") return;
-  url.searchParams.delete("app");
-  url.searchParams.delete("signedIn");
-  history.replaceState(history.state, "", url);
-  notify("ready");
-  if (launched && window.opener && !window.opener.closed && app !== castleOrigin) {
-    const dialog = popup(document.body, "You\u2019re signed in", `<p>Bobiscool is ready. You can also return to your activity.</p><div class="bob-options"><button>Return to my app</button><button>Open Bobiscool</button></div>`);
-    const [back, stay] = dialog.querySelectorAll("button");
-    back.onclick = () => {
-      window.opener?.focus();
-      dialog.querySelector("p").textContent = "Select the activity tab to continue.";
-    };
-    stay.onclick = () => dialog.close();
-    dialog.onclose = () => dialog.remove();
-    dialog.showModal();
-  }
-}
-
-// platform/scripts/class-hub.mjs
-var castle = "https://bobiscool.thinkamigbob.com";
-var current;
-function openHubTask(id) {
-  if (!current) return false;
-  current.show(id);
-  return true;
-}
-function mountHub(root2, state, identity, leave, launchActivity, notebook) {
-  const student = root2.querySelector(".platform-student-home student-bob-studio");
-  if (!student || !state?.studentId) {
-    current?.dispose();
-    return;
-  }
-  const key2 = JSON.stringify([state.classId, state.studentId]);
-  if (current?.key === key2) {
-    current.refresh();
-    return;
-  }
-  current?.dispose();
-  const view = document.createElement("div");
-  view.innerHTML = `<style>
- #classCastleShell{position:fixed;inset:0;z-index:2147483600;display:flex;flex-direction:column;background:#102f45}
- #classCastle{display:block;flex:1;min-height:0;width:100%;border:0;background:#102f45}
- #hubBar{position:fixed;inset:0 0 auto;display:flex;align-items:center;gap:16px;padding:8px 14px;min-height:60px;background:#0d2846;color:#fff7d4;font:800 18px system-ui;border-bottom:3px solid #e8b64c;z-index:9999;box-sizing:border-box}
- #hubBar button{cursor:pointer;background:#ffdc74;color:#0c2846;font:800 16px system-ui;border-radius:24px;padding:10px 16px;border:0}
- #hubBar[hidden]{display:none!important}
- #classCastleShell[inert]{visibility:hidden;pointer-events:none}
- html.in-castle{overflow:hidden}
- html.in-castle #platform-root{visibility:hidden}
- html.in-tool{scroll-padding-top:82px}
- html.in-tool #platform-root{padding-top:74px}
- html.in-tool :is(.platform-page-heading,.platform-header,.platform-student-quest-map,.platform-student-trail-arrow,.platform-footer){display:none!important}
- html.in-tool .platform-student-home>.hub-away{display:none!important}
- html.in-tool .platform-student-home>.hub-focus{width:100%!important;max-width:1080px!important;margin:0 auto!important;grid-column:1/-1!important}
- #hubWait{position:fixed;inset:0;z-index:2147483601;display:grid;place-content:center;text-align:center;background:#0d2846;color:#ffdf83;font:700 22px system-ui}
- #hubWait[hidden]{display:none}
- #hubWait button{background:#ffe28a;color:#0d2846;padding:14px;border:0;border-radius:24px;font:700 17px system-ui;cursor:pointer}
- @media(max-width:520px){#hubBar{font-size:15px;gap:8px}#hubBar button{font-size:14px;padding:10px}}
- </style><div id="hubWait"><p>Opening Bobiscool\u2026</p><div hidden><button type="button">Try again</button> <button type="button">Sign out</button></div></div>
- <div id="hubBar" hidden><button type="button">\u2190 Back to Bobiscool</button><span></span></div>
- <div id="classCastleShell"><iframe id="classCastle" title="Bobiscool class home" src="${castle}/?classroom=1"></iframe></div>`;
-  const shell2 = view.querySelector("#classCastleShell");
-  const frame = view.querySelector("iframe"), bar = view.querySelector("#hubBar"), wait = view.querySelector("#hubWait");
-  let active = "", peer, ready = false, checking = false, previous = "";
-  const control = new AbortController(), { signal } = control;
-  const send = (data) => peer?.postMessage(data, castle);
-  function tasks() {
-    const items = /* @__PURE__ */ new Map();
-    for (const el of root2.querySelectorAll(".platform-student-quest-map a[data-mission-stop]")) {
-      const id = el.dataset.missionStop, locked = el.dataset.promptLocked === "true";
-      items.set(id, { label: locked ? "Reflection" : el.querySelector("strong").textContent, locked, target: root2.querySelector(el.getAttribute("href")) });
-    }
-    items.set("lookbook", { label: "My Lookbook", target: root2.querySelector(".platform-student-later") });
-    const backup = root2.querySelector("[data-student-backup]");
-    if (backup) items.set("backup", { label: "Backup activity", target: backup });
-    items.set("more", { label: "More tools" });
-    return items;
-  }
-  function update() {
-    if (!ready) return;
-    const list = [...tasks()].map(([id, t]) => ({ id, locked: !!t.locked }));
-    if (JSON.stringify(list) === previous) return;
-    previous = JSON.stringify(list);
-    send({ type: "hub:tasks", tasks: list, sketch: !!notebook });
-  }
-  function lookseeForm() {
-    return active === "captains-log" && notebook?.current(key2) && tasks().has(active) && root2.querySelector('form[data-form="weekly-reflection"]');
-  }
-  function show(id, reset = true) {
-    const task = tasks().get(id);
-    active = task ? id : "";
-    const home2 = !active;
-    const summary = root2.querySelector(".platform-student-later>summary");
-    if (summary) summary.textContent = "My Lookbook";
-    document.documentElement.classList.toggle("in-castle", home2);
-    document.documentElement.classList.toggle("in-tool", !home2);
-    document.title = home2 ? "Bobiscool \xB7 THINKamigBOB" : task.label + " \xB7 Bobiscool";
-    root2.inert = home2;
-    bar.hidden = home2;
-    shell2.inert = !home2;
-    wait.hidden = ready || !home2;
-    if (home2) {
-      if (ready && reset) frame.focus();
-      return;
-    }
-    bar.querySelector("span").textContent = task.label;
-    const target = task.target;
-    if (target?.tagName === "DETAILS") target.open = true;
-    for (const node of root2.querySelectorAll(".platform-student-home > *")) {
-      const focus = target ? node.contains(target) : node.matches(
-        "[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]"
-      );
-      const keep = node.matches("dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]");
-      node.classList.toggle("hub-away", !focus && !keep);
-      node.classList.toggle("hub-focus", focus);
-    }
-    const form = lookseeForm();
-    if (form) {
-      if (!form.querySelector("[data-notebook]")) showNotebook(form, [], signal);
-      if (ready) send({ type: "hub:request-notes" });
-    }
-    if (reset) {
-      window.scrollTo(0, 0);
-      bar.querySelector("button").focus({ preventScroll: true });
-    }
-  }
-  async function verify() {
-    if (checking || document.hidden) return;
-    checking = true;
-    try {
-      const auth = await identity.session();
-      if (signal.aborted) return;
-      if (!auth.ok && auth.status !== 401) return;
-      if (!auth.ok || auth.value.teacher || auth.value.student?.id !== state.studentId || auth.value.student?.classId !== state.classId) {
-        dispose();
-        location.replace(location.pathname + "?check=1#/student/entry");
-        return;
-      }
-    } finally {
-      checking = false;
-    }
-  }
-  const delayed = setTimeout(() => {
-    if (!ready) {
-      wait.querySelector("p").textContent = "The castle is taking a while.";
-      wait.querySelector("div").hidden = false;
-    }
-  }, 6500);
-  wait.querySelector("button").onclick = () => location.reload();
-  wait.querySelector("button:last-child").onclick = () => root2.querySelector('[data-action="sign-out"]')?.click();
-  bar.querySelector("button").onclick = () => {
-    if (!leave()) return;
-    show("");
-  };
-  root2.addEventListener("click", (e) => {
-    if (e.target.closest('[data-action="start-due-captains-log"]')) show("captains-log");
-  }, { signal });
-  window.addEventListener("message", (e) => {
-    if (e.origin !== castle || e.source !== frame.contentWindow) return;
-    if (e.data?.type === "hub:ready") {
-      peer = frame.contentWindow;
-      castles.add(peer);
-      ready = true;
-      previous = "";
-      send({ type: "thinkamigbob:ready" });
-      update();
-      wait.hidden = true;
-      identity.studentBobNameOptions().then((r) => {
-        const alias = r.ok && r.value.profile?.bobName;
-        if (!signal.aborted && typeof alias === "string" && alias.trim()) send({ type: "thinkamigbob:profile", bobName: alias.trim().slice(0, 40) });
-      }).catch(() => {
-      });
-      window.dispatchEvent(new Event("bob-castle-connected"));
-    }
-    if (ready && e.data?.type === "hub:notes") {
-      const form = lookseeForm();
-      if (form && Array.isArray(e.data.rows)) showNotebook(form, e.data.rows, signal);
-      return;
-    }
-    if (ready && e.data?.type === "hub:sketch") {
-      const file = e.data.file, task = tasks().get("evidence-vault");
-      const ok = !!(task && !task.locked && notebook?.current(key2) && file instanceof File && file.type === "image/png" && file.size > 0 && file.size < 8e6 && notebook.stage(file));
-      if (ok) show("evidence-vault");
-      send({ type: "hub:sketch-result", ok });
-      return;
-    }
-    if (!ready || e.data?.type !== "hub:open") return;
-    const id = e.data.task;
-    if (id === "exit") {
-      root2.querySelector('[data-action="sign-out"]')?.click();
-      return;
-    }
-    if (tasks().has(id)) show(id);
-  }, { signal });
-  const observer = new MutationObserver(update);
-  observer.observe(root2, { subtree: true, attributeFilter: ["hidden", "data-prompt-locked"] });
-  const poll = setInterval(verify, 6e4);
-  window.addEventListener("focus", verify, { signal });
-  document.addEventListener("visibilitychange", verify, { signal });
-  function dispose() {
-    clearInterval(poll);
-    clearTimeout(delayed);
-    observer.disconnect();
-    control.abort();
-    castles.delete(peer);
-    root2.inert = false;
-    view.remove();
-    current = null;
-    document.documentElement.classList.remove("in-castle", "in-tool");
-  }
-  current = { key: key2, dispose, show, refresh() {
-    update();
-    show(active, false);
-  } };
-  document.body.append(view);
-  show("");
-}
-function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActivity) {
-  const previewFrame = dialog.querySelector("[data-preview-castle]");
-  const toolbar = dialog.querySelector("[data-preview-castle-toolbar]");
-  const status2 = toolbar.querySelector("[data-castle-status]");
-  const fallback = toolbar.querySelector("[data-castle-fallback]");
-  const dashboard = page.querySelector("[data-demo-student-dashboard]");
-  const entry = page.querySelector("[data-demo-student-entry]");
-  const control = new AbortController(), { signal } = control;
-  let ready = false, home2 = true, failed = false, timeout;
-  const send = (data) => previewFrame.contentWindow?.postMessage(data, castle);
-  const tasks = /* @__PURE__ */ new Map();
-  for (const el of dashboard.querySelectorAll(".platform-student-quest-map a[data-mission-stop]")) {
-    const id = el.dataset.missionStop;
-    const target = page.getElementById(el.getAttribute("href").split("#").at(-1));
-    if (target) tasks.set(id, { label: el.querySelector("strong").textContent, locked: el.dataset.promptLocked === "true", target });
-  }
-  const lookbook = dashboard.querySelector(".platform-student-later");
-  if (lookbook) {
-    lookbook.querySelector("summary").textContent = "My Lookbook";
-    tasks.set("lookbook", { label: "My Lookbook", target: lookbook });
-  }
-  const backup = dashboard.querySelector("[data-student-backup]");
-  if (backup) tasks.set("backup", { label: "Backup activity", target: backup });
-  tasks.set("more", { label: "More tools" });
-  const taskList = [...tasks].map(([id, task]) => ({ id, locked: !!task.locked }));
-  function resetTool() {
-    page.documentElement.removeAttribute("data-preview-tool");
-    dashboard.querySelectorAll(".preview-tool-hidden,.preview-tool-focus").forEach((el) => el.classList.remove("preview-tool-hidden", "preview-tool-focus"));
-  }
-  function showHome() {
-    if (!isActive()) return;
-    home2 = true;
-    resetTool();
-    entry.hidden = true;
-    dashboard.hidden = false;
-    demoFrame.hidden = true;
-    previewFrame.hidden = !supportsSafeFrame;
-    status2.textContent = ready ? "Sample Student \xB7 Practice only" : !supportsSafeFrame ? "Interactive castle preview is unavailable in this browser. Practice the tools below." : previewDeployment ? "The preview deployment cannot connect to the live castle. Practice the student tools below." : failed ? "The castle has not connected. You can still practice the student tools below." : "Opening Bobiscool\u2026";
-    fallback.hidden = ready || !failed && supportsSafeFrame && !previewDeployment;
-  }
-  function showTool(id) {
-    if (!isActive() || !tasks.has(id)) return;
-    const task = tasks.get(id);
-    home2 = false;
-    resetTool();
-    entry.hidden = true;
-    dashboard.hidden = false;
-    demoFrame.hidden = false;
-    previewFrame.hidden = true;
-    page.documentElement.setAttribute("data-preview-tool", "");
-    for (const node of dashboard.querySelectorAll(".platform-student-home > *")) {
-      const focus = task.target ? node.contains(task.target) : node.matches("[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]");
-      if (!node.matches("dialog,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]"))
-        node.classList.toggle("preview-tool-hidden", !focus);
-      node.classList.toggle("preview-tool-focus", focus);
-    }
-    if (task.target?.tagName === "DETAILS") task.target.open = true;
-    status2.textContent = task.label + " \xB7 Practice only";
-    fallback.hidden = true;
-    demoFrame.contentWindow.scrollTo(0, 0);
-  }
-  function showEntry2() {
-    if (!isActive()) return;
-    home2 = false;
-    resetTool();
-    previewFrame.hidden = true;
-    demoFrame.hidden = false;
-    page.querySelector('[data-action="demo-first-sign-in"]').click();
-    status2.textContent = "Practice sign-in \xB7 Sample Student only";
-    fallback.hidden = true;
-  }
-  const supportsSafeFrame = "credentialless" in previewFrame;
-  const previewDeployment = location.origin !== "https://thinkamigbob-platform.pages.dev";
-  fallback.replaceChildren(...[...tasks].map(([id, task]) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "platform-button platform-button-secondary";
-    button.textContent = task.label;
-    button.addEventListener("click", () => showTool(id), { signal });
-    return button;
-  }));
-  const observe = new MutationObserver(() => {
-    if (entry.hidden && !dashboard.hidden && !home2 && !page.documentElement.hasAttribute("data-preview-tool")) showHome();
-  });
-  observe.observe(entry, { attributes: true, attributeFilter: ["hidden"] });
-  toolbar.querySelector("[data-castle-home]").addEventListener("click", showHome, { signal });
-  toolbar.querySelector("[data-castle-practice]").addEventListener("click", showEntry2, { signal });
-  page.addEventListener("click", (event) => {
-    const action = event.target.closest("button[data-action]")?.dataset.action;
-    if (action === "demo-return-dashboard") showHome();
-    if (action === "start-due-captains-log") showTool("captains-log");
-  }, { signal });
-  window.addEventListener("message", (event) => {
-    if (!isActive() || event.origin !== castle || event.source !== previewFrame.contentWindow) return;
-    const data = event.data;
-    if (data?.type === "hub:ready") {
-      ready = true;
-      clearTimeout(timeout);
-      send({ type: "thinkamigbob:ready" });
-      send({ type: "thinkamigbob:profile", bobName: "Sample Bob" });
-      send({ type: "hub:tasks", tasks: taskList });
-      if (home2) {
-        fallback.hidden = true;
-        status2.textContent = "Sample Student \xB7 Practice only";
-      }
-    } else if (ready && home2 && data?.type === "hub:open") {
-      if (data.task === "exit") showEntry2();
-      else if (typeof data.task === "string") showTool(data.task);
-    } else if (ready && data?.kind === "bob-note") {
-      send({ kind: "bob-result", key: data.key, result: { error: "Messages are disabled in this practice preview." } });
-    } else if (ready && data?.type === "thinkamigbob:save") {
-      send({ type: "thinkamigbob:saveResult", request: data.request, message: "Outfit saving is disabled in this practice preview." });
-    }
-  }, { signal });
-  toolbar.hidden = false;
-  showHome();
-  if (supportsSafeFrame) {
-    previewFrame.src = castle + "/?classroom=1";
-    timeout = setTimeout(() => {
-      failed = !ready;
-      if (failed && home2 && isActive() && !previewDeployment) {
-        status2.textContent = "The castle has not connected. You can still practice the student tools below.";
-        fallback.hidden = false;
-      }
-    }, 6500);
-  }
-  const dispose = () => {
-    control.abort();
-    observe.disconnect();
-    clearTimeout(timeout);
-    previewFrame.hidden = true;
-    previewFrame.removeAttribute("src");
-    toolbar.hidden = true;
-    fallback.replaceChildren();
-    resetTool();
-  };
-  return Object.assign(dispose, { showTool });
-}
-
 // platform/scripts/activity-player.mjs
 function launchModeFor(resource = {}) {
   if (["embedded", "window", "external"].includes(resource.launchMode)) return resource.launchMode;
@@ -887,15 +25,15 @@ function activitySandbox(url, base2) {
   const origin = new URL(url).origin;
   return "allow-scripts allow-forms" + (origin !== new URL(base2).origin && ownOrigins.has(origin) ? " allow-same-origin" : "");
 }
-var esc2 = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+var esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function activityLaunchMarkup(resource, label, { className = "platform-button platform-button-secondary", html = null, home: home2 = true } = {}) {
   const mode = launchModeFor(resource);
   const url = activityUrl(resource.url, window.location.href, mode);
-  const content = html ?? esc2(label);
+  const content = html ?? esc(label);
   if (!url) return '<span class="platform-activity-unavailable">This link is unavailable. Ask your teacher.</span>';
-  const attributes = `data-activity-launch${home2 ? " data-home-activity" : ""} data-activity-mode="${mode}" data-activity-url="${esc2(url)}" data-activity-title="${esc2(resource.title || label)}"`;
-  if (mode === "external") return `<a class="${esc2(className)}" href="${esc2(url)}" target="_blank" rel="noopener noreferrer" ${attributes}>${content}</a>`;
-  return `<button type="button" class="${esc2(className)}" ${attributes}>${content}</button>`;
+  const attributes = `data-activity-launch${home2 ? " data-home-activity" : ""} data-activity-mode="${mode}" data-activity-url="${esc(url)}" data-activity-title="${esc(resource.title || label)}"`;
+  if (mode === "external") return `<a class="${esc(className)}" href="${esc(url)}" target="_blank" rel="noopener noreferrer" ${attributes}>${content}</a>`;
+  return `<button type="button" class="${esc(className)}" ${attributes}>${content}</button>`;
 }
 function launchModeOptions(resource = {}) {
   const mode = launchModeFor(resource);
@@ -1317,6 +455,1583 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   return { finish, validate, dispose, launchAssigned, setThinkery, endThinkery };
 }
 
+// platform/scripts/thinkery-time.mjs
+var minutes = [5, 10, 15, 20];
+var esc2 = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+var options = minutes.map((n) => '<option value="' + n + '">' + n + " minutes</option>").join("");
+var duration = '<select aria-label="Thinkery Time duration">' + options + "</select>";
+var styles = `<style>
+.tt-panel{color:#113557;background:#fff;border:2px solid #c4dcd8;border-radius:16px;padding:16px;margin:12px 0}
+.tt-panel h3,.tt-panel p{margin:4px 0 10px}.tt-panel select,.tt-ask select{background:white;color:#13365a;border:1px solid #73969d;border-radius:9px;padding:9px;max-width:100%}
+.tt-line{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:10px 0;border-top:1px solid #cfe4df}
+.tt-line strong{margin-right:auto}.tt-line label{display:flex;align-items:center;gap:6px}
+.tt-line input[type=checkbox]{width:20px;height:20px}.tt-panel button{border:none;border-radius:10px;background:#08664f;color:white;padding:10px 14px;cursor:pointer}
+.tt-panel button[data-later]{background:#e5eef4;color:#123556}.tt-panel button:disabled{opacity:.55}
+.tt-ask{display:grid;gap:6px}.tt-ask strong{color:#13365a;background:#fff1c7;border-radius:10px;padding:12px;text-align:center}
+#student-todays-activities .tt-ask button.iw-go{background:#16598c}
+#student-todays-activities .iw-choices button.iw-go{color:#fff!important}
+#student-todays-activities .iw-foot [hidden]{display:none!important}
+</style>`;
+function connect(room, student, render2, fail) {
+  const abort = new AbortController();
+  let pending = false, queued;
+  async function send(body) {
+    if (abort.signal.aborted) return;
+    if (pending) {
+      if (body) queued = body;
+      return;
+    }
+    pending = true;
+    const headers = {};
+    if (student) headers["X-Bob-Viewer"] = encodeURIComponent(JSON.stringify([room, student]));
+    if (body) headers["Content-Type"] = "application/json";
+    try {
+      const response = await fetch("/api/thinkery-time?classId=" + encodeURIComponent(room), {
+        cache: "no-store",
+        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(1e4)]),
+        headers,
+        method: body ? "POST" : "GET",
+        body: body && JSON.stringify(body)
+      });
+      if (!response.ok) {
+        if ([409, 429].includes(response.status)) {
+          fail(response.status === 429 ? "You already have a request or a timer." : "The class list changed. Check it and try again.");
+          if (body) setTimeout(() => send(), 200);
+        } else fail("Thinkery Time is unavailable. Please try again.");
+        return;
+      }
+      const data = await response.json();
+      if (!abort.signal.aborted) render2(data, body);
+    } catch {
+      if (!abort.signal.aborted) fail("Couldn\u2019t connect to Thinkery Time. Retrying\u2026");
+    } finally {
+      pending = false;
+      if (queued) {
+        const next = queued;
+        queued = null;
+        send(next);
+      }
+    }
+  }
+  const refresh = () => {
+    if (!document.hidden) send();
+  };
+  document.addEventListener("visibilitychange", refresh, { signal: abort.signal });
+  const poll = setInterval(refresh, 12e3);
+  send();
+  return { send, stop() {
+    clearInterval(poll);
+    abort.abort();
+  } };
+}
+function teacherTime(host, room, apps, tab) {
+  host.innerHTML = styles + '<section class="tt-panel"><h3>Thinkery Time</h3><p>Choose access for the apps you share below. Timers start when you approve. Students get a two-minute warning.</p><p role="status"></p><div data-tt-body></div></section>';
+  const body = host.querySelector("[data-tt-body]"), status2 = host.querySelector("[role=status]");
+  const title2 = (key2) => esc2(apps.find((a) => a.theme === key2)?.name || key2);
+  let last = "", revision;
+  const report = (text) => status2.textContent = text;
+  const service = connect(room, null, (data, sent) => {
+    const { entries, roster, modes } = data;
+    revision = data.revision;
+    const waiting = entries.filter((e) => e.status === "waiting");
+    if (tab) tab.textContent = "Tinkerings (Enrichment)" + (waiting.length ? " \xB7 " + waiting.length + " waiting" : "");
+    const key2 = JSON.stringify([revision, entries, roster]);
+    if (sent) report(sent.action === "grant" ? "Thinkery Time started." : sent.action === "decline" ? "Student notified." : "Access updated.");
+    if (key2 === last) return;
+    last = key2;
+    const groupWasOpen = body.querySelector("[data-group]")?.open;
+    const selected = Array.from(body.querySelectorAll("[data-person]:checked"), (el) => el.value);
+    const activity = body.querySelector("[data-reward]")?.value;
+    const period = body.querySelector('[data-group] [aria-label="Thinkery Time duration"]')?.value;
+    const grants = apps.filter((a) => modes[a.theme] === "ask");
+    const rows = waiting.map((e) => `<div class="tt-line" data-token="${e.token}" data-app="${e.app}" data-id="${esc2(e.id)}">
+      <strong>${esc2(roster.find((s) => s.id === e.id)?.name)} \xB7 ${title2(e.app)} \xB7 ${e.reason}</strong>
+      ${duration}<button type="button" data-approve>Approve</button><button type="button" data-later>Not now</button></div>`).join("");
+    body.innerHTML = `<h4>Requests (${waiting.length})</h4>${rows || "<p>No requests waiting.</p>"}
+      <details open><summary>App access</summary>${apps.map((a) => `<label class="tt-line"><strong>${title2(a.theme)}</strong>
+        <select data-mode="${a.theme}">${[["rule", "Follow class rule"], ["ask", "Ask My Teacher"], ["soon", "Coming Soon"]].map(([v, label]) => `<option value="${v}" ${modes[a.theme] === v ? "selected" : ""}>${label}</option>`).join("")}</select></label>`).join("")}</details>
+      ${grants.length ? `<details data-group><summary>Give time to students or the whole class</summary>
+        <div class="tt-line"><select aria-label="Activity" data-reward>${grants.map((a) => `<option value="${a.theme}">${title2(a.theme)}</option>`).join("")}</select>${duration}
+        <label><input type="checkbox" data-all>Whole class</label><button type="button" data-grant>Give time</button></div>
+        <div class="tt-line">${roster.map((s) => `<label><input type="checkbox" data-person value="${esc2(s.id)}">${esc2(s.name)}</label>`).join("")}</div></details>` : "<p>Choose Ask My Teacher to offer timed access.</p>"}
+      ${entries.filter((e) => e.status === "playing").map((e) => `<p>${esc2(roster.find((s) => s.id === e.id).name)} \xB7 ${title2(e.app)} until ${new Date(e.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>`).join("")}`;
+    const group = body.querySelector("[data-group]");
+    if (group && groupWasOpen && !sent) {
+      group.open = true;
+      for (const box of group.querySelectorAll("[data-person]")) box.checked = selected.includes(box.value);
+      if (grants.some((a) => a.theme === activity)) group.querySelector("[data-reward]").value = activity;
+      group.querySelector('[aria-label="Thinkery Time duration"]').value = period;
+    }
+  }, (text) => {
+    report(text);
+    last = "";
+  });
+  body.onchange = ({ target: t }) => {
+    if (t.matches("[data-mode]")) service.send({ action: "set", app: t.dataset.mode, mode: t.value, revision });
+    if (t.matches("[data-all]")) for (const box of body.querySelectorAll("[data-person]")) box.checked = t.checked;
+    if (t.matches("[data-person]")) body.querySelector("[data-all]").checked = false;
+  };
+  body.onclick = ({ target: t }) => {
+    if (!t.matches("button")) return;
+    const row = t.closest(".tt-line"), { token, app: app2, id } = row.dataset;
+    const ids = id ? [id] : Array.from(body.querySelectorAll("[data-person]:checked"), (el) => el.value);
+    if (!ids.length) return report("Choose one or more students.");
+    service.send({
+      action: t.hasAttribute("data-later") ? "decline" : "grant",
+      ids,
+      app: app2 || row.querySelector("[data-reward]").value,
+      minutes: Number(row.querySelector('[aria-label="Thinkery Time duration"]').value),
+      token,
+      revision
+    });
+  };
+  return service.stop;
+}
+function bobNotice() {
+  const box = document.createElement("aside");
+  box.setAttribute("role", "status");
+  box.setAttribute("popover", "manual");
+  box.style.cssText = "position:fixed;inset:auto 14px 14px auto;z-index:2147483647;margin:0;padding:15px;max-width:min(340px,83vw);border-radius:18px;border:3px solid #ffcc60;background:#102d49;color:white;font:700 17px/1.45 system-ui;box-shadow:0 6px 24px #00122566";
+  box.innerHTML = '<img src="./assets/images/whiteboard-bob.webp" alt="Bob" style="float:left;width:64px;height:70px;object-fit:contain;margin-right:10px"><span></span><br><button type="button" style="margin:7px 4px 0 0;padding:6px 12px;border-radius:14px;background:#ffd272;color:#09243e">Open The Thinkery</button><button type="button" style="padding:6px;border-radius:12px">Mute</button>';
+  let hide, spoken, muted = false;
+  const [go, mute] = box.querySelectorAll("button");
+  const key2 = "thinkamigbob.screenshotVoice";
+  try {
+    muted = localStorage.getItem(key2) === "off";
+  } catch {
+  }
+  mute.onclick = () => {
+    muted = !muted;
+    mute.textContent = muted ? "Unmute" : "Mute";
+    if (muted && spoken) window.speechSynthesis?.cancel();
+    try {
+      localStorage.setItem(key2, muted ? "off" : "on");
+    } catch {
+    }
+  };
+  return {
+    hide() {
+      clearTimeout(hide);
+      box.remove();
+    },
+    say(text, open) {
+      this.hide();
+      box.querySelector("span").textContent = text;
+      go.hidden = !open;
+      go.onclick = () => {
+        this.hide();
+        open?.();
+      };
+      mute.textContent = muted ? "Unmute" : "Mute";
+      document.body.append(box);
+      box.showPopover?.();
+      hide = setTimeout(() => this.hide(), 15e3);
+      if (!muted && window.speechSynthesis) {
+        const voices = speechSynthesis.getVoices().filter((v) => /^en[-_]US/i.test(v.lang));
+        const voice = voices[3] || voices.find((v) => /voice 0?4/i.test(v.name)) || voices[0];
+        spoken = new SpeechSynthesisUtterance(text);
+        spoken.lang = "en-US";
+        if (voice) spoken.voice = voice;
+        speechSynthesis.speak(spoken);
+      }
+    }
+  };
+}
+function studentTime(panel2, state, player, open, connection = connect) {
+  const notice = bobNotice();
+  const key2 = JSON.stringify([state.classId, state.studentId]);
+  const status2 = document.createElement("div");
+  status2.innerHTML = styles + '<div role="status"></div>';
+  panel2.querySelector(".iw-head").after(status2);
+  const report = (text) => status2.lastChild.textContent = text;
+  let snapshot, deadline = 0;
+  function announceOnce(entry, phase, text, action) {
+    const marker = JSON.stringify(["thinkery", key2, phase]);
+    try {
+      if (sessionStorage.getItem(marker) === entry.token) return;
+      sessionStorage.setItem(marker, entry.token);
+    } catch {
+    }
+    notice.say(text, action);
+  }
+  function draw() {
+    const entry = snapshot?.entry;
+    for (const card of panel2.querySelectorAll("[data-tt-app]")) {
+      const app2 = card.dataset.ttApp;
+      const group = card.closest("[data-tk-rule]");
+      const action = card.querySelector("[data-activity-launch]");
+      if (!group || !action) continue;
+      const mode = snapshot?.modes[app2] || "rule";
+      const locked = !group.querySelector(".tk-lock").hidden;
+      const playing = mode === "ask" && entry?.app === app2 && entry.status === "playing" && deadline > Date.now();
+      const allowed2 = snapshot && (playing || mode === "rule" && !locked);
+      if (action.hidden !== !allowed2) action.hidden = !allowed2;
+      if (action.disabled !== !allowed2) action.disabled = !allowed2;
+      if (playing) action.dataset.thinkeryTicket = entry.token;
+      else delete action.dataset.thinkeryTicket;
+      if (allowed2) {
+        const label = playing ? "Play Now \xB7 " + Math.ceil((deadline - Date.now()) / 6e4) + " min left" : "Play Now";
+        if (action.textContent !== label) action.textContent = label;
+        action.setAttribute("aria-label", label + " \xB7 " + card.querySelector("h4").textContent);
+      }
+      let ui = card.querySelector(".tt-ask");
+      if (!ui) {
+        ui = document.createElement("div");
+        ui.className = "tt-ask";
+        action.after(ui);
+      }
+      if (ui.hidden !== !!allowed2) ui.hidden = !!allowed2;
+      if (allowed2) continue;
+      const message = !snapshot ? "Checking access\u2026" : mode === "soon" ? "\u{1F512} Coming Soon" : mode === "rule" ? group.querySelector(".tk-lock").textContent : entry?.status === "later" ? "Not now \xB7 Ask again in a few minutes" : entry?.status === "waiting" ? entry.app === app2 ? "Request sent \u2713" : "Another request is waiting" : entry ? "Thinkery Time in progress" : "";
+      if (ui.dataset.message === message) continue;
+      ui.dataset.message = message;
+      if (message) ui.innerHTML = "<strong>" + esc2(message) + "</strong>";
+      else {
+        ui.innerHTML = '<select aria-label="Why would you like time?"><option>Brain break</option><option>Reward</option></select><button type="button" class="iw-go">Ask My Teacher</button>';
+        ui.querySelector("button").onclick = () => service.send({ action: "ask", app: app2, reason: ui.querySelector("select").value });
+      }
+    }
+  }
+  panel2.drawRewards = draw;
+  draw();
+  function tick() {
+    const e = snapshot?.entry;
+    if (!e) return;
+    if (Date.now() >= deadline) {
+      snapshot.entry = null;
+      if (e.status === "playing") {
+        const ended = player.endThinkery(e.token);
+        if (ended) open();
+        notice.say("Thinkery Time is over. Return to your assigned work.");
+      }
+      draw();
+    } else if (e.status === "playing") {
+      if (deadline - Date.now() <= 12e4) announceOnce(e, "warning", "Two minutes left in Thinkery Time. Save your work.");
+      draw();
+    }
+  }
+  const service = connection(state.classId, state.studentId, (data) => {
+    tick();
+    const old = snapshot?.entry;
+    const e = data.entry;
+    if (old?.status === "playing" && old.token !== e?.token) player.endThinkery(old.token);
+    snapshot = data;
+    report("");
+    deadline = e ? Date.now() + e.until - data.now : 0;
+    draw();
+    if (e?.status === "playing") {
+      player.setThinkery(e.token, deadline);
+      if (deadline - Date.now() > 12e4) announceOnce(e, "start", "Great job! You\u2019ve earned " + e.minutes + " minutes of Thinkery Time!", () => {
+        open();
+        panel2.querySelector("[data-thinkery-ticket]")?.scrollIntoView({ block: "center" });
+      });
+      tick();
+    }
+    if (e?.status === "later") announceOnce(e, "later", "Your teacher said not now. Keep working on your Thinkerings.");
+  }, report);
+  const timer = setInterval(tick, 1e3);
+  return () => {
+    clearInterval(timer);
+    service.stop();
+    notice.hide();
+    delete panel2.drawRewards;
+  };
+}
+
+// platform/scripts/recording-countdown.mjs
+function countdown(button, status2, ready, start, video = null) {
+  const doc = button.ownerDocument;
+  const original = button.textContent, message = status2.textContent;
+  const number = doc.createElement("span");
+  number.setAttribute("aria-hidden", "true");
+  number.style.cssText = "display:grid;place-items:center;border-radius:50%;background:#102f45ee;color:#ffdb65;border:4px solid white;font:bold 2rem system-ui;width:1.6em;height:1.6em;pointer-events:none";
+  if (video) {
+    number.style.cssText += ";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:clamp(2rem,10vw,5rem)";
+    video.after(number);
+  } else status2.before(number);
+  let timer, remaining = 3, done = false;
+  const events = new AbortController();
+  const listen = { signal: events.signal };
+  function finish() {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    events.abort();
+    number.remove();
+    button.textContent = original;
+    status2.textContent = message;
+  }
+  function tick() {
+    if (done) return;
+    if (!button.isConnected || doc.hidden || button.closest('[inert], [hidden], .hub-away, [aria-disabled="true"]') || !ready()) {
+      finish();
+      return;
+    }
+    if (!remaining) {
+      finish();
+      start();
+      return;
+    }
+    number.textContent = String(remaining);
+    status2.textContent = (video ? "Recording" : "Listening") + " starts in " + remaining + "\u2026";
+    remaining--;
+    timer = setTimeout(tick, 1e3);
+  }
+  button.textContent = "Cancel countdown";
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    finish();
+  }, { capture: true, ...listen });
+  doc.addEventListener("visibilitychange", finish, listen);
+  doc.defaultView.addEventListener("pagehide", finish, listen);
+  tick();
+  return finish;
+}
+
+// platform/scripts/student-evidence-demo.mjs
+function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, isActive }) {
+  const region = page.querySelector("[data-evidence-foundation]");
+  const events = new AbortController();
+  const demo = { draft: null, items: [], logOpen: false, notice: "" };
+  let stream;
+  let recorder, cancelCountdown, limit;
+  function stopCamera() {
+    cancelCountdown?.();
+    clearTimeout(limit);
+    if (recorder?.state === "recording") recorder.stop();
+    recorder = null;
+    stream?.getTracks().forEach((track) => track.stop());
+    stream = null;
+  }
+  function resetDraft() {
+    const old = demo.draft;
+    demo.draft = null;
+    stopCamera();
+    if (old?.previewUrl) URL.revokeObjectURL(old.previewUrl);
+    if (old?.fileUrl) URL.revokeObjectURL(old.fileUrl);
+  }
+  function cleanup() {
+    events.abort();
+    resetDraft();
+    demo.items.forEach((entry) => {
+      if (entry.demoMediaUrl) URL.revokeObjectURL(entry.demoMediaUrl);
+      if (entry.demoFileUrl) URL.revokeObjectURL(entry.demoFileUrl);
+    });
+    demo.items.length = 0;
+  }
+  function checkTime() {
+    return !events.signal.aborted && isActive();
+  }
+  if (!region) return cleanup;
+  const cameraType = (type) => type === types.PHOTO || type === types.VIDEO;
+  const linkType = (type) => type === types.SLIDES || type === types.LINK;
+  const find = (selector) => region.querySelector(selector);
+  const render2 = () => {
+    find(".platform-evidence-workspace").outerHTML = renderMarkup(demo);
+  };
+  function error(message) {
+    const output = find("[data-evidence-error]");
+    if (!output) {
+      demo.notice = message;
+      render2();
+      return;
+    }
+    output.hidden = false;
+    output.textContent = message;
+  }
+  function start(type, googleProject) {
+    resetDraft();
+    demo.notice = "";
+    demo.draft = { type, googleProject };
+    render2();
+    find("#evidence-capture-title")?.focus();
+    if (cameraType(type)) void openCamera();
+  }
+  function stage(file, type = demo.draft?.type) {
+    if (!file || !checkTime()) return;
+    const inferred = file.type.startsWith("image/") ? types.PHOTO : file.type.startsWith("video/") ? types.VIDEO : types.MORE;
+    const chosen = type || inferred;
+    if ((chosen === types.PHOTO || chosen === types.SCREENSHOT) && inferred !== types.PHOTO || chosen === types.VIDEO && inferred !== types.VIDEO) {
+      error(chosen === types.VIDEO ? "Choose a video file." : "Choose an image file.");
+      return;
+    }
+    resetDraft();
+    demo.draft = {
+      type: chosen,
+      fileName: file.name,
+      detail: file.name,
+      hasSelection: true,
+      previewUrl: chosen === types.MORE ? "" : URL.createObjectURL(file),
+      fileUrl: chosen === types.MORE ? URL.createObjectURL(file.slice(0, file.size, "application/octet-stream")) : ""
+    };
+    render2();
+    find("#evidence-capture-title")?.focus();
+  }
+  async function openCamera() {
+    const draft = demo.draft;
+    const output = find("[data-evidence-camera-status]");
+    if (!draft || !output || stream) return;
+    try {
+      const next = await navigator.mediaDevices.getUserMedia({ video: true, audio: draft.type === types.VIDEO });
+      if (!checkTime() || draft !== demo.draft || stream) {
+        next.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      stream = next;
+      const video = find("[data-evidence-camera-preview]");
+      video.srcObject = stream;
+      video.hidden = false;
+      await video.play();
+      if (!checkTime() || stream !== next || draft !== demo.draft) return;
+      find('[data-action="evidence-camera-capture"]').hidden = false;
+      find('[data-action="evidence-camera-open"]').hidden = true;
+      output.textContent = "Camera ready.";
+    } catch {
+      if (output.isConnected) output.textContent = "Camera unavailable. You can still choose a file.";
+    }
+  }
+  function capture(button) {
+    const draft = demo.draft;
+    const video = find("[data-evidence-camera-preview]");
+    if (!video?.videoWidth || !stream || !draft) return;
+    if (draft.type === types.PHOTO) {
+      const canvas = page.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d").drawImage(video, 0, 0);
+      canvas.toBlob((blob) => {
+        if (blob && draft === demo.draft) stage(new File([blob], "Demo photo.jpg", { type: "image/jpeg" }), draft.type);
+      }, "image/jpeg");
+      return;
+    }
+    if (recorder?.state === "recording") {
+      recorder.stop();
+      return;
+    }
+    const output = find("[data-evidence-camera-status]");
+    const source = stream;
+    cancelCountdown = countdown(
+      button,
+      output,
+      () => checkTime() && draft === demo.draft && source === stream && source.active,
+      () => recordVideo(button, draft, output),
+      video
+    );
+  }
+  function recordVideo(button, draft, output) {
+    try {
+      const recording = new MediaRecorder(stream);
+      const chunks = [];
+      recording.addEventListener("dataavailable", (event) => {
+        if (event.data.size) chunks.push(event.data);
+      });
+      recording.addEventListener("stop", () => {
+        if (draft !== demo.draft || !chunks.length) return;
+        const mime = recording.mimeType || chunks[0].type || "video/webm";
+        stage(new File(chunks, mime.startsWith("video/mp4") ? "Demo video.mp4" : "Demo video.webm", { type: mime }), draft.type);
+      });
+      recording.start();
+      recorder = recording;
+      output.textContent = "Recording\u2026";
+      limit = setTimeout(() => {
+        if (recording.state === "recording") recording.stop();
+      }, 3e4);
+      button.textContent = "Stop Recording";
+    } catch {
+      error("Recording is unavailable. You can still choose a video file.");
+    }
+  }
+  function save() {
+    const draft = demo.draft;
+    if (!draft) return;
+    const link = linkType(draft.type) ? projectUrl(find("[data-evidence-project-url]")?.value, draft.type) : "";
+    const detail = linkType(draft.type) ? link : draft.type === types.REFLECTION ? find("[data-evidence-reflection]").value.trim() : draft.fileName;
+    if (!detail) {
+      error(linkType(draft.type) ? "Paste a valid HTTPS project link." : "Add evidence before saving.");
+      return;
+    }
+    const label = find("[data-evidence-label-input]")?.value.trim() || find("[data-evidence-project-title]")?.value.trim();
+    demo.items.unshift({
+      id: String(demo.items.length + 1),
+      savedAt: Date.now(),
+      type: draft.type,
+      title: label || draft.fileName || draft.type,
+      detail,
+      projectUrl: link,
+      activity: find(".platform-evidence-context strong").textContent,
+      demoMediaUrl: draft.previewUrl,
+      demoFileUrl: draft.fileUrl,
+      fileName: draft.fileName
+    });
+    draft.previewUrl = "";
+    draft.fileUrl = "";
+    resetDraft();
+    demo.logOpen = true;
+    demo.notice = "Saved in this demo.";
+    render2();
+    find("#evidence-log-title")?.focus();
+  }
+  region.addEventListener("click", (event) => {
+    if (!checkTime()) return;
+    const button = event.target.closest("button[data-action]");
+    switch (button?.dataset.action) {
+      case "evidence-start":
+        start(button.dataset.evidenceType, button.dataset.googleProject);
+        break;
+      case "evidence-camera-open":
+        void openCamera();
+        break;
+      case "evidence-camera-capture":
+        capture(button);
+        break;
+      case "evidence-save":
+        save();
+        break;
+      case "evidence-retake":
+        start(demo.draft.type, demo.draft.googleProject);
+        break;
+      case "evidence-cancel":
+        resetDraft();
+        render2();
+        break;
+      case "evidence-open-log":
+        demo.logOpen = !demo.logOpen;
+        find("#student-evidence-log").hidden = !demo.logOpen;
+        button.setAttribute("aria-expanded", String(demo.logOpen));
+        button.textContent = demo.logOpen ? "Close Evidence Log" : "Open Evidence Log";
+        break;
+    }
+  }, { signal: events.signal });
+  region.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (form.dataset.form !== "rename-evidence") return;
+    event.preventDefault();
+    if (!checkTime()) return;
+    const title2 = form.elements.label.value.trim();
+    const entry = demo.items.find((item) => item.id === form.dataset.evidenceId);
+    const status2 = form.querySelector('[role="status"]');
+    if (!title2 || !entry) {
+      status2.textContent = "Enter a label first.";
+      return;
+    }
+    entry.title = title2;
+    form.closest("li").querySelector("[data-evidence-label]").textContent = title2;
+    status2.textContent = "Label saved in this demo.";
+  }, { signal: events.signal });
+  region.addEventListener("change", (event) => {
+    if (event.target.matches("[data-evidence-file]")) {
+      stage(event.target.files[0], event.target.closest(".platform-evidence-drop") ? "" : demo.draft?.type);
+    }
+  }, { signal: events.signal });
+  region.addEventListener("dragover", (event) => {
+    if (event.target.closest(".platform-evidence-drop, .platform-evidence-capture")) event.preventDefault();
+  }, { signal: events.signal });
+  region.addEventListener("drop", (event) => {
+    if (!event.target.closest(".platform-evidence-drop, .platform-evidence-capture")) return;
+    event.preventDefault();
+    stage(event.dataTransfer.files[0], event.target.closest(".platform-evidence-file") ? demo.draft?.type : "");
+  }, { signal: events.signal });
+  page.addEventListener("paste", (event) => {
+    const image = [...event.clipboardData?.files || []].find((file) => file.type.startsWith("image/"));
+    if (image && !event.target.closest?.("input, textarea, [contenteditable]")) {
+      event.preventDefault();
+      stage(image, types.SCREENSHOT);
+    }
+  }, { signal: events.signal });
+  cleanup.canStageScreenshot = () => checkTime() && region.isConnected && !region.matches('[aria-disabled="true"]') && !demo.draft;
+  cleanup.stageScreenshot = (file) => {
+    if (!cleanup.canStageScreenshot() || !file?.type?.startsWith("image/")) return false;
+    stage(file, types.SCREENSHOT);
+    return true;
+  };
+  render2();
+  return cleanup;
+}
+
+// platform/scripts/student-signin-demo.mjs
+function updateStudentEntryMode(form, input) {
+  const code = form.querySelector("[data-use-code]");
+  const setup = form.querySelector("[data-setup-picture]");
+  if (!setup) return;
+  if (input !== setup) setup.checked = false;
+  if (code && input !== code) code.checked = false;
+  const mode = setup.checked ? "setup" : code?.checked ? "code" : "sign-in";
+  form.elements.mode.value = mode;
+  const title2 = form.querySelector("[data-entry-title]");
+  title2.hidden = mode === "code";
+  title2.textContent = mode === "setup" ? "Enter your code and choose a new picture" : "Choose your Secret Picture";
+  form.querySelector('[type="submit"]').textContent = mode === "setup" ? "Save picture and sign in" : "Let\u2019s go!";
+  const details = form.querySelector("[data-picture-setup]");
+  details.hidden = mode === "code";
+  details.open = mode === "setup";
+  form.querySelector("[data-picture-private-code]").hidden = mode === "sign-in";
+  form.querySelector("[data-entry-picture-choices]").hidden = mode === "code";
+  form.elements.studentCode.value = "";
+  form.querySelector("[data-error]").hidden = true;
+  for (const choice of form.querySelectorAll("[data-picture-label]:checked")) choice.checked = false;
+  for (const label of form.querySelectorAll("[data-picture-selected]")) label.textContent = "";
+  form.querySelectorAll(".platform-picture-category").forEach((group, i) => {
+    group.open = i === 0;
+  });
+}
+var demoClassCode = "apple42";
+var demoStudentCode = "123";
+var demoStudentName = "Sample Student";
+function mountStudentSignInDemo(page, { recoveryAnswers: recoveryAnswers2, validRecoveryAnswers: validRecoveryAnswers2, randomNameBobChoices: randomNameBobChoices2 }) {
+  const entry = page.querySelector("[data-demo-student-entry]");
+  const dashboard = page.querySelector("[data-demo-student-dashboard]");
+  const classForm = entry.querySelector('[data-form="find-production-class"]');
+  const roster = entry.querySelector('[data-form="production-student-entry"]');
+  const credentials = roster.querySelector("[data-entry-credentials]");
+  const signIn = roster.querySelector('[type="submit"]');
+  let picture = null;
+  let answers = null;
+  let bobName = "";
+  function report(container, message) {
+    const output = container.querySelector("[data-error], [data-recovery-status], [data-student-bob-status]");
+    output.textContent = message;
+    output.hidden = false;
+  }
+  function showEntry2() {
+    entry.hidden = false;
+    dashboard.hidden = true;
+    classForm.elements.classCode.focus();
+  }
+  function showDashboard() {
+    entry.hidden = true;
+    dashboard.hidden = false;
+    const heading = dashboard.querySelector("#student-orientation-title");
+    heading.tabIndex = -1;
+    heading.focus();
+  }
+  page.addEventListener("change", (event) => {
+    const input = event.target;
+    if (input.matches("[data-entry-student-picker]")) {
+      roster.querySelector("[data-error]").hidden = true;
+      credentials.hidden = !input.value;
+      signIn.disabled = !input.value;
+      updateStudentEntryMode(roster);
+    } else if (input.matches("[data-use-code], [data-setup-picture]")) {
+      updateStudentEntryMode(roster, input);
+    } else if (input.matches("[data-picture-label]")) {
+      const category = input.closest(".platform-picture-category");
+      category.querySelector("[data-picture-selected]").textContent = " \xB7 " + input.dataset.pictureLabel;
+      if (category.nextElementSibling) category.nextElementSibling.open = true;
+    } else if (input.matches('[data-form="weekly-reflection"] [name="activityChoice"]')) {
+      const other = input.form.querySelector("[data-reflection-other-activity]");
+      other.hidden = input.value !== "__other__";
+      other.querySelector("input").required = !other.hidden;
+    }
+  });
+  page.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (![classForm, roster].includes(form) && form.dataset.form !== "save-student-recovery") return;
+    event.preventDefault();
+    const data = new FormData(form);
+    if (form === classForm) {
+      if (String(data.get("classCode")).trim().toLowerCase() !== demoClassCode) {
+        report(form, "For this demo, use class code " + demoClassCode + ".");
+        return;
+      }
+      form.hidden = true;
+      roster.hidden = false;
+      roster.elements.studentId.focus();
+      return;
+    }
+    if (form === roster) {
+      const mode = data.get("mode");
+      if (!data.get("studentId")) return;
+      if (mode !== "sign-in" && data.get("studentCode") !== demoStudentCode) {
+        report(form, "For this demo, use private code " + demoStudentCode + ".");
+        return;
+      }
+      const selected = [0, 1, 2].map((index) => data.get("picture-" + index));
+      if (mode !== "code" && selected.some((value) => value === null)) {
+        report(form, "Choose a Bob, a pet, and a place.");
+        return;
+      }
+      if (mode === "sign-in" && (!picture || picture.some((value, index) => value !== selected[index]))) {
+        report(form, picture ? "That picture didn\u2019t match. Try again." : "Set up your first Secret Picture, then try signing in with it.");
+        return;
+      }
+      if (mode === "setup") picture = selected;
+      form.querySelector("[data-error]").hidden = true;
+      form.reset();
+      form.querySelectorAll("[data-picture-selected]").forEach((label) => {
+        label.textContent = "";
+      });
+      credentials.hidden = true;
+      updateStudentEntryMode(roster);
+      signIn.disabled = true;
+      showDashboard();
+      return;
+    }
+    const selection = recoveryAnswers2(data);
+    if (!validRecoveryAnswers2(selection)) {
+      report(form, "Choose all three recovery answers.");
+      return;
+    }
+    answers = selection;
+    report(form, "Recovery answers saved for this demo.");
+  });
+  page.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action]");
+    switch (button?.dataset.action) {
+      case "demo-first-sign-in":
+        roster.hidden = true;
+        classForm.hidden = false;
+        showEntry2();
+        break;
+      case "demo-return-dashboard":
+        showDashboard();
+        break;
+      case "change-student-entry-class":
+        roster.hidden = true;
+        classForm.hidden = false;
+        showEntry2();
+        break;
+      case "request-student-recovery": {
+        const selection = recoveryAnswers2(new FormData(roster));
+        const container = button.closest("details");
+        container.querySelector('[data-action="demo-reset-picture"]')?.remove();
+        if (answers && Object.keys(answers).every((key2) => answers[key2] === selection[key2])) {
+          report(container, "In a real class, your teacher would receive a reset request. No request was sent in this demo.");
+          const reset = page.createElement("button");
+          reset.type = "button";
+          reset.dataset.action = "demo-reset-picture";
+          reset.textContent = "Practice an Approved Reset";
+          container.append(reset);
+        } else report(container, answers ? "The answers don\u2019t match the demo choices. Try again." : "Save your recovery answers on the demo dashboard first.");
+        break;
+      }
+      case "demo-reset-picture":
+        picture = null;
+        const setup = roster.querySelector("[data-setup-picture]");
+        setup.checked = true;
+        updateStudentEntryMode(roster, setup);
+        roster.querySelectorAll("[data-picture-label]:checked").forEach((input) => {
+          input.checked = false;
+        });
+        roster.querySelectorAll("[data-picture-selected]").forEach((label) => {
+          label.textContent = "";
+        });
+        button.closest("details").open = false;
+        button.remove();
+        roster.elements.studentCode.focus();
+        break;
+      case "generate-student-bob-name": {
+        const container = button.closest("[data-student-bob-name]");
+        const choices = container.querySelector("[data-student-bob-choices]");
+        choices.replaceChildren(...randomNameBobChoices2(demoStudentName).map((name) => {
+          const choice = page.createElement("button");
+          choice.type = "button";
+          choice.dataset.action = "save-student-bob-name";
+          choice.dataset.demoBobName = name;
+          choice.textContent = name;
+          return choice;
+        }));
+        break;
+      }
+      case "save-student-bob-name": {
+        const container = button.closest("[data-student-bob-name]");
+        const choice = button.dataset.demoBobName || "";
+        if (bobName && choice !== bobName) {
+          report(container, "A real Bob Name change would go to your teacher for approval. This was a practice request.");
+          break;
+        }
+        bobName = choice;
+        dashboard.querySelector("#student-orientation-title").textContent = bobName || demoStudentName;
+        const option = roster.elements.studentId.options[1];
+        option.textContent = bobName ? demoStudentName + " \xB7 " + bobName : demoStudentName;
+        report(container, bobName ? "Demo Bob Name saved." : "Using the demo roster name.");
+        break;
+      }
+    }
+  });
+}
+
+// platform/scripts/notebook-looksee.mjs
+function notesFromBook(book) {
+  if (!Array.isArray(book?.pages)) throw Error();
+  return book.pages.flatMap((page) => Array.isArray(page?.entries) ? page.entries.map((entry) => ({ ...entry, project: page.title })) : []);
+}
+var clues = {
+  Imagine: /idea|imagin|problem|brainstorm/i,
+  Plan: /plan|material|design|sketch/i,
+  Build: /build|built|assembl|connect|made/i,
+  Test: /test|tried|measur|result|fail|work(ed)?\b/i,
+  Improve: /improv|change|again|better|next time|fix/i,
+  Reflect: /learn|reflect|discover|proud|surpris/i
+};
+function suggestions(rows, activity, prompt) {
+  const clean2 = (s) => s.trim().toLowerCase();
+  const score = (r) => (activity && clean2(activity) === clean2(r.project) ? 4 : 0) + (clues[r.title].test(prompt) ? 2 : 0);
+  return rows.filter((r) => typeof r?.title === "string" && Object.hasOwn(clues, r.title) && typeof r.project === "string" && typeof r.text === "string" && r.text.trim() && Number.isFinite(r.at)).sort((a, b) => score(b) - score(a) || b.at - a.at);
+}
+function showNotebook(form, rows, signal) {
+  const answer = form.querySelector("#weekly-reflection-response");
+  if (!answer || signal.aborted) return;
+  let box = form.querySelector("[data-notebook]");
+  if (box) {
+    box.updateRows(rows);
+    return;
+  }
+  box = document.createElement("section");
+  box.dataset.notebook = "";
+  box.style.cssText = "padding:14px;background:#effaf9;color:#11344b;border:2px solid #168781;border-radius:14px;margin:12px 0;display:grid;gap:8px;min-width:0";
+  box.innerHTML = `<strong>Bob\u2019s Engineering Notebook</strong>
+ <label>My saved entries<select aria-label="My saved entries" style="width:100%;min-width:0"></select></label>
+ <textarea rows="3" aria-label="Notebook excerpt" style="width:100%;box-sizing:border-box"></textarea>
+ <button type="button">Add to my answer</button>
+ <small role="status"></small>
+ <label>Open a downloaded notebook<input type="file" accept=".json,application/json" style="max-width:100%"></label>`;
+  form.querySelector('label[for="weekly-reflection-response"]').before(box);
+  const pick = box.querySelector("select"), excerpt = box.querySelector("textarea"), add = box.querySelector("button"), status2 = box.querySelector("small");
+  const field = (name) => form.elements.namedItem(name);
+  let imported = [], list = [];
+  function check() {
+    const space = answer.maxLength - answer.value.length - (answer.value ? 1 : 0);
+    const text = excerpt.value.trim();
+    add.disabled = !text || text.length > space || answer.value.includes(text);
+    status2.textContent = !list.length ? "Use Add entry in your notebook or open a saved book here." : !text ? "Choose words from your entry." : answer.value.includes(text) ? "Already in your answer." : text.length > space ? "Shorten this excerpt to " + Math.max(0, space) + " characters. Your original entry stays the same." : "Edit the excerpt to fit your prompt. Review your answer before you submit.";
+  }
+  function preview() {
+    excerpt.value = list[pick.selectedIndex]?.text || "";
+    check();
+  }
+  function refresh() {
+    const activity = field("activityChoice")?.value;
+    const prompt = field("promptId")?.selectedOptions?.[0]?.textContent || form.querySelector(".platform-captains-log-prompt")?.textContent || "";
+    list = suggestions([...rows, ...imported], activity === "__other__" ? field("activityOther")?.value : activity, prompt);
+    pick.replaceChildren(...list.map((r, i) => new Option(r.project.slice(0, 80) + " \xB7 " + r.title + " \xB7 " + new Date(r.at).toLocaleDateString() + " \xB7 " + r.text.slice(0, 45), i)));
+    for (const node of [pick.parentElement, excerpt, add]) node.hidden = !list.length;
+    preview();
+  }
+  box.updateRows = (next) => {
+    if (JSON.stringify(rows) === JSON.stringify(next)) return;
+    rows = next;
+    refresh();
+  };
+  form.addEventListener("change", (e) => {
+    if (["activityChoice", "activityOther", "promptId"].includes(e.target.name)) refresh();
+  });
+  pick.onchange = preview;
+  excerpt.oninput = check;
+  answer.addEventListener("input", check);
+  add.onclick = () => {
+    check();
+    if (add.disabled || signal.aborted) return;
+    answer.value += (answer.value ? "\n" : "") + excerpt.value.trim();
+    answer.dispatchEvent(new Event("input", { bubbles: true }));
+    answer.focus();
+  };
+  box.querySelector("input").onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      if (file.size > 128e6) throw Error();
+      const notes = notesFromBook(JSON.parse(await file.text()));
+      if (signal.aborted || !box.isConnected) return;
+      imported = suggestions(notes, "", "");
+      refresh();
+      if (!imported.length) status2.textContent = "No saved written entries in that book.";
+    } catch {
+      status2.textContent = "Choose a notebook JSON file up to 128 MB.";
+    }
+  };
+  signal.addEventListener("abort", () => box.remove(), { once: true });
+  refresh();
+}
+
+// platform/scripts/student-tour.mjs
+var castle = "https://bobiscool.thinkamigbob.com";
+var steps = [
+  ["home", "Bobiscool"],
+  ["mission-briefing", "Today\u2019s Spark"],
+  ["inventors-workshop", "The Thinkery"],
+  ["evidence-vault", "Evidence Vault"],
+  ["captains-log", "Looksee"],
+  ["lookbook", "My Lookbook"],
+  ["more", "More tools"],
+  ["entry", "Practice sign-in"]
+];
+function startTour({ root: root2, roster, signIn, goals, workshop, vault, looksee, speech, types, projectUrl, renderEvidence, mountApps, writing }) {
+  document.title = "Sample Student \xB7 Bobiscool";
+  root2.style.display = "none";
+  const tour = document.createElement("div");
+  tour.id = "student-tour";
+  root2.after(tour);
+  tour.innerHTML = `<style>
+ body:has(#student-tour){margin:0;background:#ecf4f5}
+ #student-tour{font-family:Lexend,system-ui,sans-serif;color:#123653}
+ #student-tour [hidden]{display:none!important}
+ #student-tour .tour-bar{position:sticky;top:0;z-index:100;display:flex;align-items:center;gap:10px;padding:10px 2vw;background:#092945;color:white;border-bottom:3px solid #e7ac44;flex-wrap:wrap}
+ .tour-bar strong{margin-right:auto}.tour-bar small{display:block;font-size:12px;color:#cce3ed}
+ #student-tour .tour-btn,.tour-bar select{cursor:pointer;padding:10px 15px;border-radius:11px;border:0;background:#0b6871;color:#fff;font:700 15px system-ui}
+ #student-tour .tour-bar button{background:#ffda79;color:#122e45}.tour-bar select{background:white;color:#122e45}
+ #student-tour .tour-page{width:min(1060px,94%);margin:22px auto 60px}
+ #student-tour .tour-end{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0;justify-content:flex-end}
+ #student-tour .tour-box{border-radius:16px;padding:20px;background:#fff;margin:14px auto;border:1px solid #bfd7df}
+ #student-tour .tour-box h2{margin-top:0}
+ #student-tour [data-demo-student-entry]{width:min(680px,94%);margin:auto}
+ #student-tour iframe{border:0;display:block;width:100%}
+ #student-tour .tour-entry-tip{padding:12px;background:#fff2c6;border-radius:10px;margin:14px auto}
+ #student-tour .tour-box img,#student-tour .tour-box video{display:block;max-width:100%;max-height:300px;margin:10px auto}
+ #student-tour [data-library]{white-space:pre-wrap;overflow-wrap:anywhere}
+ @media(max-width:620px){#student-tour .tour-bar{gap:5px;justify-content:space-between}.tour-bar strong{width:100%;font-size:14px}.tour-bar small{display:inline;margin-left:8px}#student-tour .tour-bar button,.tour-bar select{font-size:13px;padding:9px}}
+ </style>
+ <header class="tour-bar"><strong>Student preview <small>Practice only \xB7 Nothing is sent to a teacher</small></strong>
+ <button type="button" class="tour-btn" data-go="home">Castle</button>
+ <select aria-label="Jump to a student screen">${steps.map(([id, name]) => `<option value="${id}">${name}</option>`).join("")}</select>
+ <button type="button" class="tour-btn" data-next>Start here \u2192</button></header>
+ <div data-demo-student-entry hidden>
+ <div class="tour-entry-tip">Use <b>${demoClassCode}</b>, choose <b>Sample Student</b>, then use private code <b>${demoStudentCode}</b>. Use sample details only.</div>
+ <div data-production-student-signin><form class="platform-panel platform-production-entry" data-form="find-production-class">
+ <h2>Enter your classroom</h2><label>Class Code<input name="classCode" required autocomplete="off" value="${demoClassCode}"></label>
+ <p data-error hidden role="alert"></p><button class="tour-btn">Find My Class</button></form>${roster}</div></div>
+ <div data-demo-student-dashboard>
+ <h1 id="student-orientation-title" tabindex="-1" hidden>Sample Student</h1>
+ <div data-screen="home"><div data-loading class="tour-box">Opening the castle\u2026</div>
+ <iframe title="Bobiscool student home" credentialless sandbox="allow-scripts allow-same-origin allow-downloads" referrerpolicy="origin"></iframe></div>
+ <main class="tour-page">
+ <section data-screen="mission-briefing" class="op-panel">${goals}</section>
+ <section data-screen="inventors-workshop">${workshop}</section>
+ <section data-screen="evidence-vault" class="platform-student-show ev" data-evidence-foundation>${vault}</section>
+ <section data-screen="captains-log" class="op-panel op-log">${looksee}
+ <form class="op-card"><h3>Bridge Challenge</h3>
+ <label class="platform-captains-log-prompt" for="weekly-reflection-response">What did you change after your first test? How did it help your bridge?</label>
+ <p><textarea id="weekly-reflection-response" maxlength="500" required rows="4" placeholder="At first, my bridge\u2026"></textarea></p>
+ ${speech}<button class="tour-btn">Save to My Lookbook</button></form></section>
+ <section data-screen="lookbook"><div class="tour-box"><h2>My Lookbook</h2><p>Bridge Challenge \xB7 Practice work clears on reload.</p></div><div data-library></div></section>
+ <section data-screen="more" class="tour-box"><h2>More tools</h2><p>Open the castle to customize Bob, check in, message a sample teacher or use Bob\u2019s Engineering Notebook.</p>
+ <button type="button" class="tour-btn" data-go="home">Open Bobiscool</button>
+ <button type="button" class="tour-btn" data-go="entry">Practice First Sign-In</button>
+ <button type="button" class="tour-btn" data-reset>Clear practice work</button></section>
+ <div class="tour-end"><button type="button" class="tour-btn" data-go="home">Back to Bobiscool</button><button type="button" class="tour-btn" data-next></button></div>
+ </main></div>`;
+  const get = (q) => tour.querySelector(q);
+  const frame = get("iframe"), bar = get("header"), picker = bar.querySelector("select");
+  const entry = get("[data-demo-student-entry]"), board = get("[data-demo-student-dashboard]");
+  const form = get('[data-screen="captains-log"] form'), panel2 = get(".iw");
+  const signal = new AbortController(), notes = [];
+  let screen2 = "", items = [], reflection = "", ready = false;
+  const send = (data) => frame.contentWindow?.postMessage(data, castle);
+  function resize() {
+    frame.style.height = Math.max(320, innerHeight - bar.offsetHeight) + "px";
+  }
+  new ResizeObserver(resize).observe(bar);
+  window.addEventListener("resize", resize);
+  function library() {
+    const list = get("[data-library]");
+    list.replaceChildren();
+    for (const item of [...items, ...reflection ? [{ title: "Looksee", detail: reflection }] : []]) {
+      const card = document.createElement("article"), title2 = document.createElement("h3");
+      card.className = "tour-box";
+      title2.textContent = item.title;
+      card.append(title2, document.createTextNode(item.detail));
+      if (item.demoMediaUrl) {
+        const media = document.createElement(item.type === types.VIDEO ? "video" : "img");
+        media.src = item.demoMediaUrl;
+        media.controls = true;
+        card.append(media);
+      }
+      if (item.projectUrl || item.demoFileUrl) {
+        const a = document.createElement("a");
+        a.href = item.projectUrl || item.demoFileUrl;
+        a.rel = "noopener noreferrer";
+        a.target = "_blank";
+        a.textContent = "Open work";
+        if (item.demoFileUrl) a.download = item.fileName;
+        card.append(document.createElement("br"), a);
+      }
+      list.append(card);
+    }
+    if (!list.children.length) list.textContent = "Save evidence or a Looksee answer to see it here.";
+  }
+  function show(id) {
+    if (!steps.some(([k]) => k === id)) return;
+    if (screen2 === "evidence-vault" && id !== screen2) get("[data-evidence-camera-preview]") && get('[data-action="evidence-cancel"]')?.click();
+    screen2 = id;
+    picker.value = id;
+    entry.hidden = id !== "entry";
+    board.hidden = !entry.hidden;
+    get("main").hidden = id === "home";
+    for (const el of tour.querySelectorAll("[data-screen]")) el.hidden = el.dataset.screen !== id;
+    const next = steps[steps.findIndex(([k]) => k === id) + 1] || steps[0];
+    for (const btn of tour.querySelectorAll("[data-next]")) {
+      btn.dataset.go = next[0];
+      btn.textContent = id === "home" ? "Start here \u2192" : id === "entry" ? "Skip sign-in \u2192" : next[1] + " \u2192";
+    }
+    if (id === "entry") {
+      get('[data-form="find-production-class"]').hidden = false;
+      get('[data-form="production-student-entry"]').hidden = true;
+    }
+    if (id === "captains-log") send({ type: "hub:request-notes" });
+    if (id === "lookbook") library();
+    resize();
+    window.scrollTo(0, 0);
+  }
+  picker.onchange = () => show(picker.value);
+  tour.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-go]");
+    if (btn) show(btn.dataset.go);
+    writing(event);
+  });
+  get("[data-reset]").onclick = () => location.reload();
+  get('[data-form="production-student-entry"]').hidden = true;
+  mountStudentSignInDemo(document, signIn);
+  new MutationObserver(() => {
+    if (screen2 === "entry" && entry.hidden) show("home");
+  }).observe(entry, { attributes: true, attributeFilter: ["hidden"] });
+  showNotebook(form, [], signal.signal);
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    reflection = get("#weekly-reflection-response").value.trim();
+    if (reflection) show("lookbook");
+  };
+  mountApps(panel2);
+  const vaultDemo = mountStudentEvidenceDemo({
+    document,
+    types,
+    projectUrl,
+    isActive: () => screen2 === "evidence-vault" || screen2 === "home" || screen2 === "inventors-workshop",
+    renderMarkup: (demo) => {
+      items = demo.items;
+      panel2.checkEvidence?.(!!items.length);
+      return renderEvidence(demo);
+    }
+  });
+  const player = installActivityPlayer({
+    root: board,
+    practice: true,
+    getContext: () => ({ key: "sample", role: "student" }),
+    onHelp: () => show("home"),
+    onEvidence: () => show("evidence-vault"),
+    canCaptureEvidence: vaultDemo.canStageScreenshot,
+    onScreenshot: (file) => {
+      show("evidence-vault");
+      return vaultDemo.stageScreenshot(file);
+    }
+  });
+  const stop = studentTime(panel2, { classId: "tour", studentId: "sample" }, player, () => show("inventors-workshop"), practiceApprovals(panel2));
+  window.addEventListener("message", (event) => {
+    if (event.origin !== castle || event.source !== frame.contentWindow) return;
+    const d = event.data || {};
+    if (d.type === "hub:ready") {
+      ready = true;
+      frame.hidden = false;
+      get("[data-loading]").hidden = true;
+      send({ type: "thinkamigbob:ready" });
+      send({ type: "thinkamigbob:profile", bobName: "Sample Bob" });
+      send({ type: "hub:tasks", sketch: true, tasks: steps.slice(1, -1).map(([id]) => ({ id, locked: false })) });
+    } else if (ready && d.type === "hub:open") show(d.task === "exit" ? "entry" : d.task);
+    else if (ready && d.type === "hub:notes" && Array.isArray(d.rows)) showNotebook(form, d.rows, signal.signal);
+    else if (ready && d.type === "hub:sketch") {
+      const ok = d.file instanceof File && vaultDemo.stageScreenshot(d.file);
+      send({ type: "hub:sketch-result", ok });
+      if (ok) show("evidence-vault");
+    } else if (ready && d.kind === "bob-note") {
+      if (d.action === "send") notes.unshift({ at: Date.now(), text: d.text, mood: d.mood, seen: Date.now(), replies: [] });
+      send({ kind: "bob-result", key: d.key, result: { viewer: "practice", items: notes, now: Date.now() } });
+    } else if (ready && d.type === "thinkamigbob:save") send({ type: "thinkamigbob:saveResult", request: d.request, message: "Practice only. Outfits are not saved." });
+  });
+  const fallback = () => {
+    if (ready) return;
+    get("[data-loading]").innerHTML = "<h2>Sample class</h2><p>Use Chrome for the castle and notebook. You can still practice the lesson here.</p>" + steps.slice(1).map(([id, name]) => `<button type="button" class="tour-btn" data-go="${id}">${name}</button>`).join(" ");
+    frame.hidden = true;
+  };
+  if ("credentialless" in frame) {
+    frame.src = castle + "/?classroom=1";
+    setTimeout(fallback, 1e4);
+  } else fallback();
+  show(location.hash === "#signin" ? "entry" : "home");
+  window.addEventListener("pagehide", () => {
+    stop();
+    player.dispose();
+    vaultDemo();
+    signal.abort();
+  }, { once: true });
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted) location.reload();
+  });
+}
+function practiceApprovals(panel2) {
+  return (_room, _student, render2) => {
+    const modes = { dance: "ask", studio: "soon" };
+    const sample = document.createElement("div");
+    sample.className = "tour-entry-tip";
+    sample.hidden = true;
+    panel2.querySelector(".iw-choices").append(sample);
+    const update = (entry) => render2({ modes, entry, now: Date.now() });
+    update(null);
+    return { stop() {
+    }, send({ app: app2, reason }) {
+      const token = crypto.randomUUID();
+      update({ app: app2, token, status: "waiting", until: Date.now() + 9e5 });
+      sample.hidden = false;
+      sample.innerHTML = "<b>Practice teacher \xB7 " + reason + '</b> &nbsp; <button class="tour-btn" type="button">Approve 5 minutes</button> <button class="tour-btn" type="button">Not now</button>';
+      sample.scrollIntoView({ block: "nearest" });
+      const [yes, no] = sample.querySelectorAll("button");
+      yes.onclick = () => {
+        const grant = { app: app2, token, status: "playing", minutes: 5, until: Date.now() + 3e5 };
+        update(grant);
+        sample.innerHTML = '<b>Practice timer</b> &nbsp; <button type="button" class="tour-btn">Skip to two-minute warning</button> <button type="button" class="tour-btn">End time</button>';
+        const [warn, end] = sample.querySelectorAll("button");
+        warn.onclick = () => {
+          grant.until = Date.now() + 12e4;
+          update(grant);
+          warn.disabled = true;
+        };
+        end.onclick = () => {
+          grant.until = Date.now() - 1;
+          update(grant);
+          sample.hidden = true;
+        };
+      };
+      no.onclick = () => {
+        update({ app: app2, token, status: "later", until: Date.now() + 5e3 });
+        sample.hidden = true;
+      };
+    } };
+  };
+}
+
+// platform/scripts/shared-signin.mjs
+var allowed = /* @__PURE__ */ new Set([
+  "https://bobiscool.thinkamigbob.com",
+  "https://bobs-challenge-test.jennifer-willi486100.chatgpt.site",
+  "https://thinkamigbob-sphero-mini-croquet.jennifer-willi486100.chatgpt.site",
+  "https://change-the-world-arcade.jennifer-willi486100.chatgpt.site",
+  "https://builder.thinkamigbob.com",
+  "https://thinkamigbob-morning-meetings.jennifer-willi486100.chatgpt.site",
+  "https://bob-3d-pen-coach.almond-knoll-9343.chatgpt.site",
+  "https://zap.thinkamigbob.com",
+  "https://dance.thinkamigbob.com",
+  "https://clipstudio-classroom.jennifer-willi486100.chatgpt.site",
+  "https://earth.thinkamigbob.com",
+  "https://games.thinkamigbob.com",
+  "https://thinkamigbob-classroom-test.pages.dev",
+  "https://thinkamigbob-builder-voxel-world.pages.dev"
+]);
+var home = "https://bobiscool.thinkamigbob.com/";
+var help = "https://docs.google.com/document/d/1_ukTaJ9y5k_fUz5TT1-wrFj_KfFh71dec84N9o05pzw/edit?tab=t.ifysvu9e4nn3";
+var app = new URL(location.href).searchParams.get("app");
+var launched = allowed.has(app);
+function notify(event) {
+  if (launched && window.opener && !window.opener.closed) {
+    window.opener.postMessage({ type: "thinkamigbob:" + event }, app);
+  }
+}
+var castleOrigin = new URL(home).origin;
+var castles = /* @__PURE__ */ new Set();
+function sendCastle(data) {
+  for (const tab of castles) {
+    if (tab.closed) castles.delete(tab);
+    else tab.postMessage(data, castleOrigin);
+  }
+}
+var stopWatching = () => {
+};
+function studentExit() {
+  stopWatching();
+  sendCastle({ type: "thinkamigbob:exit" });
+  castles.clear();
+  notify("exit");
+}
+function studentRedirect(redirect) {
+  const url = new URL(redirect, location.href);
+  if (url.origin !== location.origin) return;
+  if (launched) url.searchParams.set("app", app);
+  url.searchParams.set("signedIn", "1");
+  location.replace(url.href);
+}
+function popup(container, title2, content) {
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("aria-label", title2);
+  dialog.style.cssText = "margin:auto;inset:0;width:min(94vw,640px);max-height:90dvh;overflow:auto;background:white;color:#132e47;border:none;border-radius:18px;padding:0;box-shadow:0 20px 80px #00193466";
+  dialog.innerHTML = '<style>dialog[aria-label]::backdrop{background:#071f35bf}.bob-options{display:flex;gap:12px;flex-wrap:wrap}.bob-options button{flex:auto;min-height:48px;border:2px solid #11334d;border-radius:12px;background:#ffd064;color:#11334d;font:bold 17px system-ui;cursor:pointer}.bob-options button:first-child{background:#0c5070;color:white}</style><h2 style="background:#102f45;color:white;padding:18px 22px;margin:0;border-bottom:4px solid #e3ac28;font:bold 25px system-ui">' + title2 + '</h2><div style="padding:20px">' + content + "</div>";
+  container.append(dialog);
+  return dialog;
+}
+function showEntry(root2) {
+  const form = root2.querySelector("[data-production-student-signin]");
+  if (!form) return;
+  const footer = document.createElement("div");
+  footer.innerHTML = '<a target="_blank" rel="noopener noreferrer" href="' + help + '" style="display:flex;align-items:center;justify-content:flex-end;gap:10px;color:#11334d;margin:18px 0 3px;font:bold 16px system-ui">need help signing in? <span aria-hidden="true" style="display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:linear-gradient(#ffe67d,#ffb800);border:2px solid #173554;box-shadow:0 2px 0 #173554;font:900 26px system-ui">?</span></a>';
+  if (!launched) {
+    form.after(footer);
+    return;
+  }
+  const dialog = popup(root2, "Student Entry", "");
+  const slot = dialog.lastElementChild;
+  const parent = form.parentElement;
+  slot.append(form, footer);
+  dialog.onclose = () => {
+    if (parent.isConnected) parent.prepend(form, footer);
+    dialog.remove();
+  };
+  dialog.showModal();
+  notify("entry");
+}
+function destination(identity, student) {
+  const url = new URL(location.href);
+  if (!launched && url.searchParams.get("signedIn") !== "1") return;
+  url.searchParams.delete("app");
+  url.searchParams.delete("signedIn");
+  history.replaceState(history.state, "", url);
+  notify("ready");
+  if (launched && window.opener && !window.opener.closed && app !== castleOrigin) {
+    const dialog = popup(document.body, "You\u2019re signed in", `<p>Bobiscool is ready. You can also return to your activity.</p><div class="bob-options"><button>Return to my app</button><button>Open Bobiscool</button></div>`);
+    const [back, stay] = dialog.querySelectorAll("button");
+    back.onclick = () => {
+      window.opener?.focus();
+      dialog.querySelector("p").textContent = "Select the activity tab to continue.";
+    };
+    stay.onclick = () => dialog.close();
+    dialog.onclose = () => dialog.remove();
+    dialog.showModal();
+  }
+}
+
+// platform/scripts/class-hub.mjs
+var castle2 = "https://bobiscool.thinkamigbob.com";
+var current;
+function openHubTask(id) {
+  if (!current) return false;
+  current.show(id);
+  return true;
+}
+function mountHub(root2, state, identity, leave, launchActivity, notebook) {
+  const student = root2.querySelector(".platform-student-home student-bob-studio");
+  if (!student || !state?.studentId) {
+    current?.dispose();
+    return;
+  }
+  const key2 = JSON.stringify([state.classId, state.studentId]);
+  if (current?.key === key2) {
+    current.refresh();
+    return;
+  }
+  current?.dispose();
+  const view = document.createElement("div");
+  view.innerHTML = `<style>
+ #classCastleShell{position:fixed;inset:0;z-index:2147483600;display:flex;flex-direction:column;background:#102f45}
+ #classCastle{display:block;flex:1;min-height:0;width:100%;border:0;background:#102f45}
+ #hubBar{position:fixed;inset:0 0 auto;display:flex;align-items:center;gap:16px;padding:8px 14px;min-height:60px;background:#0d2846;color:#fff7d4;font:800 18px system-ui;border-bottom:3px solid #e8b64c;z-index:9999;box-sizing:border-box}
+ #hubBar button{cursor:pointer;background:#ffdc74;color:#0c2846;font:800 16px system-ui;border-radius:24px;padding:10px 16px;border:0}
+ #hubBar[hidden]{display:none!important}
+ #classCastleShell[inert]{visibility:hidden;pointer-events:none}
+ html.in-castle{overflow:hidden}
+ html.in-castle #platform-root{visibility:hidden}
+ html.in-tool{scroll-padding-top:82px}
+ html.in-tool #platform-root{padding-top:74px}
+ html.in-tool :is(.platform-page-heading,.platform-header,.platform-student-quest-map,.platform-student-trail-arrow,.platform-footer){display:none!important}
+ html.in-tool .platform-student-home>.hub-away{display:none!important}
+ html.in-tool .platform-student-home>.hub-focus{width:100%!important;max-width:1080px!important;margin:0 auto!important;grid-column:1/-1!important}
+ #hubWait{position:fixed;inset:0;z-index:2147483601;display:grid;place-content:center;text-align:center;background:#0d2846;color:#ffdf83;font:700 22px system-ui}
+ #hubWait[hidden]{display:none}
+ #hubWait button{background:#ffe28a;color:#0d2846;padding:14px;border:0;border-radius:24px;font:700 17px system-ui;cursor:pointer}
+ @media(max-width:520px){#hubBar{font-size:15px;gap:8px}#hubBar button{font-size:14px;padding:10px}}
+ </style><div id="hubWait"><p>Opening Bobiscool\u2026</p><div hidden><button type="button">Try again</button> <button type="button">Sign out</button></div></div>
+ <div id="hubBar" hidden><button type="button">\u2190 Back to Bobiscool</button><span></span></div>
+ <div id="classCastleShell"><iframe id="classCastle" title="Bobiscool class home" src="${castle2}/?classroom=1"></iframe></div>`;
+  const shell2 = view.querySelector("#classCastleShell");
+  const frame = view.querySelector("iframe"), bar = view.querySelector("#hubBar"), wait = view.querySelector("#hubWait");
+  let active = "", peer, ready = false, checking = false, previous = "";
+  const control = new AbortController(), { signal } = control;
+  const send = (data) => peer?.postMessage(data, castle2);
+  function tasks() {
+    const items = /* @__PURE__ */ new Map();
+    for (const el of root2.querySelectorAll(".platform-student-quest-map a[data-mission-stop]")) {
+      const id = el.dataset.missionStop, locked = el.dataset.promptLocked === "true";
+      items.set(id, { label: locked ? "Reflection" : el.querySelector("strong").textContent, locked, target: root2.querySelector(el.getAttribute("href")) });
+    }
+    items.set("lookbook", { label: "My Lookbook", target: root2.querySelector(".platform-student-later") });
+    const backup = root2.querySelector("[data-student-backup]");
+    if (backup) items.set("backup", { label: "Backup activity", target: backup });
+    items.set("more", { label: "More tools" });
+    return items;
+  }
+  function update() {
+    if (!ready) return;
+    const list = [...tasks()].map(([id, t]) => ({ id, locked: !!t.locked }));
+    if (JSON.stringify(list) === previous) return;
+    previous = JSON.stringify(list);
+    send({ type: "hub:tasks", tasks: list, sketch: !!notebook });
+  }
+  function lookseeForm() {
+    return active === "captains-log" && notebook?.current(key2) && tasks().has(active) && root2.querySelector('form[data-form="weekly-reflection"]');
+  }
+  function show(id, reset = true) {
+    const task = tasks().get(id);
+    active = task ? id : "";
+    const home2 = !active;
+    const summary = root2.querySelector(".platform-student-later>summary");
+    if (summary) summary.textContent = "My Lookbook";
+    document.documentElement.classList.toggle("in-castle", home2);
+    document.documentElement.classList.toggle("in-tool", !home2);
+    document.title = home2 ? "Bobiscool \xB7 THINKamigBOB" : task.label + " \xB7 Bobiscool";
+    root2.inert = home2;
+    bar.hidden = home2;
+    shell2.inert = !home2;
+    wait.hidden = ready || !home2;
+    if (home2) {
+      if (ready && reset) frame.focus();
+      return;
+    }
+    bar.querySelector("span").textContent = task.label;
+    const target = task.target;
+    if (target?.tagName === "DETAILS") target.open = true;
+    for (const node of root2.querySelectorAll(".platform-student-home > *")) {
+      const focus = target ? node.contains(target) : node.matches(
+        "[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]"
+      );
+      const keep = node.matches("dialog,[data-student-whiteboard],.platform-classroom-whiteboard,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]");
+      node.classList.toggle("hub-away", !focus && !keep);
+      node.classList.toggle("hub-focus", focus);
+    }
+    const form = lookseeForm();
+    if (form) {
+      if (!form.querySelector("[data-notebook]")) showNotebook(form, [], signal);
+      if (ready) send({ type: "hub:request-notes" });
+    }
+    if (reset) {
+      window.scrollTo(0, 0);
+      bar.querySelector("button").focus({ preventScroll: true });
+    }
+  }
+  async function verify() {
+    if (checking || document.hidden) return;
+    checking = true;
+    try {
+      const auth = await identity.session();
+      if (signal.aborted) return;
+      if (!auth.ok && auth.status !== 401) return;
+      if (!auth.ok || auth.value.teacher || auth.value.student?.id !== state.studentId || auth.value.student?.classId !== state.classId) {
+        dispose();
+        location.replace(location.pathname + "?check=1#/student/entry");
+        return;
+      }
+    } finally {
+      checking = false;
+    }
+  }
+  const delayed = setTimeout(() => {
+    if (!ready) {
+      wait.querySelector("p").textContent = "The castle is taking a while.";
+      wait.querySelector("div").hidden = false;
+    }
+  }, 6500);
+  wait.querySelector("button").onclick = () => location.reload();
+  wait.querySelector("button:last-child").onclick = () => root2.querySelector('[data-action="sign-out"]')?.click();
+  bar.querySelector("button").onclick = () => {
+    if (!leave()) return;
+    show("");
+  };
+  root2.addEventListener("click", (e) => {
+    if (e.target.closest('[data-action="start-due-captains-log"]')) show("captains-log");
+  }, { signal });
+  window.addEventListener("message", (e) => {
+    if (e.origin !== castle2 || e.source !== frame.contentWindow) return;
+    if (e.data?.type === "hub:ready") {
+      peer = frame.contentWindow;
+      castles.add(peer);
+      ready = true;
+      previous = "";
+      send({ type: "thinkamigbob:ready" });
+      update();
+      wait.hidden = true;
+      identity.studentBobNameOptions().then((r) => {
+        const alias = r.ok && r.value.profile?.bobName;
+        if (!signal.aborted && typeof alias === "string" && alias.trim()) send({ type: "thinkamigbob:profile", bobName: alias.trim().slice(0, 40) });
+      }).catch(() => {
+      });
+      window.dispatchEvent(new Event("bob-castle-connected"));
+    }
+    if (ready && e.data?.type === "hub:notes") {
+      const form = lookseeForm();
+      if (form && Array.isArray(e.data.rows)) showNotebook(form, e.data.rows, signal);
+      return;
+    }
+    if (ready && e.data?.type === "hub:sketch") {
+      const file = e.data.file, task = tasks().get("evidence-vault");
+      const ok = !!(task && !task.locked && notebook?.current(key2) && file instanceof File && file.type === "image/png" && file.size > 0 && file.size < 8e6 && notebook.stage(file));
+      if (ok) show("evidence-vault");
+      send({ type: "hub:sketch-result", ok });
+      return;
+    }
+    if (!ready || e.data?.type !== "hub:open") return;
+    const id = e.data.task;
+    if (id === "exit") {
+      root2.querySelector('[data-action="sign-out"]')?.click();
+      return;
+    }
+    if (tasks().has(id)) show(id);
+  }, { signal });
+  const observer = new MutationObserver(update);
+  observer.observe(root2, { subtree: true, attributeFilter: ["hidden", "data-prompt-locked"] });
+  const poll = setInterval(verify, 6e4);
+  window.addEventListener("focus", verify, { signal });
+  document.addEventListener("visibilitychange", verify, { signal });
+  function dispose() {
+    clearInterval(poll);
+    clearTimeout(delayed);
+    observer.disconnect();
+    control.abort();
+    castles.delete(peer);
+    root2.inert = false;
+    view.remove();
+    current = null;
+    document.documentElement.classList.remove("in-castle", "in-tool");
+  }
+  current = { key: key2, dispose, show, refresh() {
+    update();
+    show(active, false);
+  } };
+  document.body.append(view);
+  show("");
+}
+function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActivity) {
+  const previewFrame = dialog.querySelector("[data-preview-castle]");
+  const toolbar = dialog.querySelector("[data-preview-castle-toolbar]");
+  const status2 = toolbar.querySelector("[data-castle-status]");
+  const fallback = toolbar.querySelector("[data-castle-fallback]");
+  const dashboard = page.querySelector("[data-demo-student-dashboard]");
+  const entry = page.querySelector("[data-demo-student-entry]");
+  const control = new AbortController(), { signal } = control;
+  let ready = false, home2 = true, failed = false, timeout;
+  const send = (data) => previewFrame.contentWindow?.postMessage(data, castle2);
+  const tasks = /* @__PURE__ */ new Map();
+  for (const el of dashboard.querySelectorAll(".platform-student-quest-map a[data-mission-stop]")) {
+    const id = el.dataset.missionStop;
+    const target = page.getElementById(el.getAttribute("href").split("#").at(-1));
+    if (target) tasks.set(id, { label: el.querySelector("strong").textContent, locked: el.dataset.promptLocked === "true", target });
+  }
+  const lookbook = dashboard.querySelector(".platform-student-later");
+  if (lookbook) {
+    lookbook.querySelector("summary").textContent = "My Lookbook";
+    tasks.set("lookbook", { label: "My Lookbook", target: lookbook });
+  }
+  const backup = dashboard.querySelector("[data-student-backup]");
+  if (backup) tasks.set("backup", { label: "Backup activity", target: backup });
+  tasks.set("more", { label: "More tools" });
+  const taskList = [...tasks].map(([id, task]) => ({ id, locked: !!task.locked }));
+  function resetTool() {
+    page.documentElement.removeAttribute("data-preview-tool");
+    dashboard.querySelectorAll(".preview-tool-hidden,.preview-tool-focus").forEach((el) => el.classList.remove("preview-tool-hidden", "preview-tool-focus"));
+  }
+  function showHome() {
+    if (!isActive()) return;
+    home2 = true;
+    resetTool();
+    entry.hidden = true;
+    dashboard.hidden = false;
+    demoFrame.hidden = true;
+    previewFrame.hidden = !supportsSafeFrame;
+    status2.textContent = ready ? "Sample Student \xB7 Practice only" : !supportsSafeFrame ? "Interactive castle preview is unavailable in this browser. Practice the tools below." : previewDeployment ? "The preview deployment cannot connect to the live castle. Practice the student tools below." : failed ? "The castle has not connected. You can still practice the student tools below." : "Opening Bobiscool\u2026";
+    fallback.hidden = ready || !failed && supportsSafeFrame && !previewDeployment;
+  }
+  function showTool(id) {
+    if (!isActive() || !tasks.has(id)) return;
+    const task = tasks.get(id);
+    home2 = false;
+    resetTool();
+    entry.hidden = true;
+    dashboard.hidden = false;
+    demoFrame.hidden = false;
+    previewFrame.hidden = true;
+    page.documentElement.setAttribute("data-preview-tool", "");
+    for (const node of dashboard.querySelectorAll(".platform-student-home > *")) {
+      const focus = task.target ? node.contains(task.target) : node.matches("[data-student-bob-name],[data-student-recovery-setup],.platform-student-header-tools,[data-skill-passport]");
+      if (!node.matches("dialog,[data-student-captains-log-reminder],[data-student-captains-log-wrap-warning]"))
+        node.classList.toggle("preview-tool-hidden", !focus);
+      node.classList.toggle("preview-tool-focus", focus);
+    }
+    if (task.target?.tagName === "DETAILS") task.target.open = true;
+    status2.textContent = task.label + " \xB7 Practice only";
+    fallback.hidden = true;
+    demoFrame.contentWindow.scrollTo(0, 0);
+  }
+  function showEntry2() {
+    if (!isActive()) return;
+    home2 = false;
+    resetTool();
+    previewFrame.hidden = true;
+    demoFrame.hidden = false;
+    page.querySelector('[data-action="demo-first-sign-in"]').click();
+    status2.textContent = "Practice sign-in \xB7 Sample Student only";
+    fallback.hidden = true;
+  }
+  const supportsSafeFrame = "credentialless" in previewFrame;
+  const previewDeployment = location.origin !== "https://thinkamigbob-platform.pages.dev";
+  fallback.replaceChildren(...[...tasks].map(([id, task]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "platform-button platform-button-secondary";
+    button.textContent = task.label;
+    button.addEventListener("click", () => showTool(id), { signal });
+    return button;
+  }));
+  const observe = new MutationObserver(() => {
+    if (entry.hidden && !dashboard.hidden && !home2 && !page.documentElement.hasAttribute("data-preview-tool")) showHome();
+  });
+  observe.observe(entry, { attributes: true, attributeFilter: ["hidden"] });
+  toolbar.querySelector("[data-castle-home]").addEventListener("click", showHome, { signal });
+  toolbar.querySelector("[data-castle-practice]").addEventListener("click", showEntry2, { signal });
+  page.addEventListener("click", (event) => {
+    const action = event.target.closest("button[data-action]")?.dataset.action;
+    if (action === "demo-return-dashboard") showHome();
+    if (action === "start-due-captains-log") showTool("captains-log");
+  }, { signal });
+  window.addEventListener("message", (event) => {
+    if (!isActive() || event.origin !== castle2 || event.source !== previewFrame.contentWindow) return;
+    const data = event.data;
+    if (data?.type === "hub:ready") {
+      ready = true;
+      clearTimeout(timeout);
+      send({ type: "thinkamigbob:ready" });
+      send({ type: "thinkamigbob:profile", bobName: "Sample Bob" });
+      send({ type: "hub:tasks", tasks: taskList });
+      if (home2) {
+        fallback.hidden = true;
+        status2.textContent = "Sample Student \xB7 Practice only";
+      }
+    } else if (ready && home2 && data?.type === "hub:open") {
+      if (data.task === "exit") showEntry2();
+      else if (typeof data.task === "string") showTool(data.task);
+    } else if (ready && data?.kind === "bob-note") {
+      send({ kind: "bob-result", key: data.key, result: { error: "Messages are disabled in this practice preview." } });
+    } else if (ready && data?.type === "thinkamigbob:save") {
+      send({ type: "thinkamigbob:saveResult", request: data.request, message: "Outfit saving is disabled in this practice preview." });
+    }
+  }, { signal });
+  toolbar.hidden = false;
+  showHome();
+  if (supportsSafeFrame) {
+    previewFrame.src = castle2 + "/?classroom=1";
+    timeout = setTimeout(() => {
+      failed = !ready;
+      if (failed && home2 && isActive() && !previewDeployment) {
+        status2.textContent = "The castle has not connected. You can still practice the student tools below.";
+        fallback.hidden = false;
+      }
+    }, 6500);
+  }
+  const dispose = () => {
+    control.abort();
+    observe.disconnect();
+    clearTimeout(timeout);
+    previewFrame.hidden = true;
+    previewFrame.removeAttribute("src");
+    toolbar.hidden = true;
+    fallback.replaceChildren();
+    resetTool();
+  };
+  return Object.assign(dispose, { showTool });
+}
+
 // platform/scripts/bob-inbox.mjs
 var bob = "https://bobiscool.thinkamigbob.com";
 var endpoint = "/api/bob-notes";
@@ -1453,12 +2168,12 @@ var BobInbox = class extends HTMLElement {
 if (!customElements.get("bob-inbox")) customElements.define("bob-inbox", BobInbox);
 
 // platform/scripts/bob-studio.mjs
-var castle2 = "https://bobiscool.thinkamigbob.com";
+var castle3 = "https://bobiscool.thinkamigbob.com";
 function forward(look, ticket) {
-  for (const tab of castles) if (!tab.closed) tab.postMessage({ type: "thinkamigbob:outfit", look, ticket }, castle2);
+  for (const tab of castles) if (!tab.closed) tab.postMessage({ type: "thinkamigbob:outfit", look, ticket }, castle3);
 }
 var initial = { grade: 3, gear: [], body: "Original", trim: "Original", glitter: "Off", mood: -1, attitude: 1, paused: false };
-var base = castle2 + "/bob-studio/index.html";
+var base = castle3 + "/bob-studio/index.html";
 var BobStudio = class extends HTMLElement {
   disconnectedCallback() {
     this.abort?.abort();
@@ -1478,7 +2193,7 @@ var BobStudio = class extends HTMLElement {
     const [badge, editor] = this.querySelectorAll("iframe"), [open, close] = this.querySelectorAll("button");
     const note = this.querySelector("[role=status]"), dialog = this.querySelector("dialog");
     let current2, ticket, busy = false;
-    const post = (frame, data) => frame.contentWindow?.postMessage(data, castle2);
+    const post = (frame, data) => frame.contentWindow?.postMessage(data, castle3);
     function update() {
       if (!badge.hasAttribute("src")) badge.src = base + "?badge";
       badge.hidden = false;
@@ -1537,17 +2252,17 @@ var BobStudio = class extends HTMLElement {
       post(badge, { type: "aim", clientX: e.clientX - r.left, clientY: e.clientY - r.top });
     }, { signal });
     window.addEventListener("message", async (e) => {
-      const remote = e.origin === castle2 && castles.has(e.source) && e.data?.type === "thinkamigbob:save";
+      const remote = e.origin === castle3 && castles.has(e.source) && e.data?.type === "thinkamigbob:save";
       if (!current2) return;
       const fail = (message) => {
-        if (remote) e.source.postMessage({ type: "thinkamigbob:saveResult", request: e.data.request, message }, castle2);
+        if (remote) e.source.postMessage({ type: "thinkamigbob:saveResult", request: e.data.request, message }, castle3);
         else post(editor, { type: "error", message });
       };
       if (remote) {
         if (!ticket || ticket !== e.data.ticket) return fail("Bob changed. Close and reopen Bob Studio.");
         if (busy || dialog.open) return fail("Finish editing on your dashboard first.");
       } else {
-        if (e.origin !== castle2) return;
+        if (e.origin !== castle3) return;
         const frame = e.source === badge.contentWindow ? badge : e.source === editor.contentWindow ? editor : null;
         if (!frame) return;
         if (e.data?.type === "ready") {
@@ -1574,7 +2289,7 @@ var BobStudio = class extends HTMLElement {
         if (signal.aborted) return;
         current2 = { look, rev };
         update();
-        if (remote) e.source.postMessage({ type: "thinkamigbob:saveResult", request: e.data.request }, castle2);
+        if (remote) e.source.postMessage({ type: "thinkamigbob:saveResult", request: e.data.request }, castle3);
         else if (e.data.automatic) post(editor, { type: "saved" });
         else dialog.close();
         note.textContent = "Your Bob is saved!";
@@ -2832,468 +3547,6 @@ function matchDriveAssignmentPaste(input, roster, type) {
   const titles = new Set(rows.map(({ file }) => file?.title).filter(Boolean));
   const title2 = titles.size === 1 ? [...titles][0].slice(0, 100) : "";
   return { rows, files, issues, title: title2 };
-}
-
-// platform/scripts/student-signin-demo.mjs
-function updateStudentEntryMode(form, input) {
-  const code = form.querySelector("[data-use-code]");
-  const setup = form.querySelector("[data-setup-picture]");
-  if (!setup) return;
-  if (input !== setup) setup.checked = false;
-  if (code && input !== code) code.checked = false;
-  const mode = setup.checked ? "setup" : code?.checked ? "code" : "sign-in";
-  form.elements.mode.value = mode;
-  const title2 = form.querySelector("[data-entry-title]");
-  title2.hidden = mode === "code";
-  title2.textContent = mode === "setup" ? "Enter your code and choose a new picture" : "Choose your Secret Picture";
-  form.querySelector('[type="submit"]').textContent = mode === "setup" ? "Save picture and sign in" : "Let\u2019s go!";
-  const details = form.querySelector("[data-picture-setup]");
-  details.hidden = mode === "code";
-  details.open = mode === "setup";
-  form.querySelector("[data-picture-private-code]").hidden = mode === "sign-in";
-  form.querySelector("[data-entry-picture-choices]").hidden = mode === "code";
-  form.elements.studentCode.value = "";
-  form.querySelector("[data-error]").hidden = true;
-  for (const choice of form.querySelectorAll("[data-picture-label]:checked")) choice.checked = false;
-  for (const label of form.querySelectorAll("[data-picture-selected]")) label.textContent = "";
-  form.querySelectorAll(".platform-picture-category").forEach((group, i) => {
-    group.open = i === 0;
-  });
-}
-var demoClassCode = "apple42";
-var demoStudentCode = "123";
-var demoStudentName = "Sample Student";
-function mountStudentSignInDemo(page, { recoveryAnswers: recoveryAnswers2, validRecoveryAnswers: validRecoveryAnswers2, randomNameBobChoices: randomNameBobChoices2 }) {
-  const entry = page.querySelector("[data-demo-student-entry]");
-  const dashboard = page.querySelector("[data-demo-student-dashboard]");
-  const classForm = entry.querySelector('[data-form="find-production-class"]');
-  const roster = entry.querySelector('[data-form="production-student-entry"]');
-  const credentials = roster.querySelector("[data-entry-credentials]");
-  const signIn = roster.querySelector('[type="submit"]');
-  let picture = null;
-  let answers = null;
-  let bobName = "";
-  function report(container, message) {
-    const output = container.querySelector("[data-error], [data-recovery-status], [data-student-bob-status]");
-    output.textContent = message;
-    output.hidden = false;
-  }
-  function showEntry2() {
-    entry.hidden = false;
-    dashboard.hidden = true;
-    classForm.elements.classCode.focus();
-  }
-  function showDashboard() {
-    entry.hidden = true;
-    dashboard.hidden = false;
-    const heading = dashboard.querySelector("#student-orientation-title");
-    heading.tabIndex = -1;
-    heading.focus();
-  }
-  page.addEventListener("change", (event) => {
-    const input = event.target;
-    if (input.matches("[data-entry-student-picker]")) {
-      roster.querySelector("[data-error]").hidden = true;
-      credentials.hidden = !input.value;
-      signIn.disabled = !input.value;
-      updateStudentEntryMode(roster);
-    } else if (input.matches("[data-use-code], [data-setup-picture]")) {
-      updateStudentEntryMode(roster, input);
-    } else if (input.matches("[data-picture-label]")) {
-      const category = input.closest(".platform-picture-category");
-      category.querySelector("[data-picture-selected]").textContent = " \xB7 " + input.dataset.pictureLabel;
-      if (category.nextElementSibling) category.nextElementSibling.open = true;
-    } else if (input.matches('[data-form="weekly-reflection"] [name="activityChoice"]')) {
-      const other = input.form.querySelector("[data-reflection-other-activity]");
-      other.hidden = input.value !== "__other__";
-      other.querySelector("input").required = !other.hidden;
-    }
-  });
-  page.addEventListener("submit", (event) => {
-    const form = event.target;
-    if (![classForm, roster].includes(form) && form.dataset.form !== "save-student-recovery") return;
-    event.preventDefault();
-    const data = new FormData(form);
-    if (form === classForm) {
-      if (String(data.get("classCode")).trim().toLowerCase() !== demoClassCode) {
-        report(form, "For this demo, use class code " + demoClassCode + ".");
-        return;
-      }
-      form.hidden = true;
-      roster.hidden = false;
-      roster.elements.studentId.focus();
-      return;
-    }
-    if (form === roster) {
-      const mode = data.get("mode");
-      if (!data.get("studentId")) return;
-      if (mode !== "sign-in" && data.get("studentCode") !== demoStudentCode) {
-        report(form, "For this demo, use private code " + demoStudentCode + ".");
-        return;
-      }
-      const selected = [0, 1, 2].map((index) => data.get("picture-" + index));
-      if (mode !== "code" && selected.some((value) => value === null)) {
-        report(form, "Choose a Bob, a pet, and a place.");
-        return;
-      }
-      if (mode === "sign-in" && (!picture || picture.some((value, index) => value !== selected[index]))) {
-        report(form, picture ? "That picture didn\u2019t match. Try again." : "Set up your first Secret Picture, then try signing in with it.");
-        return;
-      }
-      if (mode === "setup") picture = selected;
-      form.querySelector("[data-error]").hidden = true;
-      form.reset();
-      form.querySelectorAll("[data-picture-selected]").forEach((label) => {
-        label.textContent = "";
-      });
-      credentials.hidden = true;
-      updateStudentEntryMode(roster);
-      signIn.disabled = true;
-      showDashboard();
-      return;
-    }
-    const selection = recoveryAnswers2(data);
-    if (!validRecoveryAnswers2(selection)) {
-      report(form, "Choose all three recovery answers.");
-      return;
-    }
-    answers = selection;
-    report(form, "Recovery answers saved for this demo.");
-  });
-  page.addEventListener("click", (event) => {
-    const button = event.target.closest("button[data-action]");
-    switch (button?.dataset.action) {
-      case "demo-first-sign-in":
-        roster.hidden = true;
-        classForm.hidden = false;
-        showEntry2();
-        break;
-      case "demo-return-dashboard":
-        showDashboard();
-        break;
-      case "change-student-entry-class":
-        roster.hidden = true;
-        classForm.hidden = false;
-        showEntry2();
-        break;
-      case "request-student-recovery": {
-        const selection = recoveryAnswers2(new FormData(roster));
-        const container = button.closest("details");
-        container.querySelector('[data-action="demo-reset-picture"]')?.remove();
-        if (answers && Object.keys(answers).every((key2) => answers[key2] === selection[key2])) {
-          report(container, "In a real class, your teacher would receive a reset request. No request was sent in this demo.");
-          const reset = page.createElement("button");
-          reset.type = "button";
-          reset.dataset.action = "demo-reset-picture";
-          reset.textContent = "Practice an Approved Reset";
-          container.append(reset);
-        } else report(container, answers ? "The answers don\u2019t match the demo choices. Try again." : "Save your recovery answers on the demo dashboard first.");
-        break;
-      }
-      case "demo-reset-picture":
-        picture = null;
-        const setup = roster.querySelector("[data-setup-picture]");
-        setup.checked = true;
-        updateStudentEntryMode(roster, setup);
-        roster.querySelectorAll("[data-picture-label]:checked").forEach((input) => {
-          input.checked = false;
-        });
-        roster.querySelectorAll("[data-picture-selected]").forEach((label) => {
-          label.textContent = "";
-        });
-        button.closest("details").open = false;
-        button.remove();
-        roster.elements.studentCode.focus();
-        break;
-      case "generate-student-bob-name": {
-        const container = button.closest("[data-student-bob-name]");
-        const choices = container.querySelector("[data-student-bob-choices]");
-        choices.replaceChildren(...randomNameBobChoices2(demoStudentName).map((name) => {
-          const choice = page.createElement("button");
-          choice.type = "button";
-          choice.dataset.action = "save-student-bob-name";
-          choice.dataset.demoBobName = name;
-          choice.textContent = name;
-          return choice;
-        }));
-        break;
-      }
-      case "save-student-bob-name": {
-        const container = button.closest("[data-student-bob-name]");
-        const choice = button.dataset.demoBobName || "";
-        if (bobName && choice !== bobName) {
-          report(container, "A real Bob Name change would go to your teacher for approval. This was a practice request.");
-          break;
-        }
-        bobName = choice;
-        dashboard.querySelector("#student-orientation-title").textContent = bobName || demoStudentName;
-        const option = roster.elements.studentId.options[1];
-        option.textContent = bobName ? demoStudentName + " \xB7 " + bobName : demoStudentName;
-        report(container, bobName ? "Demo Bob Name saved." : "Using the demo roster name.");
-        break;
-      }
-    }
-  });
-}
-
-// platform/scripts/student-evidence-demo.mjs
-function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, isActive }) {
-  const region = page.querySelector("[data-evidence-foundation]");
-  const events = new AbortController();
-  const demo = { draft: null, items: [], logOpen: false, notice: "" };
-  let stream;
-  let recorder, cancelCountdown, limit;
-  function stopCamera() {
-    cancelCountdown?.();
-    clearTimeout(limit);
-    if (recorder?.state === "recording") recorder.stop();
-    recorder = null;
-    stream?.getTracks().forEach((track) => track.stop());
-    stream = null;
-  }
-  function resetDraft() {
-    const old = demo.draft;
-    demo.draft = null;
-    stopCamera();
-    if (old?.previewUrl) URL.revokeObjectURL(old.previewUrl);
-    if (old?.fileUrl) URL.revokeObjectURL(old.fileUrl);
-  }
-  function cleanup() {
-    events.abort();
-    resetDraft();
-    demo.items.forEach((entry) => {
-      if (entry.demoMediaUrl) URL.revokeObjectURL(entry.demoMediaUrl);
-      if (entry.demoFileUrl) URL.revokeObjectURL(entry.demoFileUrl);
-    });
-    demo.items.length = 0;
-  }
-  function checkTime() {
-    return !events.signal.aborted && isActive();
-  }
-  if (!region) return cleanup;
-  const cameraType = (type) => type === types.PHOTO || type === types.VIDEO;
-  const linkType = (type) => type === types.SLIDES || type === types.LINK;
-  const find = (selector) => region.querySelector(selector);
-  const render2 = () => {
-    find(".platform-evidence-workspace").outerHTML = renderMarkup(demo);
-  };
-  function error(message) {
-    const output = find("[data-evidence-error]");
-    if (!output) {
-      demo.notice = message;
-      render2();
-      return;
-    }
-    output.hidden = false;
-    output.textContent = message;
-  }
-  function start(type, googleProject) {
-    resetDraft();
-    demo.notice = "";
-    demo.draft = { type, googleProject };
-    render2();
-    find("#evidence-capture-title")?.focus();
-    if (cameraType(type)) void openCamera();
-  }
-  function stage(file, type = demo.draft?.type) {
-    if (!file || !checkTime()) return;
-    const inferred = file.type.startsWith("image/") ? types.PHOTO : file.type.startsWith("video/") ? types.VIDEO : types.MORE;
-    const chosen = type || inferred;
-    if ((chosen === types.PHOTO || chosen === types.SCREENSHOT) && inferred !== types.PHOTO || chosen === types.VIDEO && inferred !== types.VIDEO) {
-      error(chosen === types.VIDEO ? "Choose a video file." : "Choose an image file.");
-      return;
-    }
-    resetDraft();
-    demo.draft = {
-      type: chosen,
-      fileName: file.name,
-      detail: file.name,
-      hasSelection: true,
-      previewUrl: chosen === types.MORE ? "" : URL.createObjectURL(file),
-      fileUrl: chosen === types.MORE ? URL.createObjectURL(file.slice(0, file.size, "application/octet-stream")) : ""
-    };
-    render2();
-    find("#evidence-capture-title")?.focus();
-  }
-  async function openCamera() {
-    const draft = demo.draft;
-    const output = find("[data-evidence-camera-status]");
-    if (!draft || !output || stream) return;
-    try {
-      const next = await navigator.mediaDevices.getUserMedia({ video: true, audio: draft.type === types.VIDEO });
-      if (!checkTime() || draft !== demo.draft || stream) {
-        next.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      stream = next;
-      const video = find("[data-evidence-camera-preview]");
-      video.srcObject = stream;
-      video.hidden = false;
-      await video.play();
-      if (!checkTime() || stream !== next || draft !== demo.draft) return;
-      find('[data-action="evidence-camera-capture"]').hidden = false;
-      find('[data-action="evidence-camera-open"]').hidden = true;
-      output.textContent = "Camera ready.";
-    } catch {
-      if (output.isConnected) output.textContent = "Camera unavailable. You can still choose a file.";
-    }
-  }
-  function capture(button) {
-    const draft = demo.draft;
-    const video = find("[data-evidence-camera-preview]");
-    if (!video?.videoWidth || !stream || !draft) return;
-    if (draft.type === types.PHOTO) {
-      const canvas = page.createElement("canvas");
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      canvas.getContext("2d").drawImage(video, 0, 0);
-      canvas.toBlob((blob) => {
-        if (blob && draft === demo.draft) stage(new File([blob], "Demo photo.jpg", { type: "image/jpeg" }), draft.type);
-      }, "image/jpeg");
-      return;
-    }
-    if (recorder?.state === "recording") {
-      recorder.stop();
-      return;
-    }
-    const output = find("[data-evidence-camera-status]");
-    const source = stream;
-    cancelCountdown = countdown(
-      button,
-      output,
-      () => checkTime() && draft === demo.draft && source === stream && source.active,
-      () => recordVideo(button, draft, output),
-      video
-    );
-  }
-  function recordVideo(button, draft, output) {
-    try {
-      const recording = new MediaRecorder(stream);
-      const chunks = [];
-      recording.addEventListener("dataavailable", (event) => {
-        if (event.data.size) chunks.push(event.data);
-      });
-      recording.addEventListener("stop", () => {
-        if (draft !== demo.draft || !chunks.length) return;
-        const mime = recording.mimeType || chunks[0].type || "video/webm";
-        stage(new File(chunks, mime.startsWith("video/mp4") ? "Demo video.mp4" : "Demo video.webm", { type: mime }), draft.type);
-      });
-      recording.start();
-      recorder = recording;
-      output.textContent = "Recording\u2026";
-      limit = setTimeout(() => {
-        if (recording.state === "recording") recording.stop();
-      }, 3e4);
-      button.textContent = "Stop Recording";
-    } catch {
-      error("Recording is unavailable. You can still choose a video file.");
-    }
-  }
-  function save() {
-    const draft = demo.draft;
-    if (!draft) return;
-    const link = linkType(draft.type) ? projectUrl(find("[data-evidence-project-url]")?.value, draft.type) : "";
-    const detail = linkType(draft.type) ? link : draft.type === types.REFLECTION ? find("[data-evidence-reflection]").value.trim() : draft.fileName;
-    if (!detail) {
-      error(linkType(draft.type) ? "Paste a valid HTTPS project link." : "Add evidence before saving.");
-      return;
-    }
-    const label = find("[data-evidence-label-input]")?.value.trim() || find("[data-evidence-project-title]")?.value.trim();
-    demo.items.unshift({
-      id: String(demo.items.length + 1),
-      savedAt: Date.now(),
-      type: draft.type,
-      title: label || draft.fileName || draft.type,
-      detail,
-      projectUrl: link,
-      activity: find(".platform-evidence-context strong").textContent,
-      demoMediaUrl: draft.previewUrl,
-      demoFileUrl: draft.fileUrl,
-      fileName: draft.fileName
-    });
-    draft.previewUrl = "";
-    draft.fileUrl = "";
-    resetDraft();
-    demo.logOpen = true;
-    demo.notice = "Saved in this demo.";
-    render2();
-    find("#evidence-log-title")?.focus();
-  }
-  region.addEventListener("click", (event) => {
-    if (!checkTime()) return;
-    const button = event.target.closest("button[data-action]");
-    switch (button?.dataset.action) {
-      case "evidence-start":
-        start(button.dataset.evidenceType, button.dataset.googleProject);
-        break;
-      case "evidence-camera-open":
-        void openCamera();
-        break;
-      case "evidence-camera-capture":
-        capture(button);
-        break;
-      case "evidence-save":
-        save();
-        break;
-      case "evidence-retake":
-        start(demo.draft.type, demo.draft.googleProject);
-        break;
-      case "evidence-cancel":
-        resetDraft();
-        render2();
-        break;
-      case "evidence-open-log":
-        demo.logOpen = !demo.logOpen;
-        find("#student-evidence-log").hidden = !demo.logOpen;
-        button.setAttribute("aria-expanded", String(demo.logOpen));
-        button.textContent = demo.logOpen ? "Close Evidence Log" : "Open Evidence Log";
-        break;
-    }
-  }, { signal: events.signal });
-  region.addEventListener("submit", (event) => {
-    const form = event.target;
-    if (form.dataset.form !== "rename-evidence") return;
-    event.preventDefault();
-    if (!checkTime()) return;
-    const title2 = form.elements.label.value.trim();
-    const entry = demo.items.find((item) => item.id === form.dataset.evidenceId);
-    const status2 = form.querySelector('[role="status"]');
-    if (!title2 || !entry) {
-      status2.textContent = "Enter a label first.";
-      return;
-    }
-    entry.title = title2;
-    form.closest("li").querySelector("[data-evidence-label]").textContent = title2;
-    status2.textContent = "Label saved in this demo.";
-  }, { signal: events.signal });
-  region.addEventListener("change", (event) => {
-    if (event.target.matches("[data-evidence-file]")) {
-      stage(event.target.files[0], event.target.closest(".platform-evidence-drop") ? "" : demo.draft?.type);
-    }
-  }, { signal: events.signal });
-  region.addEventListener("dragover", (event) => {
-    if (event.target.closest(".platform-evidence-drop, .platform-evidence-capture")) event.preventDefault();
-  }, { signal: events.signal });
-  region.addEventListener("drop", (event) => {
-    if (!event.target.closest(".platform-evidence-drop, .platform-evidence-capture")) return;
-    event.preventDefault();
-    stage(event.dataTransfer.files[0], event.target.closest(".platform-evidence-file") ? demo.draft?.type : "");
-  }, { signal: events.signal });
-  page.addEventListener("paste", (event) => {
-    const image = [...event.clipboardData?.files || []].find((file) => file.type.startsWith("image/"));
-    if (image && !event.target.closest?.("input, textarea, [contenteditable]")) {
-      event.preventDefault();
-      stage(image, types.SCREENSHOT);
-    }
-  }, { signal: events.signal });
-  cleanup.canStageScreenshot = () => checkTime() && region.isConnected && !region.matches('[aria-disabled="true"]') && !demo.draft;
-  cleanup.stageScreenshot = (file) => {
-    if (!cleanup.canStageScreenshot() || !file?.type?.startsWith("image/")) return false;
-    stage(file, types.SCREENSHOT);
-    return true;
-  };
-  render2();
-  return cleanup;
 }
 
 // platform/scripts/student-recovery.mjs
@@ -6527,13 +6780,13 @@ async function loadLessonStepsFromService(state = session.read()) {
     classroomLessonServiceNotice = "The secure classroom service is temporarily unavailable.";
     return result;
   }
-  const steps = Array.isArray(result.steps) ? result.steps : [];
+  const steps2 = Array.isArray(result.steps) ? result.steps : [];
   if (state.role === PLATFORM_ROLES.STUDENT) productionStudentClassLabels = Array.isArray(result.studentLabels) ? result.studentLabels : [];
   if (state.role === PLATFORM_ROLES.STUDENT) productionStudentDisplayLabel = String(result.studentLabel || "").trim();
   const backupId = backupAssignmentId(classId);
-  const backup = steps.find((step2) => step2.id === backupId);
+  const backup = steps2.find((step2) => step2.id === backupId);
   backupAssignments.set(classId, backup ? lessonStepFromService(backup) : null);
-  activityDirections.replaceCards(classId, steps.filter((step2) => step2.id !== backupId).map(lessonStepFromService));
+  activityDirections.replaceCards(classId, steps2.filter((step2) => step2.id !== backupId).map(lessonStepFromService));
   if (state.role === PLATFORM_ROLES.TEACHER) updateCurrentClassPlanSummary(classId);
   classroomLessonServiceNotice = state.role === PLATFORM_ROLES.STUDENT ? "Teacher directions loaded." : "Lesson steps loaded securely.";
   return result;
@@ -7221,7 +7474,7 @@ function currentClassPlanSummary(classId) {
   const settings = missionSettings(classId);
   const tools = activeClassroomTools(classId);
   const selectedTools = settings.tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
-  const steps = lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId).filter((c) => quickEnd(c.id) === null || quickVisible(c)));
+  const steps2 = lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId).filter((c) => quickEnd(c.id) === null || quickVisible(c)));
   const backup = backupAssignments.get(classId);
   const assignments = classroomPlanAssignments.get(classId);
   const google = assignments?.google ?? [];
@@ -7231,7 +7484,7 @@ function currentClassPlanSummary(classId) {
   const access = [
     ...resources.map(({ type }) => type),
     ...tools.directions ? ["Today\u2019s Spark"] : [],
-    ...steps.length ? ["Lesson steps"] : [],
+    ...steps2.length ? ["Lesson steps"] : [],
     ...tools.extras ? STUDENT_WORKSHOP_TOOLS.filter(({ theme }) => selectedTools.includes(theme)).map(({ name }) => name) : [],
     ...tools.extras && settings.sidePaths?.length ? ["Tinkerings"] : [],
     ...tools.backup && backup?.status === "released" ? ["Backup Activity"] : [],
@@ -7240,7 +7493,7 @@ function currentClassPlanSummary(classId) {
     ...whiteboards.length ? ["Whiteboard Assignments"] : []
   ];
   const activities = [
-    ...steps.map(({ title: title2 }) => title2),
+    ...steps2.map(({ title: title2 }) => title2),
     ...resources.map(({ title: title2 }) => title2),
     ...google.map(({ title: title2 }) => title2),
     ...whiteboards.map(({ title: title2 }) => title2),
@@ -9501,7 +9754,8 @@ function renderOptionalExample() {
   root.after(main);
   main.addEventListener("click", handleWritingSpeech);
 }
-var vaultSample = new URLSearchParams(location.search).get("vault") === "sample";
+var studentSample = new URLSearchParams(location.search).get("student") === "sample";
+var vaultSample = studentSample || new URLSearchParams(location.search).get("vault") === "sample";
 function vaultHeading(step2) {
   return `<style>
   .platform-student-show.ev{--student-zone-color:#10705b;--student-zone-soft:#e8f6ef;display:grid;gap:16px;min-width:0;width:100%;padding:clamp(12px,2vw,24px);box-sizing:border-box;border-radius:22px;background:linear-gradient(120deg,#fff 8%,#f2faf7 95%);border:1px solid #bdd3cd;border-top:7px solid #11725e;box-shadow:0 6px 20px #102f451a;color:#15394a;font:500 1rem/1.42 Lexend,system-ui,sans-serif}
@@ -10517,14 +10771,14 @@ function teacherMissionStepHeading(index) {
 function teacherMissionRouteMarkup(classId) {
   const settings = missionSettings(classId);
   const selected = settings.tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
-  const steps = activityDirections.releasedForStudents(classId);
+  const steps2 = activityDirections.releasedForStudents(classId);
   const required = weeklyReflections.requirement(classId);
   const progress = missionWorkspaceByClass.get(classId)?.progress;
   const activity = currentEvidenceActivity();
   const pathCount = settings.sidePaths?.length ?? 0;
   const summaries = [
     settings.goals?.[0] || "No goal set",
-    `${selected.length} machines open \xB7 ${pathCount} Side Path activities \xB7 ${steps.length} lesson steps released`,
+    `${selected.length} machines open \xB7 ${pathCount} Side Path activities \xB7 ${steps2.length} lesson steps released`,
     activity || "No activity set",
     progress ? `${progress.filter((student) => student.completed < required).length} students still due \xB7 ${required} per student` : `${required} per student this week`
   ];
@@ -11101,7 +11355,7 @@ function teacherStudentWorkMarkup(classId, className) {
 }
 function teacherMissionWorkspaceMarkup(classId, assignedResearch, researchLinkBank, className, tools) {
   if (!classId) return "<p>Select a class to plan its mission.</p>";
-  const steps = activityDirections.releasedForStudents(classId);
+  const steps2 = activityDirections.releasedForStudents(classId);
   const progress = missionWorkspaceByClass.get(classId)?.progress;
   const required = weeklyReflections.requirement(classId);
   const remaining = progress?.filter((student) => student.completed < required).length;
@@ -24060,7 +24314,36 @@ var activityPlayer = installActivityPlayer({
     if (!openHubTask("")) window.alert("Ask your teacher for help. Your activity will be ready to resume.");
   }
 });
-if (optionalSample) renderOptionalExample();
+function renderStudentTour() {
+  const state = { classId: "sample-bridge", studentId: "student-preview-1" };
+  const renderEvidence = (demo) => evidenceCaptureMarkup(state, true, demo);
+  const roster = studentSignInRosterMarkup({
+    name: "Sample STEM Class",
+    pictureLoginEnabled: true,
+    pictureRequired: false,
+    students: [{ id: state.studentId, name: demoStudentName }]
+  }, demoClassCode);
+  const bridge = { title: "Bridge Challenge", directions: "Place two books a handspan apart. Make a bridge from one sheet of paper. Add coins one at a time. Fold the paper, test again and compare the results.", resources: [] };
+  const builder = STUDENT_WORKSHOP_TOOLS.find((tool) => tool.theme === "builder");
+  const model = { title: "Model your bridge", directions: "Build a digital version of your bridge in STEM Builder. Take a screenshot of your design.", resources: [{ title: builder.name, url: builder.url, launchMode: "embedded" }] };
+  startTour({
+    root,
+    roster,
+    signIn: { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices },
+    goals: optionalHeading(1) + '<div class="op-card"><h3>Bridge Challenge</h3>' + missionGoalsMarkup(["Build a paper bridge between two books.", "Test how many coins it holds. Change one thing and test again.", "Save a photo or write down your results in the Evidence Vault."]) + "</div>",
+    workshop: workshopPanel({ step: 2, assignmentContent: '<div class="iw-grid" data-quick-student>' + workshopCard(bridge) + workshopCard(model) + "</div>", choices: workshopApps(["dance", "studio", "zap"]) }),
+    mountApps: mountTinkerings,
+    vault: vaultHeading(3) + renderEvidence({ items: [], draft: null, logOpen: false }),
+    renderEvidence,
+    types: EVIDENCE_TYPES,
+    projectUrl: evidenceProjectUrl,
+    looksee: optionalHeading(4, true),
+    speech: speechControls(),
+    writing: handleWritingSpeech
+  });
+}
+if (studentSample) renderStudentTour();
+else if (optionalSample) renderOptionalExample();
 else if (vaultSample) renderVaultExample();
 else if (workshopExample) renderWorkshopExample();
 else void startPlatform();
