@@ -132,6 +132,7 @@ function bobNotice(){
     hide(){clearTimeout(hide);box.remove()},
     say(text,open){
       this.hide();
+      try{muted=localStorage.getItem(key)==='off'}catch{}
       box.querySelector('span').textContent=text;
       go.hidden=!open;go.onclick=()=>{this.hide();open?.()};
       mute.textContent=muted?'Unmute':'Mute';

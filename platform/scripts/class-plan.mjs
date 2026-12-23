@@ -1,11 +1,13 @@
+import {thinkeryGuide} from './thinkery-guide.mjs';
 // Keep launch controls in the platform. The castle only receives labels and row numbers.
 export function classPlan(root,send,show,signal,studentKey){
+  const guide=thinkeryGuide(signal);
   const memory=new Set();
   let last='',rows=[],active=false,revision=0;
   function complete(key){
     try{return memory.has(key)||!!(studentKey&&sessionStorage.getItem(key))}catch{return memory.has(key)}
   }
-  function refresh(force=false){
+  function refresh(force=false,event){
     if(!active||signal.aborted)return;
     const panel=root.querySelector('.iw');
     const gated=!!panel?.classList.contains('is-captains-log-locked');
@@ -58,8 +60,7 @@ export function classPlan(root,send,show,signal,studentKey){
               if(mark)memory.add(item.key);else memory.delete(item.key);
               if(studentKey)try{if(mark)sessionStorage.setItem(item.key,'1');else sessionStorage.removeItem(item.key)}catch{}
             }
-            refresh();
-            if(!done)show('');
+            refresh(false,done?'undo':'complete');
           };
         }
       }
@@ -73,8 +74,11 @@ export function classPlan(root,send,show,signal,studentKey){
       const play=el.querySelector('[data-activity-launch]:not([hidden]):not(:disabled)');
       const status=gated?'🔒 Looksee first':ask?ask.querySelector('strong')?.textContent||'Ask my teacher':
         reason&&!play?.dataset.thinkeryTicket?reason:play?.dataset.thinkeryTicket?play.textContent:'Available now';
-      return {app:el.dataset.ttApp,label:el.querySelector('h4')?.textContent||'Side quests',status,locked:gated||!!(reason&&!ask&&!play?.dataset.thinkeryTicket)||!!ask?.querySelector('strong')};
+      const rule=group.dataset.tkRule;
+      const unlocks=!!reason&&(!ask||status===reason)&&(rule==='after-thinkering'||(rule==='after-starred'&&work.filter(x=>x.must&&!x.done).length===1));
+      return {unlocks,app:el.dataset.ttApp,label:el.querySelector('h4')?.textContent||'Side quests',status,locked:gated||!!(reason&&!ask&&!play?.dataset.thinkeryTicket)||!!ask?.querySelector('strong')};
     });
+    guide.update(panel,work,extras,options,gated,event);
     rows=[...assigned,...extras];
     const message=gated?'Finish Looksee first.':next?'Step '+(work.indexOf(next)+1)+' of '+pending+' · '+next.title:
       work.length?'You choose! Pick any Thinkering.':'';
@@ -87,6 +91,11 @@ export function classPlan(root,send,show,signal,studentKey){
   signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
   return {
     start(){active=true;refresh(true)},
+    visit(id){
+      const here=id==='inventors-workshop';
+      guide.visit(here);
+      if(here){active=true;refresh()}
+    },
     open(data){
       refresh();
       if(data.revision!==revision||!Number.isInteger(data.index))return;
@@ -95,7 +104,6 @@ export function classPlan(root,send,show,signal,studentKey){
       show('inventors-workshop');
       requestAnimationFrame(()=>{
         el.tabIndex=-1;el.focus({preventScroll:true});el.scrollIntoView({block:'center'});
-        el.animate([{outline:'4px solid #f0a400'},{outline:'4px solid transparent'}],1800);
       });
     }
   };

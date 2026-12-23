@@ -116,7 +116,7 @@ export function startTour({root,roster,signIn,goals,workshop,vault,looksee,speec
   }
   if(id==='captains-log')send({type:'hub:request-notes'});
   if(id==='lookbook')library();
-  resize();window.scrollTo(0,0);
+  resize();window.scrollTo(0,0);plan.visit(id);
  }
  picker.onchange=()=>show(picker.value);
  tour.addEventListener('click',event=>{

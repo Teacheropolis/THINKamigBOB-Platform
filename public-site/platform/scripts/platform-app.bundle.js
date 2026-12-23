@@ -1,5 +1,207 @@
+// platform/scripts/thinkery-guide.mjs
+function chromVoice4(voices) {
+  const male = /\b(male|guy|andrew|brian|evan|aaron|nathan|tom|daniel|alex|fred|oliver|reed|ryan|david|mark|matthew|joey|james|arthur|christopher|rishi|eric|brandon|roger|stephen|jamie|alexander)\b/i;
+  const female = /\b(female|zira|samantha|ava|susan|victoria|karen|jenny|aria|emma|michelle|moira|allison|siri female|sandy|shelley|tessa|serena|catherine|zoe|joanna|kendra|salli|kimberly|sara|natasha|hazel)\b|^Google US English$/i;
+  const english = voices.filter((v) => /^en\b/i.test(v.lang.replace("_", "-")));
+  const us = english.filter((v) => /^en[-_]US/i.test(v.lang));
+  const fourth = us[3];
+  if (fourth) return fourth;
+  const numbered = us.find((v) => /\b(?:english|voice)\s*0?4\b/i.test(v.name));
+  if (numbered) return numbered;
+  const match = (v) => male.test(v.name) && !female.test(v.name);
+  return us.find(match) || english.find(match) || us[0] || english[0];
+}
+var style = `<style>
+#student-todays-activities .bob-guide{display:flex;align-items:center;gap:10px;scroll-margin-top:92px;color:#0b3151;font:600 16px/1.4 system-ui}
+.bob-guide>img{width:clamp(88px,10vw,126px);flex:none;position:relative;z-index:1}
+.bob-guide .bob-bubble{flex:1;position:relative;background:white;border:2px solid #11669c;padding:12px 16px;border-radius:18px;box-shadow:0 4px 0 #0c3c6417}
+.bob-guide .bob-bubble:before{content:"";position:absolute;left:-9px;top:43%;width:14px;height:14px;background:white;border:solid #11669c;border-width:0 0 2px 2px;transform:rotate(45deg)}
+#student-todays-activities .bob-guide strong{display:block;color:#064b86;font:800 19px/1.3 system-ui}
+.bob-guide .bob-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+#student-todays-activities .bob-guide button{padding:6px 12px;background:#e3f2ff;color:#093b61;border:1px solid #87bedd;border-radius:12px;font:700 14px system-ui;cursor:pointer}
+#student-todays-activities .bob-guide button[data-find]{background:#0066cd;color:white;border-color:#0054bb}
+#student-todays-activities .bob-guide button[data-find=extra]{background:#007439;border-color:#006734}
+#student-todays-activities .bob-guide button:disabled{opacity:.55;cursor:default}
+#student-todays-activities [data-bob-glow]{--light:#058aff;--aura:#00acff99;outline:4px solid var(--light);outline-offset:0;box-shadow:0 0 10px 4px var(--aura),0 0 21px 4px var(--aura);border-radius:16px;scroll-margin:90px}
+#student-todays-activities [data-bob-glow=extra]{--light:#00e457;--aura:#04ed7099}
+@media(prefers-reduced-motion:no-preference){
+ #student-todays-activities [data-bob-glow]{animation:bobLight 1.3s ease-in-out 3}
+ @keyframes bobLight{50%{outline-width:6px;box-shadow:0 0 15px 7px var(--aura),0 0 26px 6px var(--aura)}}
+}
+@media(max-width:540px){
+ #student-todays-activities .bob-guide{align-items:flex-start;gap:1px;font-size:15px}
+ .bob-guide>img{width:70px;margin-left:-9px}
+ .bob-guide .bob-bubble{padding:10px}
+ .bob-guide .bob-bubble:before{top:26px}
+ #student-todays-activities .bob-guide strong{font-size:17px}
+}
+</style>`;
+function directions(work, extras, options2, gated, completed) {
+  const required = work.filter((row) => row.must && !row.done);
+  const [first, second] = required;
+  const blue = first ? [first] : work;
+  const green = options2.flatMap((o, i) => !o.locked && o.status !== "Ask my teacher" ? [extras[i]] : []);
+  const lights = /* @__PURE__ */ new Map();
+  if (gated) return { lights, title: "Start with Looksee.", detail: "Finish your reflection first. Then come back here." };
+  for (const item of blue) lights.set(item.el, "work");
+  for (const card of green) lights.set(card, "extra");
+  const praise = completed ? "Nice work! " : "";
+  if (first) {
+    const number = work.indexOf(first) + 1;
+    const title3 = praise + (number === 1 ? "Start with " : "Next up, ") + first.title + ".";
+    const body = first.el.querySelector(".iw-body");
+    const task = (body?.querySelector("details p") || body?.querySelector("p"))?.textContent.trim();
+    const instruction = task && task.length <= 185 ? task : "Open the glowing blue card and follow its directions.";
+    const after = second ? "Next, look for \u201C" + second.title + ".\u201D" : work.length > 1 ? "Then you can choose any blue activity." : "Then you can revisit your work.";
+    const opening = options2.filter((o) => o.unlocks);
+    const extra = opening.length === 1 ? " You\u2019ll also unlock " + opening[0].label + " in green." : opening.length ? " You\u2019ll also unlock green Tinkerings." : green.length ? " You can also choose a green Tinkering." : "";
+    return { lights, title: title3, detail: instruction + " When you\u2019re done, select \u201CI finished step " + number + ".\u201D " + after + extra };
+  }
+  if (!lights.size) return { lights, title: praise + "No activities are open yet.", detail: options2.some((o) => o.status === "Ask my teacher") ? "You can ask your teacher for Thinkery Time." : "Check with your teacher for the next step." };
+  const both = blue.length && green.length;
+  const title2 = praise + (lights.size > 1 ? "You choose!" : "Start with " + (blue[0]?.title || options2[extras.indexOf(green[0])].label) + ".");
+  const detail = both ? "Pick any glowing blue Thinkering or try a green Tinkering for fun." : blue.length ? "Choose a glowing blue Thinkering." : "Choose a glowing green Tinkering.";
+  return { lights, title: title2, detail: detail + (options2.some((o) => o.status === "Ask my teacher") ? " Ask your teacher first for cards marked \u201CAsk My Teacher.\u201D" : "") };
+}
+function thinkeryGuide(signal) {
+  const key2 = "thinkamigbob.screenshotVoice";
+  let panel2, box, bob2, voice, replay, utterance, timer, visible = false, muted = false, latest, previous = "", praise = false;
+  function stop() {
+    clearTimeout(timer);
+    if (utterance) {
+      utterance = null;
+      window.speechSynthesis?.cancel();
+    }
+  }
+  function label() {
+    replay.disabled = muted;
+    voice.textContent = muted ? "Voice off" : "Voice on";
+    voice.setAttribute("aria-pressed", String(!muted));
+  }
+  function speak(retry = true) {
+    const synth = window.speechSynthesis;
+    if (!visible || document.hidden || muted || !synth || !window.SpeechSynthesisUtterance) return;
+    const selected = chromVoice4(synth.getVoices());
+    if (!selected && retry) {
+      timer = setTimeout(() => speak(false), 600);
+      return;
+    }
+    const line = new SpeechSynthesisUtterance(latest.title + " " + latest.detail);
+    line.lang = selected?.lang || "en-US";
+    line.pitch = 1.04;
+    if (selected) line.voice = selected;
+    line.onend = line.onerror = () => {
+      if (utterance === line) utterance = null;
+    };
+    utterance = line;
+    synth.speak(line);
+  }
+  function play() {
+    stop();
+    if (!visible || !latest) return;
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      bob2.src = "./assets/images/thinkery-bob.svg";
+      bob2.animate([{ transform: "translateX(-78%)" }, { transform: "translateX(0)" }], { duration: 2100, easing: "linear" });
+    }
+    speak();
+  }
+  function attach() {
+    box = document.createElement("aside");
+    box.className = "bob-guide";
+    box.setAttribute("aria-label", "Bob\u2019s directions");
+    box.innerHTML = style + '<img src="./assets/images/whiteboard-bob.webp" alt="Bob"><div class="bob-bubble"><div role="status" aria-atomic="true"><strong></strong><span></span></div><div class="bob-actions"><button type="button">\u21BB Replay</button><button type="button" title="Chrom Voice 4"></button></div></div>';
+    panel2.querySelector(".iw-head").after(box);
+    bob2 = box.querySelector("img");
+    [replay, voice] = box.querySelectorAll("button");
+    replay.onclick = play;
+    voice.onclick = () => {
+      muted = !muted;
+      label();
+      try {
+        localStorage.setItem(key2, muted ? "off" : "on");
+      } catch {
+      }
+      if (muted) stop();
+      else play();
+    };
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) voice.hidden = replay.hidden = true;
+    label();
+  }
+  function leave() {
+    visible = false;
+    stop();
+    previous = "";
+    praise = false;
+    panel2?.querySelectorAll("[data-bob-glow]").forEach((el) => delete el.dataset.bobGlow);
+  }
+  signal.addEventListener("abort", leave, { once: true });
+  return {
+    visit(on) {
+      if (!on) {
+        leave();
+        return;
+      }
+      if (!visible) {
+        previous = "";
+        visible = true;
+        try {
+          muted = localStorage.getItem(key2) === "off";
+        } catch {
+        }
+      }
+    },
+    update(target, work, extras, options2, gated, event) {
+      if (!visible || !target) return;
+      if (target !== panel2 || !box?.isConnected) {
+        panel2 = target;
+        attach();
+        previous = "";
+      }
+      if (event) praise = event === "complete";
+      latest = directions(work, extras, options2, gated, praise);
+      const { lights, title: title2, detail } = latest;
+      for (const el of panel2.querySelectorAll("[data-bob-glow]")) if (!lights.has(el)) delete el.dataset.bobGlow;
+      lights.forEach((color2, el) => {
+        if (el.dataset.bobGlow !== color2) el.dataset.bobGlow = color2;
+      });
+      const text = title2 + detail + Array.from(lights.values()).join();
+      if (previous === text && !event) return;
+      const announce = !previous || event;
+      if (!announce && utterance && latest.title !== box.querySelector("strong").textContent) stop();
+      previous = text;
+      const actions = box.querySelector(".bob-actions");
+      actions.querySelectorAll("[data-find]").forEach((b) => b.remove());
+      for (const color2 of ["work", "extra"]) {
+        const count = Array.from(lights.values()).filter((value) => value === color2).length;
+        if (!count) continue;
+        const jump = document.createElement("button");
+        jump.type = "button";
+        jump.dataset.find = color2;
+        jump.textContent = color2 === "work" ? count === 1 ? "Show my card" : "Blue choices" : "Green choices";
+        jump.onclick = () => {
+          const first = panel2.querySelector("[data-bob-glow=" + color2 + "]");
+          if (!first) return;
+          first.tabIndex = -1;
+          first.focus({ preventScroll: true });
+          first.scrollIntoView({ block: "center" });
+        };
+        actions.insertBefore(jump, replay);
+      }
+      box.querySelector("strong").textContent = title2;
+      box.querySelector("span").textContent = detail;
+      if (announce) play();
+      if (event) {
+        box.tabIndex = -1;
+        box.focus({ preventScroll: true });
+        box.scrollIntoView({ block: "start" });
+      }
+    }
+  };
+}
+
 // platform/scripts/class-plan.mjs
 function classPlan(root2, send, show, signal, studentKey) {
+  const guide = thinkeryGuide(signal);
   const memory = /* @__PURE__ */ new Set();
   let last = "", rows = [], active = false, revision = 0;
   function complete(key2) {
@@ -9,7 +211,7 @@ function classPlan(root2, send, show, signal, studentKey) {
       return memory.has(key2);
     }
   }
-  function refresh(force = false) {
+  function refresh(force = false, event) {
     if (!active || signal.aborted) return;
     const panel2 = root2.querySelector(".iw");
     const gated = !!panel2?.classList.contains("is-captains-log-locked");
@@ -68,8 +270,7 @@ function classPlan(root2, send, show, signal, studentKey) {
               } catch {
               }
             }
-            refresh();
-            if (!done) show("");
+            refresh(false, done ? "undo" : "complete");
           };
         }
       }
@@ -81,8 +282,11 @@ function classPlan(root2, send, show, signal, studentKey) {
       const reason = group.querySelector(".tk-lock:not([hidden])")?.textContent;
       const play = el.querySelector("[data-activity-launch]:not([hidden]):not(:disabled)");
       const status2 = gated ? "\u{1F512} Looksee first" : ask ? ask.querySelector("strong")?.textContent || "Ask my teacher" : reason && !play?.dataset.thinkeryTicket ? reason : play?.dataset.thinkeryTicket ? play.textContent : "Available now";
-      return { app: el.dataset.ttApp, label: el.querySelector("h4")?.textContent || "Side quests", status: status2, locked: gated || !!(reason && !ask && !play?.dataset.thinkeryTicket) || !!ask?.querySelector("strong") };
+      const rule = group.dataset.tkRule;
+      const unlocks = !!reason && (!ask || status2 === reason) && (rule === "after-thinkering" || rule === "after-starred" && work.filter((x) => x.must && !x.done).length === 1);
+      return { unlocks, app: el.dataset.ttApp, label: el.querySelector("h4")?.textContent || "Side quests", status: status2, locked: gated || !!(reason && !ask && !play?.dataset.thinkeryTicket) || !!ask?.querySelector("strong") };
     });
+    guide.update(panel2, work, extras, options2, gated, event);
     rows = [...assigned, ...extras];
     const message = gated ? "Finish Looksee first." : next ? "Step " + (work.indexOf(next) + 1) + " of " + pending + " \xB7 " + next.title : work.length ? "You choose! Pick any Thinkering." : "";
     const plan = { message, labels, options: options2, free: !!work.length && !gated && !next };
@@ -100,6 +304,14 @@ function classPlan(root2, send, show, signal, studentKey) {
       active = true;
       refresh(true);
     },
+    visit(id) {
+      const here = id === "inventors-workshop";
+      guide.visit(here);
+      if (here) {
+        active = true;
+        refresh();
+      }
+    },
     open(data) {
       refresh();
       if (data.revision !== revision || !Number.isInteger(data.index)) return;
@@ -110,7 +322,6 @@ function classPlan(root2, send, show, signal, studentKey) {
         el.tabIndex = -1;
         el.focus({ preventScroll: true });
         el.scrollIntoView({ block: "center" });
-        el.animate([{ outline: "4px solid #f0a400" }, { outline: "4px solid transparent" }], 1800);
       });
     }
   };
@@ -734,6 +945,10 @@ function bobNotice() {
     },
     say(text, open) {
       this.hide();
+      try {
+        muted = localStorage.getItem(key2) === "off";
+      } catch {
+      }
       box.querySelector("span").textContent = text;
       go.hidden = !open;
       go.onclick = () => {
@@ -1591,6 +1806,7 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
     if (id === "lookbook") library();
     resize();
     window.scrollTo(0, 0);
+    plan.visit(id);
   }
   picker.onchange = () => show(picker.value);
   tour.addEventListener("click", (event) => {
@@ -1899,6 +2115,7 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
     bar.hidden = home2;
     shell2.inert = !home2;
     wait.hidden = ready || !home2;
+    plan.visit(active);
     if (home2) {
       if (ready && reset) frame.focus();
       return;
@@ -2027,6 +2244,8 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
   const control = new AbortController(), { signal } = control;
   let ready = false, home2 = true, failed = false, timeout;
   const send = (data) => previewFrame.contentWindow?.postMessage(data, castle2);
+  const plan = classPlan(dashboard, () => {
+  }, showTool, signal);
   const tasks = /* @__PURE__ */ new Map();
   for (const el of dashboard.querySelectorAll(".platform-student-quest-map a[data-mission-stop]")) {
     const id = el.dataset.missionStop;
@@ -2043,6 +2262,7 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
   tasks.set("more", { label: "More tools" });
   const taskList = [...tasks].map(([id, task]) => ({ id, locked: !!task.locked }));
   function resetTool() {
+    plan.visit("");
     page.documentElement.removeAttribute("data-preview-tool");
     dashboard.querySelectorAll(".preview-tool-hidden,.preview-tool-focus").forEach((el) => el.classList.remove("preview-tool-hidden", "preview-tool-focus"));
   }
@@ -2077,6 +2297,7 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
     status2.textContent = task.label + " \xB7 Practice only";
     fallback.hidden = true;
     demoFrame.contentWindow.scrollTo(0, 0);
+    plan.visit(id);
   }
   function showEntry2() {
     if (!isActive()) return;
@@ -3180,8 +3401,8 @@ async function importWhiteboardPptx(file) {
         const runs = children(paragraph, "r");
         const content = runs.map((run) => child(run, "t")?.textContent ?? "").join("");
         if (!content) continue;
-        const style = child(runs[0], "rPr");
-        const fontSize = Math.max(9, (Number(style?.getAttribute("sz")) || 1800) * 127 * scale);
+        const style2 = child(runs[0], "rPr");
+        const fontSize = Math.max(9, (Number(style2?.getAttribute("sz")) || 1800) * 127 * scale);
         objects.push(createWhiteboardObject("text", {
           ...bounds,
           x: bounds.x + 3,
@@ -3189,9 +3410,9 @@ async function importWhiteboardPptx(file) {
           height: Math.ceil(fontSize * 1.2),
           text: content,
           fontSize,
-          bold: style?.getAttribute("b") === "1",
-          italic: style?.getAttribute("i") === "1",
-          color: color(style) ?? "#12384d"
+          bold: style2?.getAttribute("b") === "1",
+          italic: style2?.getAttribute("i") === "1",
+          color: color(style2) ?? "#12384d"
         }));
         textY += Math.ceil(fontSize * 1.2);
       }
@@ -8586,8 +8807,8 @@ function quickInput(raw, name = "", notes = "", evidence = false) {
   }
   const title2 = name.trim() || (url ? url.hostname === "docs.google.com" && url.pathname.startsWith("/presentation/") ? "Google Slides" : url.hostname.replace(/^www\./i, "") : value);
   if (title2.length > 100) throw Error("Use a title of 100 characters or fewer.");
-  const directions = (notes.trim() || (url ? "Open the activity below." : "Follow your teacher\u2019s directions for this activity.")) + (evidence ? " Add your work to the Evidence Vault when you finish." : "");
-  return { title: title2, directions, resources: url ? [{ title: title2, url: url.href, mediaType: "webpage", launchMode: "external" }] : [] };
+  const directions2 = (notes.trim() || (url ? "Open the activity below." : "Follow your teacher\u2019s directions for this activity.")) + (evidence ? " Add your work to the Evidence Vault when you finish." : "");
+  return { title: title2, directions: directions2, resources: url ? [{ title: title2, url: url.href, mediaType: "webpage", launchMode: "external" }] : [] };
 }
 function thinkeryTitle(tool) {
   return '<img class="tb-title" alt="" src="./assets/images/workshop-launcher/' + tool.theme + (tool.theme === "builder" ? "-title" : "-card") + '.webp?v=engineer56">';
@@ -8915,9 +9136,9 @@ function mountQuick(classId, teacherId) {
   duration2.onchange = clock;
   const catalog = [
     ...STUDENT_WORKSHOP_TOOLS.map((tool) => ({ ...quickInput(tool.url, tool.name, tool.description), group: "Bob apps" })),
-    ...SIDE_PATH_CATALOG.flatMap((path) => path.activities.map(([, title2, slide, directions, url]) => ({
+    ...SIDE_PATH_CATALOG.flatMap((path) => path.activities.map(([, title2, slide, directions2, url]) => ({
       title: title2,
-      directions,
+      directions: directions2,
       group: "Side Paths",
       resources: [
         { title: "Directions \xB7 slide " + slide, mediaType: "webpage", url: "https://drive.google.com/file/d/" + path.deck + "/view", launchMode: "external" },
@@ -9281,16 +9502,16 @@ function workshopCard(card, tool = null, choice = false) {
   const image = app2 ? thinkeryTitle(app2) : workshopIcon(art, card.title);
   const type = app2 ? "Bob app" : !first ? "Hands-on" : /docs\.google\.com\/presentation/.test(first.url) ? "Slides" : first.mediaType === "pdf" ? "PDF" : "Website";
   const title2 = escapeHtml2(card.title);
-  const directions = escapeHtml2(card.directions || "");
+  const directions2 = escapeHtml2(card.directions || "");
   const launch = (r, label) => {
     if (workshopExample && !location.hash) return `<a class="iw-go" href="${escapeHtml2(r.url)}" target="_blank" rel="noopener noreferrer" aria-label="Start ${title2}">${label}</a>`;
     if (lessonAssignmentReference(r.url) || ["image", "youtube", "google-slides"].includes(r.mediaType)) return directionResourceMarkup(r, card.title, true);
     return activityLaunchMarkup({ ...r, title: r.title || card.title }, label, { className: "iw-go", home: false }).replace('class="iw-go"', `class="iw-go" aria-label="${escapeHtml2(label)} \xB7 ${title2}"`);
   };
-  const action = String(card.id).startsWith("quick-0-write-") ? '<a class="iw-go" href="#evidence-connections-title">Go to Evidence Vault</a>' : first ? resources.map((r) => launch(r, resources.length === 1 ? "Start \u2192" : r.title || "Start")).join("") : `<details><summary class="iw-go"><span>Start \u2192</span><b>Close directions</b></summary><p>${directions}</p></details>`;
+  const action = String(card.id).startsWith("quick-0-write-") ? '<a class="iw-go" href="#evidence-connections-title">Go to Evidence Vault</a>' : first ? resources.map((r) => launch(r, resources.length === 1 ? "Start \u2192" : r.title || "Start")).join("") : `<details><summary class="iw-go"><span>Start \u2192</span><b>Close directions</b></summary><p>${directions2}</p></details>`;
   return `<article class="iw-card" data-plan-title="${escapeHtml2(card.planTitle || card.title)}"${card.must ? ` data-must="${escapeHtml2(card.id)}"` : ""} data-art="${art}"${choice ? ` data-tt-app="${escapeHtml2(app2.theme)}" data-choice-url="${escapeHtml2(workshopUrl(first.url))}"` : ""}>
     <div class="iw-art">${image}<span>${String(card.id).startsWith("quick-0-write-") ? "Writing Prompt" : type}</span></div>
-    <div class="iw-body"><h4>${title2}</h4>${choice ? "" : thinkeryFlags(card)}<p>${first || String(card.id).startsWith("quick-0-write-") ? directions : "Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
+    <div class="iw-body"><h4>${title2}</h4>${choice ? "" : thinkeryFlags(card)}<p>${first || String(card.id).startsWith("quick-0-write-") ? directions2 : "Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
 }
 function quickStudentMarkup(cards) {
   return cards.map((card) => workshopCard(card)).join("");
@@ -9501,13 +9722,13 @@ var STUDENT_WORKSHOP_TOOLS = [
   { name: "THINKamigBOB Challenge Creator Studio", theme: "studio", url: "https://thinkamigbob-classroom-test.pages.dev/", description: "Build and test levels in Level-Up Studio or Full Studio." }
 ];
 function sidePathActivityPreview(path, activity, student = false) {
-  const [, title2, slide, directions, tool] = activity;
+  const [, title2, slide, directions2, tool] = activity;
   const deckUrl = `https://drive.google.com/file/d/${path.deck}/view`;
   return `<div class="platform-side-path-activity-preview">
     <div class="platform-side-path-slide-card">
       <small>Directions preview \xB7 Slide ${slide}</small>
       <strong>${escapeHtml2(title2)}</strong>
-      <p>${escapeHtml2(directions)}</p>
+      <p>${escapeHtml2(directions2)}</p>
     </div>
     <div class="platform-actions">
       <a class="platform-button platform-button-secondary" href="${deckUrl}" target="_blank" rel="noopener noreferrer">Open slides \xB7 Slide ${slide}</a>
@@ -13607,10 +13828,10 @@ async function handleSubmit(event) {
     const classId = currentTeacherClass(session.read().teacherId)?.id;
     if (!classId || !backupAssignments.has(classId)) return;
     const title2 = String(data.get("title") ?? "").trim();
-    const directions = String(data.get("directions") ?? "").trim();
+    const directions2 = String(data.get("directions") ?? "").trim();
     const url = String(data.get("url") ?? "").trim();
     const status2 = form.querySelector("[data-backup-status]");
-    if (!title2 || !directions || title2.length > 100 || directions.length > 2e3) {
+    if (!title2 || !directions2 || title2.length > 100 || directions2.length > 2e3) {
       status2.textContent = "Enter an activity name and directions.";
       return;
     }
@@ -13624,7 +13845,7 @@ async function handleSubmit(event) {
     const step2 = {
       id: backupAssignmentId(classId),
       title: title2,
-      directions,
+      directions: directions2,
       status: data.has("available") ? "released" : "draft",
       resources: url ? [{ type: "link", title: "Activity resource", url }] : [],
       order: 0
@@ -15146,9 +15367,9 @@ async function exportWhiteboardSlides(operation, pages) {
     if (printWindow) {
       const perPage = Number(operation.split("-")[1]);
       const doc = printWindow.document;
-      const style = doc.createElement("style");
-      style.textContent = `@page{size:landscape;margin:10mm} body{margin:0}.sheet{height:175mm;display:grid;gap:3mm;grid-template-columns:repeat(${perPage === 4 ? 2 : 1},minmax(0,1fr));grid-template-rows:repeat(${perPage === 1 ? 1 : 2},minmax(0,1fr));break-after:page}.sheet:last-child{break-after:auto}img{width:100%;height:100%;object-fit:contain}`;
-      doc.head.append(style);
+      const style2 = doc.createElement("style");
+      style2.textContent = `@page{size:landscape;margin:10mm} body{margin:0}.sheet{height:175mm;display:grid;gap:3mm;grid-template-columns:repeat(${perPage === 4 ? 2 : 1},minmax(0,1fr));grid-template-rows:repeat(${perPage === 1 ? 1 : 2},minmax(0,1fr));break-after:page}.sheet:last-child{break-after:auto}img{width:100%;height:100%;object-fit:contain}`;
+      doc.head.append(style2);
       doc.body.replaceChildren();
       const images = [];
       for (let index = 0; index < slides.length; index += perPage) {
@@ -16255,13 +16476,13 @@ function whiteboardRichTextRuns(html, fallbackText, fallbackSize = 36, fallbackC
   const template = document.createElement("template");
   template.innerHTML = html;
   const runs = [];
-  const visit = (node, style) => {
+  const visit = (node, style2) => {
     if (node.nodeType === Node.TEXT_NODE && node.textContent) {
-      runs.push({ ...style, text: node.textContent });
+      runs.push({ ...style2, text: node.textContent });
       return;
     }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
-    const tag = node.tagName.toLowerCase(), next = { ...style };
+    const tag = node.tagName.toLowerCase(), next = { ...style2 };
     if (["b", "strong"].includes(tag)) next.bold = true;
     if (["i", "em"].includes(tag)) next.italic = true;
     if (tag === "u") next.underline = true;
@@ -17898,9 +18119,9 @@ function flattenWhiteboard3DShape(object) {
     return [restored];
   }
   if (!["cube", "rectangular-prism", "triangular-prism", "hexagonal-prism", "cylinder", "cone", "pyramid", "sphere", "hemisphere"].includes(object.type)) return [];
-  const { id, type, original2DType, shapeLabel, depth, extruded3D, ...style } = object;
+  const { id, type, original2DType, shapeLabel, depth, extruded3D, ...style2 } = object;
   const bounds = objectBounds(object), gap = 24;
-  const part = (partType, values) => createWhiteboardObject(partType, { ...style, rotation: 0, ...values });
+  const part = (partType, values) => createWhiteboardObject(partType, { ...style2, rotation: 0, ...values });
   if (["sphere", "hemisphere"].includes(type)) return [part("ellipse", { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height })];
   if (type === "triangular-prism") return [part("triangle", { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }), part("triangle", { x: bounds.x + bounds.width + gap, y: bounds.y, width: bounds.width, height: bounds.height })];
   if (type === "hexagonal-prism") return [part("hexagon", { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }), part("hexagon", { x: bounds.x + bounds.width + gap, y: bounds.y, width: bounds.width, height: bounds.height })];

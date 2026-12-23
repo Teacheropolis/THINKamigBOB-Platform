@@ -71,6 +71,7 @@ export function mountHub(root,state,identity,leave,launchActivity,notebook){
   document.title=home?'Bobiscool · THINKamigBOB':task.label+' · Bobiscool';
   root.inert=home;bar.hidden=home;shell.inert=!home;
   wait.hidden=ready||!home;
+  plan.visit(active);
   if(home){if(ready&&reset)frame.focus();return}
   bar.querySelector('span').textContent=task.label;
   const target=task.target;
@@ -164,6 +165,7 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, lau
  const control=new AbortController(), {signal}=control;
  let ready=false,home=true,failed=false,timeout;
  const send=data=>previewFrame.contentWindow?.postMessage(data,castle);
+ const plan=classPlan(dashboard,()=>{},showTool,signal);
  const tasks=new Map();
  for(const el of dashboard.querySelectorAll('.platform-student-quest-map a[data-mission-stop]')){
   const id=el.dataset.missionStop;
@@ -177,6 +179,7 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, lau
  tasks.set('more',{label:'More tools'});
  const taskList=[...tasks].map(([id,task])=>({id,locked:!!task.locked}));
  function resetTool(){
+  plan.visit('');
   page.documentElement.removeAttribute('data-preview-tool');
   dashboard.querySelectorAll('.preview-tool-hidden,.preview-tool-focus').forEach(el=>el.classList.remove('preview-tool-hidden','preview-tool-focus'));
  }
@@ -204,6 +207,7 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, lau
   status.textContent=task.label+' · Practice only';
   fallback.hidden=true;
   demoFrame.contentWindow.scrollTo(0,0);
+  plan.visit(id);
  }
  function showEntry(){
   if(!isActive())return;
