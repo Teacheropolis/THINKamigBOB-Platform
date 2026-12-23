@@ -29,7 +29,7 @@ test("floating and inline controls, preview, messages, navigation and cleanup", 
   const doc={defaultView:win,createElement:()=>({})};
   const nodes=new Map();
   const node=id=>{
-    if(!nodes.has(id))nodes.set(id,{hidden:true,setAttribute(){},removeAttribute(){},focus(){},replaceChildren(){},append(el){this.row=el}});
+    if(!nodes.has(id))nodes.set(id,{classList:{remove(){}},hidden:true,setAttribute(){},removeAttribute(){},focus(){},replaceChildren(){},append(el){this.row=el}});
     return nodes.get(id);
   };
   const shadow={querySelector:node};
@@ -46,17 +46,31 @@ test("floating and inline controls, preview, messages, navigation and cleanup", 
   for(const floating of [true,false]){
     globalThis.window=floating?{}:win;
     let staged=0,route,closed=false;
-    const dispose=bobToolbox({host,root,active:{key:'["r","s"]',title:"Bridge",directions:"Fold."},
-      valid:()=>true,timer:()=>"Class timer: 10:32",capture:async()=>new Blob(["image"]),
+    let clock="10:32", phase="Build", tick;
+    win.setInterval=(fn,ms)=>{if(ms===1000)tick=fn};
+    win.matchMedia=()=>({matches:true});
+    const originalQuery=root.querySelector;
+    root.querySelector=q=>q==="[data-student-pomodoro-phase]"?{textContent:phase}:originalQuery(q);
+    const dispose=bobToolbox({host,root,art:"https://example.org/bob.svg?v=1",active:{key:'["r","s"]',title:"Bridge",directions:"Fold."},
+      valid:()=>true,timer:()=>"Class timer: "+clock,capture:async()=>new Blob(["image"]),
       stage:()=>++staged,navigate:id=>route=id,onClose:()=>closed=true});
     try{
       const click=async id=>{node("#"+id).onclick();await new Promise(resolve=>setImmediate(resolve))};
       assert.equal(node("time").textContent,"10:32");
+      assert.match(node("#bob").src,/#idle$/);
+      clock="05:00";tick();assert.match(node("#bob").src,/#point$/);phase="Clean up";tick();assert.match(node("#bob").src,/#tidy$/);phase="Build";tick();
+      await click("coach");assert.equal(node("#guide").hidden,false);
+      await click("goal");assert.match(node("#reply").textContent,/Bridge/);
+      await click("listen");assert.match(node("#reply").textContent,/Fold/);
+      await click("three");assert.match(node("#reply").textContent,/right away/);
+      await click("proof");assert.match(node("#reply").textContent,/project tab/);
+      await click("return");assert.equal(route,"inventors-workshop");
+      await click("coach");
       await click("more");assert.equal(node("#instructions").textContent,"Fold.");
-      await click("snap");assert.equal(node("#preview").hidden,false);
+      await click("snap");assert.equal(node("#preview").hidden,false);assert.match(node("#bob").src,/#photo$/);
       await click("cancel");assert.equal(staged,0);
       await click("snap");await click("retry");await click("keep");assert.equal(staged,1);
-      await click("help");
+      await click("help");assert.match(node("#bob").src,/#ask$/);
       node("#saving").textContent="I’m having trouble saving.";
       await click("saving");assert.equal(node("textarea").value,"I’m having trouble saving.");
       node("textarea").value="Where do I fold?";

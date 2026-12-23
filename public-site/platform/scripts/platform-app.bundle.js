@@ -154,7 +154,7 @@ function isAvailableActivity(button) {
 }
 // platform/scripts/bob-toolbox.mjs
 // A single student-owned view. No third-party page or student IDs are embedded.
-function bobToolbox({host, root, active, valid, timer, capture, stage, navigate, onClose}) {
+function bobToolbox({host, root, active, valid, timer, art, practice, capture, stage, navigate, onClose}) {
   const win = host.ownerDocument.defaultView;
   const shadow = host.attachShadow({mode:"open"});
   shadow.innerHTML = `<style>
@@ -183,13 +183,34 @@ function bobToolbox({host, root, active, valid, timer, capture, stage, navigate,
     #badge{position:absolute;right:-4px;top:-7px;background:#a33e35;color:white;border:1px solid #f9e1b5;border-radius:16px;min-width:20px;padding:2px;font-size:11px}
     #home{background:#28516c}
     #notes .choice{display:block;width:100%;text-align:left;background:#fffdf5;color:#25465a;border-color:#a98b59;margin-bottom:6px}
-    #instructions{white-space:pre-line}
+    #instructions,#reply{white-space:pre-line}
+    header{overflow:hidden;min-height:80px;padding:3px 8px;gap:4px}
+    #coach{display:flex;align-items:center;gap:1px;min-height:68px;padding:0;background:transparent;color:#ffdf91;box-shadow:none;border:0}
+    #bob{width:78px;height:76px;object-fit:contain;filter:drop-shadow(0 2px 3px #061a2c)}
+    #coach b{font-size:15px;margin-left:-6px}
+    #phase{max-width:105px}
+    #guide button{display:block;text-align:left;width:100%;margin-bottom:6px}
+    #reply:not(:empty){background:#fff0c5;border-left:4px solid #b37b2d;padding:9px}
+    @media(max-width:355px){#coach b{display:none}#phase{max-width:80px}nav button{padding-inline:4px}}
+    @media(prefers-reduced-motion:no-preference){
+      #bob.arrive{animation:walkIn 2.6s ease-out both}
+      @keyframes walkIn{from{transform:translateX(-100px)}to{transform:translateX(0)}}
+    }
   </style>
   <main aria-label="BOB toolbox">
-    <header><b>⚙ BOB</b><div><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More ▾</button></header>
+    <header><button id="coach" aria-label="Ask BOB" title="Ask BOB" aria-expanded="false"><img id="bob" alt=""><b>BOB</b></button><div><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More ▾</button></header>
     <nav><button id="snap">📷 Evidence</button><button id="help">Help</button><button id="messages">Messages<span id="badge" hidden></span></button></nav>
     <div role="status"></div>
     <div id="tools" hidden>
+      <section id="guide" hidden>
+        <h2>Ask BOB</h2>
+        <p id="reply" role="status"></p>
+        <button id="listen">🔊 Read my directions</button>
+        <button id="goal">🎯 Remind me of my goal</button>
+        <button id="three">💡 Ask 3 Before Me</button>
+        <button id="proof">📷 What evidence do I need?</button>
+        <button id="return">🏠 Take me back to The Thinkery</button>
+      </section>
       <section id="directions"><h2></h2><p id="instructions"></p></section>
       <section id="notes" hidden>
         <button class="choice" id="understand">I don’t understand the directions.</button>
@@ -199,7 +220,7 @@ function bobToolbox({host, root, active, valid, timer, capture, stage, navigate,
         <button id="send">Send to teacher</button> <button id="refresh">Refresh</button>
         <div id="threads"></div>
       </section>
-      <section id="preview" hidden><h2>Is this your work?</h2><img alt="Screenshot preview">
+      <section id="preview" hidden><h2>Is this your work?</h2><img id="picture" alt="Screenshot preview">
         <button id="keep">Review in Vault</button> <button id="retry">Try again</button> <button id="cancel">Cancel</button>
       </section>
       <footer><button id="steps">Directions</button><button id="book">Notebook</button><button id="home">The Thinkery</button></footer>
@@ -212,17 +233,79 @@ function bobToolbox({host, root, active, valid, timer, capture, stage, navigate,
   const tell = text => q("[role=status]").textContent = text;
   const floating = win !== window;
   let file, url, pending, revision=0;
+  const bob=q("#bob");
+  let mode="", pose="", cue="", unread=0, speaking, entering=!!art;
+  const speech=win.speechSynthesis;
+  function updatePose(){
+    if(!art||entering)return;
+    const next=pending||mode==="preview"?"photo":
+      mode==="notes"?"ask":cue==="tidy"?cue:unread?"mail":cue||"idle";
+    if(next!==pose){pose=next;bob.src=art+"#"+next;}
+  }
+  function arrive(){
+    if(!entering)return;
+    entering=false;
+    bob.classList.remove("arrive");
+    updatePose();
+  }
+  if(art){
+    bob.onerror=()=>{bob.onerror=null;entering=false;bob.src=new URL("./assets/images/whiteboard-bob.webp",document.baseURI).href;};
+    if(win.matchMedia?.("(prefers-reduced-motion: reduce)").matches)arrive();
+    else{
+      bob.onload=()=>{bob.onload=null;bob.classList.add("arrive");};
+      bob.addEventListener("animationend",arrive,{once:true});
+      bob.src=art+"&enter="+Date.now();
+    }
+  }
+  function stopVoice(){
+    if(speaking){speaking=null;speech?.cancel();}
+    q("#listen").textContent="🔊 Read my directions";
+  }
   function panel(name) {
+    if(name!=="guide")stopVoice();
+    mode=name;updatePose();
+    q("#coach").setAttribute("aria-expanded",String(name==="guide"));
     q("#tools").hidden = !name;
     q("#more").textContent = name ? "Less ▴" : "More ▾";
     q("#more").setAttribute("aria-expanded",String(!!name));
-    for (const id of ["directions","notes","preview"]) q("#"+id).hidden = name !== id;
+    for (const id of ["directions","notes","preview","guide"]) q("#"+id).hidden = name !== id;
     if (floating) {
-      try { win.resizeTo(Math.max(344,win.outerWidth), name ? 495 : 186); } catch {}
+      try { win.resizeTo(Math.max(368,win.outerWidth), name ? 535 : 202); } catch {}
     }
   }
   q("h2").textContent = active.title;
   q("#instructions").textContent = active.directions || "Open The Thinkery for your class assignment.";
+  const reply=text=>q("#reply").textContent=text;
+  button("coach",()=>{tell("");panel(mode==="guide"?"":"guide");});
+  button("return",()=>navigate("inventors-workshop"));
+  button("listen",()=>{
+    if(speaking){stopVoice();return;}
+    const text=q("#instructions").textContent;
+    reply(text);
+    if(!speech||!win.SpeechSynthesisUtterance){reply(text+"\nAudio is unavailable on this device.");return;}
+    const utterance=new win.SpeechSynthesisUtterance(text);
+    const voices=speech.getVoices().filter(v=>/^en[-_]US/i.test(v.lang));
+    utterance.voice=voices[3]||voices[0]||null;
+    utterance.lang="en-US";utterance.rate=.92;
+    utterance.onend=utterance.onerror=()=>{if(speaking===utterance)stopVoice();};
+    speaking=utterance;q("#listen").textContent="Stop reading";
+    speech.speak(utterance);
+  });
+  button("goal",()=>{
+    stopVoice();
+    const goals=root.querySelector(".platform-student-goal:not([hidden]) .op-card, [data-screen='mission-briefing'] .op-card");
+    const items=Array.from(goals?.querySelectorAll("li")||[],li=>li.textContent.trim()).filter(Boolean);
+    reply(items.join("\n")||goals?.querySelector("p")?.textContent.trim()||"Your activity is "+active.title+". "+q("#instructions").textContent);
+  });
+  button("three",()=>{
+    stopVoice();
+    reply("1. Check the directions. Which step are you on?\n2. Ask a classmate, “How did you try this step?”\n3. Ask another classmate, “What could I try next?”\nStill stuck? Choose Help. For safety or something private, ask your teacher right away.");
+  });
+  button("proof",()=>{
+    stopVoice();
+    const requested=(active.directions||"").split(/(?<=[.!?])\s+/).filter(line=>/evidence|screen ?shot|photo|video|record|turn in|submit|upload/i.test(line));
+    reply(requested.join(" ")||(active.proof?"Your teacher requested evidence. Show the part you worked on.":"No specific evidence is listed here. Check your assignment before turning anything in.")+"\nFor a screenshot, select Evidence and share only your project tab.");
+  });
   button("more",()=>panel(q("#tools").hidden ? file ? "preview" : "directions" : ""));
   button("steps",()=>panel("directions"));
   button("home",()=>navigate("inventors-workshop"));
@@ -231,40 +314,50 @@ function bobToolbox({host, root, active, valid, timer, capture, stage, navigate,
     const value=timer();
     q("time").textContent=value.replace(/^Class timer: /,"");
     q("#phase").textContent=!value?"":value.startsWith("Thinkery")?"":root.querySelector("[data-student-pomodoro-phase]")?.textContent||"Class timer";
+    const phase=q("#phase").textContent;
+    const parts=value.match(/(?:^|[^\d:])(\d{1,2}):(\d{2})$/);
+    const remaining=parts?Number(parts[1])*60+Number(parts[2]):Infinity;
+    cue=/clean[ -]?up|tidy|put away/i.test(phase)?"tidy":remaining>0&&remaining<=300?"point":"";
+    updatePose();
   }
   tick();
   const clock=win.setInterval(tick,1000);
   function clearImage(){
     if(url) URL.revokeObjectURL(url);
     file=url=null;
-    q("img").removeAttribute("src");
+    q("#picture").removeAttribute("src");
     q("#snap").textContent="📷 Evidence";
   }
   async function snap(){
     if(pending)return;
     if(file){panel("preview");return;}
     tell("Choose your project’s Chrome tab and click Share.");
-    pending=new AbortController();
+    pending=new AbortController();updatePose();
     q("#snap").disabled=true;
     try{
       const image=await capture({page:win.document,media:win.navigator.mediaDevices,signal:pending.signal});
       if(!alive())return;
       file=image;
       url=URL.createObjectURL(image);
-      q("img").src=url;
+      q("#picture").src=url;
       q("#snap").textContent="📷 Review";
       tell("Sharing stopped. Save only your own work.");
       panel("preview");
     }catch(error){
       if(alive())tell(error.message==="vault"?"Finish your Looksee or Vault draft first.":"No picture taken. Choose a Chrome tab or paste a screenshot in the activity player.");
-    }finally{pending=null;q("#snap").disabled=false;}
+    }finally{pending=null;updatePose();q("#snap").disabled=false;}
   }
   button("snap",snap);
   button("retry",()=>{clearImage();panel("");snap();});
   button("cancel",()=>{clearImage();tell("");panel("");});
   button("keep",()=>{if(file&&!stage(file))tell("Finish your Looksee or Vault draft first.");});
   const studio=root.querySelector("student-bob-studio");
+  const samples=[];
   async function notes(action,text,until){
+    if(practice){
+      if(action==="send")samples.unshift({text,replies:[]});
+      return {items:samples};
+    }
     const {room,student}=studio?.dataset||{};
     if(!room||!student||JSON.stringify([room,student])!==active.key||!alive())throw Error();
     const response=await fetch("/api/bob-notes",{method:"POST",cache:"no-store",signal:life.signal,
@@ -276,6 +369,7 @@ function bobToolbox({host, root, active, valid, timer, capture, stage, navigate,
     return data;
   }
   function badge(count){
+    unread=count;updatePose();
     q("#badge").hidden=!count;
     q("#badge").textContent=count>9?"9+":String(count);
   }
@@ -322,13 +416,13 @@ function bobToolbox({host, root, active, valid, timer, capture, stage, navigate,
     field.disabled=q("#send").disabled=true;
     try{
       await notes("send","Help with "+active.title.slice(0,100)+" — "+text);
-      field.value="";tell("Sent to your teacher.");read();
+      field.value="";tell(practice?"Practice only. Nothing was sent.":"Sent to your teacher.");read();
     }catch{if(alive())tell("Couldn’t confirm delivery. Check Messages before sending again.");}
     finally{field.disabled=q("#send").disabled=false;}
   });
   function dispose(){
     if(life.signal.aborted)return;
-    life.abort();pending?.abort();clearImage();win.clearInterval(clock);win.clearInterval(polling);
+    stopVoice();life.abort();pending?.abort();clearImage();win.clearInterval(clock);win.clearInterval(polling);
     host.remove();onClose();
     if(floating&&!win.closed)win.close();
   }
@@ -337,7 +431,7 @@ function bobToolbox({host, root, active, valid, timer, capture, stage, navigate,
 }
 
 // platform/scripts/activity-player.mjs
-function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer, canCaptureEvidence, onScreenshot, takeScreenshot = captureActivityScreenshot, mount = document.body, practice = false }) {
+function installActivityPlayer({ root, getContext, onPracticeNavigate, onEvidence, onHelp, getTimer, canCaptureEvidence, onScreenshot, takeScreenshot = captureActivityScreenshot, mount = document.body, practice = false }) {
   let current = null, frame = null, timer = null, trigger = null, captureAbort = null;
   const dialog = document.createElement("dialog");
   dialog.className = "platform-activity-player";
@@ -349,24 +443,57 @@ function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer,
   mount.append(dialog, resume);
   const controller = new AbortController();
   const el = name => dialog.querySelector(`[data-player-${name}]`);
+  // The PiP request must happen in the original click, before a popup
+  // consumes transient activation. Never wait for the walk to finish.
+  const automatic=()=>root.querySelector(".platform-student-home")?.dataset.autoFloatBob!=="false";
+  const outsideSelector='a[target="_blank"][href]:is([data-open-google-assignment],.iw a,[data-class-resource-student] a,#student-lesson-resources a,[data-student-backup] a)';
+  let traveler;
+  const art=new URL("./assets/images/thinkery-bob.svg?v=travel1",document.baseURI).href;
+  function walk(back=false){
+    traveler?.remove();
+    if(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
+    const guide=root.querySelector(".iw .bob-guide img");
+    const dest=guide?.getBoundingClientRect();
+    const img=document.createElement("img");
+    traveler=img;img.alt="";img.setAttribute("aria-hidden","true");
+    img.style.cssText="position:fixed;width:112px;height:auto;pointer-events:none;z-index:2147483646;left:0;top:0";
+    const parent=back?mount:dialog;
+    const offset=root.ownerDocument.defaultView.frameElement?.getBoundingClientRect();
+    const x=dest?.width?dest.left+(offset?.left||0):12;
+    const y=dest?.height?Math.max(8,Math.min(innerHeight-120,dest.top+(offset?.top||0))):innerHeight*.4;
+    const from={transform:"translate("+x+"px,"+y+"px) scaleX("+(back?-1:1)+")"};
+    const to={transform:"translate(100vw,16vh) scale("+(back?"-.56":".56")+",.56)"};
+    img.onload=()=>{
+      if(!img.isConnected)return;
+      const motion=img.animate(back?[to,from]:[from,to],{duration:1550,easing:"ease-in-out",fill:"both"});
+      motion.onfinish=()=>img.remove();
+    };
+    img.onerror=()=>img.remove();
+    img.src=art+"&walk="+Date.now();
+    parent.append(img);
+  }
   let closeTools, opening;
   function resetTools(){
     opening=null;
+    traveler?.remove();
     closeTools?.();
     el("tools").disabled=false;
     el("tools").textContent="⚙ Float BOB";
   }
-  el("tools").onclick=async()=>{
+  el("tools").onclick=()=>floatBob();
+  async function floatBob(){
     if(closeTools){resetTools();return;}
     validate();
     const active=current;
     if(!active||active.preview||opening)return;
-    opening=active;
+    const token={};
+    opening=token;
+    walk();
     el("tools").disabled=true;
     let pip;
-    try { pip=await window.documentPictureInPicture.requestWindow({width:355,height:130}); }
+    try { pip=await window.documentPictureInPicture.requestWindow({width:372,height:164}); }
     catch { /* The inline version works when floating windows are unavailable. */ }
-    if(opening!==active||current!==active||!dialog.open){pip?.close();return;}
+    if(opening!==token||current!==active||!dialog.open){pip?.close();return;}
     opening=null;
     el("tools").disabled=false;
     const host=document.createElement("div");
@@ -376,13 +503,17 @@ function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer,
       pip.document.body.append(host);
       el("status").textContent=active.mode==="embedded"?"BOB is ready.":"BOB is ready. Open your activity below or switch to its tab.";
     }else{
-      host.style.cssText="position:absolute;right:8px;top:70px;width:min(355px,95%);max-height:70%;overflow:auto;z-index:10";
-      dialog.append(host);
+      host.style.cssText="width:min(372px,96%);max-height:45vh;overflow:auto;margin:6px auto;z-index:10";
+      if(active.mode==="embedded"){
+        host.style.cssText+=";position:absolute;right:8px;top:72px";
+        dialog.append(host);
+      }else el("window").append(host);
       el("status").textContent="BOB stays here on this device. Return to this tab for your tools.";
     }
     el("tools").textContent="Close toolbox";
     const valid=()=>{validate();return current===active&&dialog.open;};
     closeTools=bobToolbox({host,root,active,valid,timer:()=>el("timer").textContent,
+      art, practice,
       capture:options=>{
         if(!captureAllowed(active))throw Error("vault");
         return takeScreenshot({...options,title:active.title,mode:"toolbox"});
@@ -395,15 +526,17 @@ function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer,
       },
       navigate:id=>{
         const link=root.querySelector('.platform-student-quest-map [data-mission-stop="'+id+'"]');
+        if(practice&&onPracticeNavigate&&!link&&root.querySelector("[data-screen="+id+"]")){window.focus();back();onPracticeNavigate(id);return;}
         if(!link||link.dataset.promptLocked==="true"||link.getAttribute("aria-disabled")==="true"){
           (pip||window).alert("This tool is not available yet. Check your class plan.");return;
         }
         window.focus();back();
+        if(practice&&onPracticeNavigate){onPracticeNavigate(id);return;}
         if(root.dispatchEvent(new CustomEvent("bob-toolbox-open",{cancelable:true,detail:id})))link.click();
       },
       onClose:()=>{closeTools=null;el("tools").textContent="⚙ Float BOB";}
     });
-  };
+  }
   let reward=null;
   function setThinkery(token,deadline){reward={token,deadline}}
   function endThinkery(token){
@@ -439,9 +572,11 @@ function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer,
   }
   function back() {
     if (!current) return;
+    const returning=!!closeTools;
     cancelCapture();
     if (current.preview) { finish(); return; }
     dialog.close(); resume.hidden = false;
+    if(returning)walk(true);
     resume.textContent = `Resume: ${current.title}`;
     if (trigger?.isConnected) trigger.focus({preventScroll:true});
   }
@@ -455,8 +590,9 @@ function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer,
     if(ticket&&(ticket!==reward?.token||Date.now()>=reward.deadline||mode!=="embedded"))return;
     if (current?.ticket===ticket && current?.url === url && current.preview === preview && current.key === context.key && current.mode === mode) {
       trigger = button; resume.hidden = true; if (!dialog.open) dialog.showModal();
-      if (mode === "window" && current.windowStarted) returnToWindow();
-      return;
+      if(!preview && mode!=="embedded" && automatic() && !closeTools && !opening)void floatBob();
+      if (mode === "window") returnToWindow();
+      return true;
     }
     if (current && ["embedded","window"].includes(current.mode) && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
     finish();
@@ -464,7 +600,7 @@ function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer,
     el("tools").hidden=preview;
     const card=(resource.source||button)?.closest(".iw-card");
     const directions=(card?.querySelector(".iw-body details p")||card?.querySelector(".iw-body p"))?.textContent;
-    current = {ticket, directions, url, title: resource.title || "Website activity", key: context.key, preview, mode};
+    current = {ticket, directions, proof:!!card?.querySelector(".tb-proof"), source:resource.outside, url, title: resource.title || "Website activity", key: context.key, preview, mode};
     dialog.querySelector("h2").textContent = current.title;
     el("kind").textContent = preview ? "Teacher preview · no student information" : practice ? "Practice student · no student information" : "THINKamigBOB · Activity Player";
     el("back").textContent = preview ? "← Back to setup" : "← Back to activities";
@@ -491,16 +627,17 @@ function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer,
       updateTimer(); timer = setInterval(updateTimer, 1000);
       resume.hidden = true;
       dialog.showModal();
-      // Open synchronously from the user click and retain the handle in
-      // this activity/session only.
-      if(!preview&&!practice){
-        el("reopen").textContent="Open Activity Window";
-        el("window-message").textContent="Choose Float BOB first to keep your tools with you. Then open your activity below. Keep this tab open.";
-        return;
+      el("fallback").textContent=mode==="window"?"Open in a tab instead":"Let’s Go! ↗";
+      el("reopen").textContent="Let’s Go! ↗";
+      if(!preview){
+        el("window-message").textContent="Keep this tab open. If your activity didn’t open, choose Let’s Go!";
+        if(automatic())void floatBob();
       }
-      if (mode === "window") startWindow();
-      else window.open(url, "_blank", "noopener,noreferrer");
-      return;
+      // A normal link can finish its native navigation. For button launches
+      // keep the same approved address available if Chrome blocks the popup.
+      if(mode==="window")startWindow();
+      else if(!resource.native)window.open(url,"_blank","noopener,noreferrer");
+      return true;
     }
     el("status").textContent = preview ? "Try playing the activity here. Some sites block embedding; the preview cannot guarantee compatibility." : "Capture your work before finishing, or return to your activities.";
     frame = document.createElement("iframe");
@@ -622,14 +759,20 @@ function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer,
     }
   };
   root.addEventListener("click", event => {
-    const button = event.target.closest("[data-activity-launch],[data-activity-preview]");
+    if(event.defaultPrevented)return;
+    const button = event.target.closest("[data-activity-launch],[data-activity-preview]") || event.target.closest(outsideSelector);
     if (!button || button.disabled) return;
     const preview = button.hasAttribute("data-activity-preview");
     if (!preview && !isAvailableActivity(button)) { event.preventDefault(); return; }
-    if (!preview && button.dataset.activityMode === "external" && button.tagName === "A") {
+    if (!preview && button.tagName==="A" && (button.dataset.activityMode==="external"||!button.hasAttribute("data-activity-launch"))) {
       const context = getContext();
-      if (context?.role !== "student") event.preventDefault();
-      if (practice || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (context?.role !== "student"){event.preventDefault();return;}
+      const assigned=button.hasAttribute("data-activity-launch");
+      const url=activityUrl(button.href,location.href,"external");
+      if(!url || (assigned&&url!==button.dataset.activityUrl)){event.preventDefault();return;}
+      const ok=open({native:true,outside:assigned?null:button,url,title:button.dataset.activityTitle||button.textContent.trim(),launchMode:"external"},false,button);
+      if(!ok)event.preventDefault();
+      return;
     }
     event.preventDefault(); event.stopPropagation();
     if (preview) {
@@ -646,15 +789,18 @@ function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer,
     // must not leave behind a playable iframe or a new-launch control.
     // Independent outside windows remain under the user's browser control.
     if (context?.key !== current.key || context?.role !== (current.preview ? "teacher" : "student") ||
-        (!current.preview && !Array.from(root.querySelectorAll("[data-activity-launch]")).some(button =>
-          button.dataset.activityUrl === current.url && launchModeFor({url:button.dataset.activityUrl,launchMode:button.dataset.activityMode}) === current.mode && isAvailableActivity(button)))) finish();
+        (!current.preview && (current.source ?
+          !root.contains(current.source)||!isAvailableActivity(current.source)||
+          (current.source.dataset.researchUrl||current.source.href)!==current.url :
+          !Array.from(root.querySelectorAll("[data-activity-launch]")).some(button =>
+          button.dataset.activityUrl === current.url && launchModeFor({url:button.dataset.activityUrl,launchMode:button.dataset.activityMode}) === current.mode && isAvailableActivity(button))))) finish();
   };
   const observer = new MutationObserver(validate);
-  observer.observe(root, {subtree:true,childList:true,attributes:true,attributeFilter:["aria-disabled","class","hidden","disabled","data-activity-url","data-activity-mode"]});
+  observer.observe(root, {subtree:true,childList:true,attributes:true,attributeFilter:["aria-disabled","class","hidden","disabled","data-activity-url","data-activity-mode","href","data-research-url"]});
   window.addEventListener("hashchange", validate, {signal:controller.signal});
   window.addEventListener("pagehide", cancelCapture, {signal:controller.signal});
   function dispose() {
-    finish(); observer.disconnect(); controller.abort();
+    traveler?.remove();finish(); observer.disconnect(); controller.abort();
     dialog.remove(); resume.remove();
   }
   // Home controls live outside the (often inert) student dashboard, but
@@ -664,7 +810,11 @@ function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer,
         !isAvailableActivity(source)) return;
     open({source,url:source.dataset.activityUrl,title:source.dataset.activityTitle,launchMode:source.dataset.activityMode}, false, homeButton);
   }
-  return {finish, validate, dispose, launchAssigned, setThinkery, endThinkery};
+  function launchResearch(button,url){
+    if(!automatic()||!root.contains(button)||!isAvailableActivity(button)||button.dataset.researchUrl!==url)return false;
+    return open({outside:button,url,title:button.textContent.trim(),launchMode:"external"},false,button);
+  }
+  return {finish, validate, dispose, launchResearch, launchAssigned, setThinkery, endThinkery};
 }
 
 // platform/scripts/step-capture.mjs
@@ -2532,6 +2682,7 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
   const player = installActivityPlayer({
     root: board,
     practice: true,
+    onPracticeNavigate: show,
     getContext: () => ({ key: "sample", role: "student" }),
     onHelp: () => show("home"),
     onEvidence: () => show("evidence-vault"),
@@ -2575,7 +2726,7 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
     frame.src = castle + "/?classroom=1";
     setTimeout(fallback, 1e4);
   } else fallback();
-  show(location.hash === "#signin" ? "entry" : "home");
+  show(location.hash === "#toolbox" ? "inventors-workshop" : location.hash === "#signin" ? "entry" : "home");
   window.addEventListener("pagehide", () => {
     stop();
     player.dispose();
@@ -4610,22 +4761,35 @@ function validRecoveryAnswers(answers) {
 
 // platform/scripts/classroom-tools.mjs
 var CLASSROOM_TOOLS = Object.freeze([
-  ["directions", "Today\u2019s Spark", "Student Hub", "Show today\u2019s goals and weekly evidence"],
+  ["directions", "Today’s Spark", "Student Hub", "Show today’s goals and weekly evidence"],
   ["message", "Show a message on the smartboard", "Smartboard", "Message controls and Classroom Display"],
   ["timer", "Use a class timer", "Teacher Page and Smartboard", "Start, pause, and end the class timer"],
   ["reflection", "Looksee", "Student Hub", "Show reflection prompts and reminders"],
+  ["autoFloatBob", "Float BOB on outside links", "Student Hub", "Turn off for independent work without an automatic toolbox. Students can still open BOB."],
   ["extras", "Tinkerings", "Student Hub", "Show optional side quests and apps"],
-  ["backup", "Have a backup activity ready", "Student Hub", "A saved and released independent activity"]
+  ["backup", "Have a backup activity ready", "Student Hub", "A saved and released independent activity"],
 ]);
+
 var PINNABLE_CLASSROOM_TOOLS = Object.freeze([
   ["whiteboard", "Whiteboard", "open-whiteboard"],
   ["namePicker", "Name Picker", "open-name-picker-display"],
   ["voiceMeter", "Voice Meter", "open-voice-meter-display"],
-  ["savedMessages", "Saved Messages", "open-message-board-quick"]
+  ["savedMessages", "Saved Messages", "open-message-board-quick"],
 ]);
+
 function normalizeClassroomTools(value) {
-  return Object.fromEntries([...CLASSROOM_TOOLS, ...PINNABLE_CLASSROOM_TOOLS].map(([key3]) => [key3, value?.[key3] === true]));
+  return Object.fromEntries([...CLASSROOM_TOOLS, ...PINNABLE_CLASSROOM_TOOLS].map(([key]) => [key, key === "autoFloatBob" ? value?.[key] !== false : value?.[key] === true]));
 }
+
+function classroomToolsPatch(input) {
+  const patch = {};
+  if (input?.defaults && typeof input.defaults === "object") patch.defaults = normalizeClassroomTools(input.defaults);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(input?.today?.date ?? "") && input.today.tools && typeof input.today.tools === "object") {
+    patch.today = { date: input.today.date, tools: normalizeClassroomTools(input.today.tools) };
+  }
+  return patch;
+}
+
 function resolveClassroomTools(settings, date, fallback) {
   return normalizeClassroomTools(settings?.today?.date === date ? settings.today.tools : settings?.defaults ?? fallback);
 }
@@ -12257,6 +12421,7 @@ function showTodaysStudentPreview() {
       root: page.querySelector("[data-demo-student-dashboard]"),
       mount: dialog,
       practice: true,
+      onPracticeNavigate: id => unmountCastle?.showTool(id),
       getContext: () => dialog.open && session.read().teacherId === teacherId && timer.check() ? { role: "student", key: JSON.stringify(["practice", teacherId, classroom.id]) } : null,
       getTimer: () => clock.textContent,
       canCaptureEvidence: () => Boolean(unmount?.canStageScreenshot?.() && page.querySelector('.platform-student-quest-map a[href="about:srcdoc#evidence-connections-title"]')),
@@ -12293,7 +12458,7 @@ function showTodaysStudentPreview() {
       const action = event.target.closest("button[data-action]");
       if (action?.dataset.action === "open-assigned-research") {
         const url = demoResourceUrl(action.dataset.researchUrl);
-        if (url) window.open(url, "_blank", "noopener,noreferrer");
+        if (url && !practiceActivityPlayer?.launchResearch(action,url)) window.open(url, "_blank", "noopener,noreferrer");
       }
       if (action?.dataset.action === "start-due-captains-log") {
         const heading = page.querySelector("#reflection-check-title");
@@ -13178,7 +13343,7 @@ function studentDashboardView(state, { previewClass } = {}) {
   const studentName = escapeHtml2(rawStudentName);
   const className = escapeHtml2(classRecord?.displayName ?? "STEM Class");
   return shell(`
-    <div class="platform-student-home">
+    <div class="platform-student-home" data-auto-float-bob="${classroomTools.autoFloatBob}">
       ${state.studentId === "student-preview-1" ? `<aside class="platform-student-preview-banner"><div><strong>Student Preview \u2014 No Sign-In Code</strong><p>You are viewing fictional student Ada Rivera in Preview STEM Class. Work completed here is only preview data in this browser.</p></div><a class="platform-button platform-button-secondary" href="#${ROUTES.WELCOME}">Exit Student Preview</a></aside>` : ""}
       ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
       ${productionIdentityConfig.enabled && !previewClass && state.studentId !== "student-preview-1" ? `<student-bob-studio data-room="${escapeHtml2(state.classId)}" data-student="${escapeHtml2(state.studentId)}"></student-bob-studio>` : ""}
@@ -20770,6 +20935,7 @@ async function handleClick(event) {
       if (status2) status2.textContent = "This resource is not currently approved by your teacher.";
       return;
     }
+    if (activityPlayer.launchResearch(action,approved.url)) return;
     const width = Math.max(480, Math.floor(screen.availWidth / 2)), height = screen.availHeight, researchWindow = window.open(approved.url, "thinkamigbob-assigned-research", `popup=yes,width=${width},height=${height},left=${width},top=0,resizable=yes`);
     if (!researchWindow) {
       if (status2) status2.textContent = "The browser blocked the research window. Allow pop-ups for this platform, then try again.";
@@ -25411,7 +25577,7 @@ function renderStudentTour() {
     roster,
     signIn: { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices },
     goals: optionalHeading(1) + '<div class="op-card"><h3>Bridge Challenge</h3>' + missionGoalsMarkup(["Build a paper bridge between two books.", "Test how many coins it holds. Change one thing and test again.", "Save a photo or write down your results in the Evidence Vault."]) + "</div>",
-    workshop: workshopPanel({ step: 2, rule: "after-starred", assignmentContent: '<div class="iw-grid" data-quick-student>' + workshopCard(bridge) + workshopCard(model) + workshopCard({ title: "Try a longer bridge", directions: "Move the books farther apart. Can you span the gap with the same paper?" }) + "</div>", choices: workshopApps(["dance", "studio", "zap"]) }),
+    workshop: workshopPanel({ step: 2, rule: "after-starred", assignmentContent: '<div class="iw-grid" data-quick-student>' + (location.hash==="#toolbox" ? workshopCard({id:"outside-drawing",must:true,title:"Draw your bridge in Pixilart",directions:"Sketch a bridge between two books. Take a screenshot of the design you want to test.",resources:[{url:"https://www.pixilart.com/draw",title:"Pixilart",launchMode:"external"}]}) : workshopCard(bridge)) + workshopCard(model) + workshopCard({ title: "Try a longer bridge", directions: "Move the books farther apart. Can you span the gap with the same paper?" }) + "</div>", choices: workshopApps(["dance", "studio", "zap"]) }),
     mountApps: mountTinkerings,
     vault: vaultHeading(3) + renderEvidence({ items: [], draft: null, logOpen: false }),
     renderEvidence,

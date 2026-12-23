@@ -3,6 +3,7 @@ export const CLASSROOM_TOOLS = Object.freeze([
   ["message", "Show a message on the smartboard", "Smartboard", "Message controls and Classroom Display"],
   ["timer", "Use a class timer", "Teacher Page and Smartboard", "Start, pause, and end the class timer"],
   ["reflection", "Looksee", "Student Hub", "Show reflection prompts and reminders"],
+  ["autoFloatBob", "Float BOB on outside links", "Student Hub", "Turn off for independent work without an automatic toolbox. Students can still open BOB."],
   ["extras", "Tinkerings", "Student Hub", "Show optional side quests and apps"],
   ["backup", "Have a backup activity ready", "Student Hub", "A saved and released independent activity"],
 ]);
@@ -15,7 +16,7 @@ export const PINNABLE_CLASSROOM_TOOLS = Object.freeze([
 ]);
 
 export function normalizeClassroomTools(value) {
-  return Object.fromEntries([...CLASSROOM_TOOLS, ...PINNABLE_CLASSROOM_TOOLS].map(([key]) => [key, value?.[key] === true]));
+  return Object.fromEntries([...CLASSROOM_TOOLS, ...PINNABLE_CLASSROOM_TOOLS].map(([key]) => [key, key === "autoFloatBob" ? value?.[key] !== false : value?.[key] === true]));
 }
 
 export function classroomToolsPatch(input) {

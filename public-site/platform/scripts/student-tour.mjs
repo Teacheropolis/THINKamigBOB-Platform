@@ -134,7 +134,7 @@ export function startTour({root,roster,signIn,goals,workshop,vault,looksee,speec
  mountApps(panel,null,true);
  const vaultDemo=mountStudentEvidenceDemo({document,types,projectUrl,isActive:()=>screen==='evidence-vault'||screen==='home'||screen==='inventors-workshop',
   renderMarkup:demo=>{items=demo.items;panel.checkEvidence?.(!!items.length);return renderEvidence(demo)}});
- const player=installActivityPlayer({root:board,practice:true,getContext:()=>({key:'sample',role:'student'}),
+ const player=installActivityPlayer({root:board,practice:true,onPracticeNavigate:show,getContext:()=>({key:'sample',role:'student'}),
   onHelp:()=>show('home'),onEvidence:()=>show('evidence-vault'),canCaptureEvidence:vaultDemo.canStageScreenshot,
   onScreenshot:file=>{show('evidence-vault');return vaultDemo.stageScreenshot(file)}});
  const stop=studentTime(panel,{classId:'tour',studentId:'sample'},player,()=>show('inventors-workshop'),practiceApprovals(panel));
@@ -165,7 +165,7 @@ export function startTour({root,roster,signIn,goals,workshop,vault,looksee,speec
   frame.hidden=true;
  };
  if('credentialless' in frame){frame.src=castle+'/?classroom=1';setTimeout(fallback,10000)}else fallback();
- show(location.hash==='#signin'?'entry':'home');
+ show(location.hash==="#toolbox"?"inventors-workshop":location.hash==='#signin'?'entry':'home');
  window.addEventListener('pagehide',()=>{stop();player.dispose();vaultDemo();signal.abort()},{once:true});
  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 }

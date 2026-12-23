@@ -4703,6 +4703,7 @@ function showTodaysStudentPreview() {
       root: page.querySelector("[data-demo-student-dashboard]"),
       mount: dialog,
       practice: true,
+      onPracticeNavigate: id => unmountCastle?.showTool(id),
       getContext: () => dialog.open && session.read().teacherId === teacherId && timer.check()
         ? {role:"student", key: JSON.stringify(["practice", teacherId, classroom.id])} : null,
       getTimer: () => clock.textContent,
@@ -4736,7 +4737,7 @@ function showTodaysStudentPreview() {
       const action = event.target.closest("button[data-action]");
       if (action?.dataset.action === "open-assigned-research") {
         const url = demoResourceUrl(action.dataset.researchUrl);
-        if (url) window.open(url, "_blank", "noopener,noreferrer");
+        if (url && !practiceActivityPlayer?.launchResearch(action,url)) window.open(url, "_blank", "noopener,noreferrer");
       }
       if (action?.dataset.action === "start-due-captains-log") {
         const heading = page.querySelector("#reflection-check-title");
@@ -5640,7 +5641,7 @@ function studentDashboardView(state, { previewClass } = {}) {
   const studentName = escapeHtml(rawStudentName);
   const className = escapeHtml(classRecord?.displayName ?? "STEM Class");
   return shell(`
-    <div class="platform-student-home">
+    <div class="platform-student-home" data-auto-float-bob="${classroomTools.autoFloatBob}">
       ${state.studentId === "student-preview-1" ? `<aside class="platform-student-preview-banner"><div><strong>Student Preview — No Sign-In Code</strong><p>You are viewing fictional student Ada Rivera in Preview STEM Class. Work completed here is only preview data in this browser.</p></div><a class="platform-button platform-button-secondary" href="#${ROUTES.WELCOME}">Exit Student Preview</a></aside>` : ""}
       ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
       ${productionIdentityConfig.enabled && !previewClass && state.studentId !== "student-preview-1" ? `<student-bob-studio data-room="${escapeHtml(state.classId)}" data-student="${escapeHtml(state.studentId)}"></student-bob-studio>` : ""}
@@ -11621,7 +11622,8 @@ async function handleClick(event) {
   if (action.dataset.action === "delete-research-bank-group") { const group = readTeacherResearchLinkBank().find((item) => item.id === action.dataset.researchGroupId); if (!group || !window.confirm(`Delete the link group “${group.title}”?`)) return; writeTeacherResearchLinkBank(readTeacherResearchLinkBank().filter((item) => item.id !== group.id)); render(); return; }
   if (action.dataset.action === "preview-assigned-google-search") { const topic = action.closest("form")?.elements.topic?.value.trim(); if (!topic) { action.closest("form")?.elements.topic?.focus(); return; } window.open(`https://www.google.com/search?q=${encodeURIComponent(topic)}`, "_blank", "noopener"); return; }
   if (action.dataset.action === "clear-assigned-research") { const state = session.read(), classId = currentTeacherClass(state.teacherId)?.id, form = action.closest("form"); if (!classId || !form) return; writeTeacherAssignedResearch(classId, { topic: "", links: [] }); form.reset(); form.querySelector("[data-assigned-research-status]").textContent = "Teacher-Assigned Research was cleared for this class in this browser."; return; }
-  if (action.dataset.action === "open-assigned-research") { const state = session.read(), approved = readTeacherAssignedResearch(state.classId).links.find((link) => link.url === action.dataset.researchUrl), status = action.closest(".platform-assigned-research")?.querySelector("[data-assigned-research-student-status]"); if (!approved) { if (status) status.textContent = "This resource is not currently approved by your teacher."; return; } const width = Math.max(480, Math.floor(screen.availWidth / 2)), height = screen.availHeight, researchWindow = window.open(approved.url, "thinkamigbob-assigned-research", `popup=yes,width=${width},height=${height},left=${width},top=0,resizable=yes`); if (!researchWindow) { if (status) status.textContent = "The browser blocked the research window. Allow pop-ups for this platform, then try again."; return; } try { window.moveTo(0, 0); window.resizeTo(width, height); } catch {} if (status) status.textContent = `${approved.title} opened. Your browser may ask you to place the windows side by side.`; const closedCheck = window.setInterval(() => { if (!researchWindow.closed) return; window.clearInterval(closedCheck); try { window.moveTo(0, 0); window.resizeTo(screen.availWidth, screen.availHeight); } catch {} if (status?.isConnected) status.textContent = "The research resource closed. The platform is ready to use full screen again."; }, 1000); return; }
+  if (action.dataset.action === "open-assigned-research") { const state = session.read(), approved = readTeacherAssignedResearch(state.classId).links.find((link) => link.url === action.dataset.researchUrl), status = action.closest(".platform-assigned-research")?.querySelector("[data-assigned-research-student-status]"); if (!approved) { if (status) status.textContent = "This resource is not currently approved by your teacher."; return; } if (activityPlayer.launchResearch(action,approved.url)) return;
+    const width = Math.max(480, Math.floor(screen.availWidth / 2)), height = screen.availHeight, researchWindow = window.open(approved.url, "thinkamigbob-assigned-research", `popup=yes,width=${width},height=${height},left=${width},top=0,resizable=yes`); if (!researchWindow) { if (status) status.textContent = "The browser blocked the research window. Allow pop-ups for this platform, then try again."; return; } try { window.moveTo(0, 0); window.resizeTo(width, height); } catch {} if (status) status.textContent = `${approved.title} opened. Your browser may ask you to place the windows side by side.`; const closedCheck = window.setInterval(() => { if (!researchWindow.closed) return; window.clearInterval(closedCheck); try { window.moveTo(0, 0); window.resizeTo(screen.availWidth, screen.availHeight); } catch {} if (status?.isConnected) status.textContent = "The research resource closed. The platform is ready to use full screen again."; }, 1000); return; }
   if (action.dataset.action === "whiteboard-activate-text") { activateWhiteboardTextTool(); return; }
   if (action.dataset.action === "whiteboard-format-text") {
     if (!formatSelectedWhiteboardText(action.dataset.textCommand)) action.setAttribute("aria-pressed", String(action.getAttribute("aria-pressed") !== "true"));
@@ -15558,7 +15560,7 @@ function renderStudentTour(){
   const model={id:"model",must:true,title:"Model your bridge",directions:"Build a digital version of your bridge in STEM Builder. Take a screenshot of your design.",resources:[{title:builder.name,url:builder.url,launchMode:"embedded"}]};
   startTour({root,roster,signIn:{recoveryAnswers,validRecoveryAnswers,randomNameBobChoices},
     goals:optionalHeading(1)+'<div class="op-card"><h3>Bridge Challenge</h3>'+missionGoalsMarkup(["Build a paper bridge between two books.","Test how many coins it holds. Change one thing and test again.","Save a photo or write down your results in the Evidence Vault."])+'</div>',
-    workshop:workshopPanel({step:2,rule:"after-starred",assignmentContent:'<div class="iw-grid" data-quick-student>'+workshopCard(bridge)+workshopCard(model)+workshopCard({title:"Try a longer bridge",directions:"Move the books farther apart. Can you span the gap with the same paper?"})+'</div>',choices:workshopApps(["dance","studio","zap"])}),
+    workshop:workshopPanel({step:2,rule:"after-starred",assignmentContent:'<div class="iw-grid" data-quick-student>'+(location.hash==="#toolbox" ? workshopCard({id:"outside-drawing",must:true,title:"Draw your bridge in Pixilart",directions:"Sketch a bridge between two books. Take a screenshot of the design you want to test.",resources:[{url:"https://www.pixilart.com/draw",title:"Pixilart",launchMode:"external"}]}) : workshopCard(bridge))+workshopCard(model)+workshopCard({title:"Try a longer bridge",directions:"Move the books farther apart. Can you span the gap with the same paper?"})+'</div>',choices:workshopApps(["dance","studio","zap"])}),
     mountApps:mountTinkerings,
     vault:vaultHeading(3)+renderEvidence({items:[],draft:null,logOpen:false}),renderEvidence,types:EVIDENCE_TYPES,projectUrl:evidenceProjectUrl,
     looksee:optionalHeading(4,true),speech:speechControls(),writing:handleWritingSpeech});
