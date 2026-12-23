@@ -1,3 +1,4 @@
+import {bobMuted,muteBob} from './bob-audio.mjs';
 const minutes=[5,10,15,20];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const options=minutes.map(n=>'<option value="'+n+'">'+n+' minutes</option>').join('');
@@ -120,19 +121,15 @@ function bobNotice(){
   box.innerHTML='<img src="./assets/images/whiteboard-bob.webp" alt="Bob" style="float:left;width:64px;height:70px;object-fit:contain;margin-right:10px"><span></span><br><button type="button" style="margin:7px 4px 0 0;padding:6px 12px;border-radius:14px;background:#ffd272;color:#09243e">Open The Thinkery</button><button type="button" style="padding:6px;border-radius:12px">Mute</button>';
   let hide,spoken,muted=false;
   const [go,mute]=box.querySelectorAll('button');
-  const key='thinkamigbob.screenshotVoice';
-  try{muted=localStorage.getItem(key)==='off'}catch{}
+  function sync(){muted=bobMuted();mute.textContent=muted?'Unmute':'Mute'}
   mute.onclick=()=>{
-    muted=!muted;
-    mute.textContent=muted?'Unmute':'Mute';
-    if(muted&&spoken)window.speechSynthesis?.cancel();
-    try{localStorage.setItem(key,muted?'off':'on')}catch{}
+    muteBob(!bobMuted());
   };
   return {
-    hide(){clearTimeout(hide);box.remove()},
+    hide(){window.removeEventListener('bob-voice-change',sync);clearTimeout(hide);if(spoken){window.speechSynthesis?.cancel();spoken=null}box.remove()},
     say(text,open){
       this.hide();
-      try{muted=localStorage.getItem(key)==='off'}catch{}
+      window.addEventListener('bob-voice-change',sync);sync();
       box.querySelector('span').textContent=text;
       go.hidden=!open;go.onclick=()=>{this.hide();open?.()};
       mute.textContent=muted?'Unmute':'Mute';
@@ -145,6 +142,7 @@ function bobNotice(){
         spoken=new SpeechSynthesisUtterance(text);
         spoken.lang='en-US';
         if(voice)spoken.voice=voice;
+        const line=spoken;line.onend=line.onerror=()=>{if(spoken===line)spoken=null};
         speechSynthesis.speak(spoken);
       }
     }

@@ -1,3 +1,44 @@
+// platform/scripts/bob-audio.mjs
+var key = "thinkamigbob.screenshotVoice";
+var off = false;
+function bobMuted() {
+  try {
+    off = localStorage.getItem(key) === "off";
+  } catch {
+  }
+  return off;
+}
+function muteBob(value) {
+  off = value;
+  try {
+    localStorage.setItem(key, off ? "off" : "on");
+  } catch {
+  }
+  if (off) window.speechSynthesis?.cancel();
+  window.dispatchEvent(new CustomEvent("bob-voice-change", { detail: off }));
+}
+function audioControls(container, play, stop, signal) {
+  const [replay, voice] = container.querySelectorAll("button");
+  function sync() {
+    const muted = bobMuted();
+    if (muted) stop();
+    replay.disabled = muted;
+    voice.textContent = muted ? "Voice off" : "Voice on";
+    voice.setAttribute("aria-pressed", String(!muted));
+    voice.title = muted ? "Turn Bob\u2019s voice on" : "Mute Bob";
+  }
+  replay.onclick = play;
+  voice.onclick = () => {
+    muteBob(!bobMuted());
+    if (!bobMuted()) play();
+  };
+  replay.hidden = voice.hidden = !window.speechSynthesis || !window.SpeechSynthesisUtterance;
+  window.addEventListener("bob-voice-change", sync, { signal });
+  window.addEventListener("storage", sync, { signal });
+  sync();
+  return sync;
+}
+
 // platform/scripts/thinkery-guide.mjs
 function chromVoice4(voices) {
   const male = /\b(male|guy|andrew|brian|evan|aaron|nathan|tom|daniel|alex|fred|oliver|reed|ryan|david|mark|matthew|joey|james|arthur|christopher|rishi|eric|brandon|roger|stephen|jamie|alexander)\b/i;
@@ -36,6 +77,57 @@ var style = `<style>
  .bob-guide .bob-bubble{padding:10px}
  .bob-guide .bob-bubble:before{top:26px}
  #student-todays-activities .bob-guide strong{font-size:17px}
+}
+.bob-guide [data-fold]{display:none}
+.bob-guide [role=status]{overflow-wrap:anywhere}
+.bob-guide .bob-actions{align-items:center}
+#student-todays-activities .bob-guide button[aria-pressed=false]{background:#ffe7b5;color:#653408;border-color:#c4913c}
+@media(min-width:960px){
+ #student-todays-activities.iw:has(>.bob-guide){
+  --spread:min(96vw,1460px);
+  width:var(--spread)!important;max-width:none!important;margin-inline:calc(50% - var(--spread)/2)!important;
+  grid-template-columns:clamp(245px,23vw,350px) minmax(0,1fr);
+  gap:0 clamp(16px,1.8vw,28px);padding:clamp(14px,1.25vw,20px);overflow:visible;
+ }
+ #student-todays-activities.iw:has(>.bob-guide)>:not(.bob-guide){grid-column:2;min-width:0}
+ #student-todays-activities.iw:has(>.bob-guide)>.iw-group{margin-top:15px}
+ #student-todays-activities.iw:has(>.bob-guide) .iw-head{padding:6px 15px;gap:10px}
+ #student-todays-activities.iw:has(>.bob-guide) .iw-head img{width:52px}
+ #student-todays-activities.iw .bob-guide{
+  grid-column:1;grid-row:1/span 5;align-self:start;position:sticky;top:84px;
+  flex-direction:column-reverse;gap:14px;min-width:0;max-height:calc(100dvh - 122px)
+ }
+ .bob-guide>img{width:min(100%,36dvh);height:auto;max-height:36dvh;object-fit:contain;filter:drop-shadow(0 8px 5px #0a35562b)}
+ .bob-guide .bob-bubble{width:100%;box-sizing:border-box;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px}
+ .bob-guide .bob-bubble:before{top:auto;bottom:-9px;left:48%;transform:rotate(-45deg)}
+ .bob-guide [role=status]{overflow:auto;min-height:0}
+ #student-todays-activities .bob-guide strong{margin-bottom:7px;font-size:clamp(18px,1.5vw,22px)}
+ .bob-guide .bob-actions{margin:0;display:grid;grid-template-columns:1fr 1fr;flex:none}
+ #student-todays-activities .bob-guide button{min-height:38px;padding:6px}
+ .bob-guide button[data-find]{grid-column:1/-1}
+ @media(max-height:800px){
+  .bob-guide>img{max-height:34dvh;width:min(100%,35dvh)}
+  #student-todays-activities.iw .bob-guide{font-size:15px;line-height:1.3}
+  .bob-guide .bob-bubble{padding:12px}
+ }
+ @media(max-height:650px){
+  #student-todays-activities.iw .bob-guide{gap:8px;font-size:14px;line-height:1.26}
+  .bob-guide>img{width:min(100%,28dvh);max-height:27dvh}
+  .bob-guide .bob-bubble{padding:10px;gap:7px}
+  #student-todays-activities .bob-guide button{min-height:32px}
+ }
+ @media(max-height:500px){
+  #student-todays-activities.iw .bob-guide{position:static;max-height:none}
+ }
+}
+@media(max-width:959px){
+ #student-todays-activities.iw .bob-guide{gap:4px;align-items:center}
+ .bob-guide>img{width:clamp(100px,22vw,175px)}
+ .bob-guide [data-fold]{display:inline-block}
+ .bob-guide:has([data-fold][aria-expanded=false]) [role=status] span,
+ .bob-guide:has([data-fold][aria-expanded=false]) [data-find]{display:none}
+ .bob-guide .bob-bubble{min-width:0}
+ #student-todays-activities .bob-guide button{min-height:34px;padding:5px 9px}
 }
 </style>`;
 function activityProp(title2, task = "") {
@@ -83,8 +175,7 @@ function walkBob(bob2, prop) {
   if (!reduced) bob2.animate([{ transform: "translateX(-" + Math.max(bob2.width, bob2.getBoundingClientRect().right) + "px)" }, { transform: "translateX(0)" }], { duration: 2400, easing: "linear" });
 }
 function thinkeryGuide(signal) {
-  const key2 = "thinkamigbob.screenshotVoice";
-  let panel2, box, bob2, voice, replay, utterance, timer, visible = false, muted = false, latest, previous = "", praise = false;
+  let panel2, box, bob2, sync, replay, utterance, timer, visible = false, latest, previous = "", praise = false;
   function stop() {
     clearTimeout(timer);
     if (utterance) {
@@ -92,14 +183,9 @@ function thinkeryGuide(signal) {
       window.speechSynthesis?.cancel();
     }
   }
-  function label() {
-    replay.disabled = muted;
-    voice.textContent = muted ? "Voice off" : "Voice on";
-    voice.setAttribute("aria-pressed", String(!muted));
-  }
   function speak(retry = true) {
     const synth = window.speechSynthesis;
-    if (!visible || document.hidden || muted || !synth || !window.SpeechSynthesisUtterance) return;
+    if (!visible || document.hidden || bobMuted() || !synth || !window.SpeechSynthesisUtterance) return;
     const selected = chromVoice4(synth.getVoices());
     if (!selected && retry) {
       timer = setTimeout(() => speak(false), 600);
@@ -125,23 +211,18 @@ function thinkeryGuide(signal) {
     box = document.createElement("aside");
     box.className = "bob-guide";
     box.setAttribute("aria-label", "Bob\u2019s directions");
-    box.innerHTML = style + '<img src="./assets/images/whiteboard-bob.webp" alt="Bob"><div class="bob-bubble"><div role="status" aria-atomic="true"><strong></strong><span></span></div><div class="bob-actions"><button type="button">\u21BB Replay</button><button type="button" title="Chrom Voice 4"></button></div></div>';
+    box.innerHTML = style + '<img src="./assets/images/whiteboard-bob.webp" alt="Bob"><div class="bob-bubble"><div role="status" aria-atomic="true"><strong></strong><span></span></div><div class="bob-actions"><button type="button">\u21BB Replay</button><button type="button" title="Chrom Voice 4"></button><button type="button" data-fold aria-expanded="false">Directions</button></div></div>';
     panel2.querySelector(".iw-head").after(box);
     bob2 = box.querySelector("img");
-    [replay, voice] = box.querySelectorAll("button");
-    replay.onclick = play;
-    voice.onclick = () => {
-      muted = !muted;
-      label();
-      try {
-        localStorage.setItem(key2, muted ? "off" : "on");
-      } catch {
-      }
-      if (muted) stop();
-      else play();
+    replay = box.querySelector("button");
+    sync = audioControls(box, play, stop, signal);
+    const fold = box.querySelector("[data-fold]");
+    fold.onclick = () => {
+      const expanded = fold.getAttribute("aria-expanded") !== "true";
+      fold.setAttribute("aria-expanded", String(expanded));
+      fold.textContent = expanded ? "Hide directions" : "Directions";
     };
-    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) voice.hidden = replay.hidden = true;
-    label();
+    if (bobMuted() || replay.hidden) fold.click();
   }
   function leave() {
     visible = false;
@@ -160,10 +241,7 @@ function thinkeryGuide(signal) {
       if (!visible) {
         previous = "";
         visible = true;
-        try {
-          muted = localStorage.getItem(key2) === "off";
-        } catch {
-        }
+        sync?.();
       }
     },
     update(target, work, extras, options2, gated, event) {
@@ -205,7 +283,11 @@ function thinkeryGuide(signal) {
       }
       box.querySelector("strong").textContent = title2;
       box.querySelector("span").textContent = detail;
-      if (announce) play();
+      if (announce) {
+        box.querySelector("[role=status]").scrollTop = 0;
+        sync();
+        play();
+      }
       if (event) {
         box.tabIndex = -1;
         box.focus({ preventScroll: true });
@@ -685,6 +767,7 @@ function stepCapture(root2, show, signal) {
   function end() {
     if (!pending) return;
     const { region, control, observer, previous } = pending;
+    pending.stopVoice?.();
     pending = null;
     control.abort();
     observer.disconnect();
@@ -733,6 +816,7 @@ function stepCapture(root2, show, signal) {
     function decorate() {
       const workspace = region.querySelector(".platform-evidence-workspace");
       if (!workspace || !pending || workspace.querySelector("[data-capture-banner]")) return;
+      pending.stopVoice?.();
       const banner = document.createElement("section");
       banner.dataset.captureBanner = "";
       banner.innerHTML = `<style>
@@ -802,23 +886,36 @@ function stepCapture(root2, show, signal) {
           b.disabled = false;
         }
       });
-      if (selected === "Screenshot" && !ready && pending.spoken !== selected) {
-        pending.spoken = selected;
-        try {
-          if (localStorage.getItem("thinkamigbob.screenshotVoice") !== "off" && window.speechSynthesis) {
-            const line = new SpeechSynthesisUtterance("Remember your screenshot! Choose the tab or window showing your work, or paste a screenshot here.");
-            line.lang = "en-US";
-            const voice = chromVoice4(speechSynthesis.getVoices());
-            if (voice) line.voice = voice;
-            let playing = true;
-            line.onend = line.onerror = () => playing = false;
-            control.signal.addEventListener("abort", () => {
-              if (playing) speechSynthesis.cancel();
-            }, { once: true });
-            speechSynthesis.speak(line);
+      if (selected === "Screenshot" && !ready) {
+        let stop = function() {
+          if (current2) {
+            current2 = null;
+            window.speechSynthesis?.cancel();
           }
-        } catch {
-        }
+        }, play = function() {
+          stop();
+          if (bobMuted() || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+          const line = new SpeechSynthesisUtterance("Remember your screenshot! Choose the tab or window showing your work, or paste a screenshot here.");
+          line.lang = "en-US";
+          const voice = chromVoice4(speechSynthesis.getVoices());
+          if (voice) line.voice = voice;
+          line.onend = line.onerror = () => {
+            if (current2 === line) current2 = null;
+          };
+          current2 = line;
+          speechSynthesis.speak(line);
+        };
+        const audio = document.createElement("span");
+        audio.innerHTML = '<button type="button">\u21BB Replay</button><button type="button"></button>';
+        buttons.append(audio);
+        let current2;
+        const voiceEvents = new AbortController();
+        pending.stopVoice = () => {
+          voiceEvents.abort();
+          stop();
+        };
+        audioControls(audio, play, stop, voiceEvents.signal);
+        play();
       }
       add("Finish without a capture", () => {
         if (region.dataset.saving) return;
@@ -937,11 +1034,11 @@ function classPlan(root2, send, show, signal, studentKey) {
   const guide = thinkeryGuide(signal);
   const memory = /* @__PURE__ */ new Set();
   let last = "", rows = [], active = false, revision = 0;
-  function complete(key2) {
+  function complete(key3) {
     try {
-      return memory.has(key2) || !!(studentKey && sessionStorage.getItem(key2));
+      return memory.has(key3) || !!(studentKey && sessionStorage.getItem(key3));
     } catch {
-      return memory.has(key2);
+      return memory.has(key3);
     }
   }
   function refresh(force = false, event) {
@@ -952,9 +1049,9 @@ function classPlan(root2, send, show, signal, studentKey) {
     const day = (/* @__PURE__ */ new Date()).toDateString();
     const work = assigned.map((el) => {
       const title2 = el.dataset.planTitle || el.querySelector("h4,h3,strong")?.textContent.trim() || "Class assignment";
-      const key2 = JSON.stringify(["class-plan", studentKey, day, el.dataset.must, title2]);
+      const key3 = JSON.stringify(["class-plan", studentKey, day, el.dataset.must, title2]);
       const must = el.hasAttribute("data-must");
-      return { el, title: title2, key: key2, must, done: must && complete(key2) };
+      return { el, title: title2, key: key3, must, done: must && complete(key3) };
     });
     const next = work.find((x) => x.must && !x.done);
     const pending = work.filter((x) => x.must).length;
@@ -964,7 +1061,7 @@ function classPlan(root2, send, show, signal, studentKey) {
       panel2.planDone = pending ? { any: work.some((x) => x.done), all: !next } : null;
       panel2.refreshTinkerings?.();
     }
-    const labels = work.map(({ el, title: title2, must, key: key2, done }, i) => {
+    const labels = work.map(({ el, title: title2, must, key: key3, done }, i) => {
       const locked = gated || !!next && !done && next.el !== el;
       const status2 = done ? "\u2713 Done" : locked ? "\u{1F512} " + (gated ? "Looksee first" : "Finish " + (work.indexOf(next) + 1) + " first") : must ? "Start here" : "Open";
       const label = must ? i + 1 + ". " + title2 : title2;
@@ -995,7 +1092,7 @@ function classPlan(root2, send, show, signal, studentKey) {
           if (finish.hidden !== locked) finish.hidden = locked;
           const commit = (saved) => {
             for (const item of work.slice(i).filter((x) => x.must)) {
-              const mark = !done && item.key === key2;
+              const mark = !done && item.key === key3;
               if (mark) memory.add(item.key);
               else memory.delete(item.key);
               if (studentKey) try {
@@ -1138,7 +1235,7 @@ function connect(room, student, render2, fail) {
 function teacherTime(host, room, apps, tab) {
   host.innerHTML = styles + '<section class="tt-panel"><h3>Thinkery Time</h3><p>Choose access for the apps you share below. Timers start when you approve. Students get a two-minute warning.</p><p role="status"></p><div data-tt-body></div></section>';
   const body = host.querySelector("[data-tt-body]"), status2 = host.querySelector("[role=status]");
-  const title2 = (key2) => esc2(apps.find((a) => a.theme === key2)?.name || key2);
+  const title2 = (key3) => esc2(apps.find((a) => a.theme === key3)?.name || key3);
   let last = "", revision;
   const report = (text) => status2.textContent = text;
   const service = connect(room, null, (data, sent) => {
@@ -1146,10 +1243,10 @@ function teacherTime(host, room, apps, tab) {
     revision = data.revision;
     const waiting = entries.filter((e) => e.status === "waiting");
     if (tab) tab.textContent = "Tinkerings (Enrichment)" + (waiting.length ? " \xB7 " + waiting.length + " waiting" : "");
-    const key2 = JSON.stringify([revision, entries, roster]);
+    const key3 = JSON.stringify([revision, entries, roster]);
     if (sent) report(sent.action === "grant" ? "Thinkery Time started." : sent.action === "decline" ? "Student notified." : "Access updated.");
-    if (key2 === last) return;
-    last = key2;
+    if (key3 === last) return;
+    last = key3;
     const groupWasOpen = body.querySelector("[data-group]")?.open;
     const selected = Array.from(body.querySelectorAll("[data-person]:checked"), (el) => el.value);
     const activity = body.querySelector("[data-reward]")?.value;
@@ -1206,31 +1303,27 @@ function bobNotice() {
   box.innerHTML = '<img src="./assets/images/whiteboard-bob.webp" alt="Bob" style="float:left;width:64px;height:70px;object-fit:contain;margin-right:10px"><span></span><br><button type="button" style="margin:7px 4px 0 0;padding:6px 12px;border-radius:14px;background:#ffd272;color:#09243e">Open The Thinkery</button><button type="button" style="padding:6px;border-radius:12px">Mute</button>';
   let hide, spoken, muted = false;
   const [go, mute] = box.querySelectorAll("button");
-  const key2 = "thinkamigbob.screenshotVoice";
-  try {
-    muted = localStorage.getItem(key2) === "off";
-  } catch {
+  function sync() {
+    muted = bobMuted();
+    mute.textContent = muted ? "Unmute" : "Mute";
   }
   mute.onclick = () => {
-    muted = !muted;
-    mute.textContent = muted ? "Unmute" : "Mute";
-    if (muted && spoken) window.speechSynthesis?.cancel();
-    try {
-      localStorage.setItem(key2, muted ? "off" : "on");
-    } catch {
-    }
+    muteBob(!bobMuted());
   };
   return {
     hide() {
+      window.removeEventListener("bob-voice-change", sync);
       clearTimeout(hide);
+      if (spoken) {
+        window.speechSynthesis?.cancel();
+        spoken = null;
+      }
       box.remove();
     },
     say(text, open) {
       this.hide();
-      try {
-        muted = localStorage.getItem(key2) === "off";
-      } catch {
-      }
+      window.addEventListener("bob-voice-change", sync);
+      sync();
       box.querySelector("span").textContent = text;
       go.hidden = !open;
       go.onclick = () => {
@@ -1247,6 +1340,10 @@ function bobNotice() {
         spoken = new SpeechSynthesisUtterance(text);
         spoken.lang = "en-US";
         if (voice) spoken.voice = voice;
+        const line = spoken;
+        line.onend = line.onerror = () => {
+          if (spoken === line) spoken = null;
+        };
         speechSynthesis.speak(spoken);
       }
     }
@@ -1254,14 +1351,14 @@ function bobNotice() {
 }
 function studentTime(panel2, state, player, open, connection = connect) {
   const notice = bobNotice();
-  const key2 = JSON.stringify([state.classId, state.studentId]);
+  const key3 = JSON.stringify([state.classId, state.studentId]);
   const status2 = document.createElement("div");
   status2.innerHTML = styles + '<div role="status"></div>';
   panel2.querySelector(".iw-head").after(status2);
   const report = (text) => status2.lastChild.textContent = text;
   let snapshot, deadline = 0;
   function announceOnce(entry, phase, text, action) {
-    const marker = JSON.stringify(["thinkery", key2, phase]);
+    const marker = JSON.stringify(["thinkery", key3, phase]);
     try {
       if (sessionStorage.getItem(marker) === entry.token) return;
       sessionStorage.setItem(marker, entry.token);
@@ -1816,7 +1913,7 @@ function mountStudentSignInDemo(page, { recoveryAnswers: recoveryAnswers2, valid
         const selection = recoveryAnswers2(new FormData(roster));
         const container = button.closest("details");
         container.querySelector('[data-action="demo-reset-picture"]')?.remove();
-        if (answers && Object.keys(answers).every((key2) => answers[key2] === selection[key2])) {
+        if (answers && Object.keys(answers).every((key3) => answers[key3] === selection[key3])) {
           report(container, "In a real class, your teacher would receive a reset request. No request was sent in this demo.");
           const reset = page.createElement("button");
           reset.type = "button";
@@ -2335,8 +2432,8 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
     current?.dispose();
     return;
   }
-  const key2 = JSON.stringify([state.classId, state.studentId]);
-  if (current?.key === key2) {
+  const key3 = JSON.stringify([state.classId, state.studentId]);
+  if (current?.key === key3) {
     current.refresh();
     return;
   }
@@ -2368,7 +2465,7 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
   let active = "", peer, ready = false, checking = false, previous = "";
   const control = new AbortController(), { signal } = control;
   const send = (data) => peer?.postMessage(data, castle2);
-  const plan = classPlan(root2, send, show, signal, key2);
+  const plan = classPlan(root2, send, show, signal, key3);
   function tasks() {
     const items = /* @__PURE__ */ new Map();
     for (const el of root2.querySelectorAll(".platform-student-quest-map a[data-mission-stop]")) {
@@ -2389,7 +2486,7 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
     send({ type: "hub:tasks", tasks: list, sketch: !!notebook, captures: !!notebook?.captures });
   }
   function lookseeForm() {
-    return active === "captains-log" && notebook?.current(key2) && tasks().has(active) && root2.querySelector('form[data-form="weekly-reflection"]');
+    return active === "captains-log" && notebook?.current(key3) && tasks().has(active) && root2.querySelector('form[data-form="weekly-reflection"]');
   }
   function show(id, reset = true) {
     const task = tasks().get(id);
@@ -2404,8 +2501,8 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
     bar.hidden = home2;
     shell2.inert = !home2;
     wait.hidden = ready || !home2;
-    plan.visit(active);
     if (home2) {
+      plan.visit(active);
       if (ready && reset) frame.focus();
       return;
     }
@@ -2420,6 +2517,7 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
       node.classList.toggle("hub-away", !focus && !keep);
       node.classList.toggle("hub-focus", focus);
     }
+    plan.visit(active);
     const form = lookseeForm();
     if (form) {
       if (!form.querySelector("[data-notebook]")) showNotebook(form, [], signal);
@@ -2480,7 +2578,7 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
       window.dispatchEvent(new Event("bob-castle-connected"));
     }
     if (ready && !active && e.data?.type === "hub:plan-open" && tasks().has("inventors-workshop") && !tasks().get("inventors-workshop").locked) plan.open(e.data);
-    if (ready && !active && e.data?.type === "hub:captures" && notebook?.current(key2) && tasks().has("evidence-vault") && !tasks().get("evidence-vault").locked) {
+    if (ready && !active && e.data?.type === "hub:captures" && notebook?.current(key3) && tasks().has("evidence-vault") && !tasks().get("evidence-vault").locked) {
       notebookCaptures(notebook.captures, signal);
       return;
     }
@@ -2491,7 +2589,7 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
     }
     if (ready && e.data?.type === "hub:sketch") {
       const file = e.data.file, task = tasks().get("evidence-vault");
-      const ok = !!(task && !task.locked && notebook?.current(key2) && file instanceof File && file.type === "image/png" && file.size > 0 && file.size < 8e6 && notebook.stage(file));
+      const ok = !!(task && !task.locked && notebook?.current(key3) && file instanceof File && file.type === "image/png" && file.size > 0 && file.size < 8e6 && notebook.stage(file));
       if (ok) show("evidence-vault");
       send({ type: "hub:sketch-result", ok });
       return;
@@ -2520,7 +2618,7 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
     current = null;
     document.documentElement.classList.remove("in-castle", "in-tool");
   }
-  current = { key: key2, dispose, show, refresh() {
+  current = { key: key3, dispose, show, refresh() {
     update();
     show(active, false);
   } };
@@ -3013,10 +3111,10 @@ var maxMinutes = 1440;
 function validMinutes(minutes2) {
   return Number.isInteger(minutes2) && minutes2 >= 1 && minutes2 <= maxMinutes;
 }
-var key = (teacherId, classId) => JSON.stringify(["student-preview-minutes", teacherId, classId]);
+var key2 = (teacherId, classId) => JSON.stringify(["student-preview-minutes", teacherId, classId]);
 function readMinutes(teacherId, classId) {
   try {
-    const value = Number(localStorage.getItem(key(teacherId, classId)));
+    const value = Number(localStorage.getItem(key2(teacherId, classId)));
     if (validMinutes(value)) return value;
   } catch {
   }
@@ -3025,7 +3123,7 @@ function readMinutes(teacherId, classId) {
 function saveMinutes(teacherId, classId, minutes2) {
   if (!validMinutes(minutes2)) return false;
   try {
-    localStorage.setItem(key(teacherId, classId), String(minutes2));
+    localStorage.setItem(key2(teacherId, classId), String(minutes2));
     return true;
   } catch {
     return false;
@@ -3084,8 +3182,8 @@ function mountDashboard(root2, teacherId, classId, selectWork, target) {
     share: [["Open classroom display", "open-classroom-presentation-window"], ["Class message", "open-message-board-quick"], ["Whiteboard", "open-whiteboard"], ["Timer settings", "#teacher-timer-card"], ["Share resources", "#teacher-todays-resources"]],
     data: []
   };
-  const key2 = JSON.stringify([teacherId, classId]);
-  if (currentDashboard?.key !== key2) currentDashboard = { key: key2, area: "students" };
+  const key3 = JSON.stringify([teacherId, classId]);
+  if (currentDashboard?.key !== key3) currentDashboard = { key: key3, area: "students" };
   const nav = bar.querySelector("[data-areas]");
   const actions = bar.querySelector("[data-shortcuts]");
   const layout = bar.closest(".platform-teacher-mission-layout");
@@ -3161,7 +3259,7 @@ function mountDashboard(root2, teacherId, classId, selectWork, target) {
 
 // platform/scripts/class-changes.mjs
 function changes(before, after) {
-  return Object.fromEntries(Object.entries(after).filter(([key2, value]) => JSON.stringify(before?.[key2]) !== JSON.stringify(value)));
+  return Object.fromEntries(Object.entries(after).filter(([key3, value]) => JSON.stringify(before?.[key3]) !== JSON.stringify(value)));
 }
 function mergeChoices(before, after, destination2) {
   const removed = new Set(before.filter((item) => !after.includes(item)));
@@ -3384,10 +3482,10 @@ function radiusPassportQuestion(radius) {
   };
 }
 function createSkillPassport(storage, account) {
-  const key2 = `${storageKey}:${JSON.stringify(account)}`;
+  const key3 = `${storageKey}:${JSON.stringify(account)}`;
   const read = () => {
     try {
-      const stamps = JSON.parse(storage.getItem(key2) || "[]");
+      const stamps = JSON.parse(storage.getItem(key3) || "[]");
       return Array.isArray(stamps) ? stamps : [];
     } catch {
       return [];
@@ -3409,7 +3507,7 @@ function createSkillPassport(storage, account) {
         snapshot: snapshot || existing?.snapshot || ""
       };
       try {
-        storage.setItem(key2, JSON.stringify([...stamps.filter(({ skill }) => skill !== stamp.skill), stamp]));
+        storage.setItem(key3, JSON.stringify([...stamps.filter(({ skill }) => skill !== stamp.skill), stamp]));
         return { ok: true, stamp };
       } catch {
         return { ok: false, storageError: true };
@@ -3490,15 +3588,15 @@ function compressGifPixels(pixels, transparent) {
   let prefix = colorIndex(0);
   for (let offset = 4; offset < pixels.length; offset += 4) {
     const color2 = colorIndex(offset);
-    const key2 = prefix * 256 + color2;
-    const code = dictionary.get(key2);
+    const key3 = prefix * 256 + color2;
+    const code = dictionary.get(key3);
     if (code !== void 0) {
       prefix = code;
       continue;
     }
     write(prefix);
     if (next < 4096) {
-      dictionary.set(key2, next++);
+      dictionary.set(key3, next++);
       if (next > 1 << codeSize && codeSize < 12) codeSize++;
     } else {
       write(clear);
@@ -3973,13 +4071,13 @@ function evidenceWeekFolders(items, time = Date.now()) {
   });
 }
 function createEvidenceFoundation({ storage, weeklyStorage, startOfWeek, now = Date.now } = {}) {
-  const key2 = "thinkamigbob.evidence-foundation.v1";
+  const key3 = "thinkamigbob.evidence-foundation.v1";
   let sessionItems = [];
   const sessionThumbnails = /* @__PURE__ */ new Map();
   function readSaved() {
     if (!storage) return sessionItems;
     try {
-      const value = JSON.parse(storage.getItem(key2) || "[]");
+      const value = JSON.parse(storage.getItem(key3) || "[]");
       return Array.isArray(value) ? value : [];
     } catch {
       return [];
@@ -3989,7 +4087,7 @@ function createEvidenceFoundation({ storage, weeklyStorage, startOfWeek, now = D
     sessionItems = items;
     if (!storage) return true;
     try {
-      storage.setItem(key2, JSON.stringify(items));
+      storage.setItem(key3, JSON.stringify(items));
       return true;
     } catch {
       return false;
@@ -4004,7 +4102,7 @@ function createEvidenceFoundation({ storage, weeklyStorage, startOfWeek, now = D
     const week = startOfWeek(time);
     let persisted = [];
     try {
-      const saved = JSON.parse(weeklyStorage?.getItem(`${key2}.week.${owner}`) || "null");
+      const saved = JSON.parse(weeklyStorage?.getItem(`${key3}.week.${owner}`) || "null");
       if (saved?.week === week && Array.isArray(saved.items)) persisted = saved.items;
     } catch {
     }
@@ -4030,7 +4128,7 @@ function createEvidenceFoundation({ storage, weeklyStorage, startOfWeek, now = D
       item.title = title2;
       if (!writeSaved(items)) return false;
       if (owner && startOfWeek && weeklyStorage) {
-        const keyName = `${key2}.week.${owner}`;
+        const keyName = `${key3}.week.${owner}`;
         try {
           const week = JSON.parse(weeklyStorage.getItem(keyName) || "null");
           const cached = week?.items?.find((entry) => entry.id === id);
@@ -4075,7 +4173,7 @@ function createEvidenceFoundation({ storage, weeklyStorage, startOfWeek, now = D
           };
         });
         try {
-          weeklyStorage.setItem(`${key2}.week.${owner}`, JSON.stringify({ week: startOfWeek(savedAt), items }));
+          weeklyStorage.setItem(`${key3}.week.${owner}`, JSON.stringify({ week: startOfWeek(savedAt), items }));
         } catch {
         }
       }
@@ -4109,11 +4207,11 @@ function matchGoogleAssignmentImport(value, roster) {
     }
     const student = candidates[0];
     const url = googleAssignmentUrl(row.url);
-    const key2 = url.split("?")[0];
-    if (!url || urls.has(key2) || students2.has(student.id)) {
+    const key3 = url.split("?")[0];
+    if (!url || urls.has(key3) || students2.has(student.id)) {
       return { error: "The export contains an invalid link, a repeated file, or a repeated student in this class." };
     }
-    urls.add(key2);
+    urls.add(key3);
     students2.add(student.id);
     matches.push({ studentId: student.id, name: student.name, url });
   }
@@ -4171,9 +4269,9 @@ function matchDriveAssignmentPaste(input, roster, type) {
       issues.push({ name, message: "Skipped. Select Google Docs or Slides assignment files." });
       continue;
     }
-    const key2 = url.split("?")[0];
-    if (seen.has(key2)) continue;
-    seen.add(key2);
+    const key3 = url.split("?")[0];
+    if (seen.has(key3)) continue;
+    seen.add(key3);
     const studentId = driveRosterMatch(normalize2(studentName), normalizedRoster);
     files.push({ name, url, copy, studentId, title: titleParts.join(" - ") });
   }
@@ -4194,7 +4292,7 @@ var STUDENT_RECOVERY_QUESTIONS = [
   ["season", "Favorite season", ["Spring", "Summer", "Fall", "Winter"]]
 ];
 function validRecoveryAnswers(answers) {
-  return STUDENT_RECOVERY_QUESTIONS.every(([key2, , options2]) => options2.includes(answers?.[key2]));
+  return STUDENT_RECOVERY_QUESTIONS.every(([key3, , options2]) => options2.includes(answers?.[key3]));
 }
 
 // platform/scripts/classroom-tools.mjs
@@ -4213,7 +4311,7 @@ var PINNABLE_CLASSROOM_TOOLS = Object.freeze([
   ["savedMessages", "Saved Messages", "open-message-board-quick"]
 ]);
 function normalizeClassroomTools(value) {
-  return Object.fromEntries([...CLASSROOM_TOOLS, ...PINNABLE_CLASSROOM_TOOLS].map(([key2]) => [key2, value?.[key2] === true]));
+  return Object.fromEntries([...CLASSROOM_TOOLS, ...PINNABLE_CLASSROOM_TOOLS].map(([key3]) => [key3, value?.[key3] === true]));
 }
 function resolveClassroomTools(settings, date, fallback) {
   return normalizeClassroomTools(settings?.today?.date === date ? settings.today.tools : settings?.defaults ?? fallback);
@@ -5208,8 +5306,8 @@ function createPB002JClasswideClient({ windowRef = window, fetchImpl = windowRef
       return result;
     },
     projection: () => request("/projection"),
-    connectTeacher: async (key2) => {
-      teacherKey = String(key2 ?? "").trim();
+    connectTeacher: async (key3) => {
+      teacherKey = String(key3 ?? "").trim();
       if (!teacherKey) throw new Error("teacher-key-required");
       return request("/catalog", { headers: { Authorization: `Bearer ${teacherKey}` } });
     },
@@ -5532,12 +5630,12 @@ var EVIDENCE_GOVERNANCE_OPTIONS = Object.freeze({
   exportRule: Object.freeze(["Teacher export offered before deletion"])
 });
 function createEvidenceGovernanceDraft({ storage } = {}) {
-  const key2 = "thinkamigbob.evidence-governance-draft.v1";
+  const key3 = "thinkamigbob.evidence-governance-draft.v1";
   const empty3 = { status: EVIDENCE_GOVERNANCE_STATUS.DRAFT_REQUIRED, retention: "", deletionAuthority: "", recovery: "", exportRule: "" };
   let memory = { ...empty3 };
   function read() {
     try {
-      const value = JSON.parse(storage?.getItem(key2) || "null");
+      const value = JSON.parse(storage?.getItem(key3) || "null");
       if (value?.version === 1 && value.status === EVIDENCE_GOVERNANCE_STATUS.DRAFT_SAVED) return { ...value };
     } catch {
     }
@@ -5552,7 +5650,7 @@ function createEvidenceGovernanceDraft({ storage } = {}) {
       const draft = { version: 1, status: EVIDENCE_GOVERNANCE_STATUS.DRAFT_SAVED, retention: value.retention, deletionAuthority: value.deletionAuthority, recovery: value.recovery, exportRule: value.exportRule };
       memory = draft;
       try {
-        storage?.setItem(key2, JSON.stringify(draft));
+        storage?.setItem(key3, JSON.stringify(draft));
       } catch {
         return { ok: false, reason: "storage-unavailable" };
       }
@@ -5776,9 +5874,9 @@ function formatPastedRoster(value, order) {
   }
   const seen = /* @__PURE__ */ new Set(), duplicates = /* @__PURE__ */ new Set();
   for (const label of labels) {
-    const key2 = label.normalize("NFC").toLocaleLowerCase();
-    if (seen.has(key2)) duplicates.add(label);
-    seen.add(key2);
+    const key3 = label.normalize("NFC").toLocaleLowerCase();
+    if (seen.has(key3)) duplicates.add(label);
+    seen.add(key3);
   }
   return { ok: true, labels, duplicates: [...duplicates] };
 }
@@ -6105,7 +6203,7 @@ function sanitize2(value) {
     image: String(item.image ?? "").startsWith("data:image/") ? String(item.image) : ""
   })).filter((item) => item.id && item.title && item.text);
   const ids = new Set(messages.map((item) => item.id));
-  const assignments = Object.fromEntries(Object.entries(value.assignments ?? {}).filter(([key2, id]) => /^[A-Za-z0-9_-]+\|(Monday|Tuesday|Wednesday|Thursday|Friday)$/.test(key2) && ids.has(id)));
+  const assignments = Object.fromEntries(Object.entries(value.assignments ?? {}).filter(([key3, id]) => /^[A-Za-z0-9_-]+\|(Monday|Tuesday|Wednesday|Thursday|Friday)$/.test(key3) && ids.has(id)));
   return { version: 1, messages, assignments };
 }
 function createMessageLibrary({ storage, now = () => Date.now() } = {}) {
@@ -6137,10 +6235,10 @@ function createMessageLibrary({ storage, now = () => Date.now() } = {}) {
     },
     assign(classId, weekday, messageId) {
       const state = read();
-      const key2 = `${classId}|${weekday}`;
+      const key3 = `${classId}|${weekday}`;
       const assignments = { ...state.assignments };
-      if (messageId && state.messages.some((item) => item.id === messageId)) assignments[key2] = messageId;
-      else delete assignments[key2];
+      if (messageId && state.messages.some((item) => item.id === messageId)) assignments[key3] = messageId;
+      else delete assignments[key3];
       return write({ ...state, assignments });
     },
     assigned(classId, weekday) {
@@ -6734,9 +6832,9 @@ function createWeeklyReflections({ storage, now = () => /* @__PURE__ */ new Date
     if (!classId || !studentId) return { ok: false };
     const today = new Date(now()).toLocaleDateString("en-US", { weekday: "long" });
     if (!CAPTAINS_LOG_WEEKDAYS.includes(today)) return { ok: true, days: [] };
-    const all = readAll(), key2 = `${classWeek(classId)}|${studentId}`;
-    const days = [.../* @__PURE__ */ new Set([...all.studentVisits?.[key2] ?? [], today])];
-    all.studentVisits = { ...all.studentVisits ?? {}, [key2]: days };
+    const all = readAll(), key3 = `${classWeek(classId)}|${studentId}`;
+    const days = [.../* @__PURE__ */ new Set([...all.studentVisits?.[key3] ?? [], today])];
+    all.studentVisits = { ...all.studentVisits ?? {}, [key3]: days };
     write(all);
     return { ok: true, days };
   };
@@ -6810,20 +6908,20 @@ function createWeeklyReflections({ storage, now = () => /* @__PURE__ */ new Date
     const current2 = status2(classId, studentId);
     if (!classId || !studentId || !response || current2.remaining === 0) return { ok: false };
     const all = readAll();
-    const key2 = `${classWeek(classId)}|${studentId}`;
-    const list = all.responses?.[key2] ?? [];
+    const key3 = `${classWeek(classId)}|${studentId}`;
+    const list = all.responses?.[key3] ?? [];
     const followUps = Array.isArray(value.followUps) ? value.followUps.map((item) => ({ dok: Number(item.dok), question: String(item.question ?? "").trim(), answer: String(item.answer ?? "").trim() })).filter((item) => item.question && item.answer.length >= 5) : [];
     if (!followUps.length) return { ok: false };
-    all.responses = { ...all.responses ?? {}, [key2]: [...list, { ...response, followUps, submittedAt: new Date(now()).toISOString() }] };
+    all.responses = { ...all.responses ?? {}, [key3]: [...list, { ...response, followUps, submittedAt: new Date(now()).toISOString() }] };
     write(all);
     return { ok: true, status: status2(classId, studentId) };
   };
   const mergeStudentLogs = (classId, studentId, logs) => {
     if (!logs.length) return;
-    const all = readAll(), key2 = `${classWeek(classId)}|${studentId}`;
-    const merged = new Map((all.responses?.[key2] ?? []).map((entry) => [entry.promptId, entry]));
+    const all = readAll(), key3 = `${classWeek(classId)}|${studentId}`;
+    const merged = new Map((all.responses?.[key3] ?? []).map((entry) => [entry.promptId, entry]));
     for (const log of logs) if (!merged.has(log.promptId)) merged.set(log.promptId, log);
-    all.responses = { ...all.responses ?? {}, [key2]: [...merged.values()] };
+    all.responses = { ...all.responses ?? {}, [key3]: [...merged.values()] };
     write(all);
   };
   return { requirement, setRequirement, activeCaptainLogWeek, setActiveCaptainLogWeek, captainLogPlan, captainLogChoices, captainLogObligations, recordStudentVisit, captainLogWeekPlan, saveCaptainLogWeekPlan, copyCaptainLogWeekPlan, captainLogAvailableToday, saveCaptainLogPlan, captainLogLibrary, saveCaptainLogPrompt, deleteCaptainLogPrompt, activities, recordActivity, responses, status: status2, submit, mergeStudentLogs };
@@ -7122,11 +7220,11 @@ function createVoiceMeterStore({ storage } = {}) {
     }
   };
   const read = () => {
-    const key2 = readState().level;
-    return VOICE_METER_LEVELS.find((item) => item.key === key2) ?? VOICE_METER_LEVELS[2];
+    const key3 = readState().level;
+    return VOICE_METER_LEVELS.find((item) => item.key === key3) ?? VOICE_METER_LEVELS[2];
   };
-  const setLevel = (key2) => {
-    const level = VOICE_METER_LEVELS.find((item) => item.key === key2);
+  const setLevel = (key3) => {
+    const level = VOICE_METER_LEVELS.find((item) => item.key === key3);
     if (!level) return { ok: false, level: read() };
     try {
       storage?.setItem(VOICE_METER_STORAGE_KEY, JSON.stringify({ ...readState(), level: level.key }));
@@ -7674,8 +7772,8 @@ function readVoiceMeterHistory() {
 }
 function readVoiceMeterActivity() {
   try {
-    const key2 = window.localStorage.getItem(VOICE_METER_ACTIVITY_KEY);
-    return VOICE_METER_ACTIVITIES.find((item) => item.key === key2) ?? VOICE_METER_ACTIVITIES[0];
+    const key3 = window.localStorage.getItem(VOICE_METER_ACTIVITY_KEY);
+    return VOICE_METER_ACTIVITIES.find((item) => item.key === key3) ?? VOICE_METER_ACTIVITIES[0];
   } catch {
     return VOICE_METER_ACTIVITIES[0];
   }
@@ -7721,8 +7819,8 @@ function voiceActivityMinutes(history2, classId) {
   const totals = { "teacher-led": 0, independent: 0, collaborative: 0 };
   history2.filter((item) => item.classId === classId).forEach((item) => {
     const detected = item.detectedSeconds;
-    if (detected && typeof detected === "object") Object.keys(totals).forEach((key2) => {
-      totals[key2] += Number(detected[key2]) || 0;
+    if (detected && typeof detected === "object") Object.keys(totals).forEach((key3) => {
+      totals[key3] += Number(detected[key3]) || 0;
     });
     else if (item.activityMode && Object.hasOwn(totals, item.activityMode)) totals[item.activityMode] += Number(item.durationSeconds) || 0;
   });
@@ -7747,8 +7845,8 @@ function voiceActivitySummary(history2, classId, { editable = true } = {}) {
   const weeklyDifference = thisWeekPercentage != null && lastWeekPercentage != null ? thisWeekPercentage - lastWeekPercentage : null;
   const days = /* @__PURE__ */ new Map();
   thisWeek.forEach((item) => {
-    const key2 = new Date(item.usedAt).toLocaleDateString();
-    days.set(key2, [...days.get(key2) || [], item]);
+    const key3 = new Date(item.usedAt).toLocaleDateString();
+    days.set(key3, [...days.get(key3) || [], item]);
   });
   const earnedWeekdays = new Set([...days.values()].filter((items) => (soundGoalPercentage(items) ?? 0) >= starGoal).map((items) => (new Date(items[0].usedAt).getDay() + 6) % 7).filter((index) => index < 5));
   const stars = earnedWeekdays.size;
@@ -8157,8 +8255,8 @@ function updateCurrentClassPlanSummary(classId = currentTeacherClass(session.rea
   }
   const dashboard = document.getElementById("teacher-live-lesson-dashboard");
   if (!classId || dashboard?.dataset.classId !== classId) return;
-  for (const [key2, value] of Object.entries(currentClassPlanSummary(classId))) {
-    const tile = dashboard.querySelector(`[data-plan-card="${key2}"]`);
+  for (const [key3, value] of Object.entries(currentClassPlanSummary(classId))) {
+    const tile = dashboard.querySelector(`[data-plan-card="${key3}"]`);
     tile.querySelector(".platform-current-plan-status").textContent = value || "Not set";
   }
 }
@@ -8197,9 +8295,9 @@ function currentClassPlanMarkup(classId, teacherId, { detailsOpen = true } = {})
   const timerVisual = effectiveTimerSchedule.pomodoroEnabled ? presentationTimerVisualState(timer) : currentTimerVisualState(timer);
   const timerPhase = timerVisual.active ? timerVisual.phase : null;
   const timerBody = `<div class="platform-current-plan-timer-widget" data-class-timer-kind="${effectiveTimerSchedule.pomodoroEnabled ? "pomodoro" : "standard"}"><div class="platform-current-plan-timer-wheel" data-timer-ring data-active-phases="${timerPhase ? "true" : "false"}" style="${timerRingStyle(timerVisual)}"><output data-timer-remaining data-timer-phase-color="${timerPhase?.color ?? "default"}">${formatLessonTime(timer.remainingSeconds)}</output></div><div class="platform-current-plan-timer-details"><strong data-timer-phase-name>${escapeHtml2(timerPhase?.name ?? "Class Timer")}</strong><span data-current-plan-timer>${escapeHtml2(timer.status)} \xB7 ${formatLessonTime(timer.remainingSeconds)}</span><small data-current-plan-timer-mode>${effectiveTimerSchedule.pomodoroEnabled ? "Class Pomodoro Timer \xB7 phases are active." : "Standard class timer."}</small></div><div class="platform-current-plan-timer-controls" aria-label="Live timer controls"><button type="button" data-action="timer-subtract-minute">\u2212 1 min</button><button type="button" data-action="timer-add-minute">+ 1 min</button><button type="button" data-action="timer-start-or-resume">Start</button><button type="button" data-action="timer-pause">Pause</button><button type="button" data-action="timer-end">End</button><button type="button" data-action="timer-reset">Reset</button></div></div>`;
-  const card = (key2, title2, body, className = "", actionLabel = "Edit", live = false, editAction = "open-current-plan-editor") => `<article class="${className}" data-plan-card="${key2}"${live ? ` data-live="true"` : ""}><button type="button" class="platform-current-plan-card-title" data-action="${editAction}" data-current-plan-editor="${key2}">${title2}<span aria-hidden="true">${actionLabel} \u203A</span></button>${body}</article>`;
+  const card = (key3, title2, body, className = "", actionLabel = "Edit", live = false, editAction = "open-current-plan-editor") => `<article class="${className}" data-plan-card="${key3}"${live ? ` data-live="true"` : ""}><button type="button" class="platform-current-plan-card-title" data-action="${editAction}" data-current-plan-editor="${key3}">${title2}<span aria-hidden="true">${actionLabel} \u203A</span></button>${body}</article>`;
   const lessonDetails = `<details class="platform-current-plan-details"${detailsOpen ? " open" : ""}><summary>Current settings</summary><div class="platform-current-plan-grid">
-    ${[["activities", "Assigned activities"], ["access", "Students can work in"], ["message", "Current message"], ["whiteboard", "Latest whiteboard"]].map(([key2, title2]) => card(key2, title2, `<p class="platform-current-plan-status">${escapeHtml2(summary[key2] || "Not set")}</p>`, "platform-current-plan-textured")).join("")}
+    ${[["activities", "Assigned activities"], ["access", "Students can work in"], ["message", "Current message"], ["whiteboard", "Latest whiteboard"]].map(([key3, title2]) => card(key3, title2, `<p class="platform-current-plan-status">${escapeHtml2(summary[key3] || "Not set")}</p>`, "platform-current-plan-textured")).join("")}
   </div></details>`;
   return `<div id="teacher-live-lesson-dashboard" hidden data-class-id="${escapeHtml2(classId)}" class="platform-current-class-plan-stack"><section class="platform-current-class-plan platform-current-class-plan-compact" aria-label="Run today\u2019s class controls">${lessonDetails}${presentationToolControls}<div class="platform-current-plan-featured platform-current-plan-grid">${card("timer", "Today\u2019s Class Timer", timerBody, "platform-current-plan-timer-card", "Edit Schedule", timer.status === LESSON_TIMER_STATES.RUNNING || timer.status === LESSON_TIMER_STATES.PAUSED, "open-class-schedule-quick")}${card("voice", "Live Voice Meter", liveVoiceBody, "platform-current-plan-live-voice-card", "History", voiceIsOn)}</div><div class="platform-current-plan-modal" data-current-plan-modal data-current-class-id="${escapeHtml2(classId)}" data-current-teacher-id="${escapeHtml2(teacherId)}" hidden><div class="platform-current-plan-modal-backdrop" data-action="close-current-plan-editor"></div><section role="dialog" aria-modal="true" aria-labelledby="current-plan-editor-title"><header><h3 id="current-plan-editor-title">Quick edit</h3><button type="button" data-action="close-current-plan-editor" aria-label="Close quick editor">\xD7</button></header><div data-current-plan-editor-content></div><button class="platform-return-current-plan" type="button" data-action="return-current-plan">Return to Today\u2019s Class Plan</button></section></div></section></div>`;
 }
@@ -8458,8 +8556,8 @@ function offerWhiteboard(classId, title2, pages, sourceId) {
   offerActivitySharing(classId, title2, async (target) => {
     const copy = await saveWhiteboardAssignmentForClass(target, title2, pages);
     if (!copy.ok) return false;
-    const key2 = whiteboardCopyKey(classId, sourceId, target);
-    window.localStorage.setItem(key2, copy.assignment.id);
+    const key3 = whiteboardCopyKey(classId, sourceId, target);
+    window.localStorage.setItem(key3, copy.assignment.id);
     return true;
   });
 }
@@ -8468,9 +8566,9 @@ function whiteboardCopyKey(classId, sourceId, target) {
 }
 function offerGoogleTitle(classId, title2) {
   offerActivitySharing(classId, "Google assignment title only \xB7 " + title2, (target) => {
-    const key2 = googleTitleKey(target);
-    const titles = JSON.parse(localStorage.getItem(key2) || "[]");
-    localStorage.setItem(key2, JSON.stringify([.../* @__PURE__ */ new Set([title2, ...titles])].slice(0, 30)));
+    const key3 = googleTitleKey(target);
+    const titles = JSON.parse(localStorage.getItem(key3) || "[]");
+    localStorage.setItem(key3, JSON.stringify([.../* @__PURE__ */ new Set([title2, ...titles])].slice(0, 30)));
     return true;
   }, { note: "Add this title to Google Assignments on this browser. Each class needs its own student file links." });
 }
@@ -8590,8 +8688,8 @@ async function shareLessonStep(classId, card) {
     if (reference.type === "whiteboard" ? matches.length !== 1 : !matches.length) {
       throw new Error(`Assign \u201C${resource.title}\u201D in this class first, or attach the activity there manually.`);
     }
-    const key2 = reference.type === "whiteboard" ? matches[0].id : matches[0].title;
-    resources.push({ ...resource, url: `./?lesson-${reference.type}=${encodeURIComponent(key2)}` });
+    const key3 = reference.type === "whiteboard" ? matches[0].id : matches[0].title;
+    resources.push({ ...resource, url: `./?lesson-${reference.type}=${encodeURIComponent(key3)}` });
   }
   const sharedId = await copiedStepId(classId, card.id);
   const id = String(card.id).startsWith("quick-0-write-") ? "quick-0-write-" + sharedId : sharedId;
@@ -8812,8 +8910,8 @@ function lessonAssignmentReference(value) {
     const url = new URL(value, window.location.href);
     if (url.origin !== window.location.origin || url.pathname.replace(/index\.html$/, "") !== window.location.pathname.replace(/index\.html$/, "")) return null;
     for (const type of ["whiteboard", "google"]) {
-      const key2 = url.searchParams.get(`lesson-${type}`);
-      if (key2) return { type, key: key2 };
+      const key3 = url.searchParams.get(`lesson-${type}`);
+      if (key3) return { type, key: key3 };
     }
   } catch {
   }
@@ -8888,7 +8986,7 @@ function tinkeringSettings(classId) {
   return `<form data-form="tinkering-access" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:14px;border-radius:14px;background:#e6f6f1;color:#103b39">
     <label>When can students open Tinkerings?
     <select name="startRule" required>${mixed ? '<option value="" selected disabled>Different rules for apps and side quests</option>' : ""}
-    ${Object.entries(WORKSHOP_START_OPTIONS).filter(([key2]) => key2 !== "after-starred" || [apps, paths].includes(key2)).map(([key2, label]) => `<option value="${key2}"${!mixed && apps === key2 ? " selected" : ""}>${label}</option>`).join("")}</select></label>
+    ${Object.entries(WORKSHOP_START_OPTIONS).filter(([key3]) => key3 !== "after-starred" || [apps, paths].includes(key3)).map(([key3, label]) => `<option value="${key3}"${!mixed && apps === key3 ? " selected" : ""}>${label}</option>`).join("")}</select></label>
     <button type="submit">Save rule</button><button type="submit" value="open" formnovalidate>Open now</button>
     <small>Students mark a Thinkering finished themselves. Evidence unlocks when they save work in the Evidence Vault. Open now switches both groups to Anytime.</small>
     <strong data-rule-status role="status">${activeClassroomTools(classId).extras ? "" : "To show Tinkerings, enable them in Student access."}</strong>
@@ -9000,7 +9098,7 @@ function activityDirectionsTeacherMarkup(classId) {
         <p class="platform-direction-save-hint">Adding a website? You can leave the card title and directions blank; we\u2019ll use its activity name and a short instruction.</p>
         <fieldset class="platform-direction-resource-editor"><legend>Activities and resources for this step</legend><p>Attach slides, images, video, webpages, Builder, a mission activity, or a Side Path. Students will find each item directly under these directions.</p><div data-direction-resource-list></div><button type="button" data-action="add-direction-resource">+ Add an Activity or Resource</button>
           <div class="platform-actions" aria-label="Add a blank Google file">
-            ${Object.entries(BLANK_GOOGLE_PROJECTS).map(([key2, { title: title2 }]) => `<button type="button" data-action="add-blank-google-project" data-google-project="${key2}">${title2}</button>`).join("")}
+            ${Object.entries(BLANK_GOOGLE_PROJECTS).map(([key3, { title: title2 }]) => `<button type="button" data-action="add-blank-google-project" data-google-project="${key3}">${title2}</button>`).join("")}
           </div>
           <p>Students can create their own file when you release this step. Ask them to save its project link in the Evidence Vault.</p></fieldset>
         <label>Student visibility<select name="visibility"><option value="draft">Keep private draft</option><option value="released">Show to students</option></select></label>
@@ -9205,7 +9303,7 @@ function thinkeryTeacherCard(tile, card, title2, favorite, remove, button, class
 }
 function teacherThinkeryNav(classId) {
   const lanes = [["core", "Thinkerings (Core)"], ["extra", "Tinkerings (Enrichment)"], ["write", "Writing Prompts"]];
-  const jump = ([key2, label]) => '<button type="button" data-tb-go="' + key2 + '">' + label + "</button>";
+  const jump = ([key3, label]) => '<button type="button" data-tb-go="' + key3 + '">' + label + "</button>";
   return '<nav class="tb-next" aria-label="Go to another section">' + lanes.map(jump).join("") + (activeClassroomTools(classId).directions ? jump(["spark", "Today\u2019s Spark"]) : "") + jump(["vault", "Evidence Vault"]) + jump(["look", "Looksee"]) + "</nav>";
 }
 function teacherThinkeryMount(area, classId, draw) {
@@ -9220,20 +9318,20 @@ function teacherThinkeryMount(area, classId, draw) {
     node.focus({ preventScroll: true });
     node.scrollIntoView({ block: "start" });
   };
-  const choose = (key2, move = true) => {
-    area.dataset.tbLane = key2;
+  const choose = (key3, move = true) => {
+    area.dataset.tbLane = key3;
     for (const b of area.querySelectorAll("[data-tb-go]")) {
-      if (b.closest(".tb-next")) b.hidden = b.dataset.tbGo === key2 || !optional && b.dataset.tbGo === "extra";
-      else b.setAttribute("aria-pressed", String(b.dataset.tbGo === key2));
+      if (b.closest(".tb-next")) b.hidden = b.dataset.tbGo === key3 || !optional && b.dataset.tbGo === "extra";
+      else b.setAttribute("aria-pressed", String(b.dataset.tbGo === key3));
     }
-    core.hidden = key2 !== "core";
-    extra.hidden = key2 !== "extra";
-    write.hidden = key2 !== "write";
-    if (optional && key2 === "extra") {
+    core.hidden = key3 !== "core";
+    extra.hidden = key3 !== "extra";
+    write.hidden = key3 !== "write";
+    if (optional && key3 === "extra") {
       if (optional.parentElement !== extra) extra.append(optional);
       optional.hidden = false;
     }
-    if (move) goto(get(".tb-tabs [data-tb-go=" + key2 + "]"));
+    if (move) goto(get(".tb-tabs [data-tb-go=" + key3 + "]"));
   };
   for (const b of area.querySelectorAll("[data-tb-go]")) b.onclick = () => {
     const k = b.dataset.tbGo;
@@ -9464,10 +9562,10 @@ function mountQuick(classId, teacherId) {
     const activeKeys = new Set(rows.filter(active).map(keyOf));
     const query = search.value.trim().toLowerCase();
     for (const c of rows) {
-      const key2 = keyOf(c), on = active(c), star = favorites.has(key2);
+      const key3 = keyOf(c), on = active(c), star = favorites.has(key3);
       if (!on) {
-        if (seen.has(key2) || activeKeys.has(key2)) continue;
-        seen.add(key2);
+        if (seen.has(key3) || activeKeys.has(key3)) continue;
+        seen.add(key3);
         const group = filter.value;
         if (group === "Favorites" ? !star : group === "Hands-on" ? c.board || c.resources.length : group === "Recent" || group === "My Activities" ? !c.id : group !== "All activities" && group !== c.group) continue;
         if (!c.title.toLowerCase().includes(query)) continue;
@@ -9493,8 +9591,8 @@ function mountQuick(classId, teacherId) {
         return b2;
       };
       const favorite = button(star ? "\u2605" : "\u2606", () => {
-        if (star) favorites.delete(key2);
-        else favorites.add(key2);
+        if (star) favorites.delete(key3);
+        else favorites.add(key3);
         try {
           localStorage.setItem(prefKey, JSON.stringify([...favorites]));
         } catch {
@@ -9672,7 +9770,7 @@ function watchQuickAssignments(state) {
       if (!snapshot?.settings) return;
       const keys = ["tools", "sidePaths", "machinesStart", "sidePathsStart", "classroomTools"];
       const next = { ...snapshot.settings };
-      for (const key2 of keys) next[key2] = response.settings[key2];
+      for (const key3 of keys) next[key3] = response.settings[key3];
       const fingerprint = (x) => JSON.stringify([x.tools, x.sidePaths, x.machinesStart, x.sidePathsStart, x.classroomTools?.defaults?.extras, x.classroomTools?.today?.tools?.extras, x.classroomTools?.today?.date]);
       if (fingerprint(next) === fingerprint(snapshot.settings)) return;
       missionWorkspaceByClass.set(state.classId, { ...snapshot, settings: next });
@@ -9837,11 +9935,11 @@ function savedEvidenceToday(state) {
 }
 function mountTinkerings(panel2, state = null, managed = false) {
   if (!panel2) return;
-  const key2 = () => JSON.stringify(["thinkery-finished", state?.classId, state?.studentId]);
+  const key3 = () => JSON.stringify(["thinkery-finished", state?.classId, state?.studentId]);
   let done = "", evidence = false;
   if (state) {
     try {
-      done = sessionStorage.getItem(key2()) || "";
+      done = sessionStorage.getItem(key3()) || "";
     } catch {
     }
     evidence = savedEvidenceToday(state);
@@ -9873,7 +9971,7 @@ function mountTinkerings(panel2, state = null, managed = false) {
   button.addEventListener("click", () => {
     done = done === classroomToolsDate() ? "" : classroomToolsDate();
     if (state) try {
-      sessionStorage.setItem(key2(), done);
+      sessionStorage.setItem(key3(), done);
     } catch {
     }
     update();
@@ -9924,7 +10022,7 @@ function renderWorkshopExample() {
     quickInput("https://zap.thinkamigbob.com/", "Zap the Back", "Remove the background from a picture of your invention.")
   ];
   root.innerHTML = `<main class="iw-sample" id="platform-main"><nav class="iw-sample-nav"><strong>Student preview \xB7 Sample class</strong><a href="./?vault=sample">View Evidence Vault \u2192</a><a href="./#/preview/teacher">Try Quick Add as a teacher \u2192</a></nav>
-  <div data-tk-demo><label for="tk-test">Try a teacher rule</label><select id="tk-test">${Object.entries(WORKSHOP_START_OPTIONS).filter(([key2]) => key2 !== "after-starred").map(([key2, label]) => `<option value="${key2}">${label}</option>`).join("")}</select>
+  <div data-tk-demo><label for="tk-test">Try a teacher rule</label><select id="tk-test">${Object.entries(WORKSHOP_START_OPTIONS).filter(([key3]) => key3 !== "after-starred").map(([key3, label]) => `<option value="${key3}">${label}</option>`).join("")}</select>
   <button type="button" hidden>Open now</button><span role="status"></span></div>
   ${workshopPanel({ assignmentContent: '<div class="iw-grid" data-quick-student>' + quickStudentMarkup(cards) + "</div>", choices: workshopApps(["builder", "dance", "studio"]) })}</main>`;
   const panel2 = root.querySelector(".iw"), select = root.querySelector("#tk-test"), demo = root.querySelector("[data-tk-demo]"), button = demo.querySelector("button");
@@ -10068,14 +10166,14 @@ function teacherSidePathsMarkup(classId) {
     <form data-form="teacher-side-paths">
 
       ${SIDE_PATH_CATALOG.map(({ id, name, activities }) => `<details class="platform-side-path-group" data-side-path-group="${id}">
-          <summary class="platform-panel-summary"><strong>${escapeHtml2(name)} Side Path</strong> <small class="platform-panel-summary-context" data-side-path-count>${activities.filter(([key2]) => released.has(sidePathActivityKey(id, key2))).length} / ${activities.length} selected</small></summary>
+          <summary class="platform-panel-summary"><strong>${escapeHtml2(name)} Side Path</strong> <small class="platform-panel-summary-context" data-side-path-count>${activities.filter(([key3]) => released.has(sidePathActivityKey(id, key3))).length} / ${activities.length} selected</small></summary>
           <div class="platform-side-path-options">
             <label>Preview an activity<select data-side-path-preview-select><option value="">Choose an activity</option>${activities.map(([activityId, title2]) => `<option value="${activityId}">${escapeHtml2(title2)}</option>`).join("")}</select></label>
             <div class="platform-side-path-preview" data-side-path-preview aria-live="polite" hidden></div>
             <fieldset><legend>Release activities</legend>
-              <label><input type="checkbox" data-side-path-all${activities.every(([key2]) => released.has(sidePathActivityKey(id, key2))) ? " checked" : ""}> Select all ${escapeHtml2(name)} activities</label>
-              ${activities.map(([key2, title2]) => {
-    const value = sidePathActivityKey(id, key2);
+              <label><input type="checkbox" data-side-path-all${activities.every(([key3]) => released.has(sidePathActivityKey(id, key3))) ? " checked" : ""}> Select all ${escapeHtml2(name)} activities</label>
+              ${activities.map(([key3, title2]) => {
+    const value = sidePathActivityKey(id, key3);
     return `<label><input name="sidePathActivity" type="checkbox" value="${value}"${released.has(value) ? " checked" : ""}> ${escapeHtml2(title2)}</label>`;
   }).join("")}
             </fieldset>
@@ -10238,21 +10336,21 @@ function archiveItems(state) {
   return [...synced, ...local.filter(({ id }) => !sharedIds.has(id))];
 }
 async function loadEvidenceArchive(state, next = null) {
-  const key2 = evidenceAccountKey(state);
-  const previous = evidenceArchive.get(key2);
+  const key3 = evidenceAccountKey(state);
+  const previous = evidenceArchive.get(key3);
   if (previous?.loading) return;
-  evidenceArchive.set(key2, { ...previous, loading: true });
+  evidenceArchive.set(key3, { ...previous, loading: true });
   renderEvidenceLogEntries(state);
   const result = await classroomLesson.workspace({ kind: "evidence", ...next });
-  if (key2 !== evidenceAccountKey(session.read()) || session.read().role !== PLATFORM_ROLES.STUDENT) {
-    evidenceArchive.delete(key2);
+  if (key3 !== evidenceAccountKey(session.read()) || session.read().role !== PLATFORM_ROLES.STUDENT) {
+    evidenceArchive.delete(key3);
     return;
   }
   if (!result.ok || !Array.isArray(result.entries)) {
-    evidenceArchive.set(key2, { ...previous, loading: false, error: true });
+    evidenceArchive.set(key3, { ...previous, loading: false, error: true });
   } else {
     const entries = next ? [...previous.entries, ...result.entries] : result.entries;
-    evidenceArchive.set(key2, { entries, next: result.next });
+    evidenceArchive.set(key3, { entries, next: result.next });
   }
   renderEvidenceLogEntries(state);
 }
@@ -10274,7 +10372,7 @@ function evidenceLogEntries(state, preview, expanded, demoItems) {
   const items = demoItems ?? (preview ? [] : archiveItems(state));
   const archive = preview ? null : evidenceArchive.get(evidenceAccountKey(state));
   const groups2 = evidenceWeekFolders(items);
-  const open = (key2, fallback = false) => (expanded ? expanded.has(key2) : fallback) ? " open" : "";
+  const open = (key3, fallback = false) => (expanded ? expanded.has(key3) : fallback) ? " open" : "";
   const weeksMarkup = (weeks, current2) => weeks.map(({ monday, label, items: items2 }, index) => `
     <details class="platform-evidence-folder" data-evidence-folder="${monday}"${open(String(monday), current2 && index === 0)}>
       <summary class="platform-panel-summary-subtitle">${escapeHtml2(label)}</summary>
@@ -10784,8 +10882,8 @@ function teacherRecoveryView() {
   `, { title: "Password Recovery", eyebrow: "Future account service" });
 }
 function studentRecoveryQuestionsMarkup() {
-  return STUDENT_RECOVERY_QUESTIONS.map(([key2, prompt, choices]) => `<label>${prompt}
-    <select name="recovery-${key2}"><option value="">Choose an answer</option>
+  return STUDENT_RECOVERY_QUESTIONS.map(([key3, prompt, choices]) => `<label>${prompt}
+    <select name="recovery-${key3}"><option value="">Choose an answer</option>
       ${choices.map((choice) => `<option>${choice}</option>`).join("")}
     </select></label>`).join("");
 }
@@ -10797,7 +10895,7 @@ function studentRecoverySavedOnThisBrowser(studentId) {
   }
 }
 function recoveryAnswers(data) {
-  return Object.fromEntries(STUDENT_RECOVERY_QUESTIONS.map(([key2]) => [key2, data.get(`recovery-${key2}`)]));
+  return Object.fromEntries(STUDENT_RECOVERY_QUESTIONS.map(([key3]) => [key3, data.get(`recovery-${key3}`)]));
 }
 function studentSignInRosterMarkup(roster, classCode) {
   return `<form class="platform-panel platform-class-entry-roster" data-form="production-student-entry" novalidate>
@@ -11656,7 +11754,7 @@ function classroomToolsChooserMarkup(classId, teacherId, tools, display = false)
     <summary>${display ? "Display settings" : "Student access"}</summary>
     <form data-form="classroom-tools">
       <fieldset><legend>Choose what to use with this class</legend>
-        ${CLASSROOM_TOOLS.filter(([id]) => ["message", "timer"].includes(id) === display).map(([key2, label, audience, detail]) => `<label><input type="checkbox" name="tool" value="${key2}"${tools[key2] ? " checked" : ""}><span><strong>${label}</strong><small>${audience} \xB7 ${detail}</small></span></label>`).join("")}
+        ${CLASSROOM_TOOLS.filter(([id]) => ["message", "timer"].includes(id) === display).map(([key3, label, audience, detail]) => `<label><input type="checkbox" name="tool" value="${key3}"${tools[key3] ? " checked" : ""}><span><strong>${label}</strong><small>${audience} \xB7 ${detail}</small></span></label>`).join("")}
       </fieldset>
       <div class="platform-actions"><button type="submit" value="today">Use Today</button><button type="submit" value="defaults">Use as Class Default</button></div>
       <p data-classroom-tools-status role="status"></p>
@@ -13678,7 +13776,7 @@ async function handleSubmit(event) {
       const current2 = session.read();
       if (productionIdentityConfig.enabled && current2.teacherId !== "teacher-preview-1") {
         const result = await classroomLesson.workspace({ classId, since: Date.now() });
-        if (!result.ok || !result.settings || ["machinesStart", "sidePathsStart"].some((key2) => (result.settings[key2] ?? "anytime") !== rule)) {
+        if (!result.ok || !result.settings || ["machinesStart", "sidePathsStart"].some((key3) => (result.settings[key3] ?? "anytime") !== rule)) {
           status2.textContent = "Couldn\u2019t confirm this rule for your class. Check Student View before using it.";
           return;
         }
@@ -13724,7 +13822,7 @@ async function handleSubmit(event) {
       chooser.querySelector("summary")?.focus();
       if (targets.length === 1) {
         const keys = Object.keys(delta);
-        const labels = CLASSROOM_TOOLS.filter(([key2]) => keys.includes(key2)).map(([key2, label]) => (delta[key2] ? "On \xB7 " : "Off \xB7 ") + label);
+        const labels = CLASSROOM_TOOLS.filter(([key3]) => keys.includes(key3)).map(([key3, label]) => (delta[key3] ? "On \xB7 " : "Off \xB7 ") + label);
         offerActivitySharing(current2.id, labels.join(", ") || "Classroom tool selections", async (target) => {
           const settings = await targetSettings(target);
           const next = keys.length ? { ...activeClassroomTools(target), ...delta } : { ...activeClassroomTools(target), ...selected };
@@ -13772,10 +13870,10 @@ async function handleSubmit(event) {
         pathsForm ? "Side path selections" : "Auxiliary machine selections",
         async (target) => {
           const other = await targetSettings(target);
-          const key2 = pathsForm ? "sidePaths" : "tools";
+          const key3 = pathsForm ? "sidePaths" : "tools";
           const fallback = pathsForm ? [] : STUDENT_WORKSHOP_TOOLS.map((item) => item.theme);
           const delta = changes(prior, patch);
-          if (key2 in delta) delta[key2] = mergeChoices(prior[key2] ?? fallback, patch[key2], other[key2] ?? fallback);
+          if (key3 in delta) delta[key3] = mergeChoices(prior[key3] ?? fallback, patch[key3], other[key3] ?? fallback);
           return saveMissionSettings(target, Object.keys(delta).length ? delta : patch);
         },
         { removal: true }
@@ -15420,8 +15518,8 @@ function showWhiteboardClassReview(panel2, assignmentId, { title: title2, pages,
     const { reviewRow, reviewColumn } = button.dataset;
     const id = students2[reviewRow].id;
     const column = Number(reviewColumn);
-    const key2 = JSON.stringify([id, column]);
-    const version = versions.get(key2);
+    const key3 = JSON.stringify([id, column]);
+    const version = versions.get(key3);
     const canvas = button.querySelector("canvas");
     if (!version) {
       canvas.hidden = true;
@@ -15432,16 +15530,16 @@ function showWhiteboardClassReview(panel2, assignmentId, { title: title2, pages,
     loading.add(button);
     try {
       const result = await load(id, column);
-      if (!active() || versions.get(key2) !== version || !result.ok) return;
+      if (!active() || versions.get(key3) !== version || !result.ok) return;
       await drawWhiteboardReviewPage(canvas, result.page);
-      if (!active() || versions.get(key2) !== version) return;
+      if (!active() || versions.get(key3) !== version) return;
       loaded.set(button, version);
       canvas.hidden = false;
     } catch {
       if (!loaded.has(button)) canvas.hidden = true;
     } finally {
       loading.delete(button);
-      if (active() && visible.has(button) && versions.get(key2) !== version) void loadThumbnail(button);
+      if (active() && visible.has(button) && versions.get(key3) !== version) void loadThumbnail(button);
     }
   }
   async function refreshThumbnails(manual = false) {
@@ -18092,12 +18190,12 @@ function gifLzw(indices, minimumCodeSize) {
   write(clear);
   let prefix = String(indices[0] ?? 0);
   for (let i = 1; i < indices.length; i += 1) {
-    const symbol = indices[i], key2 = `${prefix},${symbol}`;
-    if (dictionary.has(key2)) prefix = String(dictionary.get(key2));
+    const symbol = indices[i], key3 = `${prefix},${symbol}`;
+    if (dictionary.has(key3)) prefix = String(dictionary.get(key3));
     else {
       write(Number(prefix));
       if (next < 4096) {
-        dictionary.set(key2, next++);
+        dictionary.set(key3, next++);
         if (next === 1 << codeSize && codeSize < 12) codeSize += 1;
       } else {
         write(clear);
@@ -18633,9 +18731,9 @@ function syncBobRadiusPrompt() {
   if (!prompt) return;
   const challenge = currentBobRadiusChallenge();
   prompt.hidden = !challenge;
-  const key2 = challenge ? `${challenge.shape.id}:${challenge.question.answer}` : "";
-  if (prompt.dataset.challenge === key2) return;
-  prompt.dataset.challenge = key2;
+  const key3 = challenge ? `${challenge.shape.id}:${challenge.question.answer}` : "";
+  if (prompt.dataset.challenge === key3) return;
+  prompt.dataset.challenge = key3;
   const opener = prompt.querySelector('[data-action="bob-skill-open"]');
   opener.setAttribute("aria-expanded", "false");
   prompt.querySelector("[data-bob-skill-content]").hidden = true;
@@ -20752,7 +20850,7 @@ async function handleClick(event) {
     form.elements.slot.value = action.dataset.resourceSlotIndex;
     const selected = classResourceSharing.read(currentTeacherClass(session.read().teacherId)?.id).audienceRows.find((row) => row.id === action.dataset.resourceRowId)?.resources[Number(action.dataset.resourceSlotIndex)];
     if (selected) {
-      for (const key2 of ["type", "title", "url", "release"]) form.elements[key2].value = selected[key2];
+      for (const key3 of ["type", "title", "url", "release"]) form.elements[key3].value = selected[key3];
       form.elements.launchMode.value = launchModeFor(selected);
       form.querySelector("[data-custom-resource-fields]").open = true;
     } else {
@@ -21421,7 +21519,7 @@ async function handleClick(event) {
     const items = new Map(result.assignments.filter(({ status: status3 }) => !status3 || status3 === "active").map(({ id, title: title2 }) => [type === "google" ? title2 : id, title2]));
     const card = activityDirections.read(classId).cards.find(({ id }) => id === panel2.closest("[data-direction-card-id]").dataset.directionCardId);
     const current2 = card?.resources.map(({ url }) => lessonAssignmentReference(url)).find((ref) => ref?.type === type);
-    picker.replaceChildren(new Option("Choose an assigned activity", ""), ...Array.from(items, ([key2, title2]) => new Option(title2, key2)));
+    picker.replaceChildren(new Option("Choose an assigned activity", ""), ...Array.from(items, ([key3, title2]) => new Option(title2, key3)));
     if (current2 && items.has(current2.key)) picker.value = current2.key;
     status2.textContent = items.size ? "" : "No activities of this type have been assigned to this class yet.";
     return;
@@ -22473,8 +22571,8 @@ ${title2}`)) return;
     const result = await productionIdentity.studentRecovery({ classCode: data.get("classCode"), studentId: data.get("studentId"), answers });
     action.disabled = false;
     status2.textContent = result.ok ? "Ask your teacher for help resetting your sign-in." : "Couldn\u2019t send the request. Ask your teacher for help.";
-    STUDENT_RECOVERY_QUESTIONS.forEach(([key2]) => {
-      form.elements[`recovery-${key2}`].value = "";
+    STUDENT_RECOVERY_QUESTIONS.forEach(([key3]) => {
+      form.elements[`recovery-${key3}`].value = "";
     });
     return;
   }
@@ -23135,9 +23233,9 @@ function render() {
     releaseEvidenceCamera();
     return true;
   }, (source, button) => activityPlayer.launchAssigned(source, button), {
-    current(key2) {
+    current(key3) {
       const student = session.read();
-      return currentRoute() === ROUTES.STUDENT_DASHBOARD && student?.role === PLATFORM_ROLES.STUDENT && JSON.stringify([student.classId, student.studentId]) === key2;
+      return currentRoute() === ROUTES.STUDENT_DASHBOARD && student?.role === PLATFORM_ROLES.STUDENT && JSON.stringify([student.classId, student.studentId]) === key3;
     },
     async captures(earlier) {
       const id = evidenceAccountKey(state);

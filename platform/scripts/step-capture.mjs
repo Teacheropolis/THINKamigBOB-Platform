@@ -1,3 +1,4 @@
+import {audioControls,bobMuted} from './bob-audio.mjs';
 import {chromVoice4,walkBob} from './thinkery-guide.mjs';
 import {captureActivityScreenshot} from './activity-player.mjs';
 
@@ -14,6 +15,7 @@ export function stepCapture(root,show,signal){
   function end(){
     if(!pending)return;
     const {region,control,observer,previous}=pending;
+    pending.stopVoice?.();
     pending=null;
     control.abort();observer.disconnect();
     delete region.dataset.stepTitle;
@@ -54,6 +56,7 @@ export function stepCapture(root,show,signal){
     function decorate(){
       const workspace=region.querySelector('.platform-evidence-workspace');
       if(!workspace||!pending||workspace.querySelector('[data-capture-banner]'))return;
+      pending.stopVoice?.();
       const banner=document.createElement('section');
       banner.dataset.captureBanner='';
       banner.innerHTML=`<style>
@@ -108,17 +111,26 @@ export function stepCapture(root,show,signal){
         }catch{banner.querySelector('small').textContent='No screenshot taken. Try again, paste an image or choose a file.'}
         finally{b.disabled=false}
       });
-      if(selected==='Screenshot'&&!ready&&pending.spoken!==selected){
-        pending.spoken=selected;
-        try{
-          if(localStorage.getItem('thinkamigbob.screenshotVoice')!=='off'&&window.speechSynthesis){
-            const line=new SpeechSynthesisUtterance('Remember your screenshot! Choose the tab or window showing your work, or paste a screenshot here.');
-            line.lang='en-US';const voice=chromVoice4(speechSynthesis.getVoices());if(voice)line.voice=voice;
-            let playing=true;line.onend=line.onerror=()=>playing=false;
-            control.signal.addEventListener('abort',()=>{if(playing)speechSynthesis.cancel()},{once:true});
-            speechSynthesis.speak(line);
-          }
-        }catch{}
+      if(selected==='Screenshot'&&!ready){
+        const audio=document.createElement('span');
+        audio.innerHTML='<button type="button">↻ Replay</button><button type="button"></button>';
+        buttons.append(audio);
+        let current;
+        const voiceEvents=new AbortController();
+        function stop(){
+          if(current){current=null;window.speechSynthesis?.cancel()}
+        }
+        pending.stopVoice=()=>{voiceEvents.abort();stop()};
+        function play(){
+          stop();
+          if(bobMuted()||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
+          const line=new SpeechSynthesisUtterance('Remember your screenshot! Choose the tab or window showing your work, or paste a screenshot here.');
+          line.lang='en-US';const voice=chromVoice4(speechSynthesis.getVoices());if(voice)line.voice=voice;
+          line.onend=line.onerror=()=>{if(current===line)current=null};
+          current=line;speechSynthesis.speak(line);
+        }
+        audioControls(audio,play,stop,voiceEvents.signal);
+        play();
       }
       add('Finish without a capture',()=>{
         if(region.dataset.saving)return;

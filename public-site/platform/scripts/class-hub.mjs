@@ -72,8 +72,7 @@ export function mountHub(root,state,identity,leave,launchActivity,notebook){
   document.title=home?'Bobiscool · THINKamigBOB':task.label+' · Bobiscool';
   root.inert=home;bar.hidden=home;shell.inert=!home;
   wait.hidden=ready||!home;
-  plan.visit(active);
-  if(home){if(ready&&reset)frame.focus();return}
+  if(home){plan.visit(active);if(ready&&reset)frame.focus();return}
   bar.querySelector('span').textContent=task.label;
   const target=task.target;
   if(target?.tagName==='DETAILS')target.open=true;
@@ -85,6 +84,7 @@ export function mountHub(root,state,identity,leave,launchActivity,notebook){
    node.classList.toggle('hub-away',!focus&&!keep);
    node.classList.toggle('hub-focus',focus);
   }
+  plan.visit(active);
   const form=lookseeForm();
   if(form){
    if(!form.querySelector('[data-notebook]'))showNotebook(form,[],signal);
