@@ -15397,10 +15397,10 @@ document.addEventListener("keydown", (event) => {
   focusTarget?.focus();
 });
 // Record a dashboard launch while letting the browser open the original link.
-for (const eventName of ["click", "auxclick"]) {
+for (const eventName of ["click", "auxclick", "bob-assignment-opened"]) {
   document.addEventListener(eventName, (event) => {
     const assignment = event.target.closest?.("[data-open-google-assignment]");
-    if (!assignment || event.defaultPrevented || event.button !== (eventName === "click" ? 0 : 1)) return;
+    if (!assignment || event.defaultPrevented || (eventName !== "bob-assignment-opened" && event.button !== (eventName === "click" ? 0 : 1))) return;
     const url = googleAssignmentUrl(assignment.href);
     if (url) void classroomLesson.saveWorkspace({ kind: "open-google-assignment", url });
   });

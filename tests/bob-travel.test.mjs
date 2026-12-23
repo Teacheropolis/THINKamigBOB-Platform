@@ -10,8 +10,11 @@ test("Float BOB defaults on, follows class defaults and daily changes",()=>{
   assert.equal(resolveClassroomTools(settings,"2026-12-24").autoFloatBob,false);
 });
 
-test("PiP requested during student click, native tab kept, no duplicate, teacher off and locked links honored",async t=>{
+test("PiP requested during student click, original tab resumed, no duplicate, teacher off and locked links honored",async t=>{
   let click,requests=0,locked=false,allow="true",release;
+  let launches=0,focuses=0,blocked=false;
+  const anchor={click(){launches++}};
+  const tab={focus(){focuses++},document:{createElement:()=>anchor,body:{append(){}}}};
   const controls=new Map();
   const node=key=>{
     if(!controls.has(key))controls.set(key,Object.assign(new EventTarget(),{
@@ -24,7 +27,7 @@ test("PiP requested during student click, native tab kept, no duplicate, teacher
     setInterval,clearInterval,
     matchMedia:()=>({matches:true}),
     documentPictureInPicture:{requestWindow(){requests++;return new Promise(resolve=>release=resolve)}},
-    open(){assert.fail("Native tab must not be opened a second time")}
+    open(...args){if(blocked)return null;tab.args=args;return tab}
   });
   const url="https://www.pixilart.com/draw";
   const source={href:url,tagName:"A",dataset:{activityMode:"external",activityUrl:url,activityTitle:"Drawing"},
@@ -47,14 +50,40 @@ test("PiP requested during student click, native tab kept, no duplicate, teacher
   assert.ok(docked);
   assert.match(style.textContent,/visibility:hidden/);
   assert.equal(controls.has("img"),false);
-  assert.equal(requests,1);assert.ok(!event.defaultPrevented);
+  assert.equal(requests,1);assert.ok(event.defaultPrevented);
   assert.match(node("[data-player-fallback]").textContent,/Let’s Go/);
-  click(event);assert.equal(requests,1);
+  assert.deepEqual(tab.args,["about:blank","_blank"]);
+  assert.equal(tab.opener,null);
+  assert.equal(anchor.href,url);
+  assert.equal(anchor.rel,"noreferrer noopener");
+  const resume=node("button"),back=node("[data-player-back]");
+  back.onclick();
+  assert.equal(resume.hidden,false);
+  assert.match(resume.textContent,/Resume Drawing/);
+  resume.onclick();
+  assert.equal(resume.hidden,true);
+  assert.equal(launches,1);
+  assert.equal(focuses,1);
+  assert.equal(requests,2);
+  tab.closed=true;
+  back.onclick();resume.onclick();
+  assert.equal(launches,1);
+  assert.match(node("[data-player-window-message]").textContent,/Look for/);
+  assert.equal(requests,3);
+  tab.closed=false;
   player.finish();
   assert.equal(docked,false);assert.equal(style,null);
   let closed=false;release({close(){closed=true}});await Promise.resolve();assert.ok(closed);
-  allow="false";click(event);assert.equal(requests,1);assert.ok(!event.defaultPrevented);
-  player.finish();allow="true";locked=true;click(event);assert.equal(requests,1);assert.ok(event.defaultPrevented);
+  allow="false";event.defaultPrevented=false;blocked=true;click(event);
+  assert.equal(node("[data-player-fallback]").hidden,false);
+  blocked=false;node("[data-player-fallback]").onclick(event);
+  assert.equal(launches,2);
+  back.onclick();resume.onclick();
+  assert.equal(focuses,2);assert.equal(launches,2);
+  back.onclick();locked=true;resume.onclick();
+  assert.equal(focuses,2);assert.ok(resume.hidden);
+  assert.equal(requests,3);assert.ok(event.defaultPrevented);
+  player.finish();allow="true";locked=true;event.defaultPrevented=false;click(event);assert.equal(requests,3);assert.ok(event.defaultPrevented);
 
   // Simulate a school policy denying PiP. Keep the approved link, controls
   // and navigation working without creating a second activity tab.
@@ -69,7 +98,7 @@ test("PiP requested during student click, native tab kept, no duplicate, teacher
   const allowed={...event,defaultPrevented:false};
   click(allowed);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(allowed.defaultPrevented,false);
+  assert.equal(allowed.defaultPrevented,true);
   assert.equal(node("[data-player-fallback]").href,url);
   assert.match(node("[data-player-status]").textContent,/stays here/);
   assert.equal(node("[data-player-tools]").textContent,"Close toolbox");

@@ -66,8 +66,8 @@ export function activityWindowGeometry(screenInfo = {}, parent = {}) {
   return {width,height,left,top};
 }
 
-export function requestActivityWindow(value, {base = location.href, screenInfo = window.screen, parent = window, open = (...args) => window.open(...args)} = {}) {
-  const url = activityUrl(value, base, "window");
+export function requestActivityWindow(value, {asTab = false, base = location.href, screenInfo = window.screen, parent = window, open = (...args) => window.open(...args)} = {}) {
+  const url = activityUrl(value, base, asTab ? "external" : "window");
   if (!url) return null;
   const {width,height,left,top} = activityWindowGeometry(screenInfo,parent);
   let popup;
@@ -75,7 +75,7 @@ export function requestActivityWindow(value, {base = location.href, screenInfo =
     // Open a trusted blank document, detach its opener synchronously, then
     // navigate it without sending a referrer. Never load an outside URL while
     // the untrusted page could access the platform through window.opener.
-    popup = open("about:blank", "_blank", `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
+    popup = asTab ? open("about:blank", "_blank") : open("about:blank", "_blank", `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
     if (!popup) return null;
     popup.opener = null;
     if (popup.opener !== null) throw new Error("Could not detach opener");
@@ -375,10 +375,11 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
   }
   function back() {
     if (!current) return;
+    current.restoreTools = !!(closeTools || opening);
     cancelCapture();
     if (current.preview) { finish(); return; }
     dialog.close(); resume.hidden = false;
-    resume.textContent = `Resume: ${current.title}`;
+    resume.textContent = `▶ Resume ${current.title}`;
     if (trigger?.isConnected) trigger.focus({preventScroll:true});
   }
   function open(resource, preview, button) {
@@ -393,8 +394,7 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
     const directions=(card?.querySelector(".iw-body details p")||card?.querySelector(".iw-body p"))?.textContent;
     if (current && current.ticket===ticket && current.directions===directions && current.title===(resource.title||"Website activity") && current?.url === url && current.preview === preview && current.key === context.key && current.mode === mode) {
       trigger = button; resume.hidden = true; if (!dialog.open) dialog.showModal();
-      if(!preview && mode!=="embedded" && automatic() && !closeTools && !opening)void floatBob();
-      if (mode === "window") returnToWindow();
+      resumeActivity();
       return true;
     }
     if (current && ["embedded","window"].includes(current.mode) && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
@@ -434,10 +434,7 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
         el("window-message").textContent="Keep this tab open. If your activity didn’t open, choose Let’s Go!";
         if(automatic())void floatBob();
       }
-      // A normal link can finish its native navigation. For button launches
-      // keep the same approved address available if Chrome blocks the popup.
-      if(mode==="window")startWindow();
-      else if(!resource.native)window.open(url,"_blank","noopener,noreferrer");
+      startWindow();
       return true;
     }
     el("status").textContent = preview ? "Try playing the activity here. Some sites block embedding; the preview cannot guarantee compatibility." : "Capture your work before finishing, or return to your activities.";
@@ -454,27 +451,43 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
     updateTimer(); timer = setInterval(updateTimer, 1000);
     resume.hidden = true; dialog.showModal(); el("back").focus();
   }
-  function startWindow() {
-    if (current?.mode !== "window") return;
-    current.popup = requestActivityWindow(current.url);
+  function startWindow(asTab = current?.mode === "external") {
+    if (!current || current.mode === "embedded" || current.windowStarted) return;
+    current.popup = requestActivityWindow(current.url, {asTab});
     current.windowStarted = !!current.popup;
-    el("reopen").textContent = current.windowStarted ? "Return to Activity Window" : "Open Activity Window";
+    current.asTab = asTab;
     el("fallback").hidden = current.windowStarted;
-    if (!current.windowStarted) el("status").textContent = "Chrome may have blocked the activity window. Allow pop-ups for THINKamigBOB, then choose Open Activity Window.";
+    el("reopen").hidden = asTab && !current.windowStarted;
+    el("reopen").textContent = current.windowStarted
+      ? (asTab ? "Return to activity tab" : "Return to Activity Window") : "Open Activity Window";
+    if (!current.windowStarted) {
+      el("window-message").textContent = asTab
+        ? "Choose Let’s Go! to open your activity. If it won’t open, ask your teacher about pop-ups."
+        : "Choose Open Activity Window or open in a tab instead.";
+    } else {
+      el("window-message").textContent = "Keep your activity open. You can come back here to save evidence.";
+      if (current.source?.hasAttribute("data-open-google-assignment")) {
+        current.source.dispatchEvent(new Event("bob-assignment-opened", {bubbles:true}));
+      }
+    }
   }
   function returnToWindow() {
-    if (current?.mode !== "window") return;
     validate();
-    if (current?.mode !== "window") return;
+    if (!current || current.mode === "embedded") return;
     if (!current.windowStarted) { startWindow(); return; }
-    if (focusActivityWindow(current.popup)) {
-      el("status").textContent = "Your existing activity window is still open. If Chrome did not bring it forward, use the window switcher.";
-    } else {
-      // Certain sites use Cross-Origin-Opener-Policy, which severs the
-      // handle even while the original window is open. Never start a new
-      // copy just because focus/closed cannot be checked.
-      el("status").textContent = "Use Chrome’s window switcher to return to your original activity. If you already closed it, finish this activity and start it again.";
-    }
+    // A site can sever the handle even while its tab is still open.
+    // Never replace the student's work by navigating or launching again.
+    const target = current.asTab ? "tab" : "window";
+    el("window-message").textContent = focusActivityWindow(current.popup)
+      ? `If your activity didn’t come forward, select its open ${target}.`
+      : `Look for your activity ${target} and select it. If you closed it, choose Finish Activity and start again.`;
+  }
+  function resumeActivity() {
+    if (!current) return;
+    const outside = current.mode !== "embedded";
+    if (!current.preview && !closeTools && !opening &&
+        (current.restoreTools || (outside && automatic()))) void floatBob();
+    if (outside) returnToWindow();
   }
   function captureAllowed(active) {
     if (!active || active.preview || !onScreenshot) {
@@ -537,7 +550,8 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
   el("reopen").onclick = returnToWindow;
   el("fallback").onclick = event => {
     validate();
-    if (!current || current.mode === "embedded") event.preventDefault();
+    event.preventDefault();
+    startWindow(true);
   };
   el("expand").onclick = () => {
     const expanded = dialog.classList.toggle("is-expanded");
@@ -556,7 +570,7 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
     validate();
     if (current && !dialog.open) {
       resume.hidden = true; dialog.showModal();
-      if (current.mode === "window") returnToWindow();
+      resumeActivity();
     }
   };
   root.addEventListener("click", event => {
@@ -571,8 +585,8 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
       const assigned=button.hasAttribute("data-activity-launch");
       const url=activityUrl(button.href,location.href,"external");
       if(!url || (assigned&&url!==button.dataset.activityUrl)){event.preventDefault();return;}
-      const ok=open({native:true,outside:assigned?null:button,url,title:button.dataset.activityTitle||button.textContent.trim(),launchMode:"external"},false,button);
-      if(!ok)event.preventDefault();
+      event.preventDefault();
+      open({outside:assigned?null:button,url,title:button.dataset.activityTitle||button.textContent.trim(),launchMode:"external"},false,button);
       return;
     }
     event.preventDefault(); event.stopPropagation();
