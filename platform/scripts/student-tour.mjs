@@ -1,3 +1,4 @@
+import {classPlan} from './class-plan.mjs';
 import {installActivityPlayer} from './activity-player.mjs';
 import {studentTime} from './thinkery-time.mjs';
 import {mountStudentEvidenceDemo} from './student-evidence-demo.mjs';
@@ -73,6 +74,7 @@ export function startTour({root,roster,signIn,goals,workshop,vault,looksee,speec
  const signal=new AbortController(),notes=[];
  let screen='',items=[],reflection='',ready=false;
  const send=data=>frame.contentWindow?.postMessage(data,castle);
+ const plan=classPlan(board,send,id=>show(id||'home'),signal.signal);
  function resize(){frame.style.height=Math.max(320,innerHeight-bar.offsetHeight)+'px'}
  new ResizeObserver(resize).observe(bar);
  window.addEventListener('resize',resize);
@@ -128,7 +130,7 @@ export function startTour({root,roster,signIn,goals,workshop,vault,looksee,speec
  new MutationObserver(()=>{if(screen==='entry'&&entry.hidden)show('home')}).observe(entry,{attributes:true,attributeFilter:['hidden']});
  showNotebook(form,[],signal.signal);
  form.onsubmit=e=>{e.preventDefault();reflection=get('#weekly-reflection-response').value.trim();if(reflection)show('lookbook')};
- mountApps(panel);
+ mountApps(panel,null,true);
  const vaultDemo=mountStudentEvidenceDemo({document,types,projectUrl,isActive:()=>screen==='evidence-vault'||screen==='home'||screen==='inventors-workshop',
   renderMarkup:demo=>{items=demo.items;panel.checkEvidence?.(!!items.length);return renderEvidence(demo)}});
  const player=installActivityPlayer({root:board,practice:true,getContext:()=>({key:'sample',role:'student'}),
@@ -142,7 +144,9 @@ export function startTour({root,roster,signIn,goals,workshop,vault,looksee,speec
    ready=true;frame.hidden=false;get('[data-loading]').hidden=true;
    send({type:'thinkamigbob:ready'});send({type:'thinkamigbob:profile',bobName:'Sample Bob'});
    send({type:'hub:tasks',sketch:true,tasks:steps.slice(1,-1).map(([id])=>({id,locked:false}))});
-  }else if(ready&&d.type==='hub:open')show(d.task==='exit'?'entry':d.task);
+   plan.start();
+  }else if(ready&&d.type==='hub:plan-open')plan.open(d);
+  else if(ready&&d.type==='hub:open')show(d.task==='exit'?'entry':d.task);
   else if(ready&&d.type==='hub:notes'&&Array.isArray(d.rows))showNotebook(form,d.rows,signal.signal);
   else if(ready&&d.type==='hub:sketch'){
    const ok=d.file instanceof File&&vaultDemo.stageScreenshot(d.file);

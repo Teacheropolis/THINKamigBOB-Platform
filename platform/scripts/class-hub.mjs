@@ -1,3 +1,4 @@
+import {classPlan} from './class-plan.mjs';
 import {showNotebook} from './notebook-looksee.mjs';
 import {castles} from './shared-signin.mjs';
 const castle='https://bobiscool.thinkamigbob.com';
@@ -36,6 +37,7 @@ export function mountHub(root,state,identity,leave,launchActivity,notebook){
  let active='',peer,ready=false,checking=false,previous='';
  const control=new AbortController(),{signal}=control;
  const send=data=>peer?.postMessage(data,castle);
+ const plan=classPlan(root,send,show,signal,key);
  function tasks(){
   const items=new Map();
   for(const el of root.querySelectorAll('.platform-student-quest-map a[data-mission-stop]')){
@@ -111,13 +113,14 @@ export function mountHub(root,state,identity,leave,launchActivity,notebook){
   if(e.origin!==castle||e.source!==frame.contentWindow)return;
   if(e.data?.type==='hub:ready'){
    peer=frame.contentWindow;castles.add(peer);ready=true;previous='';
-   send({type:'thinkamigbob:ready'});update();wait.hidden=true;
+   send({type:'thinkamigbob:ready'});update();plan.start();wait.hidden=true;
    identity.studentBobNameOptions().then(r=>{
     const alias=r.ok&&r.value.profile?.bobName;
     if(!signal.aborted&&typeof alias==='string'&&alias.trim())send({type:'thinkamigbob:profile',bobName:alias.trim().slice(0,40)});
    }).catch(()=>{});
    window.dispatchEvent(new Event('bob-castle-connected'));
   }
+  if(ready&&!active&&e.data?.type==='hub:plan-open'&&tasks().has('inventors-workshop')&&!tasks().get('inventors-workshop').locked)plan.open(e.data);
   if(ready&&e.data?.type==='hub:notes'){
    const form=lookseeForm();
    if(form&&Array.isArray(e.data.rows))showNotebook(form,e.data.rows,signal);

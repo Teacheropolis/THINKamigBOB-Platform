@@ -1,3 +1,121 @@
+// platform/scripts/class-plan.mjs
+function classPlan(root2, send, show, signal, studentKey) {
+  const memory = /* @__PURE__ */ new Set();
+  let last = "", rows = [], active = false, revision = 0;
+  function complete(key2) {
+    try {
+      return memory.has(key2) || !!(studentKey && sessionStorage.getItem(key2));
+    } catch {
+      return memory.has(key2);
+    }
+  }
+  function refresh(force = false) {
+    if (!active || signal.aborted) return;
+    const panel2 = root2.querySelector(".iw");
+    const gated = !!panel2?.classList.contains("is-captains-log-locked");
+    const assigned = [...panel2?.querySelectorAll(".iw-assigned :is(.iw-card,[data-student-google-assignments] li,[data-student-whiteboard-launch],.platform-assigned-research)") || []].filter((el) => !el.closest(".iw-assigned [hidden],.iw-assigned[hidden]")).sort((a, b) => Number(b.hasAttribute("data-must")) - Number(a.hasAttribute("data-must")));
+    const day = (/* @__PURE__ */ new Date()).toDateString();
+    const work = assigned.map((el) => {
+      const title2 = el.dataset.planTitle || el.querySelector("h4,h3,strong")?.textContent.trim() || "Class assignment";
+      const key2 = JSON.stringify(["class-plan", studentKey, day, el.dataset.must, title2]);
+      const must = el.hasAttribute("data-must");
+      return { el, title: title2, key: key2, must, done: must && complete(key2) };
+    });
+    const next = work.find((x) => x.must && !x.done);
+    const pending = work.filter((x) => x.must).length;
+    const progress = pending ? work.filter((x) => x.must && x.done).length + "/" + pending : "";
+    if (panel2 && panel2.planProgress !== progress) {
+      panel2.planProgress = progress;
+      panel2.planDone = pending ? { any: work.some((x) => x.done), all: !next } : null;
+      panel2.refreshTinkerings?.();
+    }
+    const labels = work.map(({ el, title: title2, must, key: key2, done }, i) => {
+      const locked = gated || !!next && !done && next.el !== el;
+      const status2 = done ? "\u2713 Done" : locked ? "\u{1F512} " + (gated ? "Looksee first" : "Finish " + (work.indexOf(next) + 1) + " first") : must ? "Start here" : "Open";
+      const label = must ? i + 1 + ". " + title2 : title2;
+      const body = el.querySelector(".iw-body");
+      if (!body) el.inert = locked;
+      if (body && pending) {
+        let badge = body.querySelector("[data-plan-step]");
+        if (!badge) {
+          badge = document.createElement("strong");
+          badge.dataset.planStep = "";
+          body.prepend(badge);
+        }
+        const hint = must ? "\u2605 Must Do \xB7 Step " + (i + 1) + " \xB7 " + status2 : status2;
+        if (badge.textContent !== hint) badge.textContent = hint;
+        body.querySelector(".iw-foot").inert = locked;
+        if (must) {
+          let finish = body.querySelector("[data-plan-done]");
+          if (!finish) {
+            finish = document.createElement("button");
+            finish.type = "button";
+            finish.dataset.planDone = "";
+            finish.className = "iw-go";
+            body.append(finish);
+          }
+          const caption = done ? "Undo completion" : "I finished step " + (i + 1);
+          if (finish.textContent !== caption) finish.textContent = caption;
+          if (finish.hidden !== locked) finish.hidden = locked;
+          finish.onclick = () => {
+            for (const item of work.slice(i).filter((x) => x.must)) {
+              const mark = !done && item.key === key2;
+              if (mark) memory.add(item.key);
+              else memory.delete(item.key);
+              if (studentKey) try {
+                if (mark) sessionStorage.setItem(item.key, "1");
+                else sessionStorage.removeItem(item.key);
+              } catch {
+              }
+            }
+            refresh();
+            if (!done) show("");
+          };
+        }
+      }
+      return { label, status: status2, locked, app: el.dataset.art };
+    });
+    const extras = [...panel2?.querySelectorAll("[data-tt-app]:not([hidden]),[data-student-side-paths]") || []].filter((el) => !el.closest(".iw-choices[hidden],[data-tk-rule][hidden]"));
+    const options2 = extras.map((el) => {
+      const group = el.closest("[data-tk-rule]"), ask = el.querySelector(".tt-ask:not([hidden])");
+      const reason = group.querySelector(".tk-lock:not([hidden])")?.textContent;
+      const play = el.querySelector("[data-activity-launch]:not([hidden]):not(:disabled)");
+      const status2 = gated ? "\u{1F512} Looksee first" : ask ? ask.querySelector("strong")?.textContent || "Ask my teacher" : reason && !play?.dataset.thinkeryTicket ? reason : play?.dataset.thinkeryTicket ? play.textContent : "Available now";
+      return { app: el.dataset.ttApp, label: el.querySelector("h4")?.textContent || "Side quests", status: status2, locked: gated || !!(reason && !ask && !play?.dataset.thinkeryTicket) || !!ask?.querySelector("strong") };
+    });
+    rows = [...assigned, ...extras];
+    const message = gated ? "Finish Looksee first." : next ? "Step " + (work.indexOf(next) + 1) + " of " + pending + " \xB7 " + next.title : work.length ? "You choose! Pick any Thinkering." : "";
+    const plan = { message, labels, options: options2, free: !!work.length && !gated && !next };
+    const json = JSON.stringify(plan);
+    if (force || last !== json) {
+      last = json;
+      send({ type: "hub:plan", plan, revision: ++revision });
+    }
+  }
+  const observer = new MutationObserver(() => refresh());
+  observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "disabled", "data-prompt-locked"] });
+  signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+  return {
+    start() {
+      active = true;
+      refresh(true);
+    },
+    open(data) {
+      refresh();
+      if (data.revision !== revision || !Number.isInteger(data.index)) return;
+      const el = rows[data.index];
+      if (!el || el.closest(".is-captains-log-locked") || el.inert || el.querySelector(".iw-foot[inert]")) return;
+      show("inventors-workshop");
+      requestAnimationFrame(() => {
+        el.tabIndex = -1;
+        el.focus({ preventScroll: true });
+        el.scrollIntoView({ block: "center" });
+        el.animate([{ outline: "4px solid #f0a400" }, { outline: "4px solid transparent" }], 1800);
+      });
+    }
+  };
+}
+
 // platform/scripts/activity-player.mjs
 function launchModeFor(resource = {}) {
   if (["embedded", "window", "external"].includes(resource.launchMode)) return resource.launchMode;
@@ -1418,6 +1536,7 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
   const signal = new AbortController(), notes = [];
   let screen2 = "", items = [], reflection = "", ready = false;
   const send = (data) => frame.contentWindow?.postMessage(data, castle);
+  const plan = classPlan(board, send, (id) => show(id || "home"), signal.signal);
   function resize() {
     frame.style.height = Math.max(320, innerHeight - bar.offsetHeight) + "px";
   }
@@ -1491,7 +1610,7 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
     reflection = get("#weekly-reflection-response").value.trim();
     if (reflection) show("lookbook");
   };
-  mountApps(panel2);
+  mountApps(panel2, null, true);
   const vaultDemo = mountStudentEvidenceDemo({
     document,
     types,
@@ -1526,7 +1645,9 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
       send({ type: "thinkamigbob:ready" });
       send({ type: "thinkamigbob:profile", bobName: "Sample Bob" });
       send({ type: "hub:tasks", sketch: true, tasks: steps.slice(1, -1).map(([id]) => ({ id, locked: false })) });
-    } else if (ready && d.type === "hub:open") show(d.task === "exit" ? "entry" : d.task);
+      plan.start();
+    } else if (ready && d.type === "hub:plan-open") plan.open(d);
+    else if (ready && d.type === "hub:open") show(d.task === "exit" ? "entry" : d.task);
     else if (ready && d.type === "hub:notes" && Array.isArray(d.rows)) showNotebook(form, d.rows, signal.signal);
     else if (ready && d.type === "hub:sketch") {
       const ok = d.file instanceof File && vaultDemo.stageScreenshot(d.file);
@@ -1742,6 +1863,7 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
   let active = "", peer, ready = false, checking = false, previous = "";
   const control = new AbortController(), { signal } = control;
   const send = (data) => peer?.postMessage(data, castle2);
+  const plan = classPlan(root2, send, show, signal, key2);
   function tasks() {
     const items = /* @__PURE__ */ new Map();
     for (const el of root2.querySelectorAll(".platform-student-quest-map a[data-mission-stop]")) {
@@ -1842,6 +1964,7 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
       previous = "";
       send({ type: "thinkamigbob:ready" });
       update();
+      plan.start();
       wait.hidden = true;
       identity.studentBobNameOptions().then((r) => {
         const alias = r.ok && r.value.profile?.bobName;
@@ -1850,6 +1973,7 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
       });
       window.dispatchEvent(new Event("bob-castle-connected"));
     }
+    if (ready && !active && e.data?.type === "hub:plan-open" && tasks().has("inventors-workshop") && !tasks().get("inventors-workshop").locked) plan.open(e.data);
     if (ready && e.data?.type === "hub:notes") {
       const form = lookseeForm();
       if (form && Array.isArray(e.data.rows)) showNotebook(form, e.data.rows, signal);
@@ -8383,6 +8507,8 @@ function activityDirectionsStudentMarkup(classId) {
     ${cards.some((card) => starred.has(card.id)) ? "<p><strong>Do starred activities first.</strong></p>" : ""}
     <div class="iw-grid">${cards.map((card) => workshopCard({
     ...card,
+    must: starred.has(card.id),
+    planTitle: card.title,
     title: (starred.has(card.id) ? "\u2605 " : "") + card.title,
     resources: card.resources.filter((resource) => resource.mediaType !== "side-path")
   })).join("")}</div>
@@ -9081,6 +9207,12 @@ function workshopStyles() {
   #student-todays-activities.iw .tk-icon{display:grid;place-items:center;background:white;border:2px solid var(--tk-color);border-radius:14px;width:46px;height:46px;flex:none;font-size:1.65rem}
   #student-todays-activities.iw .tk-caption p{font-weight:500;margin:2px 0 0;color:#234657}
   #student-todays-activities.iw .tk-lock{background:white;color:#164336;font-weight:650;margin:0;padding:14px;border-radius:12px}
+  .iw [data-plan-step]{font:700 14px system-ui;color:#704107;background:#fff0bf;padding:5px 9px;border-radius:9px}
+  .iw .iw-foot[inert]{opacity:.5}
+  .iw [data-plan-done][hidden]{display:none!important}
+  .iw [data-plan-done]{margin-top:8px;background:#076455!important;color:white!important}
+  .iw:has([data-plan-done]) .iw-assigned .tk-caption p{display:none}
+  .iw:has([data-plan-done]) [data-tk-finish]{display:none}
   #student-todays-activities.iw [data-tk-finish],.iw-sample [data-tk-demo] button{justify-self:start;border:none;background:#135679;color:#fff;font:700 1rem/1.3 Lexend,system-ui,sans-serif;border-radius:12px;padding:12px 16px;cursor:pointer}
   .iw-sample [data-tk-demo]{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;font:600 1rem Lexend,system-ui,sans-serif;color:#143852}
   .iw-sample [data-tk-demo] select{font:inherit;padding:8px;border-radius:8px;color:#143852;max-width:100%}
@@ -9156,7 +9288,7 @@ function workshopCard(card, tool = null, choice = false) {
     return activityLaunchMarkup({ ...r, title: r.title || card.title }, label, { className: "iw-go", home: false }).replace('class="iw-go"', `class="iw-go" aria-label="${escapeHtml2(label)} \xB7 ${title2}"`);
   };
   const action = String(card.id).startsWith("quick-0-write-") ? '<a class="iw-go" href="#evidence-connections-title">Go to Evidence Vault</a>' : first ? resources.map((r) => launch(r, resources.length === 1 ? "Start \u2192" : r.title || "Start")).join("") : `<details><summary class="iw-go"><span>Start \u2192</span><b>Close directions</b></summary><p>${directions}</p></details>`;
-  return `<article class="iw-card" data-art="${art}"${choice ? ` data-tt-app="${escapeHtml2(app2.theme)}" data-choice-url="${escapeHtml2(workshopUrl(first.url))}"` : ""}>
+  return `<article class="iw-card" data-plan-title="${escapeHtml2(card.planTitle || card.title)}"${card.must ? ` data-must="${escapeHtml2(card.id)}"` : ""} data-art="${art}"${choice ? ` data-tt-app="${escapeHtml2(app2.theme)}" data-choice-url="${escapeHtml2(workshopUrl(first.url))}"` : ""}>
     <div class="iw-art">${image}<span>${String(card.id).startsWith("quick-0-write-") ? "Writing Prompt" : type}</span></div>
     <div class="iw-body"><h4>${title2}</h4>${choice ? "" : thinkeryFlags(card)}<p>${first || String(card.id).startsWith("quick-0-write-") ? directions : "Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
 }
@@ -9170,7 +9302,7 @@ function tinkeringLock(rule, finished, evidence) {
     case "after-thinkering":
       return finished ? "" : "Finish a Thinkering to open these extras.";
     case "after-starred":
-      return finished ? "" : "Finish your starred Thinkerings to open these extras.";
+      return finished ? "" : "Finish all Must Do steps to open these extras.";
     case "after-evidence":
       return evidence ? "" : "Save your work in the Evidence Vault today to open these extras.";
     default:
@@ -9209,7 +9341,7 @@ function mountTinkerings(panel2, state = null, managed = false) {
       const rule = group.dataset.tkRule;
       group.hidden = !group.querySelector("[data-choice-url]:not([hidden]),[data-student-side-paths]");
       if (group.hidden) continue;
-      const reason = tinkeringLock(rule, finished, evidence);
+      const reason = tinkeringLock(rule, panel2.planDone ? rule === "after-starred" ? panel2.planDone.all : panel2.planDone.any : finished, evidence);
       const notice = group.querySelector(".tk-lock");
       notice.hidden = !reason;
       notice.textContent = reason ? "\u{1F512} " + group.querySelector("[data-tk-label]").textContent + " \xB7 " + reason : "";
@@ -24323,15 +24455,15 @@ function renderStudentTour() {
     pictureRequired: false,
     students: [{ id: state.studentId, name: demoStudentName }]
   }, demoClassCode);
-  const bridge = { title: "Bridge Challenge", directions: "Place two books a handspan apart. Make a bridge from one sheet of paper. Add coins one at a time. Fold the paper, test again and compare the results.", resources: [] };
+  const bridge = { id: "paper", must: true, title: "Bridge Challenge", directions: "Place two books a handspan apart. Make a bridge from one sheet of paper. Add coins one at a time. Fold the paper, test again and compare the results.", resources: [] };
   const builder = STUDENT_WORKSHOP_TOOLS.find((tool) => tool.theme === "builder");
-  const model = { title: "Model your bridge", directions: "Build a digital version of your bridge in STEM Builder. Take a screenshot of your design.", resources: [{ title: builder.name, url: builder.url, launchMode: "embedded" }] };
+  const model = { id: "model", must: true, title: "Model your bridge", directions: "Build a digital version of your bridge in STEM Builder. Take a screenshot of your design.", resources: [{ title: builder.name, url: builder.url, launchMode: "embedded" }] };
   startTour({
     root,
     roster,
     signIn: { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices },
     goals: optionalHeading(1) + '<div class="op-card"><h3>Bridge Challenge</h3>' + missionGoalsMarkup(["Build a paper bridge between two books.", "Test how many coins it holds. Change one thing and test again.", "Save a photo or write down your results in the Evidence Vault."]) + "</div>",
-    workshop: workshopPanel({ step: 2, assignmentContent: '<div class="iw-grid" data-quick-student>' + workshopCard(bridge) + workshopCard(model) + "</div>", choices: workshopApps(["dance", "studio", "zap"]) }),
+    workshop: workshopPanel({ step: 2, rule: "after-starred", assignmentContent: '<div class="iw-grid" data-quick-student>' + workshopCard(bridge) + workshopCard(model) + workshopCard({ title: "Try a longer bridge", directions: "Move the books farther apart. Can you span the gap with the same paper?" }) + "</div>", choices: workshopApps(["dance", "studio", "zap"]) }),
     mountApps: mountTinkerings,
     vault: vaultHeading(3) + renderEvidence({ items: [], draft: null, logOpen: false }),
     renderEvidence,

@@ -1942,7 +1942,7 @@ function activityDirectionsStudentMarkup(classId) {
 
     ${cards.some((card) => starred.has(card.id)) ? "<p><strong>Do starred activities first.</strong></p>" : ""}
     <div class="iw-grid">${cards.map(card=>workshopCard({...card,
-      title:(starred.has(card.id)?"★ ":"")+card.title,
+      must:starred.has(card.id),planTitle:card.title,title:(starred.has(card.id)?"★ ":"")+card.title,
       resources:card.resources.filter(resource=>resource.mediaType!=="side-path")
     })).join("")}</div>
   </section>`;
@@ -2512,6 +2512,12 @@ function workshopStyles(){
   #student-todays-activities.iw .tk-icon{display:grid;place-items:center;background:white;border:2px solid var(--tk-color);border-radius:14px;width:46px;height:46px;flex:none;font-size:1.65rem}
   #student-todays-activities.iw .tk-caption p{font-weight:500;margin:2px 0 0;color:#234657}
   #student-todays-activities.iw .tk-lock{background:white;color:#164336;font-weight:650;margin:0;padding:14px;border-radius:12px}
+  .iw [data-plan-step]{font:700 14px system-ui;color:#704107;background:#fff0bf;padding:5px 9px;border-radius:9px}
+  .iw .iw-foot[inert]{opacity:.5}
+  .iw [data-plan-done][hidden]{display:none!important}
+  .iw [data-plan-done]{margin-top:8px;background:#076455!important;color:white!important}
+  .iw:has([data-plan-done]) .iw-assigned .tk-caption p{display:none}
+  .iw:has([data-plan-done]) [data-tk-finish]{display:none}
   #student-todays-activities.iw [data-tk-finish],.iw-sample [data-tk-demo] button{justify-self:start;border:none;background:#135679;color:#fff;font:700 1rem/1.3 Lexend,system-ui,sans-serif;border-radius:12px;padding:12px 16px;cursor:pointer}
   .iw-sample [data-tk-demo]{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;font:600 1rem Lexend,system-ui,sans-serif;color:#143852}
   .iw-sample [data-tk-demo] select{font:inherit;padding:8px;border-radius:8px;color:#143852;max-width:100%}
@@ -2589,7 +2595,7 @@ function workshopCard(card, tool=null, choice=false) {
   };
   const action=String(card.id).startsWith("quick-0-write-")?'<a class="iw-go" href="#evidence-connections-title">Go to Evidence Vault</a>':first?resources.map(r=>launch(r,resources.length===1?"Start →":r.title||"Start")).join(""):
     `<details><summary class="iw-go"><span>Start →</span><b>Close directions</b></summary><p>${directions}</p></details>`;
-  return `<article class="iw-card" data-art="${art}"${choice?` data-tt-app="${escapeHtml(app.theme)}" data-choice-url="${escapeHtml(workshopUrl(first.url))}"`:""}>
+  return `<article class="iw-card" data-plan-title="${escapeHtml(card.planTitle||card.title)}"${card.must?` data-must="${escapeHtml(card.id)}"`:""} data-art="${art}"${choice?` data-tt-app="${escapeHtml(app.theme)}" data-choice-url="${escapeHtml(workshopUrl(first.url))}"`:""}>
     <div class="iw-art">${image}<span>${String(card.id).startsWith("quick-0-write-")?"Writing Prompt":type}</span></div>
     <div class="iw-body"><h4>${title}</h4>${choice?"":thinkeryFlags(card)}<p>${first||String(card.id).startsWith("quick-0-write-")?directions:"Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
 }
@@ -2600,7 +2606,7 @@ function tinkeringLock(rule,finished,evidence){
   switch(rule){
     case "anytime":return "";
     case "after-thinkering":return finished?"":"Finish a Thinkering to open these extras.";
-    case "after-starred":return finished?"":"Finish your starred Thinkerings to open these extras.";
+    case "after-starred":return finished?"":"Finish all Must Do steps to open these extras.";
     case "after-evidence":return evidence?"":"Save your work in the Evidence Vault today to open these extras.";
     default:return "Your teacher will open these extras when it’s time.";
   }
@@ -2635,7 +2641,7 @@ function mountTinkerings(panel,state=null,managed=false){
       const rule=group.dataset.tkRule;
       group.hidden=!group.querySelector("[data-choice-url]:not([hidden]),[data-student-side-paths]");
       if(group.hidden)continue;
-      const reason=tinkeringLock(rule,finished,evidence);
+      const reason=tinkeringLock(rule,panel.planDone?(rule==="after-starred"?panel.planDone.all:panel.planDone.any):finished,evidence);
       const notice=group.querySelector(".tk-lock");
       notice.hidden=!reason;
       notice.textContent=reason?"🔒 "+group.querySelector("[data-tk-label]").textContent+" · "+reason:"";
@@ -15528,12 +15534,12 @@ function renderStudentTour(){
   const renderEvidence=demo=>evidenceCaptureMarkup(state,true,demo);
   const roster=studentSignInRosterMarkup({name:"Sample STEM Class",pictureLoginEnabled:true,pictureRequired:false,
     students:[{id:state.studentId,name:demoStudentName}]},demoClassCode);
-  const bridge={title:"Bridge Challenge",directions:"Place two books a handspan apart. Make a bridge from one sheet of paper. Add coins one at a time. Fold the paper, test again and compare the results.",resources:[]};
+  const bridge={id:"paper",must:true,title:"Bridge Challenge",directions:"Place two books a handspan apart. Make a bridge from one sheet of paper. Add coins one at a time. Fold the paper, test again and compare the results.",resources:[]};
   const builder=STUDENT_WORKSHOP_TOOLS.find(tool=>tool.theme==="builder");
-  const model={title:"Model your bridge",directions:"Build a digital version of your bridge in STEM Builder. Take a screenshot of your design.",resources:[{title:builder.name,url:builder.url,launchMode:"embedded"}]};
+  const model={id:"model",must:true,title:"Model your bridge",directions:"Build a digital version of your bridge in STEM Builder. Take a screenshot of your design.",resources:[{title:builder.name,url:builder.url,launchMode:"embedded"}]};
   startTour({root,roster,signIn:{recoveryAnswers,validRecoveryAnswers,randomNameBobChoices},
     goals:optionalHeading(1)+'<div class="op-card"><h3>Bridge Challenge</h3>'+missionGoalsMarkup(["Build a paper bridge between two books.","Test how many coins it holds. Change one thing and test again.","Save a photo or write down your results in the Evidence Vault."])+'</div>',
-    workshop:workshopPanel({step:2,assignmentContent:'<div class="iw-grid" data-quick-student>'+workshopCard(bridge)+workshopCard(model)+'</div>',choices:workshopApps(["dance","studio","zap"])}),
+    workshop:workshopPanel({step:2,rule:"after-starred",assignmentContent:'<div class="iw-grid" data-quick-student>'+workshopCard(bridge)+workshopCard(model)+workshopCard({title:"Try a longer bridge",directions:"Move the books farther apart. Can you span the gap with the same paper?"})+'</div>',choices:workshopApps(["dance","studio","zap"])}),
     mountApps:mountTinkerings,
     vault:vaultHeading(3)+renderEvidence({items:[],draft:null,logOpen:false}),renderEvidence,types:EVIDENCE_TYPES,projectUrl:evidenceProjectUrl,
     looksee:optionalHeading(4,true),speech:speechControls(),writing:handleWritingSpeech});
