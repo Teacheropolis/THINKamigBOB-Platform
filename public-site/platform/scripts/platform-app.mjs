@@ -1,3 +1,4 @@
+import {cameraSave,savedCapture} from './step-capture.mjs';
 import {startTour} from './student-tour.mjs';
 import {teacherTime,studentTime} from './thinkery-time.mjs';
 import {countdown} from './recording-countdown.mjs';
@@ -7620,12 +7621,13 @@ function captureEvidenceMedia() {
     canvas.height = video.videoHeight;
     canvas.getContext("2d").drawImage(video, 0, 0);
     canvas.toBlob((blob) => {
-      if (evidenceCamera === camera && blob) stageEvidenceFile(new File([blob], `Photo-${Date.now()}.jpg`, { type: "image/jpeg" }), draft.type);
+      if (evidenceCamera === camera && blob) {stageEvidenceFile(new File([blob], `Photo-${Date.now()}.jpg`, { type: "image/jpeg" }), draft.type);cameraSave(root.querySelector("[data-evidence-foundation]"))}
     }, "image/jpeg", 0.9);
     return;
   }
 
   if (camera.recorder?.state === "recording") {
+    draft.saveVideo=true;
     camera.recorder.stop();
     return;
   }
@@ -7647,6 +7649,7 @@ function recordEvidenceVideo(camera) {
       if (chunks.length) {
         const extension = mime.startsWith("video/mp4") ? "mp4" : "webm";
         stageEvidenceFile(new File(chunks, `Video-${Date.now()}.${extension}`, { type: mime }), draft.type);
+        if(draft.saveVideo)cameraSave(root.querySelector("[data-evidence-foundation]"));
       } else {
         releaseEvidenceCamera();
         capture.hidden = true;
@@ -7664,7 +7667,7 @@ function recordEvidenceVideo(camera) {
       status.textContent = "Recording stopped unexpectedly. Open the camera again or choose a video file.";
     }, { once: true });
     recorder.start();
-    capture.textContent = "Stop Recording";
+    capture.textContent = root.querySelector("[data-step-title]")?"Stop & save video":"Stop Recording";
     status.textContent = "Recording…";
     camera.timer = setTimeout(() => {
       if (recorder.state === "recording") recorder.stop();
@@ -7719,7 +7722,8 @@ async function createEvidenceThumbnail(draft) {
 async function saveEvidenceDraft() {
   const draft = evidenceDraft;
   const state = session.read();
-  const activity = currentEvidenceActivity();
+  const region=root.querySelector("[data-evidence-foundation]");
+  const activity = region?.dataset.stepTitle||currentEvidenceActivity();
   const error = document.querySelector("[data-evidence-error]");
   const isLinked = [EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft?.type);
   const projectUrl = isLinked ? evidenceProjectUrl(document.querySelector("[data-evidence-project-url]")?.value, draft.type) : "";
@@ -7741,6 +7745,9 @@ async function saveEvidenceDraft() {
     error.textContent = "File storage is unavailable. Keep your file and try again later.";
     return;
   }
+  if(region?.dataset.stepTitle&&productionIdentityConfig.enabled&&state.studentId!=="student-preview-1"&&!storageReady){
+    error.hidden=false;error.textContent="Media storage is unavailable. Keep your file and try again later.";return;
+  }
   const liveMedia = storageReady && (isCameraEvidence(draft.type) || isAttachment || draft.type === EVIDENCE_TYPES.SCREENSHOT) && draft.file;
   if (liveMedia) {
     const supported = draft.type !== EVIDENCE_TYPES.VIDEO ? /^(image\/(jpeg|png|webp|gif))$/ : /^(video\/(webm|mp4|quicktime))$/;
@@ -7751,7 +7758,7 @@ async function saveEvidenceDraft() {
     }
     const retry = Boolean(draft.saveId);
     draft.saveId ||= `media-${crypto.randomUUID()}`;
-    const title = label || draft.fileName;
+    const title = label || region?.dataset.stepTitle || draft.fileName;
     const thumbnail = await createEvidenceThumbnail(draft);
     if (evidenceDraft !== draft) return;
     const metadata = await classroomLesson.saveWorkspace({
@@ -7773,6 +7780,7 @@ async function saveEvidenceDraft() {
     evidenceNotice = "Evidence saved to your account.";
     renderEvidenceFoundation();
     await loadEvidenceArchive(state);
+    if(region?.isConnected&&evidenceAccountKey(session.read())===evidenceAccountKey(state))savedCapture(region,draft.type);
     return;
   }
   const thumbnailPromise = createEvidenceThumbnail(draft);
@@ -13511,6 +13519,8 @@ async function handleClick(event) {
   if (action.dataset.action === "evidence-save") {
     if (evidenceSaving) return;
     evidenceSaving = true;
+    const region=action.closest("[data-evidence-foundation]");
+    if(region)region.dataset.saving='true';
     action.disabled = true;
     void saveEvidenceDraft().catch(() => {
       const error = document.querySelector("[data-evidence-error]");
@@ -13520,6 +13530,7 @@ async function handleClick(event) {
       }
     }).finally(() => {
       evidenceSaving = false;
+      if(region)delete region.dataset.saving;
       action.disabled = false;
     });
     return;
@@ -13888,6 +13899,14 @@ function render() {
       const student=session.read();
       return currentRoute()===ROUTES.STUDENT_DASHBOARD && student?.role===PLATFORM_ROLES.STUDENT &&
         JSON.stringify([student.classId,student.studentId])===key;
+    },
+    async captures(earlier){
+      const id=evidenceAccountKey(state);
+      const archive=()=>evidenceArchive.get(id);
+      if(id!==evidenceAccountKey(session.read()))throw Error('Session ended');
+      if(productionIdentityConfig.enabled)await loadEvidenceArchive(state,earlier?archive()?.next:null);
+      if(id!==evidenceAccountKey(session.read()))throw Error('Session ended');
+      return {items:archiveItems(state).map(item=>({...item,src:item.mediaSaved?classroomLesson.evidenceMediaUrl(item.id):item.thumbnail})),next:archive()?.next,error:archive()?.error};
     },
     stage: stageScreenshot
   });

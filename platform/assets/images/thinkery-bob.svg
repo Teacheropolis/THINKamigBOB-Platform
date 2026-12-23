@@ -82,7 +82,7 @@
 .tool:target ~ #rig #left-hand > image,#hat:target ~ #rig #antenna{display:none}
 .tool:target ~ #rig #pencilGrip,
 #sketch:target ~ #rig #pencil,#plan:target ~ #rig #ruler,
-#hat:target ~ #rig #helmet,#test:target ~ #rig #lens,
+#hat:target ~ #rig #helmet,#hat:target ~ #rig #wrench,#capture:target ~ #rig #camera,#test:target ~ #rig #lens,
 #improve:target ~ #rig #wrench,#reflect:target ~ #rig #clipboard{display:inline}
 .tool:target ~ #rig #left-lower-arm{--rotation:-42deg}
 .tool:target ~ #rig #left-hand{--rotation:42deg}
@@ -93,7 +93,7 @@
 }
 </style>
 <g class="stage tool" id="sketch"/><g class="stage tool" id="plan"/>
-<g class="stage" id="hat"/><g class="stage tool" id="test"/>
+<g class="stage tool" id="hat"/><g class="stage tool" id="capture"/><g class="stage tool" id="test"/>
 <g class="stage tool" id="improve"/><g class="stage tool" id="reflect"/>
 <defs>
  <linearGradient id="brass"><stop stop-color="#9f4e02"/><stop offset=".24" stop-color="#ffbe0c"/><stop offset=".51" stop-color="#fff599"/><stop offset=".76" stop-color="#ffca14"/><stop offset="1" stop-color="#be5b04"/></linearGradient>
@@ -191,6 +191,17 @@
   <path d="M-18 67V-82Q-65-117-29-169L-22-119 19-124 18-178Q75-135 19-85V67A25 25 0 1 1-18 67Z" fill="url(#chromeRight)" stroke-width="6"/>
   <rect x="-9" y="-72" width="18" height="132" rx="8" fill="#1686a0"/>
   <circle cy="84" r="10" fill="white"/>
+ </g>
+ <g class="prop" id="camera" transform="rotate(-6)">
+  <rect x="-8" y="-74" width="20" height="90" rx="6" fill="#2a446a"/>
+  <path d="M-35-105h16l9-16h42l9 16h16v20h-92z" fill="url(#silver)"/>
+  <rect x="-58" y="-105" width="128" height="79" rx="13" fill="url(#silver)"/>
+  <rect x="-54" y="-89" width="120" height="55" rx="7" fill="#183762"/>
+  <circle cx="10" cy="-65" r="32" fill="#ffc543"/>
+  <circle cx="10" cy="-65" r="24" fill="#0d488b"/>
+  <circle cx="10" cy="-65" r="15" fill="#071935" stroke="#45eaff"/>
+  <circle cx="3" cy="-72" r="6" fill="#fff" stroke="none"/>
+  <circle cx="-39" cy="-74" r="6" fill="#ff4564" stroke="none"/>
  </g>
  <g class="prop" id="clipboard" transform="translate(-62 -1) rotate(-7) scale(.88)">
   <rect x="-17" y="-134" width="140" height="206" fill="#aa5a27" rx="12"/>

@@ -1,6 +1,9 @@
+import {stepCapture} from './step-capture.mjs';
 import {thinkeryGuide} from './thinkery-guide.mjs';
 // Keep launch controls in the platform. The castle only receives labels and row numbers.
 export function classPlan(root,send,show,signal,studentKey){
+  const capture=stepCapture(root,show,signal);
+  let returning;
   const guide=thinkeryGuide(signal);
   const memory=new Set();
   let last='',rows=[],active=false,revision=0;
@@ -42,6 +45,7 @@ export function classPlan(root,send,show,signal,studentKey){
           badge=document.createElement('strong');badge.dataset.planStep='';
           body.prepend(badge);
         }
+        badge.toggleAttribute('data-current',!!must&&!locked&&!done);
         const hint=must?'★ Must Do · Step '+(i+1)+' · '+status:status;
         if(badge.textContent!==hint)badge.textContent=hint;
         body.querySelector('.iw-foot').inert=locked;
@@ -54,14 +58,16 @@ export function classPlan(root,send,show,signal,studentKey){
           const caption=done?'Undo completion':'I finished step '+(i+1);
           if(finish.textContent!==caption)finish.textContent=caption;
           if(finish.hidden!==locked)finish.hidden=locked;
-          finish.onclick=()=>{
+          const commit=saved=>{
             for(const item of work.slice(i).filter(x=>x.must)){
               const mark=!done&&item.key===key;
               if(mark)memory.add(item.key);else memory.delete(item.key);
               if(studentKey)try{if(mark)sessionStorage.setItem(item.key,'1');else sessionStorage.removeItem(item.key)}catch{}
             }
-            refresh(false,done?'undo':'complete');
+            if(!done)returning=saved?'saved':'complete';
+            if(done)refresh(false,'undo');else show('inventors-workshop');
           };
+          finish.onclick=()=>done?commit(false):capture.begin(el,title,commit);
         }
       }
       return {label,status,locked,app:el.dataset.art};
@@ -92,9 +98,10 @@ export function classPlan(root,send,show,signal,studentKey){
   return {
     start(){active=true;refresh(true)},
     visit(id){
+      capture.visit(id);
       const here=id==='inventors-workshop';
       guide.visit(here);
-      if(here){active=true;refresh()}
+      if(here){active=true;refresh(false,returning);returning=null}
     },
     open(data){
       refresh();

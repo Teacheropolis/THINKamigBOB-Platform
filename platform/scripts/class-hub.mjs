@@ -1,3 +1,4 @@
+import {notebookCaptures} from './notebook-captures.mjs';
 import {classPlan} from './class-plan.mjs';
 import {showNotebook} from './notebook-looksee.mjs';
 import {castles} from './shared-signin.mjs';
@@ -55,7 +56,7 @@ export function mountHub(root,state,identity,leave,launchActivity,notebook){
   const list=[...tasks()].map(([id,t])=>({id,locked:!!t.locked}));
   if(JSON.stringify(list)===previous)return;
   previous=JSON.stringify(list);
-  send({type:'hub:tasks',tasks:list,sketch:!!notebook});
+  send({type:'hub:tasks',tasks:list,sketch:!!notebook,captures:!!notebook?.captures});
  }
  function lookseeForm(){
   return active==='captains-log'&&notebook?.current(key)&&tasks().has(active)&&root.querySelector('form[data-form="weekly-reflection"]');
@@ -122,6 +123,9 @@ export function mountHub(root,state,identity,leave,launchActivity,notebook){
    window.dispatchEvent(new Event('bob-castle-connected'));
   }
   if(ready&&!active&&e.data?.type==='hub:plan-open'&&tasks().has('inventors-workshop')&&!tasks().get('inventors-workshop').locked)plan.open(e.data);
+  if(ready&&!active&&e.data?.type==='hub:captures'&&notebook?.current(key)&&tasks().has('evidence-vault')&&!tasks().get('evidence-vault').locked){
+   notebookCaptures(notebook.captures,signal);return;
+  }
   if(ready&&e.data?.type==='hub:notes'){
    const form=lookseeForm();
    if(form&&Array.isArray(e.data.rows))showNotebook(form,e.data.rows,signal);

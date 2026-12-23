@@ -1,3 +1,4 @@
+import {notebookCaptures} from './notebook-captures.mjs';
 import {classPlan} from './class-plan.mjs';
 import {installActivityPlayer} from './activity-player.mjs';
 import {studentTime} from './thinkery-time.mjs';
@@ -143,10 +144,11 @@ export function startTour({root,roster,signIn,goals,workshop,vault,looksee,speec
   if(d.type==='hub:ready'){
    ready=true;frame.hidden=false;get('[data-loading]').hidden=true;
    send({type:'thinkamigbob:ready'});send({type:'thinkamigbob:profile',bobName:'Sample Bob'});
-   send({type:'hub:tasks',sketch:true,tasks:steps.slice(1,-1).map(([id])=>({id,locked:false}))});
+   send({type:'hub:tasks',sketch:true,captures:true,tasks:steps.slice(1,-1).map(([id])=>({id,locked:false}))});
    plan.start();
   }else if(ready&&d.type==='hub:plan-open')plan.open(d);
   else if(ready&&d.type==='hub:open')show(d.task==='exit'?'entry':d.task);
+  else if(ready&&screen==='home'&&d.type==='hub:captures')notebookCaptures(()=>({items:items.map(item=>({...item,src:item.demoMediaUrl}))}),signal.signal);
   else if(ready&&d.type==='hub:notes'&&Array.isArray(d.rows))showNotebook(form,d.rows,signal.signal);
   else if(ready&&d.type==='hub:sketch'){
    const ok=d.file instanceof File&&vaultDemo.stageScreenshot(d.file);

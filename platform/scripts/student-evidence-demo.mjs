@@ -1,3 +1,4 @@
+import {cameraSave,savedCapture} from './step-capture.mjs';
 import {countdown} from './recording-countdown.mjs';
 export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, isActive }) {
   const region = page.querySelector("[data-evidence-foundation]");
@@ -111,11 +112,11 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
       canvas.height = video.videoHeight;
       canvas.getContext("2d").drawImage(video, 0, 0);
       canvas.toBlob((blob) => {
-        if (blob && draft === demo.draft) stage(new File([blob], "Demo photo.jpg", { type: "image/jpeg" }), draft.type);
+        if (blob && draft === demo.draft) {stage(new File([blob], "Demo photo.jpg", { type: "image/jpeg" }), draft.type);cameraSave(region)}
       }, "image/jpeg");
       return;
     }
-    if (recorder?.state === "recording") { recorder.stop(); return; }
+    if (recorder?.state === "recording") { draft.saveVideo=true; recorder.stop(); return; }
     const output=find("[data-evidence-camera-status]");
     const source=stream;
     cancelCountdown=countdown(button,output,
@@ -132,12 +133,13 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
         if (draft !== demo.draft || !chunks.length) return;
         const mime = recording.mimeType || chunks[0].type || "video/webm";
         stage(new File(chunks, mime.startsWith("video/mp4") ? "Demo video.mp4" : "Demo video.webm", { type: mime }), draft.type);
+        if(draft.saveVideo)cameraSave(region);
       });
       recording.start();
       recorder = recording;
       output.textContent="Recording…";
       limit=setTimeout(()=>{if(recording.state==="recording")recording.stop()},30000);
-      button.textContent = "Stop Recording";
+      button.textContent = region.dataset.stepTitle?"Stop & save video":"Stop Recording";
     } catch { error("Recording is unavailable. You can still choose a video file."); }
   }
 
@@ -151,8 +153,8 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
     const label = find("[data-evidence-label-input]")?.value.trim() || find("[data-evidence-project-title]")?.value.trim();
     demo.items.unshift({
       id: String(demo.items.length + 1), savedAt: Date.now(), type: draft.type,
-      title: label || draft.fileName || draft.type, detail, projectUrl: link,
-      activity: find(".platform-evidence-context strong").textContent,
+      title: label || region.dataset.stepTitle || draft.fileName || draft.type, detail, projectUrl: link,
+      activity: region.dataset.stepTitle || find(".platform-evidence-context strong").textContent,
       demoMediaUrl: draft.previewUrl, demoFileUrl: draft.fileUrl, fileName: draft.fileName,
     });
     draft.previewUrl = "";
@@ -162,6 +164,7 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
     demo.notice = "Saved in this demo.";
     render();
     find("#evidence-log-title")?.focus();
+    savedCapture(region,draft.type);
   }
 
   region.addEventListener("click", (event) => {

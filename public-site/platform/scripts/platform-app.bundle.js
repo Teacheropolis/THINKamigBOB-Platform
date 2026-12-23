@@ -13,7 +13,7 @@ function chromVoice4(voices) {
 }
 var style = `<style>
 #student-todays-activities .bob-guide{display:flex;align-items:center;gap:10px;scroll-margin-top:92px;color:#0b3151;font:600 16px/1.4 system-ui}
-.bob-guide>img{width:clamp(88px,10vw,126px);flex:none;position:relative;z-index:1}
+.bob-guide>img{width:clamp(110px,12vw,156px);flex:none;position:relative;z-index:1}
 .bob-guide .bob-bubble{flex:1;position:relative;background:white;border:2px solid #11669c;padding:12px 16px;border-radius:18px;box-shadow:0 4px 0 #0c3c6417}
 .bob-guide .bob-bubble:before{content:"";position:absolute;left:-9px;top:43%;width:14px;height:14px;background:white;border:solid #11669c;border-width:0 0 2px 2px;transform:rotate(45deg)}
 #student-todays-activities .bob-guide strong{display:block;color:#064b86;font:800 19px/1.3 system-ui}
@@ -26,16 +26,29 @@ var style = `<style>
 #student-todays-activities [data-bob-glow=extra]{--light:#00e457;--aura:#04ed7099}
 @media(prefers-reduced-motion:no-preference){
  #student-todays-activities [data-bob-glow]{animation:bobLight 1.3s ease-in-out 3}
+ #student-todays-activities [data-plan-step][data-current]{animation:stepBreathe 2.6s ease-in-out infinite}
+ @keyframes stepBreathe{0%,100%{background:#ffefb4;transform:scale(1)}50%{background:#ffd35d;transform:scale(1.017);box-shadow:0 0 8px #ffbf4477}}
  @keyframes bobLight{50%{outline-width:6px;box-shadow:0 0 15px 7px var(--aura),0 0 26px 6px var(--aura)}}
 }
 @media(max-width:540px){
  #student-todays-activities .bob-guide{align-items:flex-start;gap:1px;font-size:15px}
- .bob-guide>img{width:70px;margin-left:-9px}
+ .bob-guide>img{width:82px;margin-left:-9px}
  .bob-guide .bob-bubble{padding:10px}
  .bob-guide .bob-bubble:before{top:26px}
  #student-todays-activities .bob-guide strong{font-size:17px}
 }
 </style>`;
+function activityProp(title2, task = "") {
+  const choose = (text) => {
+    if (/sketch|draw|illustrat|invent an idea/i.test(text)) return "sketch";
+    if (/measure|length|ruler|plan|dimension/i.test(text)) return "plan";
+    if (/model|construct|assemble|build/i.test(text)) return "hat";
+    if (/improve|redesign|repair|fix/i.test(text)) return "improve";
+    if (/test|investigate|observ|inspect|experiment|compare/i.test(text)) return "test";
+    if (/photo|picture|video|screenshot|record|film/i.test(text)) return "capture";
+  };
+  return choose(title2) || choose(task) || "reflect";
+}
 function directions(work, extras, options2, gated, completed) {
   const required = work.filter((row) => row.must && !row.done);
   const [first, second] = required;
@@ -45,7 +58,7 @@ function directions(work, extras, options2, gated, completed) {
   if (gated) return { lights, title: "Start with Looksee.", detail: "Finish your reflection first. Then come back here." };
   for (const item of blue) lights.set(item.el, "work");
   for (const card of green) lights.set(card, "extra");
-  const praise = completed ? "Nice work! " : "";
+  const praise = completed === "saved" ? "Saved to your Vault and notebook! " : completed ? "Nice work! " : "";
   if (first) {
     const number = work.indexOf(first) + 1;
     const title3 = praise + (number === 1 ? "Start with " : "Next up, ") + first.title + ".";
@@ -55,13 +68,19 @@ function directions(work, extras, options2, gated, completed) {
     const after = second ? "Next, look for \u201C" + second.title + ".\u201D" : work.length > 1 ? "Then you can choose any blue activity." : "Then you can revisit your work.";
     const opening = options2.filter((o) => o.unlocks);
     const extra = opening.length === 1 ? " You\u2019ll also unlock " + opening[0].label + " in green." : opening.length ? " You\u2019ll also unlock green Tinkerings." : green.length ? " You can also choose a green Tinkering." : "";
-    return { lights, title: title3, detail: instruction + " When you\u2019re done, select \u201CI finished step " + number + ".\u201D " + after + extra };
+    return { lights, title: title3, prop: activityProp(first.title, task), detail: instruction + " When you\u2019re done, select \u201CI finished step " + number + ".\u201D " + after + extra };
   }
   if (!lights.size) return { lights, title: praise + "No activities are open yet.", detail: options2.some((o) => o.status === "Ask my teacher") ? "You can ask your teacher for Thinkery Time." : "Check with your teacher for the next step." };
   const both = blue.length && green.length;
   const title2 = praise + (lights.size > 1 ? "You choose!" : "Start with " + (blue[0]?.title || options2[extras.indexOf(green[0])].label) + ".");
   const detail = both ? "Pick any glowing blue Thinkering or try a green Tinkering for fun." : blue.length ? "Choose a glowing blue Thinkering." : "Choose a glowing green Tinkering.";
   return { lights, title: title2, detail: detail + (options2.some((o) => o.status === "Ask my teacher") ? " Ask your teacher first for cards marked \u201CAsk My Teacher.\u201D" : "") };
+}
+function walkBob(bob2, prop) {
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  bob2.getAnimations().forEach((a) => a.cancel());
+  bob2.src = "./assets/images/thinkery-bob.svg?visit=" + Date.now() + "#" + prop;
+  if (!reduced) bob2.animate([{ transform: "translateX(-" + Math.max(bob2.width, bob2.getBoundingClientRect().right) + "px)" }, { transform: "translateX(0)" }], { duration: 2400, easing: "linear" });
 }
 function thinkeryGuide(signal) {
   const key2 = "thinkamigbob.screenshotVoice";
@@ -99,10 +118,7 @@ function thinkeryGuide(signal) {
   function play() {
     stop();
     if (!visible || !latest) return;
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      bob2.src = "./assets/images/thinkery-bob.svg";
-      bob2.animate([{ transform: "translateX(-78%)" }, { transform: "translateX(0)" }], { duration: 2100, easing: "linear" });
-    }
+    walkBob(bob2, latest.prop || "reflect");
     speak();
   }
   function attach() {
@@ -157,7 +173,7 @@ function thinkeryGuide(signal) {
         attach();
         previous = "";
       }
-      if (event) praise = event === "complete";
+      if (event) praise = event === "undo" ? false : event;
       latest = directions(work, extras, options2, gated, praise);
       const { lights, title: title2, detail } = latest;
       for (const el of panel2.querySelectorAll("[data-bob-glow]")) if (!lights.has(el)) delete el.dataset.bobGlow;
@@ -195,134 +211,6 @@ function thinkeryGuide(signal) {
         box.focus({ preventScroll: true });
         box.scrollIntoView({ block: "start" });
       }
-    }
-  };
-}
-
-// platform/scripts/class-plan.mjs
-function classPlan(root2, send, show, signal, studentKey) {
-  const guide = thinkeryGuide(signal);
-  const memory = /* @__PURE__ */ new Set();
-  let last = "", rows = [], active = false, revision = 0;
-  function complete(key2) {
-    try {
-      return memory.has(key2) || !!(studentKey && sessionStorage.getItem(key2));
-    } catch {
-      return memory.has(key2);
-    }
-  }
-  function refresh(force = false, event) {
-    if (!active || signal.aborted) return;
-    const panel2 = root2.querySelector(".iw");
-    const gated = !!panel2?.classList.contains("is-captains-log-locked");
-    const assigned = [...panel2?.querySelectorAll(".iw-assigned :is(.iw-card,[data-student-google-assignments] li,[data-student-whiteboard-launch],.platform-assigned-research)") || []].filter((el) => !el.closest(".iw-assigned [hidden],.iw-assigned[hidden]")).sort((a, b) => Number(b.hasAttribute("data-must")) - Number(a.hasAttribute("data-must")));
-    const day = (/* @__PURE__ */ new Date()).toDateString();
-    const work = assigned.map((el) => {
-      const title2 = el.dataset.planTitle || el.querySelector("h4,h3,strong")?.textContent.trim() || "Class assignment";
-      const key2 = JSON.stringify(["class-plan", studentKey, day, el.dataset.must, title2]);
-      const must = el.hasAttribute("data-must");
-      return { el, title: title2, key: key2, must, done: must && complete(key2) };
-    });
-    const next = work.find((x) => x.must && !x.done);
-    const pending = work.filter((x) => x.must).length;
-    const progress = pending ? work.filter((x) => x.must && x.done).length + "/" + pending : "";
-    if (panel2 && panel2.planProgress !== progress) {
-      panel2.planProgress = progress;
-      panel2.planDone = pending ? { any: work.some((x) => x.done), all: !next } : null;
-      panel2.refreshTinkerings?.();
-    }
-    const labels = work.map(({ el, title: title2, must, key: key2, done }, i) => {
-      const locked = gated || !!next && !done && next.el !== el;
-      const status2 = done ? "\u2713 Done" : locked ? "\u{1F512} " + (gated ? "Looksee first" : "Finish " + (work.indexOf(next) + 1) + " first") : must ? "Start here" : "Open";
-      const label = must ? i + 1 + ". " + title2 : title2;
-      const body = el.querySelector(".iw-body");
-      if (!body) el.inert = locked;
-      if (body && pending) {
-        let badge = body.querySelector("[data-plan-step]");
-        if (!badge) {
-          badge = document.createElement("strong");
-          badge.dataset.planStep = "";
-          body.prepend(badge);
-        }
-        const hint = must ? "\u2605 Must Do \xB7 Step " + (i + 1) + " \xB7 " + status2 : status2;
-        if (badge.textContent !== hint) badge.textContent = hint;
-        body.querySelector(".iw-foot").inert = locked;
-        if (must) {
-          let finish = body.querySelector("[data-plan-done]");
-          if (!finish) {
-            finish = document.createElement("button");
-            finish.type = "button";
-            finish.dataset.planDone = "";
-            finish.className = "iw-go";
-            body.append(finish);
-          }
-          const caption = done ? "Undo completion" : "I finished step " + (i + 1);
-          if (finish.textContent !== caption) finish.textContent = caption;
-          if (finish.hidden !== locked) finish.hidden = locked;
-          finish.onclick = () => {
-            for (const item of work.slice(i).filter((x) => x.must)) {
-              const mark = !done && item.key === key2;
-              if (mark) memory.add(item.key);
-              else memory.delete(item.key);
-              if (studentKey) try {
-                if (mark) sessionStorage.setItem(item.key, "1");
-                else sessionStorage.removeItem(item.key);
-              } catch {
-              }
-            }
-            refresh(false, done ? "undo" : "complete");
-          };
-        }
-      }
-      return { label, status: status2, locked, app: el.dataset.art };
-    });
-    const extras = [...panel2?.querySelectorAll("[data-tt-app]:not([hidden]),[data-student-side-paths]") || []].filter((el) => !el.closest(".iw-choices[hidden],[data-tk-rule][hidden]"));
-    const options2 = extras.map((el) => {
-      const group = el.closest("[data-tk-rule]"), ask = el.querySelector(".tt-ask:not([hidden])");
-      const reason = group.querySelector(".tk-lock:not([hidden])")?.textContent;
-      const play = el.querySelector("[data-activity-launch]:not([hidden]):not(:disabled)");
-      const status2 = gated ? "\u{1F512} Looksee first" : ask ? ask.querySelector("strong")?.textContent || "Ask my teacher" : reason && !play?.dataset.thinkeryTicket ? reason : play?.dataset.thinkeryTicket ? play.textContent : "Available now";
-      const rule = group.dataset.tkRule;
-      const unlocks = !!reason && (!ask || status2 === reason) && (rule === "after-thinkering" || rule === "after-starred" && work.filter((x) => x.must && !x.done).length === 1);
-      return { unlocks, app: el.dataset.ttApp, label: el.querySelector("h4")?.textContent || "Side quests", status: status2, locked: gated || !!(reason && !ask && !play?.dataset.thinkeryTicket) || !!ask?.querySelector("strong") };
-    });
-    guide.update(panel2, work, extras, options2, gated, event);
-    rows = [...assigned, ...extras];
-    const message = gated ? "Finish Looksee first." : next ? "Step " + (work.indexOf(next) + 1) + " of " + pending + " \xB7 " + next.title : work.length ? "You choose! Pick any Thinkering." : "";
-    const plan = { message, labels, options: options2, free: !!work.length && !gated && !next };
-    const json = JSON.stringify(plan);
-    if (force || last !== json) {
-      last = json;
-      send({ type: "hub:plan", plan, revision: ++revision });
-    }
-  }
-  const observer = new MutationObserver(() => refresh());
-  observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "disabled", "data-prompt-locked"] });
-  signal.addEventListener("abort", () => observer.disconnect(), { once: true });
-  return {
-    start() {
-      active = true;
-      refresh(true);
-    },
-    visit(id) {
-      const here = id === "inventors-workshop";
-      guide.visit(here);
-      if (here) {
-        active = true;
-        refresh();
-      }
-    },
-    open(data) {
-      refresh();
-      if (data.revision !== revision || !Number.isInteger(data.index)) return;
-      const el = rows[data.index];
-      if (!el || el.closest(".is-captains-log-locked") || el.inert || el.querySelector(".iw-foot[inert]")) return;
-      show("inventors-workshop");
-      requestAnimationFrame(() => {
-        el.tabIndex = -1;
-        el.focus({ preventScroll: true });
-        el.scrollIntoView({ block: "center" });
-      });
     }
   };
 }
@@ -784,6 +672,400 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   return { finish, validate, dispose, launchAssigned, setThinkery, endThinkery };
 }
 
+// platform/scripts/step-capture.mjs
+function suggestedCapture(text, digital = false) {
+  if (/screen[ -]?(?:shot|grab|capture)|capture (?:your|the) screen/i.test(text)) return "Screenshot";
+  if (/\b(video|film|record(?: a clip| yourself| a message| your voice)?|movement|motion|moves?|moving|animat(?:e|ion)|speech|speak(?:ing)?|talk(?:ing)?|narrat\w*|explain aloud|(?:many|multiple|several|all the) (?:moving )?parts|in action|demonstrate|dance|sound)\b/i.test(text)) return "Video";
+  if (/\b(photo|photograph|picture|still image)\b/i.test(text)) return "Photo";
+  return digital ? "Screenshot" : "Photo";
+}
+function stepCapture(root2, show, signal) {
+  let pending;
+  const vault = () => root2.querySelector('[data-evidence-foundation]:not([aria-disabled="true"])');
+  function end() {
+    if (!pending) return;
+    const { region, control, observer, previous } = pending;
+    pending = null;
+    control.abort();
+    observer.disconnect();
+    delete region.dataset.stepTitle;
+    region.querySelector("[data-capture-banner]")?.remove();
+    region.querySelector("[data-skip-step]")?.remove();
+    const context = region.querySelector(".platform-evidence-context strong");
+    if (context) context.textContent = previous;
+    const save = region.querySelector('[data-action="evidence-save"]');
+    if (save) {
+      save.textContent = "Save Evidence";
+      save.hidden = false;
+    }
+    const button = region.querySelector('[data-action="evidence-camera-capture"]');
+    if (button?.textContent === "Take photo & save") button.textContent = "Take Photo";
+  }
+  signal.addEventListener("abort", end, { once: true });
+  function finish(saved) {
+    if (!pending) return;
+    const { done, card } = pending;
+    end();
+    if (card.isConnected) done(saved);
+    else show("inventors-workshop");
+  }
+  root2.addEventListener("capture-saved", (e) => {
+    if (e.target === pending?.region && ["Photo", "Video", "Screenshot"].includes(e.detail)) finish(true);
+  }, { signal });
+  function begin(card, title2, done) {
+    const region = vault();
+    const text = title2 + " " + (card.querySelector(".iw-body details p") || card.querySelector(".iw-body p"))?.textContent;
+    const type = suggestedCapture(text, !!card.querySelector("[data-activity-launch]"));
+    const start = region?.querySelector('[data-evidence-type="' + type + '"]');
+    if (!start) {
+      done(false);
+      return;
+    }
+    const existing = !!region.querySelector(".platform-evidence-capture");
+    show("evidence-vault");
+    if (existing) {
+      region.querySelector("#evidence-capture-title")?.focus();
+      const notice = region.querySelector(".platform-evidence-notice");
+      if (notice) notice.textContent = "Save or cancel your open draft first. Then return to your step.";
+      return;
+    }
+    const control = new AbortController();
+    function decorate() {
+      const workspace = region.querySelector(".platform-evidence-workspace");
+      if (!workspace || !pending || workspace.querySelector("[data-capture-banner]")) return;
+      const banner = document.createElement("section");
+      banner.dataset.captureBanner = "";
+      banner.innerHTML = `<style>
+      [data-capture-banner]{background:#e7f6ff;color:#123552;border:2px solid #1372a4;border-radius:14px;padding:14px;font:600 16px/1.4 system-ui;scroll-margin-top:110px}
+      [data-capture-banner]{display:flow-root}
+      [data-capture-banner] img{float:left;width:clamp(70px,10vw,110px);margin-right:10px}
+      [data-step-title] [data-evidence-preview]:not(:has(img,video)){display:none}
+      [data-capture-banner] b{font-size:19px;display:block}
+      [data-capture-banner] button{margin:8px 8px 0 0;border:1px solid #126696;background:#fff;color:#125076;border-radius:10px;padding:8px 12px;font:700 15px system-ui}
+      [data-step-title] :is(.platform-evidence-drop,.platform-evidence-workspace>.ev-line:first-of-type,.platform-evidence-context,[data-action="evidence-save"][hidden]){display:none!important}
+      [data-step-title] .platform-evidence-capture{gap:7px;padding:10px}
+      [data-step-title] [data-evidence-camera-preview]:not([hidden]){max-height:32dvh;width:100%;object-fit:contain}
+      [data-step-title] [data-evidence-camera]{order:-2;text-align:center}
+      [data-step-title] .platform-evidence-capture h4{display:none}
+      [data-step-title] [data-action="evidence-camera-capture"]:not([hidden]){background:#006452;color:white;border:0;padding:12px 22px;border-radius:12px;font:800 18px system-ui}
+      [data-step-title] .platform-evidence-actions{display:flex;flex-wrap:wrap}
+      [data-step-title] .platform-evidence-actions button{flex:1;justify-content:center}
+      [data-step-title] [data-skip-step]{background:white;border:0;color:#405364;font:600 14px system-ui;text-decoration:underline;padding:9px}
+      [data-capture-banner] button:first-of-type{background:#075974;color:white}
+      [data-step-title] [data-evidence-type]:not(:is([data-evidence-type="Photo"],[data-evidence-type="Video"],[data-evidence-type="Screenshot"])){display:none!important}
+      </style><b></b><span></span><div></div><small role="status"></small>`;
+      workspace.prepend(banner);
+      const bob2 = document.createElement("img");
+      bob2.alt = "Bob with a camera";
+      bob2.width = 95;
+      bob2.height = 92;
+      banner.prepend(bob2);
+      walkBob(bob2, "capture");
+      banner.querySelector("b").textContent = "Show your work \xB7 " + title2;
+      const selected = workspace.querySelector("[data-evidence-type][aria-pressed=true]")?.dataset.evidenceType || type;
+      const ready = workspace.querySelector("[data-evidence-preview] :is(img,video)");
+      if (ready) bob2.remove();
+      const context = workspace.querySelector(".platform-evidence-context strong");
+      if (context) context.textContent = title2;
+      const message = selected === "Screenshot" ? "Take a screenshot of your design. Choose just the activity tab or window, paste an image, or select a file." : selected === "Video" ? "Show the parts, movement or explanation in a short video. Start when you\u2019re ready." : "Point the camera at your work. Choose Video if you need to show several parts, movement or speech.";
+      banner.querySelector("span").textContent = (ready ? "Review your work before saving." : message) + " Save once to add it to your Evidence Vault and notebook.";
+      const label = workspace.querySelector("[data-evidence-label-input]");
+      if (label) label.value = title2.slice(0, 150);
+      const save = workspace.querySelector('[data-action="evidence-save"]');
+      if (save) {
+        save.textContent = "Save to both & finish";
+        save.hidden = !ready;
+      }
+      const camera = workspace.querySelector('[data-action="evidence-camera-capture"]');
+      if (camera && selected === "Photo") camera.textContent = "Take photo & save";
+      const buttons = banner.querySelector("div");
+      function add(name, action) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = name;
+        b.onclick = () => action(b);
+        buttons.append(b);
+      }
+      if (selected === "Screenshot" && !ready && navigator.mediaDevices?.getDisplayMedia) add("Capture tab or window", async (b) => {
+        b.disabled = true;
+        try {
+          const file = await captureActivityScreenshot({ mode: "external", title: title2, signal: control.signal });
+          if (control.signal.aborted || !banner.isConnected) return;
+          const input = workspace.querySelector(".platform-evidence-capture [data-evidence-file]");
+          const transfer = new DataTransfer();
+          transfer.items.add(file);
+          input.files = transfer.files;
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        } catch {
+          banner.querySelector("small").textContent = "No screenshot taken. Try again, paste an image or choose a file.";
+        } finally {
+          b.disabled = false;
+        }
+      });
+      if (selected === "Screenshot" && !ready && pending.spoken !== selected) {
+        pending.spoken = selected;
+        try {
+          if (localStorage.getItem("thinkamigbob.screenshotVoice") !== "off" && window.speechSynthesis) {
+            const line = new SpeechSynthesisUtterance("Remember your screenshot! Choose the tab or window showing your work, or paste a screenshot here.");
+            line.lang = "en-US";
+            const voice = chromVoice4(speechSynthesis.getVoices());
+            if (voice) line.voice = voice;
+            let playing = true;
+            line.onend = line.onerror = () => playing = false;
+            control.signal.addEventListener("abort", () => {
+              if (playing) speechSynthesis.cancel();
+            }, { once: true });
+            speechSynthesis.speak(line);
+          }
+        } catch {
+        }
+      }
+      add("Finish without a capture", () => {
+        if (region.dataset.saving) return;
+        const cancel = workspace.querySelector('[data-action="evidence-cancel"]');
+        if (!cancel) return;
+        pending.skipping = true;
+        cancel.click();
+        finish(false);
+      });
+      const skip = buttons.lastElementChild;
+      skip.dataset.skipStep = "";
+      workspace.querySelector(".platform-evidence-capture")?.append(skip);
+      banner.scrollIntoView({ block: "start" });
+    }
+    const observer = new MutationObserver(decorate);
+    observer.observe(region, { subtree: true, childList: true });
+    pending = { done, card, region, control, observer, previous: region.querySelector(".platform-evidence-context strong")?.textContent || "" };
+    region.dataset.stepTitle = title2;
+    region.addEventListener("click", (e) => {
+      if (e.target.closest('[data-action="evidence-cancel"]') && !pending?.skipping && !region.dataset.saving) {
+        queueMicrotask(() => {
+          if (!control.signal.aborted) {
+            end();
+            show("inventors-workshop");
+          }
+        });
+      }
+    }, { signal: control.signal });
+    start.click();
+    decorate();
+  }
+  return { begin, visit(id) {
+    if (id !== "evidence-vault") end();
+  } };
+}
+function cameraSave(region) {
+  if (region?.dataset.stepTitle) queueMicrotask(() => {
+    if (region.dataset.stepTitle) region.querySelector('[data-action="evidence-save"]')?.click();
+  });
+}
+function savedCapture(region, type) {
+  region?.dispatchEvent(new CustomEvent("capture-saved", { bubbles: true, detail: type }));
+}
+
+// platform/scripts/notebook-captures.mjs
+function notebookCaptures(read, signal) {
+  if (document.querySelector("[data-notebook-captures]")) return;
+  const dialog = document.createElement("dialog");
+  dialog.dataset.notebookCaptures = "";
+  dialog.setAttribute("aria-label", "Engineering Notebook \xB7 My captures");
+  dialog.innerHTML = `<style>
+  [data-notebook-captures]{width:min(920px,89vw);max-height:85dvh;padding:0;color:#133451;border:3px solid #daa43f;border-radius:18px;background:#fffaf0;font:600 16px/1.4 system-ui}
+  [data-notebook-captures]::backdrop{background:#031c38ba}
+  [data-notebook-captures] header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px;background:#0c3656;color:white;position:sticky;top:0;z-index:1}
+  [data-notebook-captures] header b{display:block;font:700 24px Georgia;color:#ffe5a3}
+  [data-notebook-captures] button{padding:9px 14px;background:#ffda78;color:#102e4c;font:700 16px system-ui;border-radius:12px;border:1px solid #945f10}
+  [data-notebook-captures] p{margin:14px}
+  [data-notebook-captures] section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px;padding:14px}
+  [data-notebook-captures] article{display:grid;gap:6px;min-width:0;padding:10px;background:white;border:1px solid #dfc691;border-radius:12px;overflow-wrap:anywhere}
+  [data-notebook-captures] :is(video,img){width:100%;max-height:46vh;object-fit:contain;background:#edf5fa;border-radius:9px}
+  </style><header><div>Bob\u2019s Engineering Notebook<b>My captures</b></div><button type="button">Back to book</button></header>
+  <p>Photos, videos and screenshots from your Evidence Vault. These stay in the Vault when you download your book.</p>
+  <section></section><p role="status">Finding your captures\u2026</p><button hidden type="button" style="margin:14px">Load earlier work</button>`;
+  const [back, more] = dialog.querySelectorAll("button");
+  const status2 = dialog.querySelector("[role=status]"), list = dialog.querySelector("section");
+  const close = () => dialog.remove();
+  signal.addEventListener("abort", close, { once: true });
+  dialog.onclose = () => {
+    signal.removeEventListener("abort", close);
+    close();
+  };
+  back.onclick = () => dialog.close();
+  document.body.append(dialog);
+  dialog.showModal();
+  async function load(earlier) {
+    more.disabled = true;
+    try {
+      const result = await read(earlier);
+      if (!dialog.isConnected) return;
+      const items = result.items.filter((item) => item.src && ["Photo", "Screenshot", "Video"].includes(item.type));
+      list.replaceChildren();
+      for (const item of items) {
+        const card = document.createElement("article"), title2 = document.createElement("strong"), date = document.createElement("small");
+        title2.textContent = item.title || item.activity || item.type;
+        date.textContent = item.type + " \xB7 " + new Date(item.savedAt).toLocaleDateString();
+        const media = document.createElement(item.type === "Video" ? "video" : "img");
+        if (item.type === "Video") {
+          media.controls = true;
+          media.preload = "metadata";
+          media.playsInline = true;
+        } else {
+          media.alt = title2.textContent;
+          media.loading = "lazy";
+        }
+        media.onerror = () => media.replaceWith(document.createTextNode("Preview unavailable. Check your Evidence Vault."));
+        media.src = item.src;
+        card.append(title2, date, media);
+        list.append(card);
+      }
+      status2.textContent = result.error ? "Couldn\u2019t refresh your Vault. Close and try again." : items.length ? "" : "No captures here yet. Save a photo, video or screenshot to add it here.";
+      more.hidden = !result.next;
+    } catch {
+      status2.textContent = "Couldn\u2019t open your captures. Please try again.";
+    } finally {
+      more.disabled = false;
+    }
+  }
+  more.onclick = () => load(true);
+  load(false);
+}
+
+// platform/scripts/class-plan.mjs
+function classPlan(root2, send, show, signal, studentKey) {
+  const capture = stepCapture(root2, show, signal);
+  let returning;
+  const guide = thinkeryGuide(signal);
+  const memory = /* @__PURE__ */ new Set();
+  let last = "", rows = [], active = false, revision = 0;
+  function complete(key2) {
+    try {
+      return memory.has(key2) || !!(studentKey && sessionStorage.getItem(key2));
+    } catch {
+      return memory.has(key2);
+    }
+  }
+  function refresh(force = false, event) {
+    if (!active || signal.aborted) return;
+    const panel2 = root2.querySelector(".iw");
+    const gated = !!panel2?.classList.contains("is-captains-log-locked");
+    const assigned = [...panel2?.querySelectorAll(".iw-assigned :is(.iw-card,[data-student-google-assignments] li,[data-student-whiteboard-launch],.platform-assigned-research)") || []].filter((el) => !el.closest(".iw-assigned [hidden],.iw-assigned[hidden]")).sort((a, b) => Number(b.hasAttribute("data-must")) - Number(a.hasAttribute("data-must")));
+    const day = (/* @__PURE__ */ new Date()).toDateString();
+    const work = assigned.map((el) => {
+      const title2 = el.dataset.planTitle || el.querySelector("h4,h3,strong")?.textContent.trim() || "Class assignment";
+      const key2 = JSON.stringify(["class-plan", studentKey, day, el.dataset.must, title2]);
+      const must = el.hasAttribute("data-must");
+      return { el, title: title2, key: key2, must, done: must && complete(key2) };
+    });
+    const next = work.find((x) => x.must && !x.done);
+    const pending = work.filter((x) => x.must).length;
+    const progress = pending ? work.filter((x) => x.must && x.done).length + "/" + pending : "";
+    if (panel2 && panel2.planProgress !== progress) {
+      panel2.planProgress = progress;
+      panel2.planDone = pending ? { any: work.some((x) => x.done), all: !next } : null;
+      panel2.refreshTinkerings?.();
+    }
+    const labels = work.map(({ el, title: title2, must, key: key2, done }, i) => {
+      const locked = gated || !!next && !done && next.el !== el;
+      const status2 = done ? "\u2713 Done" : locked ? "\u{1F512} " + (gated ? "Looksee first" : "Finish " + (work.indexOf(next) + 1) + " first") : must ? "Start here" : "Open";
+      const label = must ? i + 1 + ". " + title2 : title2;
+      const body = el.querySelector(".iw-body");
+      if (!body) el.inert = locked;
+      if (body && pending) {
+        let badge = body.querySelector("[data-plan-step]");
+        if (!badge) {
+          badge = document.createElement("strong");
+          badge.dataset.planStep = "";
+          body.prepend(badge);
+        }
+        badge.toggleAttribute("data-current", !!must && !locked && !done);
+        const hint = must ? "\u2605 Must Do \xB7 Step " + (i + 1) + " \xB7 " + status2 : status2;
+        if (badge.textContent !== hint) badge.textContent = hint;
+        body.querySelector(".iw-foot").inert = locked;
+        if (must) {
+          let finish = body.querySelector("[data-plan-done]");
+          if (!finish) {
+            finish = document.createElement("button");
+            finish.type = "button";
+            finish.dataset.planDone = "";
+            finish.className = "iw-go";
+            body.append(finish);
+          }
+          const caption = done ? "Undo completion" : "I finished step " + (i + 1);
+          if (finish.textContent !== caption) finish.textContent = caption;
+          if (finish.hidden !== locked) finish.hidden = locked;
+          const commit = (saved) => {
+            for (const item of work.slice(i).filter((x) => x.must)) {
+              const mark = !done && item.key === key2;
+              if (mark) memory.add(item.key);
+              else memory.delete(item.key);
+              if (studentKey) try {
+                if (mark) sessionStorage.setItem(item.key, "1");
+                else sessionStorage.removeItem(item.key);
+              } catch {
+              }
+            }
+            if (!done) returning = saved ? "saved" : "complete";
+            if (done) refresh(false, "undo");
+            else show("inventors-workshop");
+          };
+          finish.onclick = () => done ? commit(false) : capture.begin(el, title2, commit);
+        }
+      }
+      return { label, status: status2, locked, app: el.dataset.art };
+    });
+    const extras = [...panel2?.querySelectorAll("[data-tt-app]:not([hidden]),[data-student-side-paths]") || []].filter((el) => !el.closest(".iw-choices[hidden],[data-tk-rule][hidden]"));
+    const options2 = extras.map((el) => {
+      const group = el.closest("[data-tk-rule]"), ask = el.querySelector(".tt-ask:not([hidden])");
+      const reason = group.querySelector(".tk-lock:not([hidden])")?.textContent;
+      const play = el.querySelector("[data-activity-launch]:not([hidden]):not(:disabled)");
+      const status2 = gated ? "\u{1F512} Looksee first" : ask ? ask.querySelector("strong")?.textContent || "Ask my teacher" : reason && !play?.dataset.thinkeryTicket ? reason : play?.dataset.thinkeryTicket ? play.textContent : "Available now";
+      const rule = group.dataset.tkRule;
+      const unlocks = !!reason && (!ask || status2 === reason) && (rule === "after-thinkering" || rule === "after-starred" && work.filter((x) => x.must && !x.done).length === 1);
+      return { unlocks, app: el.dataset.ttApp, label: el.querySelector("h4")?.textContent || "Side quests", status: status2, locked: gated || !!(reason && !ask && !play?.dataset.thinkeryTicket) || !!ask?.querySelector("strong") };
+    });
+    guide.update(panel2, work, extras, options2, gated, event);
+    rows = [...assigned, ...extras];
+    const message = gated ? "Finish Looksee first." : next ? "Step " + (work.indexOf(next) + 1) + " of " + pending + " \xB7 " + next.title : work.length ? "You choose! Pick any Thinkering." : "";
+    const plan = { message, labels, options: options2, free: !!work.length && !gated && !next };
+    const json = JSON.stringify(plan);
+    if (force || last !== json) {
+      last = json;
+      send({ type: "hub:plan", plan, revision: ++revision });
+    }
+  }
+  const observer = new MutationObserver(() => refresh());
+  observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "disabled", "data-prompt-locked"] });
+  signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+  return {
+    start() {
+      active = true;
+      refresh(true);
+    },
+    visit(id) {
+      capture.visit(id);
+      const here = id === "inventors-workshop";
+      guide.visit(here);
+      if (here) {
+        active = true;
+        refresh(false, returning);
+        returning = null;
+      }
+    },
+    open(data) {
+      refresh();
+      if (data.revision !== revision || !Number.isInteger(data.index)) return;
+      const el = rows[data.index];
+      if (!el || el.closest(".is-captains-log-locked") || el.inert || el.querySelector(".iw-foot[inert]")) return;
+      show("inventors-workshop");
+      requestAnimationFrame(() => {
+        el.tabIndex = -1;
+        el.focus({ preventScroll: true });
+        el.scrollIntoView({ block: "center" });
+      });
+    }
+  };
+}
+
 // platform/scripts/thinkery-time.mjs
 var minutes = [5, 10, 15, 20];
 var esc2 = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -1234,11 +1516,15 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
       canvas.height = video.videoHeight;
       canvas.getContext("2d").drawImage(video, 0, 0);
       canvas.toBlob((blob) => {
-        if (blob && draft === demo.draft) stage(new File([blob], "Demo photo.jpg", { type: "image/jpeg" }), draft.type);
+        if (blob && draft === demo.draft) {
+          stage(new File([blob], "Demo photo.jpg", { type: "image/jpeg" }), draft.type);
+          cameraSave(region);
+        }
       }, "image/jpeg");
       return;
     }
     if (recorder?.state === "recording") {
+      draft.saveVideo = true;
       recorder.stop();
       return;
     }
@@ -1263,6 +1549,7 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
         if (draft !== demo.draft || !chunks.length) return;
         const mime = recording.mimeType || chunks[0].type || "video/webm";
         stage(new File(chunks, mime.startsWith("video/mp4") ? "Demo video.mp4" : "Demo video.webm", { type: mime }), draft.type);
+        if (draft.saveVideo) cameraSave(region);
       });
       recording.start();
       recorder = recording;
@@ -1270,7 +1557,7 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
       limit = setTimeout(() => {
         if (recording.state === "recording") recording.stop();
       }, 3e4);
-      button.textContent = "Stop Recording";
+      button.textContent = region.dataset.stepTitle ? "Stop & save video" : "Stop Recording";
     } catch {
       error("Recording is unavailable. You can still choose a video file.");
     }
@@ -1289,10 +1576,10 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
       id: String(demo.items.length + 1),
       savedAt: Date.now(),
       type: draft.type,
-      title: label || draft.fileName || draft.type,
+      title: label || region.dataset.stepTitle || draft.fileName || draft.type,
       detail,
       projectUrl: link,
-      activity: find(".platform-evidence-context strong").textContent,
+      activity: region.dataset.stepTitle || find(".platform-evidence-context strong").textContent,
       demoMediaUrl: draft.previewUrl,
       demoFileUrl: draft.fileUrl,
       fileName: draft.fileName
@@ -1304,6 +1591,7 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
     demo.notice = "Saved in this demo.";
     render2();
     find("#evidence-log-title")?.focus();
+    savedCapture(region, draft.type);
   }
   region.addEventListener("click", (event) => {
     if (!checkTime()) return;
@@ -1860,10 +2148,11 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
       get("[data-loading]").hidden = true;
       send({ type: "thinkamigbob:ready" });
       send({ type: "thinkamigbob:profile", bobName: "Sample Bob" });
-      send({ type: "hub:tasks", sketch: true, tasks: steps.slice(1, -1).map(([id]) => ({ id, locked: false })) });
+      send({ type: "hub:tasks", sketch: true, captures: true, tasks: steps.slice(1, -1).map(([id]) => ({ id, locked: false })) });
       plan.start();
     } else if (ready && d.type === "hub:plan-open") plan.open(d);
     else if (ready && d.type === "hub:open") show(d.task === "exit" ? "entry" : d.task);
+    else if (ready && screen2 === "home" && d.type === "hub:captures") notebookCaptures(() => ({ items: items.map((item) => ({ ...item, src: item.demoMediaUrl })) }), signal.signal);
     else if (ready && d.type === "hub:notes" && Array.isArray(d.rows)) showNotebook(form, d.rows, signal.signal);
     else if (ready && d.type === "hub:sketch") {
       const ok = d.file instanceof File && vaultDemo.stageScreenshot(d.file);
@@ -2097,7 +2386,7 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
     const list = [...tasks()].map(([id, t]) => ({ id, locked: !!t.locked }));
     if (JSON.stringify(list) === previous) return;
     previous = JSON.stringify(list);
-    send({ type: "hub:tasks", tasks: list, sketch: !!notebook });
+    send({ type: "hub:tasks", tasks: list, sketch: !!notebook, captures: !!notebook?.captures });
   }
   function lookseeForm() {
     return active === "captains-log" && notebook?.current(key2) && tasks().has(active) && root2.querySelector('form[data-form="weekly-reflection"]');
@@ -2191,6 +2480,10 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
       window.dispatchEvent(new Event("bob-castle-connected"));
     }
     if (ready && !active && e.data?.type === "hub:plan-open" && tasks().has("inventors-workshop") && !tasks().get("inventors-workshop").locked) plan.open(e.data);
+    if (ready && !active && e.data?.type === "hub:captures" && notebook?.current(key2) && tasks().has("evidence-vault") && !tasks().get("evidence-vault").locked) {
+      notebookCaptures(notebook.captures, signal);
+      return;
+    }
     if (ready && e.data?.type === "hub:notes") {
       const form = lookseeForm();
       if (form && Array.isArray(e.data.rows)) showNotebook(form, e.data.rows, signal);
@@ -14520,11 +14813,15 @@ function captureEvidenceMedia() {
     canvas.height = video.videoHeight;
     canvas.getContext("2d").drawImage(video, 0, 0);
     canvas.toBlob((blob) => {
-      if (evidenceCamera === camera && blob) stageEvidenceFile(new File([blob], `Photo-${Date.now()}.jpg`, { type: "image/jpeg" }), draft.type);
+      if (evidenceCamera === camera && blob) {
+        stageEvidenceFile(new File([blob], `Photo-${Date.now()}.jpg`, { type: "image/jpeg" }), draft.type);
+        cameraSave(root.querySelector("[data-evidence-foundation]"));
+      }
     }, "image/jpeg", 0.9);
     return;
   }
   if (camera.recorder?.state === "recording") {
+    draft.saveVideo = true;
     camera.recorder.stop();
     return;
   }
@@ -14551,6 +14848,7 @@ function recordEvidenceVideo(camera) {
       if (chunks.length) {
         const extension = mime.startsWith("video/mp4") ? "mp4" : "webm";
         stageEvidenceFile(new File(chunks, `Video-${Date.now()}.${extension}`, { type: mime }), draft.type);
+        if (draft.saveVideo) cameraSave(root.querySelector("[data-evidence-foundation]"));
       } else {
         releaseEvidenceCamera();
         capture.hidden = true;
@@ -14568,7 +14866,7 @@ function recordEvidenceVideo(camera) {
       status2.textContent = "Recording stopped unexpectedly. Open the camera again or choose a video file.";
     }, { once: true });
     recorder.start();
-    capture.textContent = "Stop Recording";
+    capture.textContent = root.querySelector("[data-step-title]") ? "Stop & save video" : "Stop Recording";
     status2.textContent = "Recording\u2026";
     camera.timer = setTimeout(() => {
       if (recorder.state === "recording") recorder.stop();
@@ -14621,7 +14919,8 @@ async function createEvidenceThumbnail(draft) {
 async function saveEvidenceDraft() {
   const draft = evidenceDraft;
   const state = session.read();
-  const activity = currentEvidenceActivity();
+  const region = root.querySelector("[data-evidence-foundation]");
+  const activity = region?.dataset.stepTitle || currentEvidenceActivity();
   const error = document.querySelector("[data-evidence-error]");
   const isLinked = [EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft?.type);
   const projectUrl = isLinked ? evidenceProjectUrl(document.querySelector("[data-evidence-project-url]")?.value, draft.type) : "";
@@ -14649,6 +14948,11 @@ async function saveEvidenceDraft() {
     error.textContent = "File storage is unavailable. Keep your file and try again later.";
     return;
   }
+  if (region?.dataset.stepTitle && productionIdentityConfig.enabled && state.studentId !== "student-preview-1" && !storageReady) {
+    error.hidden = false;
+    error.textContent = "Media storage is unavailable. Keep your file and try again later.";
+    return;
+  }
   const liveMedia = storageReady && (isCameraEvidence(draft.type) || isAttachment || draft.type === EVIDENCE_TYPES.SCREENSHOT) && draft.file;
   if (liveMedia) {
     const supported = draft.type !== EVIDENCE_TYPES.VIDEO ? /^(image\/(jpeg|png|webp|gif))$/ : /^(video\/(webm|mp4|quicktime))$/;
@@ -14659,7 +14963,7 @@ async function saveEvidenceDraft() {
     }
     const retry = Boolean(draft.saveId);
     draft.saveId ||= `media-${crypto.randomUUID()}`;
-    const title2 = label || draft.fileName;
+    const title2 = label || region?.dataset.stepTitle || draft.fileName;
     const thumbnail2 = await createEvidenceThumbnail(draft);
     if (evidenceDraft !== draft) return;
     const metadata = await classroomLesson.saveWorkspace({
@@ -14689,6 +14993,7 @@ async function saveEvidenceDraft() {
     evidenceNotice = "Evidence saved to your account.";
     renderEvidenceFoundation();
     await loadEvidenceArchive(state);
+    if (region?.isConnected && evidenceAccountKey(session.read()) === evidenceAccountKey(state)) savedCapture(region, draft.type);
     return;
   }
   const thumbnailPromise = createEvidenceThumbnail(draft);
@@ -22437,6 +22742,8 @@ ${title2}`)) return;
   if (action.dataset.action === "evidence-save") {
     if (evidenceSaving) return;
     evidenceSaving = true;
+    const region = action.closest("[data-evidence-foundation]");
+    if (region) region.dataset.saving = "true";
     action.disabled = true;
     void saveEvidenceDraft().catch(() => {
       const error = document.querySelector("[data-evidence-error]");
@@ -22446,6 +22753,7 @@ ${title2}`)) return;
       }
     }).finally(() => {
       evidenceSaving = false;
+      if (region) delete region.dataset.saving;
       action.disabled = false;
     });
     return;
@@ -22830,6 +23138,14 @@ function render() {
     current(key2) {
       const student = session.read();
       return currentRoute() === ROUTES.STUDENT_DASHBOARD && student?.role === PLATFORM_ROLES.STUDENT && JSON.stringify([student.classId, student.studentId]) === key2;
+    },
+    async captures(earlier) {
+      const id = evidenceAccountKey(state);
+      const archive = () => evidenceArchive.get(id);
+      if (id !== evidenceAccountKey(session.read())) throw Error("Session ended");
+      if (productionIdentityConfig.enabled) await loadEvidenceArchive(state, earlier ? archive()?.next : null);
+      if (id !== evidenceAccountKey(session.read())) throw Error("Session ended");
+      return { items: archiveItems(state).map((item) => ({ ...item, src: item.mediaSaved ? classroomLesson.evidenceMediaUrl(item.id) : item.thumbnail })), next: archive()?.next, error: archive()?.error };
     },
     stage: stageScreenshot
   });

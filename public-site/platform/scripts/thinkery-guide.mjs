@@ -1,5 +1,5 @@
 // Chrom Voice 4 always means the fourth US English entry in device order.
-function chromVoice4(voices){
+export function chromVoice4(voices){
  const male=/\b(male|guy|andrew|brian|evan|aaron|nathan|tom|daniel|alex|fred|oliver|reed|ryan|david|mark|matthew|joey|james|arthur|christopher|rishi|eric|brandon|roger|stephen|jamie|alexander)\b/i;
  const female=/\b(female|zira|samantha|ava|susan|victoria|karen|jenny|aria|emma|michelle|moira|allison|siri female|sandy|shelley|tessa|serena|catherine|zoe|joanna|kendra|salli|kimberly|sara|natasha|hazel)\b|^Google US English$/i;
 
@@ -15,7 +15,7 @@ function chromVoice4(voices){
 
 const style=`<style>
 #student-todays-activities .bob-guide{display:flex;align-items:center;gap:10px;scroll-margin-top:92px;color:#0b3151;font:600 16px/1.4 system-ui}
-.bob-guide>img{width:clamp(88px,10vw,126px);flex:none;position:relative;z-index:1}
+.bob-guide>img{width:clamp(110px,12vw,156px);flex:none;position:relative;z-index:1}
 .bob-guide .bob-bubble{flex:1;position:relative;background:white;border:2px solid #11669c;padding:12px 16px;border-radius:18px;box-shadow:0 4px 0 #0c3c6417}
 .bob-guide .bob-bubble:before{content:"";position:absolute;left:-9px;top:43%;width:14px;height:14px;background:white;border:solid #11669c;border-width:0 0 2px 2px;transform:rotate(45deg)}
 #student-todays-activities .bob-guide strong{display:block;color:#064b86;font:800 19px/1.3 system-ui}
@@ -28,16 +28,30 @@ const style=`<style>
 #student-todays-activities [data-bob-glow=extra]{--light:#00e457;--aura:#04ed7099}
 @media(prefers-reduced-motion:no-preference){
  #student-todays-activities [data-bob-glow]{animation:bobLight 1.3s ease-in-out 3}
+ #student-todays-activities [data-plan-step][data-current]{animation:stepBreathe 2.6s ease-in-out infinite}
+ @keyframes stepBreathe{0%,100%{background:#ffefb4;transform:scale(1)}50%{background:#ffd35d;transform:scale(1.017);box-shadow:0 0 8px #ffbf4477}}
  @keyframes bobLight{50%{outline-width:6px;box-shadow:0 0 15px 7px var(--aura),0 0 26px 6px var(--aura)}}
 }
 @media(max-width:540px){
  #student-todays-activities .bob-guide{align-items:flex-start;gap:1px;font-size:15px}
- .bob-guide>img{width:70px;margin-left:-9px}
+ .bob-guide>img{width:82px;margin-left:-9px}
  .bob-guide .bob-bubble{padding:10px}
  .bob-guide .bob-bubble:before{top:26px}
  #student-todays-activities .bob-guide strong{font-size:17px}
 }
 </style>`;
+
+export function activityProp(title,task=''){
+ const choose=text=>{
+   if(/sketch|draw|illustrat|invent an idea/i.test(text))return 'sketch';
+   if(/measure|length|ruler|plan|dimension/i.test(text))return 'plan';
+   if(/model|construct|assemble|build/i.test(text))return 'hat';
+   if(/improve|redesign|repair|fix/i.test(text))return 'improve';
+   if(/test|investigate|observ|inspect|experiment|compare/i.test(text))return 'test';
+   if(/photo|picture|video|screenshot|record|film/i.test(text))return 'capture';
+ };
+ return choose(title)||choose(task)||'reflect';
+}
 
 export function directions(work,extras,options,gated,completed){
  const required=work.filter(row=>row.must&&!row.done);
@@ -48,7 +62,7 @@ export function directions(work,extras,options,gated,completed){
  if(gated)return {lights,title:'Start with Looksee.',detail:'Finish your reflection first. Then come back here.'};
  for(const item of blue)lights.set(item.el,'work');
  for(const card of green)lights.set(card,'extra');
- const praise=completed?'Nice work! ':'';
+ const praise=completed==='saved'?'Saved to your Vault and notebook! ':completed?'Nice work! ':'';
  if(first){
    const number=work.indexOf(first)+1;
    const title=praise+(number===1?'Start with ':'Next up, ')+first.title+'.';
@@ -60,7 +74,7 @@ export function directions(work,extras,options,gated,completed){
    const opening=options.filter(o=>o.unlocks);
    const extra=opening.length===1?' You’ll also unlock '+opening[0].label+' in green.':
      opening.length?' You’ll also unlock green Tinkerings.':green.length?' You can also choose a green Tinkering.':'';
-   return {lights,title,detail:instruction+' When you’re done, select “I finished step '+number+'.” '+after+extra};
+   return {lights,title,prop:activityProp(first.title,task),detail:instruction+' When you’re done, select “I finished step '+number+'.” '+after+extra};
  }
  if(!lights.size)return {lights,title:praise+'No activities are open yet.',detail:options.some(o=>o.status==='Ask my teacher')?'You can ask your teacher for Thinkery Time.':'Check with your teacher for the next step.'};
  const both=blue.length&&green.length;
@@ -70,6 +84,12 @@ export function directions(work,extras,options,gated,completed){
  return {lights,title,detail:detail+(options.some(o=>o.status==='Ask my teacher')?' Ask your teacher first for cards marked “Ask My Teacher.”':'')};
 }
 
+export function walkBob(bob,prop){
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ bob.getAnimations().forEach(a=>a.cancel());
+ bob.src='./assets/images/thinkery-bob.svg?visit='+Date.now()+'#'+prop;
+ if(!reduced)bob.animate([{transform:'translateX(-'+Math.max(bob.width,bob.getBoundingClientRect().right)+'px)'},{transform:'translateX(0)'}],{duration:2400,easing:'linear'});
+}
 export function thinkeryGuide(signal){
  const key='thinkamigbob.screenshotVoice';
  let panel,box,bob,voice,replay,utterance,timer,visible=false,muted=false,latest,previous='',praise=false;
@@ -96,10 +116,7 @@ export function thinkeryGuide(signal){
  function play(){
    stop();
    if(!visible||!latest)return;
-   if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
-     bob.src='./assets/images/thinkery-bob.svg';
-     bob.animate([{transform:'translateX(-78%)'},{transform:'translateX(0)'}],{duration:2100,easing:'linear'});
-   }
+   walkBob(bob,latest.prop||'reflect');
    speak();
  }
  function attach(){
@@ -130,7 +147,7 @@ export function thinkeryGuide(signal){
    update(target,work,extras,options,gated,event){
      if(!visible||!target)return;
      if(target!==panel||!box?.isConnected){panel=target;attach();previous=''}
-     if(event)praise=event==='complete';
+     if(event)praise=event==='undo'?false:event;
      latest=directions(work,extras,options,gated,praise);
      const {lights,title,detail}=latest;
      for(const el of panel.querySelectorAll('[data-bob-glow]'))if(!lights.has(el))delete el.dataset.bobGlow;
