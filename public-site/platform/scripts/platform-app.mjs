@@ -3186,11 +3186,11 @@ function renderOptionalExample(){
     <a href="?briefing=sample">Today’s Spark</a><a href="?workshop=sample">The Thinkery</a><a href="?vault=sample">Evidence Vault</a><a href="?looksee=sample">Looksee</a></nav>
     <section class="op-panel ${log?"op-log":""}">${optionalHeading(log?4:1,log)}
     ${log?`<div class="op-card"><h3>Your Week</h3><strong>1 of 2 prompts complete</strong> · One left this week</div>
-      <form class="op-card"><h3>Bridge Challenge</h3>
+      <div class="op-card"><h3>Bridge Challenge</h3>
       <label for="sample-answer">What did you change after your first test? How did it help your bridge?</label>
       <p><textarea id="sample-answer" maxlength="500" required placeholder="At first, my bridge…"></textarea></p>
       ${speechControls()}
-      <button type="submit">Finish practice reflection</button><p role="status">Practice only. Your answer clears when you leave.</p></form>`:
+      <p>Practice only. Your answer clears when you leave.</p></div>`:
       `<div class="op-card"><h3>Today’s Goals</h3>${missionGoalsMarkup(["Build a paper bridge that spans the gap between two books.","Test how many coins it holds. Change one thing and test again.","Save a photo of your strongest design in the Evidence Vault."])}</div>
       ${weeklyEvidenceMarkup({},true)}
       <div class="op-card"><h3>Looksee</h3><p>One prompt left this week.</p><a href="?looksee=sample">Start Looksee →</a></div>`}
@@ -3198,14 +3198,6 @@ function renderOptionalExample(){
   root.style.display="none";
   root.after(main);
   main.addEventListener("click",handleWritingSpeech);
-  main.querySelector("form")?.addEventListener("submit",e=>{
-    e.preventDefault();
-    main.querySelector(".op-card strong").parentElement.textContent="2 of 2 prompts complete";
-    e.currentTarget.querySelector("[data-writing-speech]").remove();
-    e.currentTarget.querySelector("[role=status]").textContent="Practice complete. Your answer stays on this page only.";
-    e.currentTarget.querySelector("button").disabled=true;
-    main.querySelector("textarea").readOnly=true;
-  });
 }
 
 const vaultSample = new URLSearchParams(location.search).get("vault")==="sample";
