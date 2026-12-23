@@ -36,14 +36,22 @@ test("PiP requested during student click, native tab kept, no duplicate, teacher
     baseURI:"https://example.org/platform/",body:node("body"),createElement:node},
     MutationObserver:class{observe(){} disconnect(){}}});
   t.after(()=>{for(const key of ["window","location","document","MutationObserver"])delete globalThis[key]});
+  let docked=false,style;
+  root.ownerDocument={head:{append(el){style=el}},createElement:()=>({remove(){style=null}})};
+  root.setAttribute=k=>{if(k==="data-bob-docked")docked=true};
+  root.removeAttribute=k=>{if(k==="data-bob-docked")docked=false};
   const player=installActivityPlayer({root,practice:true,getContext:()=>({key:"sample",role:"student"})});
   t.after(()=>player.dispose());
   const event={target:source,preventDefault(){this.defaultPrevented=true}};
   click(event);
+  assert.ok(docked);
+  assert.match(style.textContent,/visibility:hidden/);
+  assert.equal(controls.has("img"),false);
   assert.equal(requests,1);assert.ok(!event.defaultPrevented);
   assert.match(node("[data-player-fallback]").textContent,/Let’s Go/);
   click(event);assert.equal(requests,1);
   player.finish();
+  assert.equal(docked,false);assert.equal(style,null);
   let closed=false;release({close(){closed=true}});await Promise.resolve();assert.ok(closed);
   allow="false";click(event);assert.equal(requests,1);assert.ok(!event.defaultPrevented);
   player.finish();allow="true";locked=true;click(event);assert.equal(requests,1);assert.ok(event.defaultPrevented);
@@ -53,7 +61,8 @@ test("PiP requested during student click, native tab kept, no duplicate, teacher
   locked=false;
   const fallback=node("div");
   fallback.style={};
-  fallback.attachShadow=()=>({querySelector:node});
+  const shadow={querySelector:node};
+  fallback.attachShadow=()=>shadow;
   fallback.ownerDocument={defaultView:win};
   node("#bob").classList={remove(){}};
   win.documentPictureInPicture.requestWindow=async()=>{throw Error("disabled")};
@@ -65,8 +74,14 @@ test("PiP requested during student click, native tab kept, no duplicate, teacher
   assert.match(node("[data-player-status]").textContent,/stays here/);
   assert.equal(node("[data-player-tools]").textContent,"Close toolbox");
   assert.match(node("#bob").src,/#idle$/);
+  assert.equal(docked,true);
+  assert.equal(shadow.innerHTML.match(/id="bob"/g).length,1);
+  assert.match(shadow.innerHTML,/#bob\{[^}]*background:transparent/);
+  assert.match(shadow.innerHTML,/#picture\{[^}]*background:white/);
+  assert.match(shadow.innerHTML,/<img id="bob" alt=""><\/button><div id="heading">/);
   node("#coach").onclick();
   assert.equal(node("#guide").hidden,false);
   player.finish();
+  assert.equal(docked,false);assert.equal(style,null);
   assert.equal(node("[data-player-tools]").disabled,false);
 });

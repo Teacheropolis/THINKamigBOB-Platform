@@ -176,7 +176,7 @@ function bobToolbox({host, root, active, valid, timer, art, practice, capture, s
     footer button,section button{background:#21645e;color:white;border-color:#16493f;box-shadow:none}
     footer button:nth-child(2){background:#53547d}
     article{border-top:1px solid #c7a669;padding:7px 0;white-space:pre-wrap}
-    img{width:100%;max-height:43vh;object-fit:contain;background:white}
+    #picture{display:block;width:100%;max-height:43vh;object-fit:contain;background:white}
     [role=status]:not(:empty){padding:8px;background:#fff1be}
     #phase{display:block;font:700 10px system-ui;text-transform:uppercase;color:#a9d7cb;max-width:132px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     #messages{position:relative}
@@ -184,21 +184,25 @@ function bobToolbox({host, root, active, valid, timer, art, practice, capture, s
     #home{background:#28516c}
     #notes .choice{display:block;width:100%;text-align:left;background:#fffdf5;color:#25465a;border-color:#a98b59;margin-bottom:6px}
     #instructions,#reply{white-space:pre-line}
-    header{overflow:hidden;min-height:80px;padding:3px 8px;gap:4px}
-    #coach{display:flex;align-items:center;gap:1px;min-height:68px;padding:0;background:transparent;color:#ffdf91;box-shadow:none;border:0}
-    #bob{width:78px;height:76px;object-fit:contain;filter:drop-shadow(0 2px 3px #061a2c)}
-    #coach b{font-size:15px;margin-left:-6px}
-    #phase{max-width:105px}
+    header{display:grid;grid-template-columns:clamp(90px,32%,120px) minmax(0,1fr) auto;align-items:center;gap:6px;padding:3px 9px 3px 3px}
+    #coach{display:grid;place-items:center;min-width:0;width:100%;padding:0;overflow:hidden;background:transparent;box-shadow:none;border:0}
+    #coach:focus-visible{outline-offset:-3px}
+    #bob{display:block;width:100%;height:auto;aspect-ratio:600/582;object-fit:contain;background:transparent;filter:drop-shadow(0 2px 2px #061a2c)}
+    #heading{display:grid;justify-items:center;gap:2px;min-width:0;text-align:center}
+    #heading b{font-size:19px;color:#ffdf91}
+    #phase,time{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #more{white-space:nowrap}
     #guide button{display:block;text-align:left;width:100%;margin-bottom:6px}
     #reply:not(:empty){background:#fff0c5;border-left:4px solid #b37b2d;padding:9px}
-    @media(max-width:355px){#coach b{display:none}#phase{max-width:80px}nav button{padding-inline:4px}}
+    @media(max-width:355px){nav button,#more{padding-inline:4px}time{font-size:17px}}
+    @media(max-width:260px){header{grid-template-columns:82px minmax(0,1fr)}#coach{grid-row:span 2}#more{min-height:32px}}
     @media(prefers-reduced-motion:no-preference){
-      #bob.arrive{animation:walkIn 2.6s ease-out both}
-      @keyframes walkIn{from{transform:translateX(-100px)}to{transform:translateX(0)}}
+      #bob.arrive{animation:walkIn 1.1s ease-out both}
+      @keyframes walkIn{from{transform:translateX(-64%)}to{transform:translateX(0)}}
     }
   </style>
   <main aria-label="BOB toolbox">
-    <header><button id="coach" aria-label="Ask BOB" title="Ask BOB" aria-expanded="false"><img id="bob" alt=""><b>BOB</b></button><div><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More ▾</button></header>
+    <header><button id="coach" aria-label="Ask BOB" title="Ask BOB" aria-expanded="false"><img id="bob" alt=""></button><div id="heading"><b>BOB</b><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More ▾</button></header>
     <nav><button id="snap">📷 Evidence</button><button id="help">Help</button><button id="messages">Messages<span id="badge" hidden></span></button></nav>
     <div role="status"></div>
     <div id="tools" hidden>
@@ -270,7 +274,7 @@ function bobToolbox({host, root, active, valid, timer, art, practice, capture, s
     q("#more").setAttribute("aria-expanded",String(!!name));
     for (const id of ["directions","notes","preview","guide"]) q("#"+id).hidden = name !== id;
     if (floating) {
-      try { win.resizeTo(Math.max(368,win.outerWidth), name ? 535 : 202); } catch {}
+      try { win.resizeTo(Math.max(368,win.outerWidth), name ? 535 : 232); } catch {}
     }
   }
   q("h2").textContent = active.title;
@@ -447,36 +451,32 @@ function installActivityPlayer({ root, getContext, onPracticeNavigate, onEvidenc
   // consumes transient activation. Never wait for the walk to finish.
   const automatic=()=>root.querySelector(".platform-student-home")?.dataset.autoFloatBob!=="false";
   const outsideSelector='a[target="_blank"][href]:is([data-open-google-assignment],.iw a,[data-class-resource-student] a,#student-lesson-resources a,[data-student-backup] a)';
-  let traveler;
   const art=new URL("./assets/images/thinkery-bob.svg?v=travel1",document.baseURI).href;
-  function walk(back=false){
-    traveler?.remove();
-    if(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
-    const guide=root.querySelector(".iw .bob-guide img");
-    const dest=guide?.getBoundingClientRect();
-    const img=document.createElement("img");
-    traveler=img;img.alt="";img.setAttribute("aria-hidden","true");
-    img.style.cssText="position:fixed;width:112px;height:auto;pointer-events:none;z-index:2147483646;left:0;top:0";
-    const parent=back?mount:dialog;
-    const offset=root.ownerDocument.defaultView.frameElement?.getBoundingClientRect();
-    const x=dest?.width?dest.left+(offset?.left||0):12;
-    const y=dest?.height?Math.max(8,Math.min(innerHeight-120,dest.top+(offset?.top||0))):innerHeight*.4;
-    const from={transform:"translate("+x+"px,"+y+"px) scaleX("+(back?-1:1)+")"};
-    const to={transform:"translate(100vw,16vh) scale("+(back?"-.56":".56")+",.56)"};
-    img.onload=()=>{
-      if(!img.isConnected)return;
-      const motion=img.animate(back?[to,from]:[from,to],{duration:1550,easing:"ease-in-out",fill:"both"});
-      motion.onfinish=()=>img.remove();
-    };
-    img.onerror=()=>img.remove();
-    img.src=art+"&walk="+Date.now();
-    parent.append(img);
+  // Hide the original in place, including when a refresh redraws the guide.
+  // The toolbox owns the only entry animation. Never launch a second image.
+  let guideStyle;
+  function dockGuide(){
+    if(!root.ownerDocument?.head || guideStyle)return;
+    guideStyle=root.ownerDocument.createElement("style");
+    guideStyle.textContent="[data-bob-docked] .iw .bob-guide > img{visibility:hidden!important}";
+    root.ownerDocument.head.append(guideStyle);
+    root.setAttribute("data-bob-docked","");
+  }
+  function restoreGuide(){
+    if(!guideStyle)return;
+    root.removeAttribute("data-bob-docked");
+    guideStyle.remove();
+    guideStyle=null;
+    const guide=root.querySelector(".iw .bob-guide > img");
+    if(guide&&!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches){
+      guide.animate?.([{opacity:0,transform:"translateX(-14px)"},{opacity:1,transform:"translateX(0)"}],{duration:380,easing:"ease-out"});
+    }
   }
   let closeTools, opening;
   function resetTools(){
     opening=null;
-    traveler?.remove();
     closeTools?.();
+    restoreGuide();
     el("tools").disabled=false;
     el("tools").textContent="⚙ Float BOB";
   }
@@ -488,10 +488,10 @@ function installActivityPlayer({ root, getContext, onPracticeNavigate, onEvidenc
     if(!active||active.preview||opening)return;
     const token={};
     opening=token;
-    walk();
+    dockGuide();
     el("tools").disabled=true;
     let pip;
-    try { pip=await window.documentPictureInPicture.requestWindow({width:372,height:164}); }
+    try { pip=await window.documentPictureInPicture.requestWindow({width:378,height:184}); }
     catch { /* The inline version works when floating windows are unavailable. */ }
     if(opening!==token||current!==active||!dialog.open){pip?.close();return;}
     opening=null;
@@ -534,7 +534,7 @@ function installActivityPlayer({ root, getContext, onPracticeNavigate, onEvidenc
         if(practice&&onPracticeNavigate){onPracticeNavigate(id);return;}
         if(root.dispatchEvent(new CustomEvent("bob-toolbox-open",{cancelable:true,detail:id})))link.click();
       },
-      onClose:()=>{closeTools=null;el("tools").textContent="⚙ Float BOB";}
+      onClose:()=>{restoreGuide();closeTools=null;el("tools").textContent="⚙ Float BOB";}
     });
   }
   let reward=null;
@@ -572,11 +572,9 @@ function installActivityPlayer({ root, getContext, onPracticeNavigate, onEvidenc
   }
   function back() {
     if (!current) return;
-    const returning=!!closeTools;
     cancelCapture();
     if (current.preview) { finish(); return; }
     dialog.close(); resume.hidden = false;
-    if(returning)walk(true);
     resume.textContent = `Resume: ${current.title}`;
     if (trigger?.isConnected) trigger.focus({preventScroll:true});
   }
@@ -800,7 +798,7 @@ function installActivityPlayer({ root, getContext, onPracticeNavigate, onEvidenc
   window.addEventListener("hashchange", validate, {signal:controller.signal});
   window.addEventListener("pagehide", cancelCapture, {signal:controller.signal});
   function dispose() {
-    traveler?.remove();finish(); observer.disconnect(); controller.abort();
+    finish(); observer.disconnect(); controller.abort();
     dialog.remove(); resume.remove();
   }
   // Home controls live outside the (often inert) student dashboard, but

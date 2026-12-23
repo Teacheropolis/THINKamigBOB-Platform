@@ -21,7 +21,7 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
     footer button,section button{background:#21645e;color:white;border-color:#16493f;box-shadow:none}
     footer button:nth-child(2){background:#53547d}
     article{border-top:1px solid #c7a669;padding:7px 0;white-space:pre-wrap}
-    img{width:100%;max-height:43vh;object-fit:contain;background:white}
+    #picture{display:block;width:100%;max-height:43vh;object-fit:contain;background:white}
     [role=status]:not(:empty){padding:8px;background:#fff1be}
     #phase{display:block;font:700 10px system-ui;text-transform:uppercase;color:#a9d7cb;max-width:132px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     #messages{position:relative}
@@ -29,21 +29,25 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
     #home{background:#28516c}
     #notes .choice{display:block;width:100%;text-align:left;background:#fffdf5;color:#25465a;border-color:#a98b59;margin-bottom:6px}
     #instructions,#reply{white-space:pre-line}
-    header{overflow:hidden;min-height:80px;padding:3px 8px;gap:4px}
-    #coach{display:flex;align-items:center;gap:1px;min-height:68px;padding:0;background:transparent;color:#ffdf91;box-shadow:none;border:0}
-    #bob{width:78px;height:76px;object-fit:contain;filter:drop-shadow(0 2px 3px #061a2c)}
-    #coach b{font-size:15px;margin-left:-6px}
-    #phase{max-width:105px}
+    header{display:grid;grid-template-columns:clamp(90px,32%,120px) minmax(0,1fr) auto;align-items:center;gap:6px;padding:3px 9px 3px 3px}
+    #coach{display:grid;place-items:center;min-width:0;width:100%;padding:0;overflow:hidden;background:transparent;box-shadow:none;border:0}
+    #coach:focus-visible{outline-offset:-3px}
+    #bob{display:block;width:100%;height:auto;aspect-ratio:600/582;object-fit:contain;background:transparent;filter:drop-shadow(0 2px 2px #061a2c)}
+    #heading{display:grid;justify-items:center;gap:2px;min-width:0;text-align:center}
+    #heading b{font-size:19px;color:#ffdf91}
+    #phase,time{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #more{white-space:nowrap}
     #guide button{display:block;text-align:left;width:100%;margin-bottom:6px}
     #reply:not(:empty){background:#fff0c5;border-left:4px solid #b37b2d;padding:9px}
-    @media(max-width:355px){#coach b{display:none}#phase{max-width:80px}nav button{padding-inline:4px}}
+    @media(max-width:355px){nav button,#more{padding-inline:4px}time{font-size:17px}}
+    @media(max-width:260px){header{grid-template-columns:82px minmax(0,1fr)}#coach{grid-row:span 2}#more{min-height:32px}}
     @media(prefers-reduced-motion:no-preference){
-      #bob.arrive{animation:walkIn 2.6s ease-out both}
-      @keyframes walkIn{from{transform:translateX(-100px)}to{transform:translateX(0)}}
+      #bob.arrive{animation:walkIn 1.1s ease-out both}
+      @keyframes walkIn{from{transform:translateX(-64%)}to{transform:translateX(0)}}
     }
   </style>
   <main aria-label="BOB toolbox">
-    <header><button id="coach" aria-label="Ask BOB" title="Ask BOB" aria-expanded="false"><img id="bob" alt=""><b>BOB</b></button><div><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More ▾</button></header>
+    <header><button id="coach" aria-label="Ask BOB" title="Ask BOB" aria-expanded="false"><img id="bob" alt=""></button><div id="heading"><b>BOB</b><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More ▾</button></header>
     <nav><button id="snap">📷 Evidence</button><button id="help">Help</button><button id="messages">Messages<span id="badge" hidden></span></button></nav>
     <div role="status"></div>
     <div id="tools" hidden>
@@ -115,7 +119,7 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
     q("#more").setAttribute("aria-expanded",String(!!name));
     for (const id of ["directions","notes","preview","guide"]) q("#"+id).hidden = name !== id;
     if (floating) {
-      try { win.resizeTo(Math.max(368,win.outerWidth), name ? 535 : 202); } catch {}
+      try { win.resizeTo(Math.max(368,win.outerWidth), name ? 535 : 232); } catch {}
     }
   }
   q("h2").textContent = active.title;

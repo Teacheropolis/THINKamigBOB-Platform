@@ -254,36 +254,32 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
   // consumes transient activation. Never wait for the walk to finish.
   const automatic=()=>root.querySelector(".platform-student-home")?.dataset.autoFloatBob!=="false";
   const outsideSelector='a[target="_blank"][href]:is([data-open-google-assignment],.iw a,[data-class-resource-student] a,#student-lesson-resources a,[data-student-backup] a)';
-  let traveler;
   const art=new URL("./assets/images/thinkery-bob.svg?v=travel1",document.baseURI).href;
-  function walk(back=false){
-    traveler?.remove();
-    if(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)return;
-    const guide=root.querySelector(".iw .bob-guide img");
-    const dest=guide?.getBoundingClientRect();
-    const img=document.createElement("img");
-    traveler=img;img.alt="";img.setAttribute("aria-hidden","true");
-    img.style.cssText="position:fixed;width:112px;height:auto;pointer-events:none;z-index:2147483646;left:0;top:0";
-    const parent=back?mount:dialog;
-    const offset=root.ownerDocument.defaultView.frameElement?.getBoundingClientRect();
-    const x=dest?.width?dest.left+(offset?.left||0):12;
-    const y=dest?.height?Math.max(8,Math.min(innerHeight-120,dest.top+(offset?.top||0))):innerHeight*.4;
-    const from={transform:"translate("+x+"px,"+y+"px) scaleX("+(back?-1:1)+")"};
-    const to={transform:"translate(100vw,16vh) scale("+(back?"-.56":".56")+",.56)"};
-    img.onload=()=>{
-      if(!img.isConnected)return;
-      const motion=img.animate(back?[to,from]:[from,to],{duration:1550,easing:"ease-in-out",fill:"both"});
-      motion.onfinish=()=>img.remove();
-    };
-    img.onerror=()=>img.remove();
-    img.src=art+"&walk="+Date.now();
-    parent.append(img);
+  // Hide the original in place, including when a refresh redraws the guide.
+  // The toolbox owns the only entry animation. Never launch a second image.
+  let guideStyle;
+  function dockGuide(){
+    if(!root.ownerDocument?.head || guideStyle)return;
+    guideStyle=root.ownerDocument.createElement("style");
+    guideStyle.textContent="[data-bob-docked] .iw .bob-guide > img{visibility:hidden!important}";
+    root.ownerDocument.head.append(guideStyle);
+    root.setAttribute("data-bob-docked","");
+  }
+  function restoreGuide(){
+    if(!guideStyle)return;
+    root.removeAttribute("data-bob-docked");
+    guideStyle.remove();
+    guideStyle=null;
+    const guide=root.querySelector(".iw .bob-guide > img");
+    if(guide&&!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches){
+      guide.animate?.([{opacity:0,transform:"translateX(-14px)"},{opacity:1,transform:"translateX(0)"}],{duration:380,easing:"ease-out"});
+    }
   }
   let closeTools, opening;
   function resetTools(){
     opening=null;
-    traveler?.remove();
     closeTools?.();
+    restoreGuide();
     el("tools").disabled=false;
     el("tools").textContent="⚙ Float BOB";
   }
@@ -295,10 +291,10 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
     if(!active||active.preview||opening)return;
     const token={};
     opening=token;
-    walk();
+    dockGuide();
     el("tools").disabled=true;
     let pip;
-    try { pip=await window.documentPictureInPicture.requestWindow({width:372,height:164}); }
+    try { pip=await window.documentPictureInPicture.requestWindow({width:378,height:184}); }
     catch { /* The inline version works when floating windows are unavailable. */ }
     if(opening!==token||current!==active||!dialog.open){pip?.close();return;}
     opening=null;
@@ -341,7 +337,7 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
         if(practice&&onPracticeNavigate){onPracticeNavigate(id);return;}
         if(root.dispatchEvent(new CustomEvent("bob-toolbox-open",{cancelable:true,detail:id})))link.click();
       },
-      onClose:()=>{closeTools=null;el("tools").textContent="⚙ Float BOB";}
+      onClose:()=>{restoreGuide();closeTools=null;el("tools").textContent="⚙ Float BOB";}
     });
   }
   let reward=null;
@@ -379,11 +375,9 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
   }
   function back() {
     if (!current) return;
-    const returning=!!closeTools;
     cancelCapture();
     if (current.preview) { finish(); return; }
     dialog.close(); resume.hidden = false;
-    if(returning)walk(true);
     resume.textContent = `Resume: ${current.title}`;
     if (trigger?.isConnected) trigger.focus({preventScroll:true});
   }
@@ -607,7 +601,7 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
   window.addEventListener("hashchange", validate, {signal:controller.signal});
   window.addEventListener("pagehide", cancelCapture, {signal:controller.signal});
   function dispose() {
-    traveler?.remove();finish(); observer.disconnect(); controller.abort();
+    finish(); observer.disconnect(); controller.abort();
     dialog.remove(); resume.remove();
   }
   // Home controls live outside the (often inert) student dashboard, but
