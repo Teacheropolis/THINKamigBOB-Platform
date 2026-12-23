@@ -2095,10 +2095,9 @@ function thinkeryTeacherCard(tile,card,title,favorite,remove,button,classId,teac
 }
 
 function teacherThinkeryNav(classId){
-  const lanes=[["core","Thinkerings (Core)"],["extra","Tinkerings (Enrichment)"],["write","Writing Prompts"]];
   const jump=([key,label])=>'<button type="button" data-tb-go="'+key+'">'+label+'</button>';
-  return '<nav class="tb-next" aria-label="Go to another section">'+lanes.map(jump).join("")+
-    (activeClassroomTools(classId).directions?jump(["spark","Today’s Spark"]):"")+jump(["vault","Evidence Vault"])+jump(["look","Looksee"])+'</nav>';
+  return '<nav class="tb-next" aria-label="Lesson tools">'+
+    (activeClassroomTools(classId).directions?jump(["spark","Edit Today’s Spark"]):"")+jump(["core","Open The Thinkery"])+jump(["vault","Review Evidence Vault"])+jump(["look","Set Looksee prompts"])+'</nav>';
 }
 function teacherThinkeryMount(area,classId,draw){
   const get=q=>area.querySelector(q);
@@ -2114,14 +2113,19 @@ function teacherThinkeryMount(area,classId,draw){
   const choose=(key,move=true)=>{
     area.dataset.tbLane=key;
     for(const b of area.querySelectorAll("[data-tb-go]")){
-      if(b.closest(".tb-next"))b.hidden=b.dataset.tbGo===key||(!optional&&b.dataset.tbGo==="extra");
-      else b.setAttribute("aria-pressed",String(b.dataset.tbGo===key));
+      b.setAttribute("aria-pressed",String(b.dataset.tbGo===key));
     }
     core.hidden=key!=="core";extra.hidden=key!=="extra";write.hidden=key!=="write";
     if(optional&&key==="extra"){if(optional.parentElement!==extra)extra.append(optional);optional.hidden=false}
-    if(move)goto(get(".tb-tabs [data-tb-go="+key+"]"));
+    get("[data-start-activity]").hidden=key!=="core";
+    if(key!=="core")get("[data-more-activities]").open=true;
+    if(move){
+      if(key==="write"){write.querySelector("details").open=true;write.querySelector("textarea").focus()}
+      else if(key==="core")get("[name=activity]").focus();
+      else goto(get(".tb-tabs [data-tb-go="+key+"]"));
+    }
   };
-  for(const b of area.querySelectorAll("[data-tb-go]"))b.onclick=()=>{
+  for(const b of root.querySelectorAll("[data-my-tools] [data-tb-go]"))b.onclick=()=>{
     const k=b.dataset.tbGo;
     if(k==="spark"){root.querySelector('#teacher-mission-briefing [data-action="open-class-readiness"]')?.click();return}
     if(k==="look"){const section=root.querySelector("#teacher-mission-captains-log");if(section){section.hidden=false;goto(section)}return}
@@ -2130,12 +2134,15 @@ function teacherThinkeryMount(area,classId,draw){
   };
   if(optional){
     root.querySelector('[data-shortcuts]')?.addEventListener("click",e=>{
-      if(e.target.closest("button")?.textContent==="Extra activities")choose("extra");
+      if(e.target.closest("[data-open-enrichment]"))choose("extra");
     });
     root.querySelector('[data-areas]')?.addEventListener("click",e=>{
       if(e.target.closest("button")?.dataset.area==="students"&&area.dataset.tbLane==="extra")choose("extra",false);
     });
   }
+  get("[data-more-activities]").addEventListener("toggle",event=>{
+    if(!event.target.open&&area.dataset.tbLane!=="core")choose("core",false);
+  });
   choose("core",false);
 }
 
@@ -2194,18 +2201,26 @@ function quickMarkup(className, classId) {
   dialog.tb-preview::backdrop{background:#06263899}
   dialog.tb-preview header,dialog.platform-todays-student-preview>header{position:sticky;top:0;z-index:20}
   dialog.tb-preview header{background:white;justify-content:space-between;padding:8px 0;color:#12394c}
-  #quick-assign input[name=activity]{background:#fff9e9}
+  #quick-assign [data-start-activity]>label{font-size:clamp(1.15rem,2vw,1.45rem);font-weight:800;overflow-wrap:anywhere}
+  #quick-assign input[name=activity]{background:white;border:2px solid #58939b;min-height:51px}
+  #quick-assign [data-start-activity] .qa-primary{background:#08664f;font-weight:800;min-height:51px;padding-inline:22px}
+  #quick-assign [data-start-activity] .qa-primary:hover{background:#064d3c}
+  #quick-assign [data-start-activity] summary{font-size:.9rem;font-weight:500}
+  #quick-assign [data-more-activities],#quick-assign [data-tb-core],#quick-assign .qa-library{border-top:1px solid #c0dada;padding-top:9px}
+  #quick-assign [data-more-activities] nav,#quick-assign .qa-library .qa-line{margin:10px 0}
+  #quick-assign [data-live]:not(:has(*)){color:#466271}
+  #quick-assign button[data-action=open-todays-student-preview]{background:transparent;color:#095968;border:none;text-decoration:underline}
+  #quick-assign [data-start-activity] :focus-visible{outline:3px solid #1669b2;outline-offset:2px}
+  @media(max-width:600px){#quick-assign [data-start-activity] .qa-primary{width:100%}}
   #quick-assign [data-tb-core],#quick-assign [data-tb-write]{display:grid;gap:10px;min-width:0}
   #quick-assign [data-tb-write] {padding:12px;background:#f4ecfb;border-left:5px solid #68418a}
   #quick-assign [data-tb-write] button[type=submit]{background:#68418a;color:white}
   #quick-assign [data-tb-extra]{background:#e6f7ed;border-left:5px solid #09644e;padding:10px}
-  #quick-assign .tb-tabs,#quick-assign .tb-next{display:flex;gap:7px;flex-wrap:wrap}
-  #quick-assign .tb-next{border-top:2px solid #c0dada;padding-top:14px}
+  #quick-assign .tb-tabs{display:flex;gap:7px;flex-wrap:wrap}
+  [data-my-tools] .tb-next:not([hidden]){display:flex;gap:8px;flex-wrap:wrap}
   #quick-assign button[data-tb-go]{flex:1 1 max-content;color:var(--dest,#0e6974);background:white;border:1px solid currentColor;border-top-width:4px}
   #quick-assign [data-tb-go=extra]{--dest:#09644e}
   #quick-assign [data-tb-go=write],#quick-assign [data-tb-go=look]{--dest:#68418a}
-  #quick-assign [data-tb-go=spark]{--dest:#90550d}
-  #quick-assign [data-tb-go=vault]{--dest:#24649a}
   #quick-assign button[data-tb-go]:is([aria-pressed=true],:hover){color:white;background:var(--dest,#0e6974);border-color:var(--dest,#0e6974)}
   #quick-assign [data-tb-prompts]{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
   #quick-assign [data-tb-prompts] .tb-hero{background:#e5d4f8}
@@ -2213,31 +2228,36 @@ function quickMarkup(className, classId) {
   #quick-assign.qa-over {outline:4px dashed #ffd052}
   [data-dashboard-area=students] .platform-current-plan-details:not([open]) {margin:0}
   </style>
-  <div class="qa-line"><strong class="qa-fill" style="font-size:1.2rem">The Thinkery · ${escapeHtml(className)}</strong><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div>
-  <nav class="tb-tabs" aria-label="The Thinkery"><button type="button" data-tb-go="core">Thinkerings (Core)</button><button type="button" data-tb-go="extra">Tinkerings (Enrichment)</button><button type="button" data-tb-go="write">Writing Prompts</button></nav>
-  <div data-tb-core>
-  <form><div class="qa-line"><input class="qa-fill" name="activity" aria-label="Activity name or website" placeholder="Type an activity or paste a link" autocomplete="off" maxlength="1500"><button type="submit" class="qa-primary">Assign Now</button></div>
+  <form data-start-activity>
+    <label for="quick-activity">Assign an activity to ${escapeHtml(className)}</label>
+    <div class="qa-line"><input id="quick-activity" class="qa-fill" name="activity" placeholder="Type an activity or paste a link" autocomplete="off" maxlength="1500" required><button type="submit" class="qa-primary">Assign now →</button></div>
   <details><summary>Options · Whole class · <span data-duration></span></summary>
     <div class="qa-line"><input name="label" class="qa-fill" maxlength="100" placeholder="Optional display title" aria-label="Display title">
     <select name="duration" aria-label="Show activity for"><option value="class">Class time</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="40">40 minutes</option><option value="0">Until removed</option></select>
     <label><input type="checkbox" name="proof"> Ask for evidence</label></div>
     <textarea name="notes" rows="2" maxlength="1850" placeholder="Optional directions" aria-label="Optional directions"></textarea>
   </details></form>
+  <output role="status" aria-live="polite"></output>
+  <details data-more-activities><summary>More ways to assign</summary>
+  <nav class="tb-tabs" aria-label="The Thinkery"><button type="button" data-tb-go="core">Class activity</button><button type="button" data-tb-go="extra">Enrichment</button><button type="button" data-tb-go="write">Writing prompt</button></nav>
   <div class="qa-line"><button type="button" data-upload>Drop files here or choose a file</button><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden><small class="qa-fill">Or drop a PDF or image here to assign a class whiteboard until paused.</small></div>
 
-  <strong data-count>Today’s Thinkerings</strong><div class="qa-list" data-live></div>
-  <strong>Activity Library <span aria-hidden="true">☆</span></strong><small>Choose ☆ on a card to save it to Favorites in the Activity Library.</small>
+  </details>
+  <div data-tb-core>
+  <div class="qa-line"><strong class="qa-fill" data-count>Today’s activities</strong><button type="button" data-action="open-todays-student-preview">Preview student view</button></div>
+  <div class="qa-list" data-live></div>
+  <details class="qa-library"><summary>Choose from the activity library</summary>
+  <small>Choose ☆ on a card to save it to Favorites in the Activity Library.</small>
   <div class="qa-line"><input type="search" class="qa-fill" placeholder="Search activities" aria-label="Search activities">
   <select aria-label="Activity library" data-filter>${["All activities","My Activities","Favorites","Recent","Hands-on","Bob apps","Side Paths","Files"].map(x=>`<option>${x}</option>`).join("")}</select></div>
-  <div class="qa-list" data-library></div></div>
+  <div class="qa-list" data-library></div></details></div>
   <div data-tb-extra hidden></div>
   <div data-tb-write hidden><details><summary>＋ Add new writing prompt</summary>
   <form data-tb-prompt><input name="promptTitle" maxlength="100" aria-label="Prompt title" placeholder="Optional title">
   <textarea name="promptText" required maxlength="1500" rows="4" aria-label="Writing prompt" placeholder="What would you like students to write about?"></textarea>
   <small>Whole class · Until removed. Students can respond in Evidence Vault using Reflection.</small>
   <button type="submit">Assign now</button></form></details><div data-tb-prompts></div></div>
-  <output role="status" aria-live="polite"></output>
-  ${teacherThinkeryNav(classId)}
+
   </section>`;
 }
 async function quickFilePages(file) {
@@ -2347,7 +2367,7 @@ function mountQuick(classId, teacherId) {
       (on?(String(c.id).startsWith("quick-0-write-")?promptList:live):library).append(tile);
     }
     if(!promptList.childElementCount)promptList.textContent="No writing prompts assigned yet.";
-    el("[data-count]").textContent="Today’s Thinkerings · "+live.childElementCount;
+    el("[data-count]").textContent="Today’s activities · "+live.childElementCount;
     if(!live.childElementCount)live.textContent="No activities assigned yet.";
     if(!library.childElementCount)library.textContent="No matching activities. Use ☆ to save favorites.";
     if(filter.value==="All activities"&&!query) {
@@ -4930,9 +4950,14 @@ function teacherDashboardView(state) {
 
         <section class="platform-teacher-overview platform-visual-zone platform-zone-today" aria-labelledby="teacher-overview-title">
           <div data-my-tools${classRecord ? "" : " data-no-class"}>
-            <h2 id="teacher-overview-title" class="dashboard-title">Teacher dashboard</h2>
-            ${classRecord ? `<div data-areas role="group" aria-label="Dashboard sections"></div>
-            <p data-hint></p>${quickMarkup(className, classRecord.id)}<div data-shortcuts></div>` : `<a class="platform-button" href="#${ROUTES.TEACHER_CLASSES}">Create a class</a>`}
+            <div class="teacher-start-head">
+              <h2 id="teacher-overview-title" class="dashboard-title">Teacher dashboard</h2>
+              ${classRecord ? `<button type="button" data-tools-toggle aria-controls="teacher-tools-panel" aria-expanded="false">Teacher tools</button>` : ""}
+            </div>
+            ${classRecord ? `<div id="teacher-tools-panel" hidden>
+              <div data-areas role="group" aria-label="Dashboard sections"></div>
+              <p data-hint></p>${teacherThinkeryNav(classRecord.id)}<div data-shortcuts></div>
+            </div>${quickMarkup(className, classRecord.id)}` : `<a class="platform-button" href="#${ROUTES.TEACHER_CLASSES}">Create a class</a>`}
           </div>
           ${classRecord ? `${classroomStudentPreviewMarkup()}` : ""}
           <section class="platform-live-lesson-hub" aria-label="Live Lesson Dashboard">
