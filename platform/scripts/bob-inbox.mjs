@@ -53,7 +53,7 @@ class BobInbox extends HTMLElement {
     const {items,viewer}=await call({staff:true,action:"list",details:true});
     if(!panel.open)return;
     list.replaceChildren();
-    status.textContent=items.length?"Urgent notes appear first. You can reply to any note, including those Bob answered.":"No notes yet.";
+    status.textContent=items.length?"Newest messages appear first. Priority requests are marked; you can reply to any note.":"No notes yet.";
     for(const item of items){
      const card=document.createElement("article");
      card.dataset.rank=item.reviewed?0:item.priority;

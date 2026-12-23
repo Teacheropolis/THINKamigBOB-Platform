@@ -1,3 +1,5 @@
+import {readHelpPolicy} from "./help-policy.mjs";
+import {validHelpAttempts,triedSummary} from "../platform/scripts/bob-help-strategies.mjs";
 const moods = ["", "Excited", "Happy", "Okay", "Worried", "Sad", "Angry"];
 const hour = 3600000;
 export function classify(mood, text, urgent, personal) {
@@ -55,7 +57,24 @@ CREATE INDEX IF NOT EXISTS bob_thread ON bob_replies(parent,sent);
   const query=(sql,...args)=>db.prepare(sql).bind(...args);
   const text=typeof input.text==="string"?input.text.trim():"";
   if(text.length>400)return json({},400);
-  if(!staff && input.action==="send"){
+  if(!staff && (input.action==="send"||input.action==="help")){
+    if(input.action==="help"){
+      const urgent=input.urgent===true, attempts=input.attempts;
+      // Search is revalidated at request time, not trusted from the browser.
+      let searchAllowed=false;
+      if(Array.isArray(attempts)&&attempts.includes("search")){
+        const policy=await readHelpPolicy(env.BOB_STUDIO,student.classId);
+        searchAllowed=policy.engines.length>0;
+      }
+      if(!text||!validHelpAttempts(attempts,urgent,{searchAllowed}))return json({error:"try-three-first"},400);
+      const title=typeof input.activity==="string"?input.activity.trim().slice(0,90):"Activity";
+      const message=["Help with "+(title||"Activity")+" — "+text.slice(0,180),triedSummary(attempts,urgent)].filter(Boolean).join("\n\n");
+      const id=crypto.randomUUID(),priority=classify("",text,urgent,true)[0];
+      const res=await query(`INSERT INTO bob_notes(id,classroom,student,created,mood,note,priority,automatic)
+        SELECT ?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM bob_notes WHERE student=? AND created>?) < 12`,
+        id,student.classId,viewer,now,"",message.slice(0,400),priority,"",viewer,now-60000).run();
+      return res.meta.changes?json({id,priority}):json({},429);
+    }
     const mood=input.mood||"";
     if(!moods.includes(mood)||(!mood&&!text))return json({},400);
     const [priority,automatic]=classify(mood,text,input.urgent,input.personal);
@@ -103,13 +122,17 @@ CREATE INDEX IF NOT EXISTS bob_thread ON bob_replies(parent,sent);
     const labels=new Map();
     if(input.details)for(const c of classes.filter(c=>items.some(i=>i.classroom===c.id))){
       const {roster}=await identity('/api/classrooms/v1/roster?classId='+encodeURIComponent(c.id));
-      for(const s of roster.students)labels.set(s.id,s.name);
+      for(const s of roster.students){
+        const [first,...rest]=String(s.name||"Student").trim().split(/\s+/);
+        const name=rest.length?first+" "+rest.at(-1).charAt(0).toUpperCase()+".":first;
+        labels.set(s.id,[name,s.bobName].filter(Boolean).join(" · "));
+      }
     }
     for(const i of items){
       i.label=(labels.get(i.student)||"Student")+" · "+classes.find(c=>c.id===i.classroom).name;
       delete i.student;
     }
-    items.sort((a,b)=>Number(a.reviewed)-Number(b.reviewed)||b.priority-a.priority||b.at-a.at);
+    items.sort((a,b)=>b.at-a.at||String(a.id).localeCompare(String(b.id)));
     if(!input.details)return json({viewer,unread:items.filter(i=>!i.reviewed).length,urgent:items.filter(i=>!i.reviewed&&i.priority===2).length,personal:items.filter(i=>!i.reviewed&&i.priority===1).length});
   }
   return json({viewer,items,now});

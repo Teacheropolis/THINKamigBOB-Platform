@@ -1,5 +1,6 @@
+import {createHelpFlow} from "./bob-help-flow.mjs";
 // A single student-owned view. No third-party page or student IDs are embedded.
-export function bobToolbox({host, root, active, valid, timer, capture, stage, navigate, onClose}) {
+export function bobToolbox({host, root, active, valid, timer, capture, stage, navigate, returnActivity, onClose, helpOnly=false}) {
   const win = host.ownerDocument.defaultView;
   const shadow = host.attachShadow({mode:"open"});
   shadow.innerHTML = `<style>
@@ -29,6 +30,22 @@ export function bobToolbox({host, root, active, valid, timer, capture, stage, na
     #home{background:#28516c}
     #notes .choice{display:block;width:100%;text-align:left;background:#fffdf5;color:#25465a;border-color:#a98b59;margin-bottom:6px}
     #instructions{white-space:pre-line}
+    #help-flow{max-height:min(400px,70vh);overflow:auto;scrollbar-gutter:stable}
+    #help-flow button,#help-flow a{display:block;width:100%;margin:7px 0;text-align:left;min-height:42px}
+    #help-flow h3{margin:10px 0 5px;font-size:17px}
+    #help-flow select{width:100%;font:inherit;padding:8px;color:#173751;background:white;border:1px solid #a98b59;border-radius:8px;margin:6px 0}
+    #help-flow .help-choice,#help-flow .help-secondary{background:#fffdf5;color:#173751;border:1px solid #a98b59}
+    #help-flow .help-primary,#help-flow .help-solved{background:#08766c;color:white}
+    #help-flow .help-urgent{background:#982c36;color:white;border-color:#7b2631}
+    .help-urgent-notice{background:#ffe3e0;padding:8px;border-radius:8px}
+    .help-progress{display:flex;gap:6px;align-items:center;margin:7px 0;color:#173751}
+    .help-progress span{border:1px solid #a98b59;border-radius:8px;padding:2px 7px;font-size:22px;color:#77511b}
+    .help-progress span.done{background:#08766c;color:white;border-color:#08766c}
+    .help-activity{font-weight:800;color:#18475b}
+    .help-resource{white-space:pre-wrap;max-height:150px;overflow:auto;padding:9px;border:1px solid #cdbb98;border-radius:8px;background:white}
+    #help-flow .help-link{padding:9px;background:#e1edf5;border:1px solid #558aa4;border-radius:8px;color:#123b56;font-weight:750}
+    .help-notice{background:#e1f3e9;padding:8px;border-radius:8px}
+    #help-flow textarea{font:inherit}
   </style>
   <main aria-label="BOB toolbox">
     <header><b>⚙ BOB</b><div><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More ▾</button></header>
@@ -36,11 +53,10 @@ export function bobToolbox({host, root, active, valid, timer, capture, stage, na
     <div role="status"></div>
     <div id="tools" hidden>
       <section id="directions"><h2></h2><p id="instructions"></p></section>
+      <section id="help-flow" hidden aria-label="Ask 3 Before Me"></section>
       <section id="notes" hidden>
-        <button class="choice" id="understand">I don’t understand the directions.</button>
-        <button class="choice" id="project">I need help with my project.</button>
-        <button class="choice" id="saving">I’m having trouble saving.</button>
-        <label>Ask your teacher<textarea maxlength="260" rows="2" placeholder="What do you need help with?"></textarea></label>
+        <p>Send a private note. Use Help for questions about activities.</p>
+        <label>Send a private message<textarea maxlength="260" rows="2" placeholder="What do you need help with?"></textarea></label>
         <button id="send">Send to teacher</button> <button id="refresh">Refresh</button>
         <div id="threads"></div>
       </section>
@@ -61,7 +77,7 @@ export function bobToolbox({host, root, active, valid, timer, capture, stage, na
     q("#tools").hidden = !name;
     q("#more").textContent = name ? "Less ▴" : "More ▾";
     q("#more").setAttribute("aria-expanded",String(!!name));
-    for (const id of ["directions","notes","preview"]) q("#"+id).hidden = name !== id;
+    for (const id of ["directions","notes","preview","help-flow"]) q("#"+id).hidden = name !== id;
     if (floating) {
       try { win.resizeTo(Math.max(344,win.outerWidth), name ? 495 : 186); } catch {}
     }
@@ -109,12 +125,12 @@ export function bobToolbox({host, root, active, valid, timer, capture, stage, na
   button("cancel",()=>{clearImage();tell("");panel("");});
   button("keep",()=>{if(file&&!stage(file))tell("Finish your Looksee or Vault draft first.");});
   const studio=root.querySelector("student-bob-studio");
-  async function notes(action,text,until){
+  async function notes(action,text,until,extra={}){
     const {room,student}=studio?.dataset||{};
     if(!room||!student||JSON.stringify([room,student])!==active.key||!alive())throw Error();
     const response=await fetch("/api/bob-notes",{method:"POST",cache:"no-store",signal:life.signal,
       headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({action,text,until,viewer:student,expected:student,classroom:room,staff:false})});
+      body:JSON.stringify({action,text,until,viewer:student,expected:student,classroom:room,staff:false,...extra})});
     if(!response.ok)throw Error();
     const data=await response.json();
     if(!alive()||(action==="list"&&data.viewer!==student))throw Error();
@@ -155,28 +171,30 @@ export function bobToolbox({host, root, active, valid, timer, capture, stage, na
   }
   button("messages",()=>{panel("notes");tell("");read();});
   button("refresh",()=>{tell("");read();});
-  for(const id of ["understand","project","saving"])button(id,()=>{
-    const field=q("textarea");
-    if(!field.disabled){field.value=q("#"+id).textContent;field.focus();}
-  });
-  button("help",()=>{panel("notes");tell("Describe where you’re stuck, then select Send.");q("textarea").focus();});
+  const help=createHelpFlow({host:q("#help-flow"),active,studio,valid:alive,signal:life.signal,
+    send:({text,activity,attempts,urgent})=>notes("help",text,undefined,{activity,attempts,urgent}),
+    returnActivity:()=>{panel("");tell("");returnActivity?.();}});
+  const openHelp=()=>{panel("help-flow");tell("");help.open();};
+  button("help",openHelp);
   button("send",async()=>{
     const field=q("textarea");
     const text=field.value.trim();
     if(!text){tell("Write a question first.");field.focus();return;}
     field.disabled=q("#send").disabled=true;
     try{
-      await notes("send","Help with "+active.title.slice(0,100)+" — "+text);
+      await notes("send",text);
       field.value="";tell("Sent to your teacher.");read();
     }catch{if(alive())tell("Couldn’t confirm delivery. Check Messages before sending again.");}
     finally{field.disabled=q("#send").disabled=false;}
   });
   function dispose(){
     if(life.signal.aborted)return;
-    life.abort();pending?.abort();clearImage();win.clearInterval(clock);win.clearInterval(polling);
+    life.abort();help.dispose();pending?.abort();clearImage();win.clearInterval(clock);win.clearInterval(polling);
     host.remove();onClose();
     if(floating&&!win.closed)win.close();
   }
   win.addEventListener("pagehide",dispose,{once:true,signal:life.signal});
+  dispose.openHelp=openHelp;
+  if(helpOnly){q("header").hidden=true;q("nav").hidden=true;q("footer").hidden=true;openHelp();}
   return dispose;
 }

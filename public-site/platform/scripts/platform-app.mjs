@@ -5,6 +5,7 @@ import {countdown} from './recording-countdown.mjs';
 import { mountHub, mountStudentCastlePreview, openHubTask } from './class-hub.mjs';
 import { activityLaunchMarkup, activityUrl, installActivityPlayer, launchModeFor, launchModeOptions } from './activity-player.mjs';
 import './bob-inbox.mjs';
+import './bob-help-settings.mjs';
 import "./bob-studio.mjs";
 import { studentRedirect, showEntry, destination, studentExit } from "./shared-signin.mjs";
 import { maxMinutes, previewTimer, readMinutes, saveMinutes } from "./student-preview-timer.mjs";
@@ -2596,9 +2597,9 @@ function workshopCard(card, tool=null, choice=false) {
   };
   const action=String(card.id).startsWith("quick-0-write-")?'<a class="iw-go" href="#evidence-connections-title">Go to Evidence Vault</a>':first?resources.map(r=>launch(r,resources.length===1?"Start →":r.title||"Start")).join(""):
     `<details><summary class="iw-go"><span>Start →</span><b>Close directions</b></summary><p>${directions}</p></details>`;
-  return `<article class="iw-card" data-plan-title="${escapeHtml(card.planTitle||card.title)}"${card.must?` data-must="${escapeHtml(card.id)}"`:""} data-art="${art}"${choice?` data-tt-app="${escapeHtml(app.theme)}" data-choice-url="${escapeHtml(workshopUrl(first.url))}"`:""}>
+  return `<article class="iw-card" data-help-id="${escapeHtml(card.id||card.planTitle||card.title)}" data-help-directions="${directions}" data-help-resources="${escapeHtml(JSON.stringify(resources.filter(r=>r.url&&/tutorial|how to|walkthrough|guide|example|sample|reference/i.test(r.title||"")).map(r=>({title:r.title||"Resource",url:r.url}))))}" data-plan-title="${escapeHtml(card.planTitle||card.title)}"${card.must?` data-must="${escapeHtml(card.id)}"`:""} data-art="${art}"${choice?` data-tt-app="${escapeHtml(app.theme)}" data-choice-url="${escapeHtml(workshopUrl(first.url))}"`:""}>
     <div class="iw-art">${image}<span>${String(card.id).startsWith("quick-0-write-")?"Writing Prompt":type}</span></div>
-    <div class="iw-body"><h4>${title}</h4>${choice?"":thinkeryFlags(card)}<p>${first||String(card.id).startsWith("quick-0-write-")?directions:"Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
+    <div class="iw-body"><h4>${title}</h4>${choice?"":thinkeryFlags(card)}<p>${first||String(card.id).startsWith("quick-0-write-")?directions:"Get your supplies and open the directions."}</p><div class="iw-foot">${action}<button type="button" class="iw-go iw-help" data-card-help>Help</button></div></div></article>`;
 }
 function quickStudentMarkup(cards){
   return cards.map(card=>workshopCard(card)).join("");
@@ -4940,7 +4941,7 @@ function teacherDashboardView(state) {
     <div class="platform-command-layout platform-command-layout-no-sidebar platform-teacher-mission-layout">
       ${classroomDemoModeIsEnabled() ? `<aside class="platform-classroom-demo-banner"><div><p class="platform-command-label">Populated mock view</p><strong>Fictional classroom-use data is active</strong><span>Explore the dashboard as if this class has been using the platform.</span></div><a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_TEACHER}">Return to Regular Preview</a></aside>` : ""}
       <section class="platform-today-board" aria-label="Today">
-        ${productionIdentityConfig.enabled && state.teacherId && !state.teacherId.startsWith("teacher-preview") ? "<bob-inbox></bob-inbox>" : ""}
+        ${productionIdentityConfig.enabled && state.teacherId && !state.teacherId.startsWith("teacher-preview") ? `<bob-inbox></bob-inbox>${classRecord ? `<bob-help-settings data-class-id="${escapeHtml(classRecord.id)}"></bob-help-settings>` : ""}` : ""}
 
         <section class="platform-teacher-overview platform-visual-zone platform-zone-today" aria-labelledby="teacher-overview-title">
           <div data-my-tools${classRecord ? "" : " data-no-class"}>

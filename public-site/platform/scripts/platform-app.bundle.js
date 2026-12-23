@@ -1,3 +1,491 @@
+// platform/scripts/bob-help-strategies.mjs
+var helpSources = Object.freeze({
+  directions: { label: "Reread the directions", icon: "\u{1F4CB}", tip: "Go back to the activity directions. Find the step you are on and read it again. Look at the pictures, too.", short: "Directions" },
+  example: { label: "Look at an example", icon: "\u{1F50D}", tip: "Compare your work with a sample or picture your teacher provided. What is different? Try the next step.", short: "Example" },
+  tutorial: { label: "Use Bob\u2019s tutorial", icon: "\u25B6\uFE0F", tip: "Open the activity\u2019s tutorial or help tool, if one is available. Pause at the part you need and try it yourself.", short: "Tutorial" },
+  peer: { label: "Ask a classmate", icon: "\u{1F4AC}", tip: "Ask someone nearby, \u201CCan you show me how to do this step?\u201D Ask for a hint, not the answer.", short: "Classmate" },
+  expert: { label: "Find a classroom expert", icon: "\u{1F6E0}\uFE0F", tip: "Look for a different classmate who knows how to do this part. Ask, \u201CWhat did you try when you got stuck?\u201D", short: "Classroom expert" },
+  search: { label: "Search for help online", icon: "\u{1F310}", tip: "Choose a search engine approved by your teacher. Search for a few words about the problem, not your name or school.", short: "Online search" },
+  retry: { label: "Try a different way", icon: "\u{1F527}", tip: "Pause and check what you tried. Change one thing, then test whether it works.", short: "Tried another way" },
+  reference: { label: "Use an approved resource", icon: "\u{1F4DA}", tip: "Look at your teacher\u2019s approved resources, help cards, or the app\u2019s own help section. Search only if your teacher allows it.", short: "Approved resource" }
+});
+var helpKinds = Object.freeze({
+  start: { label: "I don\u2019t know where to start", recommended: ["directions", "example", "peer", "tutorial", "expert", "reference"] },
+  step: { label: "I\u2019m stuck on a step", recommended: ["directions", "tutorial", "peer", "example", "expert", "reference"] },
+  app: { label: "I need help using an app or website", recommended: ["tutorial", "directions", "reference", "peer", "expert", "example"] },
+  project: { label: "My project isn\u2019t working", recommended: ["example", "directions", "expert", "peer", "tutorial", "reference"] },
+  other: { label: "Something else", recommended: ["directions", "peer", "expert", "tutorial", "example", "reference"] }
+});
+function availableHelpSources(kind, completed = [], options2 = {}) {
+  const recommended = (Object.hasOwn(helpKinds, kind) ? helpKinds[kind] : helpKinds.other).recommended;
+  const choices = options2.searchAllowed ? [...recommended, "retry", "search"] : [...recommended, "retry"];
+  return choices.filter((source) => !completed.includes(source) && !(options2.unavailable || []).includes(source));
+}
+function validHelpAttempts(attempts, urgent = false, options2 = {}) {
+  return Array.isArray(attempts) && attempts.length <= 3 && (urgent === true || attempts.length === 3) && new Set(attempts).size === attempts.length && attempts.every((source) => typeof source === "string" && Object.hasOwn(helpSources, source) && (source !== "search" || options2.searchAllowed === true));
+}
+
+// platform/scripts/bob-help-flow.mjs
+function helpDraft(active) {
+  return active.helpDraft ??= { kind: "step", text: "", attempts: [], chosen: null, urgent: false };
+}
+function resourceChoices(active, source) {
+  const matcher = { tutorial: /tutorial|how to|walkthrough|guide/i, example: /example|sample/i, reference: /reference|guide|help/i }[source];
+  return (active.helpResources || []).filter((r) => matcher?.test(r.title));
+}
+function createHelpFlow({ host, active, studio, valid, send, returnActivity, signal }) {
+  const doc = host.ownerDocument, draft = helpDraft(active);
+  let engines = [], loaded = false, busy = false, disposed = false, notice = "", stage = "question";
+  const q = (sel) => host.querySelector(sel);
+  const validNow = () => !disposed && valid();
+  const elem = (tag, text, attrs = {}) => {
+    const node = doc.createElement(tag);
+    if (text) node.textContent = text;
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    return node;
+  };
+  const button = (text, action, style2 = "") => {
+    const b = elem("button", text, { type: "button", class: style2 });
+    b.onclick = () => {
+      if (validNow()) action();
+    };
+    return b;
+  };
+  const changeStage = (next) => {
+    stage = next;
+    notice = "";
+    render2();
+  };
+  const policyURL = () => "/api/bob-help?classId=" + encodeURIComponent(studio?.dataset.room || "");
+  async function loadPolicy() {
+    if (!studio?.dataset.room) return;
+    try {
+      const res = await fetch(policyURL(), { cache: "no-store", signal });
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (!validNow()) return;
+      engines = Array.isArray(data.engines) ? data.engines.filter((e) => ["google", "kiddle", "kidzsearch"].includes(e.id)) : [];
+      loaded = true;
+    } catch {
+      engines = [];
+      loaded = false;
+    }
+    const policyChanged = !engines.length && draft.attempts.includes("search");
+    if (policyChanged) {
+      draft.attempts = draft.attempts.filter((id) => id !== "search");
+      notice = "Online search is no longer available. Choose a different strategy.";
+    }
+    if (validNow() && stage === "strategy" && draft.chosen === "search" && !engines.length) {
+      draft.chosen = null;
+      stage = "question";
+    }
+    if (validNow()) render2();
+  }
+  function render2() {
+    if (!validNow()) return;
+    const count = draft.attempts.length;
+    host.replaceChildren();
+    host.append(elem("h2", draft.urgent ? "Get help now" : "Ask 3 Before Me"), elem("p", active.title, { class: "help-activity" }));
+    if (notice) host.append(elem("p", notice, { role: "status", class: "help-notice" }));
+    if (!draft.urgent && stage !== "sent") {
+      const progress = elem("div", null, { class: "help-progress", "aria-label": count + " of 3 strategies tried" });
+      for (let i = 0; i < 3; i++) progress.append(elem("span", i < count ? "\u2713" : "\u2606", { class: i < count ? "done" : "" }));
+      progress.append(elem("strong", count + " of 3 tried"));
+      host.append(progress);
+      if (count) host.append(elem("small", draft.attempts.map((id) => helpSources[id].short).join(" \xB7 ")));
+    }
+    if (stage === "strategy" && draft.chosen && !draft.urgent) {
+      const source = draft.chosen;
+      host.append(elem("h3", helpSources[source].icon + " " + helpSources[source].label), elem("p", helpSources[source].tip));
+      if (source === "directions") {
+        host.append(elem("p", active.directions, { class: "help-resource" }));
+      }
+      for (const resource of resourceChoices(active, source)) {
+        host.append(elem("a", "Open " + resource.title, { href: resource.url, target: "_blank", rel: "noopener noreferrer", class: "help-link" }));
+      }
+      if (source === "search") for (const e of engines) {
+        host.append(elem("a", "Open " + e.name, { href: policyURL() + "&engine=" + encodeURIComponent(e.id), target: "_blank", rel: "noopener noreferrer", class: "help-link" }));
+      }
+      host.append(button("I tried it \u2014 still stuck", () => {
+        if (source === "search" && !engines.length) {
+          notice = "Choose another strategy.";
+          render2();
+          return;
+        }
+        if (!draft.attempts.includes(source) && draft.attempts.length < 3) draft.attempts.push(source);
+        draft.chosen = null;
+        changeStage("question");
+      }, "help-primary"), button("I figured it out!", () => {
+        draft.text = "";
+        draft.attempts = [];
+        draft.chosen = null;
+        draft.urgent = false;
+        changeStage("done");
+      }, "help-solved"), button("Change my mind \u2014 choose another strategy", () => {
+        draft.chosen = null;
+        changeStage("question");
+      }, "help-secondary"));
+    } else if (stage === "done" || stage === "sent") {
+      if (stage === "done") host.append(elem("p", "Nice work! Return to your activity."));
+      host.append(button("Return to activity", returnActivity, "help-solved"), button("Ask a new question", () => changeStage("question"), "help-secondary"));
+    } else {
+      if (draft.urgent) host.append(elem("p", "If you are unsafe or need an adult right now, tell an adult nearby. You do not need to try three strategies first.", { class: "help-urgent-notice" }));
+      const label = elem("label", draft.urgent ? "What do you need help with?" : "What are you stuck on?");
+      if (!draft.urgent) {
+        const select = elem("select", null, { "aria-label": "Type of help" });
+        for (const [id, k] of Object.entries(helpKinds)) {
+          const op = elem("option", k.label, { value: id });
+          op.selected = draft.kind === id;
+          select.append(op);
+        }
+        select.onchange = () => {
+          draft.kind = select.value;
+          render2();
+        };
+        label.append(select);
+      }
+      const text = elem("textarea", null, { rows: "2", maxlength: "180", placeholder: "Tell your teacher what you need." });
+      text.value = draft.text;
+      text.oninput = () => {
+        draft.text = text.value;
+        const b = q(".help-submit");
+        if (b) b.disabled = busy || !draft.urgent && !draft.text.trim();
+      };
+      label.append(text);
+      host.append(label);
+      if (!draft.urgent && count < 3) {
+        const unavailable = [];
+        if (!active.directions?.trim()) unavailable.push("directions");
+        if (!resourceChoices(active, "tutorial").length) unavailable.push("tutorial");
+        if (!resourceChoices(active, "example").length) unavailable.push("example");
+        host.append(elem("p", "Choose a strategy to try:"));
+        for (const id of availableHelpSources(draft.kind, draft.attempts, { searchAllowed: engines.length > 0, unavailable })) {
+          host.append(button(helpSources[id].icon + " " + helpSources[id].label, () => {
+            draft.chosen = id;
+            changeStage("strategy");
+          }, "help-choice"));
+        }
+        if (!loaded || !engines.length) host.append(elem("small", "Online search is not enabled for this class."));
+      }
+      if (draft.urgent || count === 3) {
+        const submit = button(busy ? "Sending\u2026" : draft.urgent ? "Send urgent request" : "Ask my teacher", async () => {
+          if (busy) return;
+          const urgent = draft.urgent, attempts = urgent ? [] : [...draft.attempts], text2 = draft.text.trim() || (urgent ? "I need an adult now." : "");
+          if (!text2 || !validHelpAttempts(attempts, urgent, { searchAllowed: engines.length > 0 })) return;
+          busy = true;
+          render2();
+          try {
+            await send({ text: text2, activity: active.title, attempts, urgent });
+            if (!validNow()) return;
+            draft.text = "";
+            draft.attempts = [];
+            draft.chosen = null;
+            draft.urgent = false;
+            notice = "Sent to your teacher. Check Messages for a reply.";
+            stage = "sent";
+          } catch {
+            notice = "Could not confirm delivery. Check Messages before trying again. Search settings may have changed.";
+          } finally {
+            busy = false;
+            render2();
+          }
+        }, "help-primary help-submit");
+        submit.disabled = busy || !draft.urgent && !draft.text.trim();
+        host.append(submit);
+      }
+      if (draft.urgent) host.append(button("Back to regular help", () => {
+        draft.urgent = false;
+        render2();
+      }, "help-secondary"));
+      else host.append(button("I need help now \u2014 safety or personal", () => {
+        draft.urgent = true;
+        changeStage("question");
+      }, "help-urgent"));
+    }
+    if (stage !== "done" && stage !== "sent") host.append(button("Return to activity", returnActivity, "help-secondary"));
+  }
+  return {
+    open() {
+      if (draft.chosen && !draft.urgent) stage = "strategy";
+      render2();
+      void loadPolicy();
+    },
+    dispose() {
+      disposed = true;
+    }
+  };
+}
+
+// platform/scripts/bob-toolbox.mjs
+function bobToolbox({ host, root: root2, active, valid, timer, capture, stage, navigate: navigate2, returnActivity, onClose, helpOnly = false }) {
+  const win = host.ownerDocument.defaultView;
+  const shadow = host.attachShadow({ mode: "open" });
+  shadow.innerHTML = `<style>
+    :host{display:block;color:#173751;font:600 15px/1.45 system-ui;text-align:left;overflow-wrap:anywhere}
+    *{box-sizing:border-box} [hidden]{display:none!important}
+    main{background:#fff6df;border:2px solid #b88744;border-radius:14px;overflow:hidden}
+    header,nav,footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px}
+    header{background:linear-gradient(#214964,#102f45);color:#ffe19d;justify-content:space-between}
+    b{font:bold 19px Georgia} time{color:#fff4d8;text-align:center;font:750 21px system-ui;font-variant-numeric:tabular-nums}
+    nav{background:#18475b;padding-top:2px}
+    button{flex:auto;min-height:40px;border-radius:10px;border:1px solid #855728;
+      padding:7px 9px;font:750 14px system-ui;cursor:pointer;color:#122e44;
+      background:linear-gradient(#ffedae,#e3b564);box-shadow:inset 0 1px #ffffff99,0 2px #825221}
+    header button{flex:none} button:hover{filter:brightness(1.08)}
+    button:focus-visible,textarea:focus-visible{outline:3px solid #29bffc;outline-offset:1px}
+    button:disabled{opacity:.65;cursor:wait}
+    section{padding:10px} h2,p{margin:0 0 7px} h2{font:bold 19px Georgia}
+    textarea{width:100%;font:16px system-ui;border-radius:8px;padding:8px}
+    footer button,section button{background:#21645e;color:white;border-color:#16493f;box-shadow:none}
+    footer button:nth-child(2){background:#53547d}
+    article{border-top:1px solid #c7a669;padding:7px 0;white-space:pre-wrap}
+    img{width:100%;max-height:43vh;object-fit:contain;background:white}
+    [role=status]:not(:empty){padding:8px;background:#fff1be}
+    #phase{display:block;font:700 10px system-ui;text-transform:uppercase;color:#a9d7cb;max-width:132px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+    #messages{position:relative}
+    #badge{position:absolute;right:-4px;top:-7px;background:#a33e35;color:white;border:1px solid #f9e1b5;border-radius:16px;min-width:20px;padding:2px;font-size:11px}
+    #home{background:#28516c}
+    #notes .choice{display:block;width:100%;text-align:left;background:#fffdf5;color:#25465a;border-color:#a98b59;margin-bottom:6px}
+    #instructions{white-space:pre-line}
+    #help-flow{max-height:min(400px,70vh);overflow:auto;scrollbar-gutter:stable}
+    #help-flow button,#help-flow a{display:block;width:100%;margin:7px 0;text-align:left;min-height:42px}
+    #help-flow h3{margin:10px 0 5px;font-size:17px}
+    #help-flow select{width:100%;font:inherit;padding:8px;color:#173751;background:white;border:1px solid #a98b59;border-radius:8px;margin:6px 0}
+    #help-flow .help-choice,#help-flow .help-secondary{background:#fffdf5;color:#173751;border:1px solid #a98b59}
+    #help-flow .help-primary,#help-flow .help-solved{background:#08766c;color:white}
+    #help-flow .help-urgent{background:#982c36;color:white;border-color:#7b2631}
+    .help-urgent-notice{background:#ffe3e0;padding:8px;border-radius:8px}
+    .help-progress{display:flex;gap:6px;align-items:center;margin:7px 0;color:#173751}
+    .help-progress span{border:1px solid #a98b59;border-radius:8px;padding:2px 7px;font-size:22px;color:#77511b}
+    .help-progress span.done{background:#08766c;color:white;border-color:#08766c}
+    .help-activity{font-weight:800;color:#18475b}
+    .help-resource{white-space:pre-wrap;max-height:150px;overflow:auto;padding:9px;border:1px solid #cdbb98;border-radius:8px;background:white}
+    #help-flow .help-link{padding:9px;background:#e1edf5;border:1px solid #558aa4;border-radius:8px;color:#123b56;font-weight:750}
+    .help-notice{background:#e1f3e9;padding:8px;border-radius:8px}
+    #help-flow textarea{font:inherit}
+  </style>
+  <main aria-label="BOB toolbox">
+    <header><b>\u2699 BOB</b><div><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More \u25BE</button></header>
+    <nav><button id="snap">\u{1F4F7} Evidence</button><button id="help">Help</button><button id="messages">Messages<span id="badge" hidden></span></button></nav>
+    <div role="status"></div>
+    <div id="tools" hidden>
+      <section id="directions"><h2></h2><p id="instructions"></p></section>
+      <section id="help-flow" hidden aria-label="Ask 3 Before Me"></section>
+      <section id="notes" hidden>
+        <p>Send a private note. Use Help for questions about activities.</p>
+        <label>Send a private message<textarea maxlength="260" rows="2" placeholder="What do you need help with?"></textarea></label>
+        <button id="send">Send to teacher</button> <button id="refresh">Refresh</button>
+        <div id="threads"></div>
+      </section>
+      <section id="preview" hidden><h2>Is this your work?</h2><img alt="Screenshot preview">
+        <button id="keep">Review in Vault</button> <button id="retry">Try again</button> <button id="cancel">Cancel</button>
+      </section>
+      <footer><button id="steps">Directions</button><button id="book">Notebook</button><button id="home">The Thinkery</button></footer>
+    </div>
+  </main>`;
+  const q = (selector) => shadow.querySelector(selector);
+  const button = (id, fn) => q("#" + id).onclick = () => {
+    if (alive()) fn();
+  };
+  const life = new AbortController();
+  const alive = () => !life.signal.aborted && valid();
+  const tell = (text) => q("[role=status]").textContent = text;
+  const floating = win !== window;
+  let file, url, pending, revision = 0;
+  function panel2(name) {
+    q("#tools").hidden = !name;
+    q("#more").textContent = name ? "Less \u25B4" : "More \u25BE";
+    q("#more").setAttribute("aria-expanded", String(!!name));
+    for (const id of ["directions", "notes", "preview", "help-flow"]) q("#" + id).hidden = name !== id;
+    if (floating) {
+      try {
+        win.resizeTo(Math.max(344, win.outerWidth), name ? 495 : 186);
+      } catch {
+      }
+    }
+  }
+  q("h2").textContent = active.title;
+  q("#instructions").textContent = active.directions || "Open The Thinkery for your class assignment.";
+  button("more", () => panel2(q("#tools").hidden ? file ? "preview" : "directions" : ""));
+  button("steps", () => panel2("directions"));
+  button("home", () => navigate2("inventors-workshop"));
+  button("book", () => navigate2("captains-log"));
+  function tick() {
+    const value = timer();
+    q("time").textContent = value.replace(/^Class timer: /, "");
+    q("#phase").textContent = !value ? "" : value.startsWith("Thinkery") ? "" : root2.querySelector("[data-student-pomodoro-phase]")?.textContent || "Class timer";
+  }
+  tick();
+  const clock = win.setInterval(tick, 1e3);
+  function clearImage() {
+    if (url) URL.revokeObjectURL(url);
+    file = url = null;
+    q("img").removeAttribute("src");
+    q("#snap").textContent = "\u{1F4F7} Evidence";
+  }
+  async function snap() {
+    if (pending) return;
+    if (file) {
+      panel2("preview");
+      return;
+    }
+    tell("Choose your project\u2019s Chrome tab and click Share.");
+    pending = new AbortController();
+    q("#snap").disabled = true;
+    try {
+      const image = await capture({ page: win.document, media: win.navigator.mediaDevices, signal: pending.signal });
+      if (!alive()) return;
+      file = image;
+      url = URL.createObjectURL(image);
+      q("img").src = url;
+      q("#snap").textContent = "\u{1F4F7} Review";
+      tell("Sharing stopped. Save only your own work.");
+      panel2("preview");
+    } catch (error) {
+      if (alive()) tell(error.message === "vault" ? "Finish your Looksee or Vault draft first." : "No picture taken. Choose a Chrome tab or paste a screenshot in the activity player.");
+    } finally {
+      pending = null;
+      q("#snap").disabled = false;
+    }
+  }
+  button("snap", snap);
+  button("retry", () => {
+    clearImage();
+    panel2("");
+    snap();
+  });
+  button("cancel", () => {
+    clearImage();
+    tell("");
+    panel2("");
+  });
+  button("keep", () => {
+    if (file && !stage(file)) tell("Finish your Looksee or Vault draft first.");
+  });
+  const studio = root2.querySelector("student-bob-studio");
+  async function notes(action, text, until, extra = {}) {
+    const { room, student } = studio?.dataset || {};
+    if (!room || !student || JSON.stringify([room, student]) !== active.key || !alive()) throw Error();
+    const response = await fetch("/api/bob-notes", {
+      method: "POST",
+      cache: "no-store",
+      signal: life.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, text, until, viewer: student, expected: student, classroom: room, staff: false, ...extra })
+    });
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    if (!alive() || action === "list" && data.viewer !== student) throw Error();
+    return data;
+  }
+  function badge(count) {
+    q("#badge").hidden = !count;
+    q("#badge").textContent = count > 9 ? "9+" : String(count);
+  }
+  async function checkReplies() {
+    if (!studio || !alive()) return;
+    const request = revision;
+    try {
+      const data = await notes("list");
+      if (request === revision) badge(data.items.reduce((n, item) => n + item.replies.filter((r) => r.at > (item.seen || 0)).length, 0));
+    } catch {
+    }
+  }
+  const polling = win.setInterval(checkReplies, 45e3);
+  checkReplies();
+  async function read() {
+    const request = ++revision;
+    try {
+      const data = await notes("list");
+      if (request !== revision) return;
+      const list = q("#threads");
+      list.replaceChildren();
+      if (!data.items.length) list.textContent = "No messages yet.";
+      for (const item of data.items) {
+        const row = document.createElement("article");
+        row.textContent = ["You \xB7 " + (item.text || item.mood), ...item.replies.map((r) => (r.bob ? "BOB" : "Teacher") + " \xB7 " + r.text)].join("\n");
+        list.append(row);
+      }
+      if (!q("#tools").hidden && !q("#notes").hidden && Number.isSafeInteger(data.now)) {
+        badge(0);
+        if (data.items.some((item) => item.replies.some((r) => r.at > (item.seen || 0)))) notes("seen", void 0, data.now).catch(() => {
+        });
+      }
+    } catch {
+      if (alive()) tell("Messages unavailable. Try again or ask your teacher in person.");
+    }
+  }
+  button("messages", () => {
+    panel2("notes");
+    tell("");
+    read();
+  });
+  button("refresh", () => {
+    tell("");
+    read();
+  });
+  const help2 = createHelpFlow({
+    host: q("#help-flow"),
+    active,
+    studio,
+    valid: alive,
+    signal: life.signal,
+    send: ({ text, activity, attempts, urgent }) => notes("help", text, void 0, { activity, attempts, urgent }),
+    returnActivity: () => {
+      panel2("");
+      tell("");
+      returnActivity?.();
+    }
+  });
+  const openHelp = () => {
+    panel2("help-flow");
+    tell("");
+    help2.open();
+  };
+  button("help", openHelp);
+  button("send", async () => {
+    const field = q("textarea");
+    const text = field.value.trim();
+    if (!text) {
+      tell("Write a question first.");
+      field.focus();
+      return;
+    }
+    field.disabled = q("#send").disabled = true;
+    try {
+      await notes("send", text);
+      field.value = "";
+      tell("Sent to your teacher.");
+      read();
+    } catch {
+      if (alive()) tell("Couldn\u2019t confirm delivery. Check Messages before sending again.");
+    } finally {
+      field.disabled = q("#send").disabled = false;
+    }
+  });
+  function dispose() {
+    if (life.signal.aborted) return;
+    life.abort();
+    help2.dispose();
+    pending?.abort();
+    clearImage();
+    win.clearInterval(clock);
+    win.clearInterval(polling);
+    host.remove();
+    onClose();
+    if (floating && !win.closed) win.close();
+  }
+  win.addEventListener("pagehide", dispose, { once: true, signal: life.signal });
+  dispose.openHelp = openHelp;
+  if (helpOnly) {
+    q("header").hidden = true;
+    q("nav").hidden = true;
+    q("footer").hidden = true;
+    openHelp();
+  }
+  return dispose;
+}
+
 // platform/scripts/activity-player.mjs
 function launchModeFor(resource = {}) {
   if (["embedded", "window", "external"].includes(resource.launchMode)) return resource.launchMode;
@@ -89,339 +577,278 @@ function focusActivityWindow(popup2) {
 function abortError() {
   return new DOMException("Capture canceled", "AbortError");
 }
-async function captureActivityScreenshot({mode, signal, title = "Activity", media = globalThis.navigator?.mediaDevices, page = globalThis.document} = {}) {
+async function captureActivityScreenshot({ mode, signal, title: title2 = "Activity", media = globalThis.navigator?.mediaDevices, page = globalThis.document } = {}) {
   if (signal?.aborted) throw abortError();
   if (!media?.getDisplayMedia) throw new Error("Screen capture unavailable");
   const stream = await media.getDisplayMedia({
-    video: { displaySurface: ["embedded","toolbox"].includes(mode) ? "browser" : "window" },
-    audio: false, monitorTypeSurfaces: "exclude",
+    video: { displaySurface: ["embedded", "toolbox"].includes(mode) ? "browser" : "window" },
+    audio: false,
+    monitorTypeSurfaces: "exclude",
     selfBrowserSurface: mode === "embedded" ? "include" : "exclude",
-    surfaceSwitching: "exclude",
+    surfaceSwitching: "exclude"
   });
   let video, deadline, poll, onAbort;
   let stopped = false;
   const stop = () => {
     if (stopped) return;
     stopped = true;
-    stream.getTracks().forEach(track => track.stop());
-    if (video) { video.pause(); video.srcObject = null; }
+    stream.getTracks().forEach((track) => track.stop());
+    if (video) {
+      video.pause();
+      video.srcObject = null;
+    }
   };
   try {
     if (signal?.aborted) throw abortError();
     const track = stream.getVideoTracks()[0];
     const surface = track?.getSettings().displaySurface;
-    if (!track || (["embedded","toolbox"].includes(mode) ? surface !== "browser" : !["window","browser"].includes(surface))) {
+    if (!track || (["embedded", "toolbox"].includes(mode) ? surface !== "browser" : !["window", "browser"].includes(surface))) {
       throw new Error("Choose the activity tab or window, not your whole screen.");
     }
     video = page.createElement("video");
-    video.muted = true; video.playsInline = true; video.srcObject = stream;
-    const ready = new Promise((resolve,reject) => {
+    video.muted = true;
+    video.playsInline = true;
+    video.srcObject = stream;
+    const ready = new Promise((resolve, reject) => {
       const check = () => {
-        if (signal?.aborted || track.readyState === "ended") { reject(abortError()); return; }
-        if (video.readyState >= 2 && video.videoWidth && video.videoHeight) { resolve(); return; }
+        if (signal?.aborted || track.readyState === "ended") {
+          reject(abortError());
+          return;
+        }
+        if (video.readyState >= 2 && video.videoWidth && video.videoHeight) {
+          resolve();
+          return;
+        }
         poll = setTimeout(check, 60);
       };
       check();
     });
-    const cancel = new Promise((_,reject)=>{
-      onAbort = () => { stop(); reject(abortError()); };
-      signal?.addEventListener("abort", onAbort, {once:true});
-      deadline = setTimeout(() => reject(new Error("No activity image was available.")), 8000);
+    const cancel = new Promise((_, reject) => {
+      onAbort = () => {
+        stop();
+        reject(abortError());
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      deadline = setTimeout(() => reject(new Error("No activity image was available.")), 8e3);
     });
-    await Promise.race([Promise.all([video.play(),ready]), cancel]);
+    await Promise.race([Promise.all([video.play(), ready]), cancel]);
     if (signal?.aborted) throw abortError();
     const canvas = page.createElement("canvas");
-    const scale = Math.min(1,1920/video.videoWidth,1200/video.videoHeight);
-    canvas.width = Math.max(1,Math.round(video.videoWidth*scale));
-    canvas.height = Math.max(1,Math.round(video.videoHeight*scale));
+    const scale = Math.min(1, 1920 / video.videoWidth, 1200 / video.videoHeight);
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Unable to capture image");
-    context.drawImage(video,0,0,canvas.width,canvas.height);
-    // End sharing before encoding the single image.
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
     stop();
-    const blob = await new Promise((resolve,reject)=>canvas.toBlob(value=>value?.size?resolve(value):reject(new Error("No screenshot was captured")),"image/png"));
+    const blob = await new Promise((resolve, reject) => canvas.toBlob((value) => value?.size ? resolve(value) : reject(new Error("No screenshot was captured")), "image/png"));
     if (signal?.aborted) throw abortError();
-    const name = String(title || "Activity").replace(/[^a-zA-Z0-9 -]/g,"").trim().slice(0,60) || "Activity";
-    return new File([blob],`${name}-screenshot.png`,{type:"image/png"});
+    const name = String(title2 || "Activity").replace(/[^a-zA-Z0-9 -]/g, "").trim().slice(0, 60) || "Activity";
+    return new File([blob], `${name}-screenshot.png`, { type: "image/png" });
   } finally {
-    signal?.removeEventListener("abort",onAbort);
-    clearTimeout(deadline); clearTimeout(poll); stop();
+    signal?.removeEventListener("abort", onAbort);
+    clearTimeout(deadline);
+    clearTimeout(poll);
+    stop();
   }
 }
-
 function isAvailableActivity(button) {
   return Boolean(button && !button.disabled && !button.closest('[aria-disabled="true"],.is-captains-log-locked,[hidden]'));
 }
-// platform/scripts/bob-toolbox.mjs
-// A single student-owned view. No third-party page or student IDs are embedded.
-function bobToolbox({host, root, active, valid, timer, capture, stage, navigate, onClose}) {
-  const win = host.ownerDocument.defaultView;
-  const shadow = host.attachShadow({mode:"open"});
-  shadow.innerHTML = `<style>
-    :host{display:block;color:#173751;font:600 15px/1.45 system-ui;text-align:left;overflow-wrap:anywhere}
-    *{box-sizing:border-box} [hidden]{display:none!important}
-    main{background:#fff6df;border:2px solid #b88744;border-radius:14px;overflow:hidden}
-    header,nav,footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px}
-    header{background:linear-gradient(#214964,#102f45);color:#ffe19d;justify-content:space-between}
-    b{font:bold 19px Georgia} time{color:#fff4d8;text-align:center;font:750 21px system-ui;font-variant-numeric:tabular-nums}
-    nav{background:#18475b;padding-top:2px}
-    button{flex:auto;min-height:40px;border-radius:10px;border:1px solid #855728;
-      padding:7px 9px;font:750 14px system-ui;cursor:pointer;color:#122e44;
-      background:linear-gradient(#ffedae,#e3b564);box-shadow:inset 0 1px #ffffff99,0 2px #825221}
-    header button{flex:none} button:hover{filter:brightness(1.08)}
-    button:focus-visible,textarea:focus-visible{outline:3px solid #29bffc;outline-offset:1px}
-    button:disabled{opacity:.65;cursor:wait}
-    section{padding:10px} h2,p{margin:0 0 7px} h2{font:bold 19px Georgia}
-    textarea{width:100%;font:16px system-ui;border-radius:8px;padding:8px}
-    footer button,section button{background:#21645e;color:white;border-color:#16493f;box-shadow:none}
-    footer button:nth-child(2){background:#53547d}
-    article{border-top:1px solid #c7a669;padding:7px 0;white-space:pre-wrap}
-    img{width:100%;max-height:43vh;object-fit:contain;background:white}
-    [role=status]:not(:empty){padding:8px;background:#fff1be}
-    #phase{display:block;font:700 10px system-ui;text-transform:uppercase;color:#a9d7cb;max-width:132px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-    #messages{position:relative}
-    #badge{position:absolute;right:-4px;top:-7px;background:#a33e35;color:white;border:1px solid #f9e1b5;border-radius:16px;min-width:20px;padding:2px;font-size:11px}
-    #home{background:#28516c}
-    #notes .choice{display:block;width:100%;text-align:left;background:#fffdf5;color:#25465a;border-color:#a98b59;margin-bottom:6px}
-    #instructions{white-space:pre-line}
-  </style>
-  <main aria-label="BOB toolbox">
-    <header><b>⚙ BOB</b><div><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More ▾</button></header>
-    <nav><button id="snap">📷 Evidence</button><button id="help">Help</button><button id="messages">Messages<span id="badge" hidden></span></button></nav>
-    <div role="status"></div>
-    <div id="tools" hidden>
-      <section id="directions"><h2></h2><p id="instructions"></p></section>
-      <section id="notes" hidden>
-        <button class="choice" id="understand">I don’t understand the directions.</button>
-        <button class="choice" id="project">I need help with my project.</button>
-        <button class="choice" id="saving">I’m having trouble saving.</button>
-        <label>Ask your teacher<textarea maxlength="260" rows="2" placeholder="What do you need help with?"></textarea></label>
-        <button id="send">Send to teacher</button> <button id="refresh">Refresh</button>
-        <div id="threads"></div>
-      </section>
-      <section id="preview" hidden><h2>Is this your work?</h2><img alt="Screenshot preview">
-        <button id="keep">Review in Vault</button> <button id="retry">Try again</button> <button id="cancel">Cancel</button>
-      </section>
-      <footer><button id="steps">Directions</button><button id="book">Notebook</button><button id="home">The Thinkery</button></footer>
-    </div>
-  </main>`;
-  const q = selector => shadow.querySelector(selector);
-  const button = (id,fn) => q("#"+id).onclick = () => { if (alive()) fn(); };
-  const life = new AbortController();
-  const alive = () => !life.signal.aborted && valid();
-  const tell = text => q("[role=status]").textContent = text;
-  const floating = win !== window;
-  let file, url, pending, revision=0;
-  function panel(name) {
-    q("#tools").hidden = !name;
-    q("#more").textContent = name ? "Less ▴" : "More ▾";
-    q("#more").setAttribute("aria-expanded",String(!!name));
-    for (const id of ["directions","notes","preview"]) q("#"+id).hidden = name !== id;
-    if (floating) {
-      try { win.resizeTo(Math.max(344,win.outerWidth), name ? 495 : 186); } catch {}
-    }
-  }
-  q("h2").textContent = active.title;
-  q("#instructions").textContent = active.directions || "Open The Thinkery for your class assignment.";
-  button("more",()=>panel(q("#tools").hidden ? file ? "preview" : "directions" : ""));
-  button("steps",()=>panel("directions"));
-  button("home",()=>navigate("inventors-workshop"));
-  button("book",()=>navigate("captains-log"));
-  function tick(){
-    const value=timer();
-    q("time").textContent=value.replace(/^Class timer: /,"");
-    q("#phase").textContent=!value?"":value.startsWith("Thinkery")?"":root.querySelector("[data-student-pomodoro-phase]")?.textContent||"Class timer";
-  }
-  tick();
-  const clock=win.setInterval(tick,1000);
-  function clearImage(){
-    if(url) URL.revokeObjectURL(url);
-    file=url=null;
-    q("img").removeAttribute("src");
-    q("#snap").textContent="📷 Evidence";
-  }
-  async function snap(){
-    if(pending)return;
-    if(file){panel("preview");return;}
-    tell("Choose your project’s Chrome tab and click Share.");
-    pending=new AbortController();
-    q("#snap").disabled=true;
-    try{
-      const image=await capture({page:win.document,media:win.navigator.mediaDevices,signal:pending.signal});
-      if(!alive())return;
-      file=image;
-      url=URL.createObjectURL(image);
-      q("img").src=url;
-      q("#snap").textContent="📷 Review";
-      tell("Sharing stopped. Save only your own work.");
-      panel("preview");
-    }catch(error){
-      if(alive())tell(error.message==="vault"?"Finish your Looksee or Vault draft first.":"No picture taken. Choose a Chrome tab or paste a screenshot in the activity player.");
-    }finally{pending=null;q("#snap").disabled=false;}
-  }
-  button("snap",snap);
-  button("retry",()=>{clearImage();panel("");snap();});
-  button("cancel",()=>{clearImage();tell("");panel("");});
-  button("keep",()=>{if(file&&!stage(file))tell("Finish your Looksee or Vault draft first.");});
-  const studio=root.querySelector("student-bob-studio");
-  async function notes(action,text,until){
-    const {room,student}=studio?.dataset||{};
-    if(!room||!student||JSON.stringify([room,student])!==active.key||!alive())throw Error();
-    const response=await fetch("/api/bob-notes",{method:"POST",cache:"no-store",signal:life.signal,
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({action,text,until,viewer:student,expected:student,classroom:room,staff:false})});
-    if(!response.ok)throw Error();
-    const data=await response.json();
-    if(!alive()||(action==="list"&&data.viewer!==student))throw Error();
-    return data;
-  }
-  function badge(count){
-    q("#badge").hidden=!count;
-    q("#badge").textContent=count>9?"9+":String(count);
-  }
-  async function checkReplies(){
-    if(!studio||!alive())return;
-    const request=revision;
-    try{
-      const data=await notes("list");
-      if(request===revision)badge(data.items.reduce((n,item)=>n+item.replies.filter(r=>r.at>(item.seen||0)).length,0));
-    }catch{ /* Keep the current count while offline. */ }
-  }
-  const polling=win.setInterval(checkReplies,45000);
-  checkReplies();
-  async function read(){
-    const request=++revision;
-    try{
-      const data=await notes("list");
-      if(request!==revision)return;
-      const list=q("#threads");
-      list.replaceChildren();
-      if(!data.items.length)list.textContent="No messages yet.";
-      for(const item of data.items){
-        const row=document.createElement("article");
-        row.textContent=["You · "+(item.text||item.mood),...item.replies.map(r=>(r.bob?"BOB":"Teacher")+" · "+r.text)].join("\n");
-        list.append(row);
-      }
-      if(!q("#tools").hidden&&!q("#notes").hidden&&Number.isSafeInteger(data.now)){
-        badge(0);
-        if(data.items.some(item=>item.replies.some(r=>r.at>(item.seen||0))))notes("seen",undefined,data.now).catch(()=>{});
-      }
-    }catch{if(alive())tell("Messages unavailable. Try again or ask your teacher in person.");}
-  }
-  button("messages",()=>{panel("notes");tell("");read();});
-  button("refresh",()=>{tell("");read();});
-  for(const id of ["understand","project","saving"])button(id,()=>{
-    const field=q("textarea");
-    if(!field.disabled){field.value=q("#"+id).textContent;field.focus();}
-  });
-  button("help",()=>{panel("notes");tell("Describe where you’re stuck, then select Send.");q("textarea").focus();});
-  button("send",async()=>{
-    const field=q("textarea");
-    const text=field.value.trim();
-    if(!text){tell("Write a question first.");field.focus();return;}
-    field.disabled=q("#send").disabled=true;
-    try{
-      await notes("send","Help with "+active.title.slice(0,100)+" — "+text);
-      field.value="";tell("Sent to your teacher.");read();
-    }catch{if(alive())tell("Couldn’t confirm delivery. Check Messages before sending again.");}
-    finally{field.disabled=q("#send").disabled=false;}
-  });
-  function dispose(){
-    if(life.signal.aborted)return;
-    life.abort();pending?.abort();clearImage();win.clearInterval(clock);win.clearInterval(polling);
-    host.remove();onClose();
-    if(floating&&!win.closed)win.close();
-  }
-  win.addEventListener("pagehide",dispose,{once:true,signal:life.signal});
-  return dispose;
-}
-
-// platform/scripts/activity-player.mjs
-function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer, canCaptureEvidence, onScreenshot, takeScreenshot = captureActivityScreenshot, mount = document.body, practice = false }) {
-  let current = null, frame = null, timer = null, trigger = null, captureAbort = null;
+function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, getTimer, canCaptureEvidence, onScreenshot, takeScreenshot = captureActivityScreenshot, mount = document.body, practice = false }) {
+  let current2 = null, frame = null, timer = null, trigger = null, captureAbort = null;
   const dialog = document.createElement("dialog");
   dialog.className = "platform-activity-player";
   const titleId = practice ? "practice-activity-player-title" : "activity-player-title";
   dialog.setAttribute("aria-labelledby", titleId);
-  dialog.innerHTML = `<header class="activity-player-bar"><button type="button" data-player-back>← Back to activities</button><div class="activity-player-heading"><small data-player-kind>THINKamigBOB · Activity Player</small><h2 id="${titleId}"></h2></div><output data-player-timer hidden></output><button type="button" data-player-tools hidden>⚙ Float BOB</button><button type="button" data-player-help>Help</button><button type="button" data-player-evidence>Evidence Vault</button><button type="button" data-player-expand aria-pressed="false">Expand</button><button type="button" class="activity-capture-button" data-player-capture>📷 Capture Evidence</button><button type="button" data-player-close>Finish Activity</button></header><div class="activity-player-info"><p role="status" data-player-status></p><button type="button" data-player-issue>Not loading?</button></div><div class="activity-player-frame" data-player-frame></div><section class="activity-window-return" data-player-window hidden><p data-player-window-message></p><div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-player-reopen>Open Activity Window</button><a class="platform-button platform-button-secondary" data-player-fallback target="_blank" rel="noopener noreferrer">Open New Browser Tab</a></div><p class="activity-window-origin" data-player-origin></p><p data-player-window-practice hidden>Practice preview: this outside website uses this browser’s normal website account and settings.</p></section>`;
+  dialog.innerHTML = `<header class="activity-player-bar"><button type="button" data-player-back>\u2190 Back to activities</button><div class="activity-player-heading"><small data-player-kind>THINKamigBOB \xB7 Activity Player</small><h2 id="${titleId}"></h2></div><output data-player-timer hidden></output><button type="button" data-player-tools hidden>\u2699 Float BOB</button><button type="button" data-player-help>Help</button><button type="button" data-player-evidence>Evidence Vault</button><button type="button" data-player-expand aria-pressed="false">Expand</button><button type="button" class="activity-capture-button" data-player-capture>\u{1F4F7} Capture Evidence</button><button type="button" data-player-close>Finish Activity</button></header><div class="activity-player-info"><p role="status" data-player-status></p><button type="button" data-player-issue>Not loading?</button></div><div class="activity-player-frame" data-player-frame></div><section class="activity-window-return" data-player-window hidden><p data-player-window-message></p><div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-player-reopen>Open Activity Window</button><a class="platform-button platform-button-secondary" data-player-fallback target="_blank" rel="noopener noreferrer">Open New Browser Tab</a></div><p class="activity-window-origin" data-player-origin></p><p data-player-window-practice hidden>Practice preview: this outside website uses this browser\u2019s normal website account and settings.</p></section>`;
   const resume = document.createElement("button");
-  resume.type = "button"; resume.className = "platform-activity-resume"; resume.hidden = true;
+  resume.type = "button";
+  resume.className = "platform-activity-resume";
+  resume.hidden = true;
   mount.append(dialog, resume);
   const controller = new AbortController();
-  const el = name => dialog.querySelector(`[data-player-${name}]`);
-  let closeTools, opening;
-  function resetTools(){
-    opening=null;
-    closeTools?.();
-    el("tools").disabled=false;
-    el("tools").textContent="⚙ Float BOB";
-  }
-  el("tools").onclick=async()=>{
-    if(closeTools){resetTools();return;}
-    validate();
-    const active=current;
-    if(!active||active.preview||opening)return;
-    opening=active;
-    el("tools").disabled=true;
-    let pip;
-    try { pip=await window.documentPictureInPicture.requestWindow({width:355,height:130}); }
-    catch { /* The inline version works when floating windows are unavailable. */ }
-    if(opening!==active||current!==active||!dialog.open){pip?.close();return;}
-    opening=null;
-    el("tools").disabled=false;
-    const host=document.createElement("div");
-    if(pip){
-      pip.document.title="BOB toolbox";
-      pip.document.body.style.cssText="margin:0;background:#12354e";
-      pip.document.body.append(host);
-      el("status").textContent=active.mode==="embedded"?"BOB is ready.":"BOB is ready. Open your activity below or switch to its tab.";
-    }else{
-      host.style.cssText="position:absolute;right:8px;top:70px;width:min(355px,95%);max-height:70%;overflow:auto;z-index:10";
-      dialog.append(host);
-      el("status").textContent="BOB stays here on this device. Return to this tab for your tools.";
+  const el = (name) => dialog.querySelector(`[data-player-${name}]`);
+  let closeTools, opening, cardHelpClose, cardHelpDialog, cardHelpValid, helpOwner;
+  const drafts = /* @__PURE__ */ new Map();
+  function draftFor(card, context) {
+    if (helpOwner !== context.key) {
+      drafts.clear();
+      helpOwner = context.key;
     }
-    el("tools").textContent="Close toolbox";
-    const valid=()=>{validate();return current===active&&dialog.open;};
-    closeTools=bobToolbox({host,root,active,valid,timer:()=>el("timer").textContent,
-      capture:options=>{
-        if(!captureAllowed(active))throw Error("vault");
-        return takeScreenshot({...options,title:active.title,mode:"toolbox"});
+    if (!card?.dataset.helpId) return void 0;
+    const key3 = card.dataset.helpId;
+    if (!drafts.has(key3)) drafts.set(key3, { kind: "step", text: "", attempts: [], chosen: null, urgent: false });
+    return drafts.get(key3);
+  }
+  function cardResources(card) {
+    try {
+      return JSON.parse(card?.dataset.helpResources || "[]").flatMap((r) => {
+        const safe = activityUrl(r.url, location.href, "external");
+        return safe && typeof r.title === "string" ? [{ title: r.title, url: safe }] : [];
+      });
+    } catch {
+      return [];
+    }
+  }
+  function showCardHelp(button) {
+    const context = getContext(), card = button.closest(".iw-card");
+    if (practice || context?.role !== "student" || !root2.querySelector("student-bob-studio") || !card || !isAvailableActivity(button) || button.closest("[inert], [aria-disabled=true]")) return;
+    if (cardHelpClose) cardHelpClose();
+    const active = {
+      key: context.key,
+      title: card.dataset.planTitle || card.querySelector("h4")?.textContent || "Activity",
+      directions: card.dataset.helpDirections || "",
+      helpResources: cardResources(card),
+      helpDraft: draftFor(card, context)
+    };
+    const modal = document.createElement("dialog");
+    cardHelpDialog = modal;
+    modal.setAttribute("aria-label", "Bob\u2019s Ask 3 Before Me");
+    modal.style.cssText = "width:min(94vw,510px);border:2px solid #b88744;border-radius:14px;background:#fff6df;padding:10px;max-height:87vh";
+    const close = document.createElement("button"), host = document.createElement("div");
+    close.type = "button";
+    close.textContent = "\u2190 Return to activity";
+    close.style.cssText = "padding:9px;background:#13756c;color:white;border:0;border-radius:8px;font-weight:700;margin-bottom:8px";
+    modal.append(close, host);
+    document.body.append(modal);
+    modal.showModal();
+    const valid = () => getContext()?.key === active.key && card.isConnected && isAvailableActivity(button) && !button.closest("[inert], [aria-disabled=true]") && modal.open;
+    cardHelpValid = valid;
+    cardHelpClose = bobToolbox({
+      host,
+      root: root2,
+      active,
+      valid,
+      timer: () => "",
+      capture: () => {
       },
-      stage:file=>{
-        if(!captureAllowed(active))return false;
+      stage: () => false,
+      navigate: () => {
+      },
+      returnActivity: () => modal.close(),
+      onClose: () => {
+        if (modal.open) modal.close();
+        modal.remove();
+        if (cardHelpDialog === modal) {
+          cardHelpClose = null;
+          cardHelpDialog = null;
+          cardHelpValid = null;
+        }
+      },
+      helpOnly: true
+    });
+    close.onclick = () => modal.close();
+    modal.onclose = () => {
+      if (cardHelpDialog === modal) cardHelpClose?.();
+    };
+  }
+  function resetTools() {
+    opening = null;
+    closeTools?.();
+    el("tools").disabled = false;
+    el("tools").textContent = "\u2699 Float BOB";
+  }
+  async function openTools(showHelp = false) {
+    if (closeTools) {
+      if (showHelp) closeTools.openHelp();
+      else resetTools();
+      return;
+    }
+    validate();
+    const active = current2;
+    if (!active || active.preview || opening) return;
+    opening = active;
+    el("tools").disabled = true;
+    let pip;
+    try {
+      if (!showHelp) pip = await window.documentPictureInPicture.requestWindow({ width: 355, height: 130 });
+    } catch {
+    }
+    if (opening !== active || current2 !== active || !dialog.open) {
+      pip?.close();
+      return;
+    }
+    opening = null;
+    el("tools").disabled = false;
+    const host = document.createElement("div");
+    if (pip) {
+      pip.document.title = "BOB toolbox";
+      pip.document.body.style.cssText = "margin:0;background:#12354e";
+      pip.document.body.append(host);
+      el("status").textContent = active.mode === "embedded" ? "BOB is ready." : "BOB is ready. Open your activity below or switch to its tab.";
+    } else {
+      host.style.cssText = "position:absolute;right:8px;top:70px;width:min(355px,95%);max-height:70%;overflow:auto;z-index:10";
+      dialog.append(host);
+      el("status").textContent = "BOB stays here on this device. Return to this tab for your tools.";
+    }
+    el("tools").textContent = "Close toolbox";
+    const valid = () => {
+      validate();
+      return current2 === active && dialog.open;
+    };
+    closeTools = bobToolbox({
+      host,
+      root: root2,
+      active,
+      valid,
+      timer: () => el("timer").textContent,
+      capture: (options2) => {
+        if (!captureAllowed(active)) throw Error("vault");
+        return takeScreenshot({ ...options2, title: active.title, mode: "toolbox" });
+      },
+      stage: (file) => {
+        if (!captureAllowed(active)) return false;
         window.focus();
-        reviewScreenshot(file,active);
+        reviewScreenshot(file, active);
         return !dialog.open;
       },
-      navigate:id=>{
-        const link=root.querySelector('.platform-student-quest-map [data-mission-stop="'+id+'"]');
-        if(!link||link.dataset.promptLocked==="true"||link.getAttribute("aria-disabled")==="true"){
-          (pip||window).alert("This tool is not available yet. Check your class plan.");return;
+      navigate: (id) => {
+        const link = root2.querySelector('.platform-student-quest-map [data-mission-stop="' + id + '"]');
+        if (!link || link.dataset.promptLocked === "true" || link.getAttribute("aria-disabled") === "true") {
+          (pip || window).alert("This tool is not available yet. Check your class plan.");
+          return;
         }
-        window.focus();back();
-        if(root.dispatchEvent(new CustomEvent("bob-toolbox-open",{cancelable:true,detail:id})))link.click();
+        window.focus();
+        back();
+        if (root2.dispatchEvent(new CustomEvent("bob-toolbox-open", { cancelable: true, detail: id }))) link.click();
       },
-      onClose:()=>{closeTools=null;el("tools").textContent="⚙ Float BOB";}
+      returnActivity: () => {
+        if (current2 !== active) return;
+        window.focus();
+        if (active.mode === "window" && active.windowStarted) returnToWindow();
+        else if (active.mode === "external") el("status").textContent = "Return to your open activity tab. Your help progress is saved while this activity is open.";
+        else frame?.focus();
+      },
+      onClose: () => {
+        closeTools = null;
+        el("tools").textContent = "\u2699 Float BOB";
+      }
     });
-  };
-  let reward=null;
-  function setThinkery(token,deadline){reward={token,deadline}}
-  function endThinkery(token){
-    if(reward?.token===token)reward=null;
-    if(!token||current?.ticket!==token)return false;
-    const visible=dialog.open;
+    if (showHelp) closeTools.openHelp();
+  }
+  el("tools").onclick = () => openTools();
+  let reward = null;
+  function setThinkery(token, deadline) {
+    reward = { token, deadline };
+  }
+  function endThinkery(token) {
+    if (reward?.token === token) reward = null;
+    if (!token || current2?.ticket !== token) return false;
+    const visible = dialog.open;
     finish();
     return visible;
   }
   const updateTimer = () => {
-    if(current?.ticket&&current.ticket===reward?.token){
-      const seconds=Math.max(0,Math.ceil((reward.deadline-Date.now())/1000));
-      el("timer").hidden=false;
-      el("timer").textContent="Thinkery Time · "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+    if (current2?.ticket && current2.ticket === reward?.token) {
+      const seconds = Math.max(0, Math.ceil((reward.deadline - Date.now()) / 1e3));
+      el("timer").hidden = false;
+      el("timer").textContent = "Thinkery Time \xB7 " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
       return;
     }
-    const value = !current?.preview && getTimer?.();
-    el("timer").hidden = !value; el("timer").textContent = value ? `Class timer: ${value}` : "";
+    const value = !current2?.preview && getTimer?.();
+    el("timer").hidden = !value;
+    el("timer").textContent = value ? `Class timer: ${value}` : "";
   };
   function cancelCapture() {
     resetTools();
@@ -431,44 +858,59 @@ function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer,
   }
   function finish() {
     cancelCapture();
-    current = null; frame?.remove(); frame = null;
-    clearInterval(timer); timer = null; resume.hidden = true;
+    current2 = null;
+    frame?.remove();
+    frame = null;
+    clearInterval(timer);
+    timer = null;
+    resume.hidden = true;
     if (dialog.open) dialog.close();
-    if (trigger?.isConnected && !trigger.closest("[inert]")) trigger.focus({preventScroll:true});
+    if (trigger?.isConnected && !trigger.closest("[inert]")) trigger.focus({ preventScroll: true });
     trigger = null;
   }
   function back() {
-    if (!current) return;
+    if (!current2) return;
     cancelCapture();
-    if (current.preview) { finish(); return; }
-    dialog.close(); resume.hidden = false;
-    resume.textContent = `Resume: ${current.title}`;
-    if (trigger?.isConnected) trigger.focus({preventScroll:true});
+    if (current2.preview) {
+      finish();
+      return;
+    }
+    dialog.close();
+    resume.hidden = false;
+    resume.textContent = `Resume: ${current2.title}`;
+    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
   }
   function open(resource, preview, button) {
     const mode = launchModeFor(resource);
     const url = activityUrl(resource.url, location.href, mode);
-    if (!url) { window.alert("Use a valid HTTPS activity address, or choose Browser Tab for an approved HTTP website."); return; }
-    const context = getContext();
-    if (!context || (preview ? context.role !== "teacher" : context.role !== "student")) return;
-    const ticket=button?.dataset?.thinkeryTicket;
-    if(ticket&&(ticket!==reward?.token||Date.now()>=reward.deadline||mode!=="embedded"))return;
-    if (current?.ticket===ticket && current?.url === url && current.preview === preview && current.key === context.key && current.mode === mode) {
-      trigger = button; resume.hidden = true; if (!dialog.open) dialog.showModal();
-      if (mode === "window" && current.windowStarted) returnToWindow();
+    if (!url) {
+      window.alert("Use a valid HTTPS activity address, or choose Browser Tab for an approved HTTP website.");
       return;
     }
-    if (current && ["embedded","window"].includes(current.mode) && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
+    const context = getContext();
+    if (!context || (preview ? context.role !== "teacher" : context.role !== "student")) return;
+    const ticket = button?.dataset?.thinkeryTicket;
+    if (ticket && (ticket !== reward?.token || Date.now() >= reward.deadline || mode !== "embedded")) return;
+    if (current2?.ticket === ticket && current2?.url === url && current2.preview === preview && current2.key === context.key && current2.mode === mode) {
+      trigger = button;
+      resume.hidden = true;
+      if (!dialog.open) dialog.showModal();
+      if (mode === "window" && current2.windowStarted) returnToWindow();
+      return;
+    }
+    if (current2 && ["embedded", "window"].includes(current2.mode) && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
     finish();
     trigger = button;
-    el("tools").hidden=preview;
-    const card=(resource.source||button)?.closest(".iw-card");
-    const directions=(card?.querySelector(".iw-body details p")||card?.querySelector(".iw-body p"))?.textContent;
-    current = {ticket, directions, url, title: resource.title || "Website activity", key: context.key, preview, mode};
-    dialog.querySelector("h2").textContent = current.title;
-    el("kind").textContent = preview ? "Teacher preview · no student information" : practice ? "Practice student · no student information" : "THINKamigBOB · Activity Player";
-    el("back").textContent = preview ? "← Back to setup" : "← Back to activities";
-    el("help").hidden = preview; el("evidence").hidden = preview;
+    el("tools").hidden = preview;
+    const card = (resource.source || button)?.closest(".iw-card");
+    const directions2 = card?.dataset.helpDirections ?? (card?.querySelector(".iw-body details p") || card?.querySelector(".iw-body p"))?.textContent;
+    const helpResources = cardResources(card);
+    current2 = { ticket, directions: directions2, helpResources, helpDraft: draftFor(card, context), url, title: resource.title || "Website activity", key: context.key, preview, mode };
+    dialog.querySelector("h2").textContent = current2.title;
+    el("kind").textContent = preview ? "Teacher preview \xB7 no student information" : practice ? "Practice student \xB7 no student information" : "THINKamigBOB \xB7 Activity Player";
+    el("back").textContent = preview ? "\u2190 Back to setup" : "\u2190 Back to activities";
+    el("help").hidden = preview;
+    el("evidence").hidden = preview;
     el("expand").hidden = mode !== "embedded";
     el("issue").hidden = mode !== "embedded";
     el("window").hidden = mode === "embedded";
@@ -478,24 +920,21 @@ function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer,
     dialog.classList.toggle("is-window-launcher", mode === "window");
     dialog.classList.toggle("is-tab-launcher", mode === "external");
     if (mode !== "embedded") {
-      el("kind").textContent = mode === "window" ? "THINKamigBOB · Activity Window" : "THINKamigBOB · Browser Tab";
-      el("status").textContent = "Outside website · " + new URL(url).hostname;
+      el("kind").textContent = mode === "window" ? "THINKamigBOB \xB7 Activity Window" : "THINKamigBOB \xB7 Browser Tab";
+      el("status").textContent = "Outside website \xB7 " + new URL(url).hostname;
       el("origin").textContent = new URL(url).origin;
-      el("window-message").textContent = mode === "window"
-        ? "Before closing the outside window, capture your work here. If the window covers these controls, resize or move it. You can also take a Chromebook screenshot, click this toolbar, and press Ctrl+V."
-        : "Return here before closing the activity if you want to capture your work.";
+      el("window-message").textContent = mode === "window" ? "Before closing the outside window, capture your work here. If the window covers these controls, resize or move it. You can also take a Chromebook screenshot, click this toolbar, and press Ctrl+V." : "Return here before closing the activity if you want to capture your work.";
       el("fallback").setAttribute("href", url);
       el("fallback").hidden = false;
       el("window-practice").hidden = !(preview || practice);
       el("reopen").hidden = mode !== "window";
-      updateTimer(); timer = setInterval(updateTimer, 1000);
+      updateTimer();
+      timer = setInterval(updateTimer, 1e3);
       resume.hidden = true;
       dialog.showModal();
-      // Open synchronously from the user click and retain the handle in
-      // this activity/session only.
-      if(!preview&&!practice){
-        el("reopen").textContent="Open Activity Window";
-        el("window-message").textContent="Choose Float BOB first to keep your tools with you. Then open your activity below. Keep this tab open.";
+      if (!preview && !practice) {
+        el("reopen").textContent = "Open Activity Window";
+        el("window-message").textContent = "Choose Float BOB first to keep your tools with you. Then open your activity below. Keep this tab open.";
         return;
       }
       if (mode === "window") startWindow();
@@ -504,38 +943,39 @@ function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer,
     }
     el("status").textContent = preview ? "Try playing the activity here. Some sites block embedding; the preview cannot guarantee compatibility." : "Capture your work before finishing, or return to your activities.";
     frame = document.createElement("iframe");
-    frame.title = current.title;
-    // The practice student must not inherit an existing student's app storage.
-    // Chromium's credentialless frame uses an ephemeral storage context.
+    frame.title = current2.title;
     if (practice && "credentialless" in frame) frame.credentialless = true;
     frame.setAttribute("sandbox", practice && !("credentialless" in frame) ? "allow-scripts allow-forms" : activitySandbox(url, location.href));
     frame.referrerPolicy = "no-referrer";
     frame.setAttribute("allow", "fullscreen; camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; display-capture 'none'");
     frame.src = url;
     el("frame").replaceChildren(frame);
-    updateTimer(); timer = setInterval(updateTimer, 1000);
-    resume.hidden = true; dialog.showModal(); el("back").focus();
+    updateTimer();
+    timer = setInterval(updateTimer, 1e3);
+    resume.hidden = true;
+    dialog.showModal();
+    el("back").focus();
   }
   function startWindow() {
-    if (current?.mode !== "window") return;
-    current.popup = requestActivityWindow(current.url);
-    current.windowStarted = !!current.popup;
-    el("reopen").textContent = current.windowStarted ? "Return to Activity Window" : "Open Activity Window";
-    el("fallback").hidden = current.windowStarted;
-    if (!current.windowStarted) el("status").textContent = "Chrome may have blocked the activity window. Allow pop-ups for THINKamigBOB, then choose Open Activity Window.";
+    if (current2?.mode !== "window") return;
+    current2.popup = requestActivityWindow(current2.url);
+    current2.windowStarted = !!current2.popup;
+    el("reopen").textContent = current2.windowStarted ? "Return to Activity Window" : "Open Activity Window";
+    el("fallback").hidden = current2.windowStarted;
+    if (!current2.windowStarted) el("status").textContent = "Chrome may have blocked the activity window. Allow pop-ups for THINKamigBOB, then choose Open Activity Window.";
   }
   function returnToWindow() {
-    if (current?.mode !== "window") return;
+    if (current2?.mode !== "window") return;
     validate();
-    if (current?.mode !== "window") return;
-    if (!current.windowStarted) { startWindow(); return; }
-    if (focusActivityWindow(current.popup)) {
+    if (current2?.mode !== "window") return;
+    if (!current2.windowStarted) {
+      startWindow();
+      return;
+    }
+    if (focusActivityWindow(current2.popup)) {
       el("status").textContent = "Your existing activity window is still open. If Chrome did not bring it forward, use the window switcher.";
     } else {
-      // Certain sites use Cross-Origin-Opener-Policy, which severs the
-      // handle even while the original window is open. Never start a new
-      // copy just because focus/closed cannot be checked.
-      el("status").textContent = "Use Chrome’s window switcher to return to your original activity. If you already closed it, finish this activity and start it again.";
+      el("status").textContent = "Use Chrome\u2019s window switcher to return to your original activity. If you already closed it, finish this activity and start it again.";
     }
   }
   function captureAllowed(active) {
@@ -544,7 +984,7 @@ function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer,
       return false;
     }
     validate();
-    if (current !== active) return false;
+    if (current2 !== active) return false;
     if (!canCaptureEvidence?.()) {
       el("status").textContent = "Open Evidence Vault to finish unsaved work or complete the required Looksee first.";
       return false;
@@ -554,117 +994,139 @@ function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer,
   function reviewScreenshot(file, active) {
     if (!captureAllowed(active)) return;
     if (!onScreenshot(file)) {
-      el("status").textContent = "Couldn’t prepare evidence. Open Evidence Vault or ask your teacher.";
+      el("status").textContent = "Couldn\u2019t prepare evidence. Open Evidence Vault or ask your teacher.";
       return;
     }
-    // Preserve the embedded frame or the existing outside window for
-    // Resume after evidence review. Students close outside windows separately.
     back();
     onEvidence?.();
   }
   async function captureEvidence() {
-    const active = current;
+    const active = current2;
     if (captureAbort || !captureAllowed(active)) return;
     const operation = new AbortController();
     captureAbort = operation;
     el("capture").disabled = true;
-    el("status").textContent = active.mode === "embedded"
-      ? "Choose this activity’s Chrome tab. Only the selected tab will be captured."
-      : "Choose the activity window or tab, not your entire screen.";
+    el("status").textContent = active.mode === "embedded" ? "Choose this activity\u2019s Chrome tab. Only the selected tab will be captured." : "Choose the activity window or tab, not your entire screen.";
     try {
-      const file = await takeScreenshot({mode:active.mode,title:active.title,signal:operation.signal});
-      if (current !== active || operation.signal.aborted) return;
-      reviewScreenshot(file,active);
+      const file = await takeScreenshot({ mode: active.mode, title: active.title, signal: operation.signal });
+      if (current2 !== active || operation.signal.aborted) return;
+      reviewScreenshot(file, active);
     } catch {
-      if (current !== active || operation.signal.aborted) return;
+      if (current2 !== active || operation.signal.aborted) return;
       el("status").textContent = "No screenshot taken. Try again, or use the Chromebook screenshot key, click this toolbar, and press Ctrl+V.";
     } finally {
-      if (captureAbort === operation) { captureAbort = null; el("capture").disabled = false; }
+      if (captureAbort === operation) {
+        captureAbort = null;
+        el("capture").disabled = false;
+      }
     }
   }
   el("capture").onclick = captureEvidence;
-  dialog.addEventListener("paste", event => {
-    const image = [...(event.clipboardData?.files || [])].find(file=>file.type.startsWith("image/")) ||
-      [...(event.clipboardData?.items || [])].find(item=>item.kind === "file" && item.type.startsWith("image/"))?.getAsFile();
-    if (!image || !current || captureAbort || !onScreenshot) return;
+  dialog.addEventListener("paste", (event) => {
+    const image = [...event.clipboardData?.files || []].find((file) => file.type.startsWith("image/")) || [...event.clipboardData?.items || []].find((item) => item.kind === "file" && item.type.startsWith("image/"))?.getAsFile();
+    if (!image || !current2 || captureAbort || !onScreenshot) return;
     event.preventDefault();
     event.stopPropagation();
-    reviewScreenshot(image,current);
-  }, {signal:controller.signal});
+    reviewScreenshot(image, current2);
+  }, { signal: controller.signal });
   el("back").onclick = back;
   el("close").onclick = () => {
-    if (!current) return;
-    if (current.preview || window.confirm(current.mode === "embedded" ? "Finish activity? Save any evidence you need before leaving." : "Finish in THINKamigBOB? Capture evidence first if needed, then close the outside window.")) finish();
+    if (!current2) return;
+    if (current2.preview || window.confirm(current2.mode === "embedded" ? "Finish activity? Save any evidence you need before leaving." : "Finish in THINKamigBOB? Capture evidence first if needed, then close the outside window.")) finish();
   };
   el("reopen").onclick = returnToWindow;
-  el("fallback").onclick = event => {
+  el("fallback").onclick = (event) => {
     validate();
-    if (!current || current.mode === "embedded") event.preventDefault();
+    if (!current2 || current2.mode === "embedded") event.preventDefault();
   };
   el("expand").onclick = () => {
     const expanded = dialog.classList.toggle("is-expanded");
     el("expand").setAttribute("aria-pressed", String(expanded));
     el("expand").textContent = expanded ? "Restore" : "Expand";
   };
-  el("evidence").onclick = () => { back(); onEvidence?.(); };
-  el("help").onclick = () => { back(); onHelp?.(); };
-  el("issue").onclick = () => {
-    el("status").textContent = current?.preview ?
-      "If the website is blank, blocked, or requires sign-in, choose Activity Window or Browser Tab when assigning it, or select another activity." :
-      "This website may not allow embedded play. Ask your teacher to change the activity. You can return to your activities without opening a new tab.";
+  el("evidence").onclick = () => {
+    back();
+    onEvidence?.();
   };
-  dialog.addEventListener("cancel", e => { e.preventDefault(); back(); });
+  el("help").onclick = () => {
+    if (practice) {
+      back();
+      onHelp?.();
+    } else void openTools(true);
+  };
+  el("issue").onclick = () => {
+    el("status").textContent = current2?.preview ? "If the website is blank, blocked, or requires sign-in, choose Activity Window or Browser Tab when assigning it, or select another activity." : "This website may not allow embedded play. Ask your teacher to change the activity. You can return to your activities without opening a new tab.";
+  };
+  dialog.addEventListener("cancel", (e) => {
+    e.preventDefault();
+    back();
+  });
   resume.onclick = () => {
     validate();
-    if (current && !dialog.open) {
-      resume.hidden = true; dialog.showModal();
-      if (current.mode === "window") returnToWindow();
+    if (current2 && !dialog.open) {
+      resume.hidden = true;
+      dialog.showModal();
+      if (current2.mode === "window") returnToWindow();
     }
   };
-  root.addEventListener("click", event => {
+  root2.addEventListener("click", (event) => {
+    const helpButton = event.target.closest("[data-card-help]");
+    if (helpButton?.hasAttribute("data-card-help")) {
+      event.preventDefault();
+      event.stopPropagation();
+      showCardHelp(helpButton);
+      return;
+    }
     const button = event.target.closest("[data-activity-launch],[data-activity-preview]");
     if (!button || button.disabled) return;
     const preview = button.hasAttribute("data-activity-preview");
-    if (!preview && !isAvailableActivity(button)) { event.preventDefault(); return; }
+    if (!preview && !isAvailableActivity(button)) {
+      event.preventDefault();
+      return;
+    }
     if (!preview && button.dataset.activityMode === "external" && button.tagName === "A") {
       const context = getContext();
       if (context?.role !== "student") event.preventDefault();
       if (practice || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     }
-    event.preventDefault(); event.stopPropagation();
+    event.preventDefault();
+    event.stopPropagation();
     if (preview) {
       const fields = button.closest(".platform-direction-resource-row") || button.closest("form");
-      open({url: button.dataset.activityUrl || fields?.querySelector('[name="resourceUrl"],[name="url"]')?.value, title: button.dataset.activityTitle || fields?.querySelector('[name="resourceTitle"],[name="title"]')?.value, launchMode: button.dataset.activityMode || fields?.querySelector('[name="resourceLaunchMode"],[name="launchMode"]')?.value}, true, button);
-    } else open({url: button.dataset.activityUrl, title: button.dataset.activityTitle, launchMode:button.dataset.activityMode}, false, button);
-  }, {capture:true, signal:controller.signal});
+      open({ url: button.dataset.activityUrl || fields?.querySelector('[name="resourceUrl"],[name="url"]')?.value, title: button.dataset.activityTitle || fields?.querySelector('[name="resourceTitle"],[name="title"]')?.value, launchMode: button.dataset.activityMode || fields?.querySelector('[name="resourceLaunchMode"],[name="launchMode"]')?.value }, true, button);
+    } else open({ url: button.dataset.activityUrl, title: button.dataset.activityTitle, launchMode: button.dataset.activityMode }, false, button);
+  }, { capture: true, signal: controller.signal });
   const validate = () => {
-    if (!current) return;
-    const active = current;
+    if (helpOwner && getContext()?.key !== helpOwner) {
+      drafts.clear();
+      helpOwner = null;
+      cardHelpClose?.();
+    }
+    if (cardHelpDialog && !cardHelpValid?.()) cardHelpClose?.();
+    if (!current2) return;
+    const active = current2;
     const context = getContext();
-    if (current !== active) return;
-    // Logout, switching students, withdrawn assignments, and visibility gates
-    // must not leave behind a playable iframe or a new-launch control.
-    // Independent outside windows remain under the user's browser control.
-    if (context?.key !== current.key || context?.role !== (current.preview ? "teacher" : "student") ||
-        (!current.preview && !Array.from(root.querySelectorAll("[data-activity-launch]")).some(button =>
-          button.dataset.activityUrl === current.url && launchModeFor({url:button.dataset.activityUrl,launchMode:button.dataset.activityMode}) === current.mode && isAvailableActivity(button)))) finish();
+    if (current2 !== active) return;
+    if (context?.key !== current2.key || context?.role !== (current2.preview ? "teacher" : "student") || !current2.preview && !Array.from(root2.querySelectorAll("[data-activity-launch]")).some((button) => button.dataset.activityUrl === current2.url && launchModeFor({ url: button.dataset.activityUrl, launchMode: button.dataset.activityMode }) === current2.mode && isAvailableActivity(button))) finish();
   };
   const observer = new MutationObserver(validate);
-  observer.observe(root, {subtree:true,childList:true,attributes:true,attributeFilter:["aria-disabled","class","hidden","disabled","data-activity-url","data-activity-mode"]});
-  window.addEventListener("hashchange", validate, {signal:controller.signal});
-  window.addEventListener("pagehide", cancelCapture, {signal:controller.signal});
+  observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-disabled", "class", "hidden", "disabled", "data-activity-url", "data-activity-mode"] });
+  window.addEventListener("hashchange", validate, { signal: controller.signal });
+  window.addEventListener("pagehide", cancelCapture, { signal: controller.signal });
   function dispose() {
-    finish(); observer.disconnect(); controller.abort();
-    dialog.remove(); resume.remove();
+    finish();
+    cardHelpClose?.();
+    drafts.clear();
+    observer.disconnect();
+    controller.abort();
+    dialog.remove();
+    resume.remove();
   }
-  // Home controls live outside the (often inert) student dashboard, but
-  // authorization comes exclusively from its actual assigned launch button.
   function launchAssigned(source, homeButton) {
-    if (!root.contains(source) || !source.matches("[data-activity-launch][data-home-activity]") ||
-        !isAvailableActivity(source)) return;
-    open({source,url:source.dataset.activityUrl,title:source.dataset.activityTitle,launchMode:source.dataset.activityMode}, false, homeButton);
+    if (!root2.contains(source) || !source.matches("[data-activity-launch][data-home-activity]") || !isAvailableActivity(source)) return;
+    open({ source, url: source.dataset.activityUrl, title: source.dataset.activityTitle, launchMode: source.dataset.activityMode }, false, homeButton);
   }
-  return {finish, validate, dispose, launchAssigned, setThinkery, endThinkery};
+  return { finish, validate, dispose, launchAssigned, setThinkery, endThinkery };
 }
 
 // platform/scripts/step-capture.mjs
@@ -2862,13 +3324,13 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
     if (!leave()) return;
     show("");
   };
-  root2.addEventListener('bob-toolbox-open',event=>{
-   event.preventDefault();
-   const id=event.detail;
-   if(!['captains-log','inventors-workshop'].includes(id))return;
-   const task=tasks().get(id);
-   if(task&&!task.locked)show(id);
- },{signal});
+  root2.addEventListener("bob-toolbox-open", (event) => {
+    event.preventDefault();
+    const id = event.detail;
+    if (!["captains-log", "inventors-workshop"].includes(id)) return;
+    const task = tasks().get(id);
+    if (task && !task.locked) show(id);
+  }, { signal });
   root2.addEventListener("click", (e) => {
     if (e.target.closest('[data-action="start-due-captains-log"]')) show("captains-log");
   }, { signal });
@@ -3142,7 +3604,7 @@ var BobInbox = class extends HTMLElement {
         const { items, viewer } = await call({ staff: true, action: "list", details: true });
         if (!panel2.open) return;
         list.replaceChildren();
-        status2.textContent = items.length ? "Urgent notes appear first. You can reply to any note, including those Bob answered." : "No notes yet.";
+        status2.textContent = items.length ? "Newest messages appear first. Priority requests are marked; you can reply to any note." : "No notes yet.";
         for (const item of items) {
           const card = document.createElement("article");
           card.dataset.rank = item.reviewed ? 0 : item.priority;
@@ -3215,6 +3677,132 @@ var BobInbox = class extends HTMLElement {
   }
 };
 if (!customElements.get("bob-inbox")) customElements.define("bob-inbox", BobInbox);
+
+// platform/scripts/bob-help-policy.mjs
+var searchEngines = Object.freeze({
+  google: { name: "Google", url: "https://www.google.com/", description: "School-managed SafeSearch", min: 0, max: 12 },
+  kiddle: { name: "Kiddle", url: "https://www.kiddle.co/", description: "Kindergarten\u2013grade 3", min: 0, max: 3 },
+  kidzsearch: { name: "KidzSearch", url: "https://www.kidzsearch.com/", description: "Grade 3 and up", min: 3, max: 12 }
+});
+var defaultSearchPolicy = Object.freeze({ grade: 4, engines: Object.freeze([]) });
+function eligibleEngines(grade) {
+  if (!Number.isInteger(grade) || grade < 0 || grade > 12) return [];
+  return Object.keys(searchEngines).filter((id) => grade >= searchEngines[id].min && grade <= searchEngines[id].max);
+}
+
+// platform/scripts/bob-help-settings.mjs
+var BobHelpSettings = class extends HTMLElement {
+  connectedCallback() {
+    const classId = this.dataset.classId;
+    if (!classId || this.shadowRoot) return;
+    const root2 = this.attachShadow({ mode: "open" });
+    root2.innerHTML = `<style>
+      :host{display:block;margin:0 0 14px;color:#132a37;font:16px system-ui}
+      button,select{font:inherit;padding:10px 13px;border-radius:9px}
+      button{background:#13756c;color:white;border:0;cursor:pointer;font-weight:750}
+      button:disabled{opacity:.5}
+      .open{width:100%;text-align:left;background:#fff9ed;color:#123549;border:2px solid #b78b46}
+      dialog{box-sizing:border-box;width:min(94vw,690px);max-height:86vh;overflow:auto;background:#fffaf0;color:#132a37;border:2px solid #b78b46;border-radius:16px;padding:24px}
+      dialog::backdrop{background:#061b2cbb}
+      h2{margin:0 0 8px;color:#102b40} select{width:100%;margin:8px 0;color:#132a37;background:white;border:1px solid #9c8967}
+      .engine{display:flex;align-items:flex-start;gap:12px;padding:14px;background:white;border:1px solid #cdbb98;border-radius:10px;margin:10px 0}
+      input{width:21px;height:21px;accent-color:#13756c}.engine b,.engine small{display:block}
+      small{margin-top:4px;color:#455861}.unavailable{background:#e9e5dc}.actions{display:flex;gap:10px;flex-wrap:wrap}
+      fieldset{border:0;padding:0;margin:16px 0}legend{font-weight:750}
+      [role=status]{font-weight:700;color:#125d44}
+      [hidden]{display:none!important}
+    </style><button type="button" class="open">\u{1F310} Student search settings</button>
+      <dialog aria-label="Student search settings"><h2>Student search settings</h2>
+      <p>Choose which search sites students can use during Bob\u2019s Try 3 Before Me.</p>
+      <p role="status" aria-live="polite"></p>
+      <form hidden>
+        <label><b>Class grade</b><select name="grade"></select></label>
+        <fieldset><legend>Allow students to search using:</legend><div class="engines"></div></fieldset>
+        <p><small>Search is off until you enable it. In grade 3, either Kiddle or KidzSearch is available. Google requires school-managed SafeSearch and district approval. Search filters are not a guarantee; maintain your school\u2019s allowed-site list.</small></p>
+        <div class="actions"><button type="submit">Save search settings</button><button type="button" class="cancel">Close</button></div>
+      </form><button type="button" class="close">Close</button></dialog>`;
+    const q = (s) => root2.querySelector(s), dialog = q("dialog"), form = q("form"), grade = q("select"), save = q("[type=submit]"), status2 = q("[role=status]");
+    const life = new AbortController();
+    this.cancelLoad = () => life.abort();
+    let rev = 0, selected = /* @__PURE__ */ new Set(), generation = 0;
+    const endpoint2 = "/api/bob-help?classId=" + encodeURIComponent(classId);
+    const api = async (data) => {
+      const response = await fetch(endpoint2, { signal: life.signal, cache: "no-store", ...data ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) } : {} });
+      if (!response.ok) throw Error(response.status === 409 ? "Settings changed in another window. Close and reopen to load them." : "Settings unavailable. Check your teacher sign-in.");
+      return response.json();
+    };
+    for (let n = 0; n <= 12; n++) {
+      const option = document.createElement("option");
+      option.value = n;
+      option.textContent = n === 0 ? "Kindergarten" : "Grade " + n;
+      grade.append(option);
+    }
+    const render2 = () => {
+      const allowed2 = eligibleEngines(Number(grade.value));
+      selected = new Set([...selected].filter((id) => allowed2.includes(id)));
+      q(".engines").replaceChildren();
+      for (const [id, engine] of Object.entries(searchEngines)) {
+        const label = document.createElement("label"), check = document.createElement("input"), words2 = document.createElement("span"), name = document.createElement("b"), detail = document.createElement("small");
+        check.type = "checkbox";
+        check.checked = selected.has(id);
+        check.disabled = !allowed2.includes(id);
+        label.className = "engine" + (check.disabled ? " unavailable" : "");
+        name.textContent = engine.name;
+        detail.textContent = engine.description + (check.disabled ? " \xB7 Not available for this grade" : "");
+        check.onchange = () => check.checked ? selected.add(id) : selected.delete(id);
+        words2.append(name, detail);
+        label.append(check, words2);
+        q(".engines").append(label);
+      }
+    };
+    q(".open").onclick = async () => {
+      const token = ++generation;
+      form.hidden = true;
+      q(".close").hidden = false;
+      status2.textContent = "Loading settings\u2026";
+      dialog.showModal();
+      try {
+        const policy = await api();
+        if (token !== generation || !dialog.open) return;
+        rev = policy.rev;
+        grade.value = policy.grade;
+        selected = new Set(policy.engines);
+        render2();
+        status2.textContent = "";
+        form.hidden = false;
+        q(".close").hidden = true;
+      } catch (e) {
+        if (token === generation && dialog.open) status2.textContent = e.message;
+      }
+    };
+    grade.onchange = render2;
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      save.disabled = true;
+      try {
+        const next = await api({ grade: Number(grade.value), engines: [...selected], rev });
+        if (!dialog.open) return;
+        rev = next.rev;
+        selected = new Set(next.engines);
+        render2();
+        status2.textContent = next.engines.length ? "Saved. Students can use: " + next.engines.map((id) => searchEngines[id].name).join(", ") + "." : "Saved. Online search is off.";
+      } catch (e2) {
+        if (dialog.open) status2.textContent = e2.message;
+      } finally {
+        save.disabled = false;
+      }
+    };
+    q(".cancel").onclick = q(".close").onclick = () => dialog.close();
+    dialog.onclose = () => {
+      generation++;
+      form.hidden = true;
+    };
+  }
+  disconnectedCallback() {
+    this.cancelLoad?.();
+  }
+};
+if (!customElements.get("bob-help-settings")) customElements.define("bob-help-settings", BobHelpSettings);
 
 // platform/scripts/bob-studio.mjs
 var castle3 = "https://bobiscool.thinkamigbob.com";
@@ -10213,9 +10801,9 @@ function workshopCard(card, tool = null, choice = false) {
     return activityLaunchMarkup({ ...r, title: r.title || card.title }, label, { className: "iw-go", home: false }).replace('class="iw-go"', `class="iw-go" aria-label="${escapeHtml2(label)} \xB7 ${title2}"`);
   };
   const action = String(card.id).startsWith("quick-0-write-") ? '<a class="iw-go" href="#evidence-connections-title">Go to Evidence Vault</a>' : first ? resources.map((r) => launch(r, resources.length === 1 ? "Start \u2192" : r.title || "Start")).join("") : `<details><summary class="iw-go"><span>Start \u2192</span><b>Close directions</b></summary><p>${directions2}</p></details>`;
-  return `<article class="iw-card" data-plan-title="${escapeHtml2(card.planTitle || card.title)}"${card.must ? ` data-must="${escapeHtml2(card.id)}"` : ""} data-art="${art}"${choice ? ` data-tt-app="${escapeHtml2(app2.theme)}" data-choice-url="${escapeHtml2(workshopUrl(first.url))}"` : ""}>
+  return `<article class="iw-card" data-help-id="${escapeHtml2(card.id || card.planTitle || card.title)}" data-help-directions="${directions2}" data-help-resources="${escapeHtml2(JSON.stringify(resources.filter((r) => r.url && /tutorial|how to|walkthrough|guide|example|sample|reference/i.test(r.title || "")).map((r) => ({ title: r.title || "Resource", url: r.url }))))}" data-plan-title="${escapeHtml2(card.planTitle || card.title)}"${card.must ? ` data-must="${escapeHtml2(card.id)}"` : ""} data-art="${art}"${choice ? ` data-tt-app="${escapeHtml2(app2.theme)}" data-choice-url="${escapeHtml2(workshopUrl(first.url))}"` : ""}>
     <div class="iw-art">${image}<span>${String(card.id).startsWith("quick-0-write-") ? "Writing Prompt" : type}</span></div>
-    <div class="iw-body"><h4>${title2}</h4>${choice ? "" : thinkeryFlags(card)}<p>${first || String(card.id).startsWith("quick-0-write-") ? directions2 : "Get your supplies and open the directions."}</p><div class="iw-foot">${action}</div></div></article>`;
+    <div class="iw-body"><h4>${title2}</h4>${choice ? "" : thinkeryFlags(card)}<p>${first || String(card.id).startsWith("quick-0-write-") ? directions2 : "Get your supplies and open the directions."}</p><div class="iw-foot">${action}<button type="button" class="iw-go iw-help" data-card-help>Help</button></div></div></article>`;
 }
 function quickStudentMarkup(cards) {
   return cards.map((card) => workshopCard(card)).join("");
@@ -12484,7 +13072,7 @@ function teacherDashboardView(state) {
     <div class="platform-command-layout platform-command-layout-no-sidebar platform-teacher-mission-layout">
       ${classroomDemoModeIsEnabled() ? `<aside class="platform-classroom-demo-banner"><div><p class="platform-command-label">Populated mock view</p><strong>Fictional classroom-use data is active</strong><span>Explore the dashboard as if this class has been using the platform.</span></div><a class="platform-button platform-button-secondary" href="#${ROUTES.PREVIEW_TEACHER}">Return to Regular Preview</a></aside>` : ""}
       <section class="platform-today-board" aria-label="Today">
-        ${productionIdentityConfig.enabled && state.teacherId && !state.teacherId.startsWith("teacher-preview") ? "<bob-inbox></bob-inbox>" : ""}
+        ${productionIdentityConfig.enabled && state.teacherId && !state.teacherId.startsWith("teacher-preview") ? `<bob-inbox></bob-inbox>${classRecord ? `<bob-help-settings data-class-id="${escapeHtml2(classRecord.id)}"></bob-help-settings>` : ""}` : ""}
 
         <section class="platform-teacher-overview platform-visual-zone platform-zone-today" aria-labelledby="teacher-overview-title">
           <div data-my-tools${classRecord ? "" : " data-no-class"}>

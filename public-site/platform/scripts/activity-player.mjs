@@ -250,22 +250,56 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
   mount.append(dialog, resume);
   const controller = new AbortController();
   const el = name => dialog.querySelector(`[data-player-${name}]`);
-  let closeTools, opening;
+  let closeTools, opening, cardHelpClose, cardHelpDialog, cardHelpValid, helpOwner;
+  const drafts=new Map();
+  function draftFor(card,context){
+    if(helpOwner!==context.key){drafts.clear();helpOwner=context.key;}
+    if(!card?.dataset.helpId)return undefined;
+    const key=card.dataset.helpId;
+    if(!drafts.has(key))drafts.set(key,{kind:"step",text:"",attempts:[],chosen:null,urgent:false});
+    return drafts.get(key);
+  }
+  function cardResources(card){
+    try{return JSON.parse(card?.dataset.helpResources||"[]").flatMap(r=>{
+      const safe=activityUrl(r.url,location.href,"external");
+      return safe&&typeof r.title==="string"?[{title:r.title,url:safe}]:[];
+    });}catch{return [];}
+  }
+  function showCardHelp(button){
+    const context=getContext(),card=button.closest(".iw-card");
+    if(practice||context?.role!=="student"||!root.querySelector("student-bob-studio")||!card||
+      !isAvailableActivity(button)||button.closest("[inert], [aria-disabled=true]"))return;
+    if(cardHelpClose)cardHelpClose();
+    const active={key:context.key,title:card.dataset.planTitle||card.querySelector("h4")?.textContent||"Activity",
+      directions:card.dataset.helpDirections||"",helpResources:cardResources(card),helpDraft:draftFor(card,context)};
+    const modal=document.createElement("dialog");cardHelpDialog=modal;
+    modal.setAttribute("aria-label","Bob’s Ask 3 Before Me");
+    modal.style.cssText="width:min(94vw,510px);border:2px solid #b88744;border-radius:14px;background:#fff6df;padding:10px;max-height:87vh";
+    const close=document.createElement("button"),host=document.createElement("div");
+    close.type="button";close.textContent="← Return to activity";
+    close.style.cssText="padding:9px;background:#13756c;color:white;border:0;border-radius:8px;font-weight:700;margin-bottom:8px";
+    modal.append(close,host);document.body.append(modal);modal.showModal();
+    const valid=()=>getContext()?.key===active.key&&card.isConnected&&isAvailableActivity(button)&&!button.closest("[inert], [aria-disabled=true]")&&modal.open;
+    cardHelpValid=valid;
+    cardHelpClose=bobToolbox({host,root,active,valid,timer:()=>"",capture:()=>{},stage:()=>false,navigate:()=>{},
+      returnActivity:()=>modal.close(),onClose:()=>{if(modal.open)modal.close();modal.remove();if(cardHelpDialog===modal){cardHelpClose=null;cardHelpDialog=null;cardHelpValid=null;}},helpOnly:true});
+    close.onclick=()=>modal.close();modal.onclose=()=>{if(cardHelpDialog===modal)cardHelpClose?.();};
+  }
   function resetTools(){
     opening=null;
     closeTools?.();
     el("tools").disabled=false;
     el("tools").textContent="⚙ Float BOB";
   }
-  el("tools").onclick=async()=>{
-    if(closeTools){resetTools();return;}
+  async function openTools(showHelp=false){
+    if(closeTools){if(showHelp)closeTools.openHelp();else resetTools();return;}
     validate();
     const active=current;
     if(!active||active.preview||opening)return;
     opening=active;
     el("tools").disabled=true;
     let pip;
-    try { pip=await window.documentPictureInPicture.requestWindow({width:355,height:130}); }
+    try { if(!showHelp)pip=await window.documentPictureInPicture.requestWindow({width:355,height:130}); }
     catch { /* The inline version works when floating windows are unavailable. */ }
     if(opening!==active||current!==active||!dialog.open){pip?.close();return;}
     opening=null;
@@ -302,9 +336,18 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
         window.focus();back();
         if(root.dispatchEvent(new CustomEvent("bob-toolbox-open",{cancelable:true,detail:id})))link.click();
       },
+      returnActivity:()=>{
+        if(current!==active)return;
+        window.focus();
+        if(active.mode==="window"&&active.windowStarted)returnToWindow();
+        else if(active.mode==="external")el("status").textContent="Return to your open activity tab. Your help progress is saved while this activity is open.";
+        else frame?.focus();
+      },
       onClose:()=>{closeTools=null;el("tools").textContent="⚙ Float BOB";}
     });
-  };
+    if(showHelp)closeTools.openHelp();
+  }
+  el("tools").onclick=()=>openTools();
   let reward=null;
   function setThinkery(token,deadline){reward={token,deadline}}
   function endThinkery(token){
@@ -364,8 +407,9 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     trigger = button;
     el("tools").hidden=preview;
     const card=(resource.source||button)?.closest(".iw-card");
-    const directions=(card?.querySelector(".iw-body details p")||card?.querySelector(".iw-body p"))?.textContent;
-    current = {ticket, directions, url, title: resource.title || "Website activity", key: context.key, preview, mode};
+    const directions=card?.dataset.helpDirections??(card?.querySelector(".iw-body details p")||card?.querySelector(".iw-body p"))?.textContent;
+    const helpResources=cardResources(card);
+    current = {ticket, directions, helpResources, helpDraft:draftFor(card,context), url, title: resource.title || "Website activity", key: context.key, preview, mode};
     dialog.querySelector("h2").textContent = current.title;
     el("kind").textContent = preview ? "Teacher preview · no student information" : practice ? "Practice student · no student information" : "THINKamigBOB · Activity Player";
     el("back").textContent = preview ? "← Back to setup" : "← Back to activities";
@@ -508,7 +552,7 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     el("expand").textContent = expanded ? "Restore" : "Expand";
   };
   el("evidence").onclick = () => { back(); onEvidence?.(); };
-  el("help").onclick = () => { back(); onHelp?.(); };
+  el("help").onclick = () => { if(practice){back();onHelp?.();}else void openTools(true); };
   el("issue").onclick = () => {
     el("status").textContent = current?.preview ?
       "If the website is blank, blocked, or requires sign-in, choose Activity Window or Browser Tab when assigning it, or select another activity." :
@@ -523,6 +567,8 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     }
   };
   root.addEventListener("click", event => {
+    const helpButton=event.target.closest("[data-card-help]");
+    if(helpButton?.hasAttribute("data-card-help")){event.preventDefault();event.stopPropagation();showCardHelp(helpButton);return;}
     const button = event.target.closest("[data-activity-launch],[data-activity-preview]");
     if (!button || button.disabled) return;
     const preview = button.hasAttribute("data-activity-preview");
@@ -539,6 +585,8 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     } else open({url: button.dataset.activityUrl, title: button.dataset.activityTitle, launchMode:button.dataset.activityMode}, false, button);
   }, {capture:true, signal:controller.signal});
   const validate = () => {
+    if(helpOwner&&getContext()?.key!==helpOwner){drafts.clear();helpOwner=null;cardHelpClose?.();}
+    if(cardHelpDialog&&!cardHelpValid?.())cardHelpClose?.();
     if (!current) return;
     const active = current;
     const context = getContext();
@@ -555,7 +603,7 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
   window.addEventListener("hashchange", validate, {signal:controller.signal});
   window.addEventListener("pagehide", cancelCapture, {signal:controller.signal});
   function dispose() {
-    finish(); observer.disconnect(); controller.abort();
+    finish(); cardHelpClose?.();drafts.clear();observer.disconnect(); controller.abort();
     dialog.remove(); resume.remove();
   }
   // Home controls live outside the (often inert) student dashboard, but
