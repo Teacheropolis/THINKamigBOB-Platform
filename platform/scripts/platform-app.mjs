@@ -4505,7 +4505,8 @@ function activeClassroomTools(classId) {
   const settings = missionSettings(classId);
   const backup = backupAssignments.get(classId);
   return resolveClassroomTools(settings.classroomTools, classroomToolsDate(), {
-    directions: Boolean(settings.goals?.length),
+    // Spark is on by default for a class without a saved classroom-tool preference.
+    directions: true,
     message: Boolean(teacherMemo.read().text),
     timer: classTimerSchedule.readEffective().enabled,
     reflection: Boolean(Object.keys(settings.plans ?? {}).length),
@@ -4947,7 +4948,10 @@ function teacherDashboardView(state) {
         <section class="platform-teacher-overview platform-visual-zone platform-zone-today" aria-labelledby="teacher-overview-title">
           <div data-my-tools${classRecord ? "" : " data-no-class"}>
             <h2 id="teacher-overview-title" class="dashboard-title">Teacher dashboard</h2>
-            ${classRecord ? `<div data-areas role="group" aria-label="Dashboard sections"></div>
+            ${classRecord ? `<nav data-dashboard-nav aria-label="Teacher dashboard">
+              <div class="views" data-areas role="group" aria-label="Dashboard views"></div>
+              <div class="jumps" data-dashboard-jumps role="group" aria-label="Student Platform shortcuts"></div>
+            </nav>
             <p data-hint></p>${quickMarkup(className, classRecord.id)}<div data-shortcuts></div>` : `<a class="platform-button" href="#${ROUTES.TEACHER_CLASSES}">Create a class</a>`}
           </div>
           ${classRecord ? `${classroomStudentPreviewMarkup()}` : ""}
