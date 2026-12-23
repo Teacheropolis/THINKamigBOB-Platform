@@ -1,0 +1,30 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {stepCapture} from "../platform/scripts/step-capture.mjs";
+
+test("Thinkery Vault cancel works before or during capture, never while saving",()=>{
+  const root=new EventTarget(), controller=new AbortController();
+  let button, draft, discarded=0;
+  const header={ownerDocument:{createElement:()=>({style:{},remove(){button=null}})},append(b){button=b}};
+  const region={dataset:{},querySelector:q=>q===".ev-banner"?header:q===".platform-evidence-capture"?draft:null};
+  root.querySelector=()=>region;
+  const screens=[];
+  const capture=stepCapture(root,id=>{screens.push(id);capture.visit(id)},controller.signal);
+  capture.visit("inventors-workshop");
+  capture.visit("evidence-vault");
+  assert.equal(button.textContent,"Cancel");
+  button.onclick();
+  assert.equal(button,null);
+  capture.visit("evidence-vault");
+  draft={querySelector:q=>q.includes("evidence-cancel")?{click(){discarded++;draft=null}}:null};
+  region.dataset.saving="true";
+  button.onclick();
+  assert.equal(discarded,0);
+  delete region.dataset.saving;
+  button.onclick();
+  assert.equal(discarded,1);
+  assert.deepEqual(screens,["inventors-workshop","inventors-workshop"]);
+  capture.visit("evidence-vault");
+  controller.abort();
+  assert.equal(button,null);
+});

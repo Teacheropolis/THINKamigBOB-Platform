@@ -43,6 +43,7 @@ export function stepCapture(root,show,signal){
     if(!start){done(false);return}
     const existing=!!region.querySelector('.platform-evidence-capture');
     show('evidence-vault');
+    offerCancel(region,card,existing);
     if(existing){
       region.querySelector('#evidence-capture-title')?.focus();
       const notice=region.querySelector('.platform-evidence-notice');
@@ -128,7 +129,52 @@ export function stepCapture(root,show,signal){
     },{signal:control.signal});
     start.click();decorate();
   }
-  return {begin,visit(id){if(id!=='evidence-vault')end()}};
+  let lastScreen, cancelButton;
+  function clearCancel() {
+    cancelButton?.remove();
+    cancelButton = null;
+  }
+  signal.addEventListener("abort", clearCancel, {once:true});
+  function offerCancel(region, card, preserveDraft = false) {
+    const header = region?.querySelector(".ev-banner");
+    if (!header) return;
+    clearCancel();
+    const button = header.ownerDocument.createElement("button");
+    cancelButton = button;
+    button.type = "button";
+    button.textContent = "Cancel";
+    button.title = "Back to The Thinkery without finishing this step";
+    button.style.cssText = "margin-left:auto;flex:none;min-height:44px;padding:9px 15px;background:#ffdf91;color:#102e36;border:2px solid #fff4dc;border-radius:12px;font:800 17px system-ui;cursor:pointer";
+    header.append(button);
+    const original = preserveDraft && region.querySelector(".platform-evidence-capture");
+    button.onclick = () => {
+      if (region.dataset.saving || signal.aborted || button !== cancelButton) return;
+      const draft = region.querySelector(".platform-evidence-capture");
+      if (draft && draft !== original) {
+        const discard = draft.querySelector('[data-action="evidence-cancel"]');
+        if (!discard || discard.disabled) return;
+        discard.click();
+      }
+      // End the capture session without invoking the card's completion callback.
+      end();
+      clearCancel();
+      show("inventors-workshop");
+      if (card?.isConnected) {
+        card.scrollIntoView({block:"center"});
+        card.querySelector(".iw-body button:not([disabled])")?.focus({preventScroll:true});
+      }
+    };
+  }
+  function visit(id) {
+    if (id !== "evidence-vault") {
+      end();
+      clearCancel();
+    } else if (lastScreen === "inventors-workshop" && !cancelButton) {
+      offerCancel(vault());
+    }
+    lastScreen = id;
+  }
+  return {begin, visit};
 }
 
 export function cameraSave(region){

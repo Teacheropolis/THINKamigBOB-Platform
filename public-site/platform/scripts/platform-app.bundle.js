@@ -1065,6 +1065,7 @@ function stepCapture(root2, show, signal) {
     }
     const existing = !!region.querySelector(".platform-evidence-capture");
     show("evidence-vault");
+    offerCancel(region,card,existing);
     if (existing) {
       region.querySelector("#evidence-capture-title")?.focus();
       const notice = region.querySelector(".platform-evidence-notice");
@@ -1168,9 +1169,52 @@ function stepCapture(root2, show, signal) {
     start.click();
     decorate();
   }
-  return { begin, visit(id) {
-    if (id !== "evidence-vault") end();
-  } };
+  let lastScreen, cancelButton;
+  function clearCancel() {
+    cancelButton?.remove();
+    cancelButton = null;
+  }
+  signal.addEventListener("abort", clearCancel, {once:true});
+  function offerCancel(region, card, preserveDraft = false) {
+    const header = region?.querySelector(".ev-banner");
+    if (!header) return;
+    clearCancel();
+    const button = header.ownerDocument.createElement("button");
+    cancelButton = button;
+    button.type = "button";
+    button.textContent = "Cancel";
+    button.title = "Back to The Thinkery without finishing this step";
+    button.style.cssText = "margin-left:auto;flex:none;min-height:44px;padding:9px 15px;background:#ffdf91;color:#102e36;border:2px solid #fff4dc;border-radius:12px;font:800 17px system-ui;cursor:pointer";
+    header.append(button);
+    const original = preserveDraft && region.querySelector(".platform-evidence-capture");
+    button.onclick = () => {
+      if (region.dataset.saving || signal.aborted || button !== cancelButton) return;
+      const draft = region.querySelector(".platform-evidence-capture");
+      if (draft && draft !== original) {
+        const discard = draft.querySelector('[data-action="evidence-cancel"]');
+        if (!discard || discard.disabled) return;
+        discard.click();
+      }
+      // End the capture session without invoking the card's completion callback.
+      end();
+      clearCancel();
+      show("inventors-workshop");
+      if (card?.isConnected) {
+        card.scrollIntoView({block:"center"});
+        card.querySelector(".iw-body button:not([disabled])")?.focus({preventScroll:true});
+      }
+    };
+  }
+  function visit(id) {
+    if (id !== "evidence-vault") {
+      end();
+      clearCancel();
+    } else if (lastScreen === "inventors-workshop" && !cancelButton) {
+      offerCancel(vault());
+    }
+    lastScreen = id;
+  }
+  return {begin, visit};
 }
 function cameraSave(region) {
   if (region?.dataset.stepTitle) queueMicrotask(() => {
@@ -1953,7 +1997,7 @@ function bobNotice() {
   box.setAttribute("role", "status");
   box.setAttribute("popover", "manual");
   box.style.cssText = "position:fixed;inset:auto 14px 14px auto;z-index:2147483647;margin:0;padding:15px;max-width:min(340px,83vw);border-radius:18px;border:3px solid #ffcc60;background:#102d49;color:white;font:700 17px/1.45 system-ui;box-shadow:0 6px 24px #00122566";
-  box.innerHTML = '<img src="./assets/images/whiteboard-bob.webp" alt="Bob" style="float:left;width:64px;height:70px;object-fit:contain;margin-right:10px"><span></span><br><button type="button" style="margin:7px 4px 0 0;padding:6px 12px;border-radius:14px;background:#ffd272;color:#09243e">Open The Thinkery</button><button type="button" style="padding:6px;border-radius:12px">Mute</button>';
+  box.innerHTML = '<img src="./assets/images/thinkery-bob.svg?v=travel1#idle" alt="Bob" style="background:transparent;border:0;box-shadow:none;float:left;width:64px;height:70px;object-fit:contain;margin-right:10px"><span></span><br><button type="button" style="margin:7px 4px 0 0;padding:6px 12px;border-radius:14px;background:#ffd272;color:#09243e">Open The Thinkery</button><button type="button" style="padding:6px;border-radius:12px">Mute</button>';
   let hide, spoken, muted = false;
   const [go, mute] = box.querySelectorAll("button");
   function sync() {
