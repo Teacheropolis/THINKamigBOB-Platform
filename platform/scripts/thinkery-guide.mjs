@@ -16,16 +16,18 @@ export function chromVoice4(voices){
 
 const style=`<style>
 :is(#student-todays-activities,.guided-page) .bob-guide{display:flex;align-items:center;gap:10px;scroll-margin-top:92px;color:#0b3151;font:600 16px/1.4 system-ui}
-.bob-guide>img{width:clamp(110px,12vw,156px);flex:none;position:relative;z-index:1}
+.bob-guide>img{aspect-ratio:600/582;width:clamp(110px,12vw,156px);flex:none;position:relative;z-index:1}
 .bob-guide .bob-bubble{flex:1;position:relative;background:white;border:2px solid #11669c;padding:12px 16px;border-radius:18px;box-shadow:0 4px 0 #0c3c6417}
 .bob-guide .bob-bubble:before{content:"";position:absolute;left:-9px;top:43%;width:14px;height:14px;background:white;border:solid #11669c;border-width:0 0 2px 2px;transform:rotate(45deg)}
 :is(#student-todays-activities,.guided-page) .bob-guide strong{display:block;color:#064b86;font:800 19px/1.3 system-ui}
 .bob-guide .bob-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
 :is(#student-todays-activities,.guided-page) .bob-guide button{padding:6px 12px;background:#e3f2ff;color:#093b61;border:1px solid #87bedd;border-radius:12px;font:700 14px system-ui;cursor:pointer}
-:is(#student-todays-activities,.guided-page) .bob-guide button[data-find]{background:#0066cd;color:white;border-color:#0054bb}
-:is(#student-todays-activities,.guided-page) .bob-guide button[data-find=extra]{background:#007439;border-color:#006734}
+:is(#student-todays-activities,.guided-page) .bob-guide button[data-find]{background:#0066cd!important;color:white!important;overflow-wrap:anywhere;min-width:0;border-color:#0054bb}
+:is(#student-todays-activities,.guided-page) .bob-guide button[data-find=extra]{background:#007439!important;border-color:#006734}
 :is(#student-todays-activities,.guided-page) .bob-guide button:disabled{opacity:.55;cursor:default}
 #student-todays-activities [data-bob-glow]{--light:#058aff;--aura:#00acff99;outline:4px solid var(--light);outline-offset:0;box-shadow:0 0 10px 4px var(--aura),0 0 21px 4px var(--aura);border-radius:16px;scroll-margin:90px}
+#student-todays-activities [data-bob-glow][data-found]{position:relative}
+#student-todays-activities [data-bob-glow][data-found]::after{content:attr(data-found);position:absolute;top:6px;left:50%;transform:translateX(-50%);padding:6px 12px;background:#ffdf50;color:#092743;border:2px solid #092743;border-radius:18px;font-weight:900;white-space:nowrap;pointer-events:none;z-index:2}
 #student-todays-activities [data-bob-glow=extra]{--light:#00e457;--aura:#04ed7099}
 @media(prefers-reduced-motion:no-preference){
  #student-todays-activities [data-bob-glow]{animation:bobLight 1.3s ease-in-out 3}
@@ -145,8 +147,13 @@ export function directions(work,extras,options,gated,completed){
 export function walkBob(bob,prop){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  bob.getAnimations().forEach(a=>a.cancel());
+ bob.style.visibility='hidden';
+ bob.onerror=()=>{bob.onerror=null;bob.onload=null;bob.style.visibility='';bob.src='./assets/images/whiteboard-bob.webp'};
+ bob.onload=()=>{
+   bob.style.visibility='';
+   if(!reduced&&bob.offsetWidth)bob.animate([{transform:'translateX(-'+Math.max(bob.width,bob.getBoundingClientRect().right)+'px)'},{transform:'translateX(0)'}],{duration:3000,easing:'linear'});
+ };
  bob.src='./assets/images/thinkery-bob.svg?visit='+Date.now()+'#'+prop;
- if(!reduced)bob.animate([{transform:'translateX(-'+Math.max(bob.width,bob.getBoundingClientRect().right)+'px)'},{transform:'translateX(0)'}],{duration:2400,easing:'linear'});
 }
 export function thinkeryGuide(signal){
  let panel,box,bob,sync,replay,utterance,timer,visible=false,latest,previous='',praise=false;
@@ -224,10 +231,18 @@ export function thinkeryGuide(signal){
        if(!count)continue;
        const jump=document.createElement('button');
        jump.type='button';jump.dataset.find=color;
-       jump.textContent=color==='work'?(count===1?'Show my card':'Blue choices'):'Green choices';
+       const target=Array.from(lights.keys()).find(el=>lights.get(el)===color);
+       const name=color==='work'?work.find(row=>row.el===target)?.title:options[extras.indexOf(target)]?.label;
+       jump.textContent='Find '+(count===1&&name&&name.length<=36?name:color==='work'?'blue activities':'green activities');
        jump.onclick=()=>{
          const first=panel.querySelector('[data-bob-glow='+color+']');
          if(!first)return;
+         panel.querySelectorAll('[data-found]').forEach(el=>delete el.dataset.found);
+         for(const card of panel.querySelectorAll('[data-bob-glow='+color+']')){
+           card.dataset.found=count===1?'↓ Start here':'↓ Your choice';
+           clearTimeout(card.bobFindTimer);
+           card.bobFindTimer=setTimeout(()=>delete card.dataset.found,3500);
+         }
          first.tabIndex=-1;first.focus({preventScroll:true});first.scrollIntoView({block:'center'});
        };
        actions.insertBefore(jump,replay);
