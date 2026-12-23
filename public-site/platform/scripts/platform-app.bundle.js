@@ -89,176 +89,386 @@ function focusActivityWindow(popup2) {
 function abortError() {
   return new DOMException("Capture canceled", "AbortError");
 }
-async function captureActivityScreenshot({ mode, signal, title: title2 = "Activity", media = globalThis.navigator?.mediaDevices, page = globalThis.document } = {}) {
+async function captureActivityScreenshot({mode, signal, title = "Activity", media = globalThis.navigator?.mediaDevices, page = globalThis.document} = {}) {
   if (signal?.aborted) throw abortError();
   if (!media?.getDisplayMedia) throw new Error("Screen capture unavailable");
   const stream = await media.getDisplayMedia({
-    video: { displaySurface: mode === "embedded" ? "browser" : "window" },
-    audio: false,
-    monitorTypeSurfaces: "exclude",
+    video: { displaySurface: ["embedded","toolbox"].includes(mode) ? "browser" : "window" },
+    audio: false, monitorTypeSurfaces: "exclude",
     selfBrowserSurface: mode === "embedded" ? "include" : "exclude",
-    surfaceSwitching: "exclude"
+    surfaceSwitching: "exclude",
   });
   let video, deadline, poll, onAbort;
   let stopped = false;
   const stop = () => {
     if (stopped) return;
     stopped = true;
-    stream.getTracks().forEach((track) => track.stop());
-    if (video) {
-      video.pause();
-      video.srcObject = null;
-    }
+    stream.getTracks().forEach(track => track.stop());
+    if (video) { video.pause(); video.srcObject = null; }
   };
   try {
     if (signal?.aborted) throw abortError();
     const track = stream.getVideoTracks()[0];
     const surface = track?.getSettings().displaySurface;
-    if (!track || (mode === "embedded" ? surface !== "browser" : !["window", "browser"].includes(surface))) {
+    if (!track || (["embedded","toolbox"].includes(mode) ? surface !== "browser" : !["window","browser"].includes(surface))) {
       throw new Error("Choose the activity tab or window, not your whole screen.");
     }
     video = page.createElement("video");
-    video.muted = true;
-    video.playsInline = true;
-    video.srcObject = stream;
-    const ready = new Promise((resolve, reject) => {
+    video.muted = true; video.playsInline = true; video.srcObject = stream;
+    const ready = new Promise((resolve,reject) => {
       const check = () => {
-        if (signal?.aborted || track.readyState === "ended") {
-          reject(abortError());
-          return;
-        }
-        if (video.readyState >= 2 && video.videoWidth && video.videoHeight) {
-          resolve();
-          return;
-        }
+        if (signal?.aborted || track.readyState === "ended") { reject(abortError()); return; }
+        if (video.readyState >= 2 && video.videoWidth && video.videoHeight) { resolve(); return; }
         poll = setTimeout(check, 60);
       };
       check();
     });
-    const cancel = new Promise((_, reject) => {
-      onAbort = () => {
-        stop();
-        reject(abortError());
-      };
-      signal?.addEventListener("abort", onAbort, { once: true });
-      deadline = setTimeout(() => reject(new Error("No activity image was available.")), 8e3);
+    const cancel = new Promise((_,reject)=>{
+      onAbort = () => { stop(); reject(abortError()); };
+      signal?.addEventListener("abort", onAbort, {once:true});
+      deadline = setTimeout(() => reject(new Error("No activity image was available.")), 8000);
     });
-    await Promise.race([Promise.all([video.play(), ready]), cancel]);
+    await Promise.race([Promise.all([video.play(),ready]), cancel]);
     if (signal?.aborted) throw abortError();
     const canvas = page.createElement("canvas");
-    const scale = Math.min(1, 1920 / video.videoWidth, 1200 / video.videoHeight);
-    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
-    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+    const scale = Math.min(1,1920/video.videoWidth,1200/video.videoHeight);
+    canvas.width = Math.max(1,Math.round(video.videoWidth*scale));
+    canvas.height = Math.max(1,Math.round(video.videoHeight*scale));
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Unable to capture image");
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    context.drawImage(video,0,0,canvas.width,canvas.height);
+    // End sharing before encoding the single image.
     stop();
-    const blob = await new Promise((resolve, reject) => canvas.toBlob((value) => value?.size ? resolve(value) : reject(new Error("No screenshot was captured")), "image/png"));
+    const blob = await new Promise((resolve,reject)=>canvas.toBlob(value=>value?.size?resolve(value):reject(new Error("No screenshot was captured")),"image/png"));
     if (signal?.aborted) throw abortError();
-    const name = String(title2 || "Activity").replace(/[^a-zA-Z0-9 -]/g, "").trim().slice(0, 60) || "Activity";
-    return new File([blob], `${name}-screenshot.png`, { type: "image/png" });
+    const name = String(title || "Activity").replace(/[^a-zA-Z0-9 -]/g,"").trim().slice(0,60) || "Activity";
+    return new File([blob],`${name}-screenshot.png`,{type:"image/png"});
   } finally {
-    signal?.removeEventListener("abort", onAbort);
-    clearTimeout(deadline);
-    clearTimeout(poll);
-    stop();
+    signal?.removeEventListener("abort",onAbort);
+    clearTimeout(deadline); clearTimeout(poll); stop();
   }
 }
+
 function isAvailableActivity(button) {
   return Boolean(button && !button.disabled && !button.closest('[aria-disabled="true"],.is-captains-log-locked,[hidden]'));
 }
-function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, getTimer, canCaptureEvidence, onScreenshot, takeScreenshot = captureActivityScreenshot, mount = document.body, practice = false }) {
-  let current2 = null, frame = null, timer = null, trigger = null, captureAbort = null;
+// platform/scripts/bob-toolbox.mjs
+// A single student-owned view. No third-party page or student IDs are embedded.
+function bobToolbox({host, root, active, valid, timer, capture, stage, navigate, onClose}) {
+  const win = host.ownerDocument.defaultView;
+  const shadow = host.attachShadow({mode:"open"});
+  shadow.innerHTML = `<style>
+    :host{display:block;color:#173751;font:600 15px/1.45 system-ui;text-align:left;overflow-wrap:anywhere}
+    *{box-sizing:border-box} [hidden]{display:none!important}
+    main{background:#fff6df;border:2px solid #b88744;border-radius:14px;overflow:hidden}
+    header,nav,footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px}
+    header{background:linear-gradient(#214964,#102f45);color:#ffe19d;justify-content:space-between}
+    b{font:bold 19px Georgia} time{color:#fff4d8;text-align:center;font:750 21px system-ui;font-variant-numeric:tabular-nums}
+    nav{background:#18475b;padding-top:2px}
+    button{flex:auto;min-height:40px;border-radius:10px;border:1px solid #855728;
+      padding:7px 9px;font:750 14px system-ui;cursor:pointer;color:#122e44;
+      background:linear-gradient(#ffedae,#e3b564);box-shadow:inset 0 1px #ffffff99,0 2px #825221}
+    header button{flex:none} button:hover{filter:brightness(1.08)}
+    button:focus-visible,textarea:focus-visible{outline:3px solid #29bffc;outline-offset:1px}
+    button:disabled{opacity:.65;cursor:wait}
+    section{padding:10px} h2,p{margin:0 0 7px} h2{font:bold 19px Georgia}
+    textarea{width:100%;font:16px system-ui;border-radius:8px;padding:8px}
+    footer button,section button{background:#21645e;color:white;border-color:#16493f;box-shadow:none}
+    footer button:nth-child(2){background:#53547d}
+    article{border-top:1px solid #c7a669;padding:7px 0;white-space:pre-wrap}
+    img{width:100%;max-height:43vh;object-fit:contain;background:white}
+    [role=status]:not(:empty){padding:8px;background:#fff1be}
+    #phase{display:block;font:700 10px system-ui;text-transform:uppercase;color:#a9d7cb;max-width:132px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+    #messages{position:relative}
+    #badge{position:absolute;right:-4px;top:-7px;background:#a33e35;color:white;border:1px solid #f9e1b5;border-radius:16px;min-width:20px;padding:2px;font-size:11px}
+    #home{background:#28516c}
+    #notes .choice{display:block;width:100%;text-align:left;background:#fffdf5;color:#25465a;border-color:#a98b59;margin-bottom:6px}
+    #instructions{white-space:pre-line}
+  </style>
+  <main aria-label="BOB toolbox">
+    <header><b>⚙ BOB</b><div><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More ▾</button></header>
+    <nav><button id="snap">📷 Evidence</button><button id="help">Help</button><button id="messages">Messages<span id="badge" hidden></span></button></nav>
+    <div role="status"></div>
+    <div id="tools" hidden>
+      <section id="directions"><h2></h2><p id="instructions"></p></section>
+      <section id="notes" hidden>
+        <button class="choice" id="understand">I don’t understand the directions.</button>
+        <button class="choice" id="project">I need help with my project.</button>
+        <button class="choice" id="saving">I’m having trouble saving.</button>
+        <label>Ask your teacher<textarea maxlength="260" rows="2" placeholder="What do you need help with?"></textarea></label>
+        <button id="send">Send to teacher</button> <button id="refresh">Refresh</button>
+        <div id="threads"></div>
+      </section>
+      <section id="preview" hidden><h2>Is this your work?</h2><img alt="Screenshot preview">
+        <button id="keep">Review in Vault</button> <button id="retry">Try again</button> <button id="cancel">Cancel</button>
+      </section>
+      <footer><button id="steps">Directions</button><button id="book">Notebook</button><button id="home">The Thinkery</button></footer>
+    </div>
+  </main>`;
+  const q = selector => shadow.querySelector(selector);
+  const button = (id,fn) => q("#"+id).onclick = () => { if (alive()) fn(); };
+  const life = new AbortController();
+  const alive = () => !life.signal.aborted && valid();
+  const tell = text => q("[role=status]").textContent = text;
+  const floating = win !== window;
+  let file, url, pending, revision=0;
+  function panel(name) {
+    q("#tools").hidden = !name;
+    q("#more").textContent = name ? "Less ▴" : "More ▾";
+    q("#more").setAttribute("aria-expanded",String(!!name));
+    for (const id of ["directions","notes","preview"]) q("#"+id).hidden = name !== id;
+    if (floating) {
+      try { win.resizeTo(Math.max(344,win.outerWidth), name ? 495 : 186); } catch {}
+    }
+  }
+  q("h2").textContent = active.title;
+  q("#instructions").textContent = active.directions || "Open The Thinkery for your class assignment.";
+  button("more",()=>panel(q("#tools").hidden ? file ? "preview" : "directions" : ""));
+  button("steps",()=>panel("directions"));
+  button("home",()=>navigate("inventors-workshop"));
+  button("book",()=>navigate("captains-log"));
+  function tick(){
+    const value=timer();
+    q("time").textContent=value.replace(/^Class timer: /,"");
+    q("#phase").textContent=!value?"":value.startsWith("Thinkery")?"":root.querySelector("[data-student-pomodoro-phase]")?.textContent||"Class timer";
+  }
+  tick();
+  const clock=win.setInterval(tick,1000);
+  function clearImage(){
+    if(url) URL.revokeObjectURL(url);
+    file=url=null;
+    q("img").removeAttribute("src");
+    q("#snap").textContent="📷 Evidence";
+  }
+  async function snap(){
+    if(pending)return;
+    if(file){panel("preview");return;}
+    tell("Choose your project’s Chrome tab and click Share.");
+    pending=new AbortController();
+    q("#snap").disabled=true;
+    try{
+      const image=await capture({page:win.document,media:win.navigator.mediaDevices,signal:pending.signal});
+      if(!alive())return;
+      file=image;
+      url=URL.createObjectURL(image);
+      q("img").src=url;
+      q("#snap").textContent="📷 Review";
+      tell("Sharing stopped. Save only your own work.");
+      panel("preview");
+    }catch(error){
+      if(alive())tell(error.message==="vault"?"Finish your Looksee or Vault draft first.":"No picture taken. Choose a Chrome tab or paste a screenshot in the activity player.");
+    }finally{pending=null;q("#snap").disabled=false;}
+  }
+  button("snap",snap);
+  button("retry",()=>{clearImage();panel("");snap();});
+  button("cancel",()=>{clearImage();tell("");panel("");});
+  button("keep",()=>{if(file&&!stage(file))tell("Finish your Looksee or Vault draft first.");});
+  const studio=root.querySelector("student-bob-studio");
+  async function notes(action,text,until){
+    const {room,student}=studio?.dataset||{};
+    if(!room||!student||JSON.stringify([room,student])!==active.key||!alive())throw Error();
+    const response=await fetch("/api/bob-notes",{method:"POST",cache:"no-store",signal:life.signal,
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({action,text,until,viewer:student,expected:student,classroom:room,staff:false})});
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(!alive()||(action==="list"&&data.viewer!==student))throw Error();
+    return data;
+  }
+  function badge(count){
+    q("#badge").hidden=!count;
+    q("#badge").textContent=count>9?"9+":String(count);
+  }
+  async function checkReplies(){
+    if(!studio||!alive())return;
+    const request=revision;
+    try{
+      const data=await notes("list");
+      if(request===revision)badge(data.items.reduce((n,item)=>n+item.replies.filter(r=>r.at>(item.seen||0)).length,0));
+    }catch{ /* Keep the current count while offline. */ }
+  }
+  const polling=win.setInterval(checkReplies,45000);
+  checkReplies();
+  async function read(){
+    const request=++revision;
+    try{
+      const data=await notes("list");
+      if(request!==revision)return;
+      const list=q("#threads");
+      list.replaceChildren();
+      if(!data.items.length)list.textContent="No messages yet.";
+      for(const item of data.items){
+        const row=document.createElement("article");
+        row.textContent=["You · "+(item.text||item.mood),...item.replies.map(r=>(r.bob?"BOB":"Teacher")+" · "+r.text)].join("\n");
+        list.append(row);
+      }
+      if(!q("#tools").hidden&&!q("#notes").hidden&&Number.isSafeInteger(data.now)){
+        badge(0);
+        if(data.items.some(item=>item.replies.some(r=>r.at>(item.seen||0))))notes("seen",undefined,data.now).catch(()=>{});
+      }
+    }catch{if(alive())tell("Messages unavailable. Try again or ask your teacher in person.");}
+  }
+  button("messages",()=>{panel("notes");tell("");read();});
+  button("refresh",()=>{tell("");read();});
+  for(const id of ["understand","project","saving"])button(id,()=>{
+    const field=q("textarea");
+    if(!field.disabled){field.value=q("#"+id).textContent;field.focus();}
+  });
+  button("help",()=>{panel("notes");tell("Describe where you’re stuck, then select Send.");q("textarea").focus();});
+  button("send",async()=>{
+    const field=q("textarea");
+    const text=field.value.trim();
+    if(!text){tell("Write a question first.");field.focus();return;}
+    field.disabled=q("#send").disabled=true;
+    try{
+      await notes("send","Help with "+active.title.slice(0,100)+" — "+text);
+      field.value="";tell("Sent to your teacher.");read();
+    }catch{if(alive())tell("Couldn’t confirm delivery. Check Messages before sending again.");}
+    finally{field.disabled=q("#send").disabled=false;}
+  });
+  function dispose(){
+    if(life.signal.aborted)return;
+    life.abort();pending?.abort();clearImage();win.clearInterval(clock);win.clearInterval(polling);
+    host.remove();onClose();
+    if(floating&&!win.closed)win.close();
+  }
+  win.addEventListener("pagehide",dispose,{once:true,signal:life.signal});
+  return dispose;
+}
+
+// platform/scripts/activity-player.mjs
+function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer, canCaptureEvidence, onScreenshot, takeScreenshot = captureActivityScreenshot, mount = document.body, practice = false }) {
+  let current = null, frame = null, timer = null, trigger = null, captureAbort = null;
   const dialog = document.createElement("dialog");
   dialog.className = "platform-activity-player";
   const titleId = practice ? "practice-activity-player-title" : "activity-player-title";
   dialog.setAttribute("aria-labelledby", titleId);
-  dialog.innerHTML = `<header class="activity-player-bar"><button type="button" data-player-back>\u2190 Back to activities</button><div class="activity-player-heading"><small data-player-kind>THINKamigBOB \xB7 Activity Player</small><h2 id="${titleId}"></h2></div><output data-player-timer hidden></output><button type="button" data-player-help>Help</button><button type="button" data-player-evidence>Evidence Vault</button><button type="button" data-player-expand aria-pressed="false">Expand</button><button type="button" class="activity-capture-button" data-player-capture>\u{1F4F7} Capture Evidence</button><button type="button" data-player-close>Finish Activity</button></header><div class="activity-player-info"><p role="status" data-player-status></p><button type="button" data-player-issue>Not loading?</button></div><div class="activity-player-frame" data-player-frame></div><section class="activity-window-return" data-player-window hidden><p data-player-window-message></p><div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-player-reopen>Open Activity Window</button><a class="platform-button platform-button-secondary" data-player-fallback target="_blank" rel="noopener noreferrer">Open New Browser Tab</a></div><p class="activity-window-origin" data-player-origin></p><p data-player-window-practice hidden>Practice preview: this outside website uses this browser\u2019s normal website account and settings.</p></section>`;
+  dialog.innerHTML = `<header class="activity-player-bar"><button type="button" data-player-back>← Back to activities</button><div class="activity-player-heading"><small data-player-kind>THINKamigBOB · Activity Player</small><h2 id="${titleId}"></h2></div><output data-player-timer hidden></output><button type="button" data-player-tools hidden>⚙ Float BOB</button><button type="button" data-player-help>Help</button><button type="button" data-player-evidence>Evidence Vault</button><button type="button" data-player-expand aria-pressed="false">Expand</button><button type="button" class="activity-capture-button" data-player-capture>📷 Capture Evidence</button><button type="button" data-player-close>Finish Activity</button></header><div class="activity-player-info"><p role="status" data-player-status></p><button type="button" data-player-issue>Not loading?</button></div><div class="activity-player-frame" data-player-frame></div><section class="activity-window-return" data-player-window hidden><p data-player-window-message></p><div class="platform-actions"><button class="platform-button platform-button-primary" type="button" data-player-reopen>Open Activity Window</button><a class="platform-button platform-button-secondary" data-player-fallback target="_blank" rel="noopener noreferrer">Open New Browser Tab</a></div><p class="activity-window-origin" data-player-origin></p><p data-player-window-practice hidden>Practice preview: this outside website uses this browser’s normal website account and settings.</p></section>`;
   const resume = document.createElement("button");
-  resume.type = "button";
-  resume.className = "platform-activity-resume";
-  resume.hidden = true;
+  resume.type = "button"; resume.className = "platform-activity-resume"; resume.hidden = true;
   mount.append(dialog, resume);
   const controller = new AbortController();
-  const el = (name) => dialog.querySelector(`[data-player-${name}]`);
-  let reward = null;
-  function setThinkery(token, deadline) {
-    reward = { token, deadline };
+  const el = name => dialog.querySelector(`[data-player-${name}]`);
+  let closeTools, opening;
+  function resetTools(){
+    opening=null;
+    closeTools?.();
+    el("tools").disabled=false;
+    el("tools").textContent="⚙ Float BOB";
   }
-  function endThinkery(token) {
-    if (reward?.token === token) reward = null;
-    if (!token || current2?.ticket !== token) return false;
-    const visible = dialog.open;
+  el("tools").onclick=async()=>{
+    if(closeTools){resetTools();return;}
+    validate();
+    const active=current;
+    if(!active||active.preview||opening)return;
+    opening=active;
+    el("tools").disabled=true;
+    let pip;
+    try { pip=await window.documentPictureInPicture.requestWindow({width:355,height:130}); }
+    catch { /* The inline version works when floating windows are unavailable. */ }
+    if(opening!==active||current!==active||!dialog.open){pip?.close();return;}
+    opening=null;
+    el("tools").disabled=false;
+    const host=document.createElement("div");
+    if(pip){
+      pip.document.title="BOB toolbox";
+      pip.document.body.style.cssText="margin:0;background:#12354e";
+      pip.document.body.append(host);
+      el("status").textContent=active.mode==="embedded"?"BOB is ready.":"BOB is ready. Open your activity below or switch to its tab.";
+    }else{
+      host.style.cssText="position:absolute;right:8px;top:70px;width:min(355px,95%);max-height:70%;overflow:auto;z-index:10";
+      dialog.append(host);
+      el("status").textContent="BOB stays here on this device. Return to this tab for your tools.";
+    }
+    el("tools").textContent="Close toolbox";
+    const valid=()=>{validate();return current===active&&dialog.open;};
+    closeTools=bobToolbox({host,root,active,valid,timer:()=>el("timer").textContent,
+      capture:options=>{
+        if(!captureAllowed(active))throw Error("vault");
+        return takeScreenshot({...options,title:active.title,mode:"toolbox"});
+      },
+      stage:file=>{
+        if(!captureAllowed(active))return false;
+        window.focus();
+        reviewScreenshot(file,active);
+        return !dialog.open;
+      },
+      navigate:id=>{
+        const link=root.querySelector('.platform-student-quest-map [data-mission-stop="'+id+'"]');
+        if(!link||link.dataset.promptLocked==="true"||link.getAttribute("aria-disabled")==="true"){
+          (pip||window).alert("This tool is not available yet. Check your class plan.");return;
+        }
+        window.focus();back();
+        if(root.dispatchEvent(new CustomEvent("bob-toolbox-open",{cancelable:true,detail:id})))link.click();
+      },
+      onClose:()=>{closeTools=null;el("tools").textContent="⚙ Float BOB";}
+    });
+  };
+  let reward=null;
+  function setThinkery(token,deadline){reward={token,deadline}}
+  function endThinkery(token){
+    if(reward?.token===token)reward=null;
+    if(!token||current?.ticket!==token)return false;
+    const visible=dialog.open;
     finish();
     return visible;
   }
   const updateTimer = () => {
-    if (current2?.ticket && current2.ticket === reward?.token) {
-      const seconds = Math.max(0, Math.ceil((reward.deadline - Date.now()) / 1e3));
-      el("timer").hidden = false;
-      el("timer").textContent = "Thinkery Time \xB7 " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+    if(current?.ticket&&current.ticket===reward?.token){
+      const seconds=Math.max(0,Math.ceil((reward.deadline-Date.now())/1000));
+      el("timer").hidden=false;
+      el("timer").textContent="Thinkery Time · "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
       return;
     }
-    const value = !current2?.preview && getTimer?.();
-    el("timer").hidden = !value;
-    el("timer").textContent = value ? `Class timer: ${value}` : "";
+    const value = !current?.preview && getTimer?.();
+    el("timer").hidden = !value; el("timer").textContent = value ? `Class timer: ${value}` : "";
   };
   function cancelCapture() {
+    resetTools();
     captureAbort?.abort();
     captureAbort = null;
     el("capture").disabled = false;
   }
   function finish() {
     cancelCapture();
-    current2 = null;
-    frame?.remove();
-    frame = null;
-    clearInterval(timer);
-    timer = null;
-    resume.hidden = true;
+    current = null; frame?.remove(); frame = null;
+    clearInterval(timer); timer = null; resume.hidden = true;
     if (dialog.open) dialog.close();
-    if (trigger?.isConnected && !trigger.closest("[inert]")) trigger.focus({ preventScroll: true });
+    if (trigger?.isConnected && !trigger.closest("[inert]")) trigger.focus({preventScroll:true});
     trigger = null;
   }
   function back() {
-    if (!current2) return;
+    if (!current) return;
     cancelCapture();
-    if (current2.preview || !["embedded", "window"].includes(current2.mode)) {
-      finish();
-      return;
-    }
-    dialog.close();
-    resume.hidden = false;
-    resume.textContent = `Resume: ${current2.title}`;
-    if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    if (current.preview) { finish(); return; }
+    dialog.close(); resume.hidden = false;
+    resume.textContent = `Resume: ${current.title}`;
+    if (trigger?.isConnected) trigger.focus({preventScroll:true});
   }
   function open(resource, preview, button) {
     const mode = launchModeFor(resource);
     const url = activityUrl(resource.url, location.href, mode);
-    if (!url) {
-      window.alert("Use a valid HTTPS activity address, or choose Browser Tab for an approved HTTP website.");
-      return;
-    }
+    if (!url) { window.alert("Use a valid HTTPS activity address, or choose Browser Tab for an approved HTTP website."); return; }
     const context = getContext();
     if (!context || (preview ? context.role !== "teacher" : context.role !== "student")) return;
-    const ticket = button?.dataset?.thinkeryTicket;
-    if (ticket && (ticket !== reward?.token || Date.now() >= reward.deadline || mode !== "embedded")) return;
-    if (current2?.ticket === ticket && current2?.url === url && current2.preview === preview && current2.key === context.key && current2.mode === mode) {
-      trigger = button;
-      resume.hidden = true;
-      if (!dialog.open) dialog.showModal();
-      if (mode === "window") returnToWindow();
+    const ticket=button?.dataset?.thinkeryTicket;
+    if(ticket&&(ticket!==reward?.token||Date.now()>=reward.deadline||mode!=="embedded"))return;
+    if (current?.ticket===ticket && current?.url === url && current.preview === preview && current.key === context.key && current.mode === mode) {
+      trigger = button; resume.hidden = true; if (!dialog.open) dialog.showModal();
+      if (mode === "window" && current.windowStarted) returnToWindow();
       return;
     }
-    if (current2 && ["embedded", "window"].includes(current2.mode) && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
+    if (current && ["embedded","window"].includes(current.mode) && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
     finish();
     trigger = button;
-    current2 = { ticket, url, title: resource.title || "Website activity", key: context.key, preview, mode };
-    dialog.querySelector("h2").textContent = current2.title;
-    el("kind").textContent = preview ? "Teacher preview \xB7 no student information" : practice ? "Practice student \xB7 no student information" : "THINKamigBOB \xB7 Activity Player";
-    el("back").textContent = preview ? "\u2190 Back to setup" : "\u2190 Back to activities";
-    el("help").hidden = preview;
-    el("evidence").hidden = preview;
+    el("tools").hidden=preview;
+    const card=(resource.source||button)?.closest(".iw-card");
+    const directions=(card?.querySelector(".iw-body details p")||card?.querySelector(".iw-body p"))?.textContent;
+    current = {ticket, directions, url, title: resource.title || "Website activity", key: context.key, preview, mode};
+    dialog.querySelector("h2").textContent = current.title;
+    el("kind").textContent = preview ? "Teacher preview · no student information" : practice ? "Practice student · no student information" : "THINKamigBOB · Activity Player";
+    el("back").textContent = preview ? "← Back to setup" : "← Back to activities";
+    el("help").hidden = preview; el("evidence").hidden = preview;
     el("expand").hidden = mode !== "embedded";
     el("issue").hidden = mode !== "embedded";
     el("window").hidden = mode === "embedded";
@@ -268,57 +478,64 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     dialog.classList.toggle("is-window-launcher", mode === "window");
     dialog.classList.toggle("is-tab-launcher", mode === "external");
     if (mode !== "embedded") {
-      el("kind").textContent = mode === "window" ? "THINKamigBOB \xB7 Activity Window" : "THINKamigBOB \xB7 Browser Tab";
-      el("status").textContent = "Outside website \xB7 " + new URL(url).hostname;
+      el("kind").textContent = mode === "window" ? "THINKamigBOB · Activity Window" : "THINKamigBOB · Browser Tab";
+      el("status").textContent = "Outside website · " + new URL(url).hostname;
       el("origin").textContent = new URL(url).origin;
-      el("window-message").textContent = mode === "window" ? "Before closing the outside window, capture your work here. If the window covers these controls, resize or move it. You can also take a Chromebook screenshot, click this toolbar, and press Ctrl+V." : "Return here before closing the activity if you want to capture your work.";
+      el("window-message").textContent = mode === "window"
+        ? "Before closing the outside window, capture your work here. If the window covers these controls, resize or move it. You can also take a Chromebook screenshot, click this toolbar, and press Ctrl+V."
+        : "Return here before closing the activity if you want to capture your work.";
       el("fallback").setAttribute("href", url);
       el("fallback").hidden = false;
       el("window-practice").hidden = !(preview || practice);
       el("reopen").hidden = mode !== "window";
-      updateTimer();
-      timer = setInterval(updateTimer, 1e3);
+      updateTimer(); timer = setInterval(updateTimer, 1000);
       resume.hidden = true;
       dialog.showModal();
+      // Open synchronously from the user click and retain the handle in
+      // this activity/session only.
+      if(!preview&&!practice){
+        el("reopen").textContent="Open Activity Window";
+        el("window-message").textContent="Choose Float BOB first to keep your tools with you. Then open your activity below. Keep this tab open.";
+        return;
+      }
       if (mode === "window") startWindow();
       else window.open(url, "_blank", "noopener,noreferrer");
       return;
     }
     el("status").textContent = preview ? "Try playing the activity here. Some sites block embedding; the preview cannot guarantee compatibility." : "Capture your work before finishing, or return to your activities.";
     frame = document.createElement("iframe");
-    frame.title = current2.title;
+    frame.title = current.title;
+    // The practice student must not inherit an existing student's app storage.
+    // Chromium's credentialless frame uses an ephemeral storage context.
     if (practice && "credentialless" in frame) frame.credentialless = true;
     frame.setAttribute("sandbox", practice && !("credentialless" in frame) ? "allow-scripts allow-forms" : activitySandbox(url, location.href));
     frame.referrerPolicy = "no-referrer";
     frame.setAttribute("allow", "fullscreen; camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; display-capture 'none'");
     frame.src = url;
     el("frame").replaceChildren(frame);
-    updateTimer();
-    timer = setInterval(updateTimer, 1e3);
-    resume.hidden = true;
-    dialog.showModal();
-    el("back").focus();
+    updateTimer(); timer = setInterval(updateTimer, 1000);
+    resume.hidden = true; dialog.showModal(); el("back").focus();
   }
   function startWindow() {
-    if (current2?.mode !== "window") return;
-    current2.popup = requestActivityWindow(current2.url);
-    current2.windowStarted = !!current2.popup;
-    el("reopen").textContent = current2.windowStarted ? "Return to Activity Window" : "Open Activity Window";
-    el("fallback").hidden = current2.windowStarted;
-    if (!current2.windowStarted) el("status").textContent = "Chrome may have blocked the activity window. Allow pop-ups for THINKamigBOB, then choose Open Activity Window.";
+    if (current?.mode !== "window") return;
+    current.popup = requestActivityWindow(current.url);
+    current.windowStarted = !!current.popup;
+    el("reopen").textContent = current.windowStarted ? "Return to Activity Window" : "Open Activity Window";
+    el("fallback").hidden = current.windowStarted;
+    if (!current.windowStarted) el("status").textContent = "Chrome may have blocked the activity window. Allow pop-ups for THINKamigBOB, then choose Open Activity Window.";
   }
   function returnToWindow() {
-    if (current2?.mode !== "window") return;
+    if (current?.mode !== "window") return;
     validate();
-    if (current2?.mode !== "window") return;
-    if (!current2.windowStarted) {
-      startWindow();
-      return;
-    }
-    if (focusActivityWindow(current2.popup)) {
+    if (current?.mode !== "window") return;
+    if (!current.windowStarted) { startWindow(); return; }
+    if (focusActivityWindow(current.popup)) {
       el("status").textContent = "Your existing activity window is still open. If Chrome did not bring it forward, use the window switcher.";
     } else {
-      el("status").textContent = "Use Chrome\u2019s window switcher to return to your original activity. If you already closed it, finish this activity and start it again.";
+      // Certain sites use Cross-Origin-Opener-Policy, which severs the
+      // handle even while the original window is open. Never start a new
+      // copy just because focus/closed cannot be checked.
+      el("status").textContent = "Use Chrome’s window switcher to return to your original activity. If you already closed it, finish this activity and start it again.";
     }
   }
   function captureAllowed(active) {
@@ -327,7 +544,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
       return false;
     }
     validate();
-    if (current2 !== active) return false;
+    if (current !== active) return false;
     if (!canCaptureEvidence?.()) {
       el("status").textContent = "Open Evidence Vault to finish unsaved work or complete the required Looksee first.";
       return false;
@@ -337,122 +554,117 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   function reviewScreenshot(file, active) {
     if (!captureAllowed(active)) return;
     if (!onScreenshot(file)) {
-      el("status").textContent = "Couldn\u2019t prepare evidence. Open Evidence Vault or ask your teacher.";
+      el("status").textContent = "Couldn’t prepare evidence. Open Evidence Vault or ask your teacher.";
       return;
     }
+    // Preserve the embedded frame or the existing outside window for
+    // Resume after evidence review. Students close outside windows separately.
     back();
     onEvidence?.();
   }
   async function captureEvidence() {
-    const active = current2;
+    const active = current;
     if (captureAbort || !captureAllowed(active)) return;
     const operation = new AbortController();
     captureAbort = operation;
     el("capture").disabled = true;
-    el("status").textContent = active.mode === "embedded" ? "Choose this activity\u2019s Chrome tab. Only the selected tab will be captured." : "Choose the activity window or tab, not your entire screen.";
+    el("status").textContent = active.mode === "embedded"
+      ? "Choose this activity’s Chrome tab. Only the selected tab will be captured."
+      : "Choose the activity window or tab, not your entire screen.";
     try {
-      const file = await takeScreenshot({ mode: active.mode, title: active.title, signal: operation.signal });
-      if (current2 !== active || operation.signal.aborted) return;
-      reviewScreenshot(file, active);
+      const file = await takeScreenshot({mode:active.mode,title:active.title,signal:operation.signal});
+      if (current !== active || operation.signal.aborted) return;
+      reviewScreenshot(file,active);
     } catch {
-      if (current2 !== active || operation.signal.aborted) return;
+      if (current !== active || operation.signal.aborted) return;
       el("status").textContent = "No screenshot taken. Try again, or use the Chromebook screenshot key, click this toolbar, and press Ctrl+V.";
     } finally {
-      if (captureAbort === operation) {
-        captureAbort = null;
-        el("capture").disabled = false;
-      }
+      if (captureAbort === operation) { captureAbort = null; el("capture").disabled = false; }
     }
   }
   el("capture").onclick = captureEvidence;
-  dialog.addEventListener("paste", (event) => {
-    const image = [...event.clipboardData?.files || []].find((file) => file.type.startsWith("image/")) || [...event.clipboardData?.items || []].find((item) => item.kind === "file" && item.type.startsWith("image/"))?.getAsFile();
-    if (!image || !current2 || captureAbort || !onScreenshot) return;
+  dialog.addEventListener("paste", event => {
+    const image = [...(event.clipboardData?.files || [])].find(file=>file.type.startsWith("image/")) ||
+      [...(event.clipboardData?.items || [])].find(item=>item.kind === "file" && item.type.startsWith("image/"))?.getAsFile();
+    if (!image || !current || captureAbort || !onScreenshot) return;
     event.preventDefault();
     event.stopPropagation();
-    reviewScreenshot(image, current2);
-  }, { signal: controller.signal });
+    reviewScreenshot(image,current);
+  }, {signal:controller.signal});
   el("back").onclick = back;
   el("close").onclick = () => {
-    if (!current2) return;
-    if (current2.preview || window.confirm(current2.mode === "embedded" ? "Finish activity? Save any evidence you need before leaving." : "Finish in THINKamigBOB? Capture evidence first if needed, then close the outside window.")) finish();
+    if (!current) return;
+    if (current.preview || window.confirm(current.mode === "embedded" ? "Finish activity? Save any evidence you need before leaving." : "Finish in THINKamigBOB? Capture evidence first if needed, then close the outside window.")) finish();
   };
   el("reopen").onclick = returnToWindow;
-  el("fallback").onclick = (event) => {
+  el("fallback").onclick = event => {
     validate();
-    if (!current2 || current2.mode === "embedded") event.preventDefault();
+    if (!current || current.mode === "embedded") event.preventDefault();
   };
   el("expand").onclick = () => {
     const expanded = dialog.classList.toggle("is-expanded");
     el("expand").setAttribute("aria-pressed", String(expanded));
     el("expand").textContent = expanded ? "Restore" : "Expand";
   };
-  el("evidence").onclick = () => {
-    back();
-    onEvidence?.();
-  };
-  el("help").onclick = () => {
-    back();
-    onHelp?.();
-  };
+  el("evidence").onclick = () => { back(); onEvidence?.(); };
+  el("help").onclick = () => { back(); onHelp?.(); };
   el("issue").onclick = () => {
-    el("status").textContent = current2?.preview ? "If the website is blank, blocked, or requires sign-in, choose Activity Window or Browser Tab when assigning it, or select another activity." : "This website may not allow embedded play. Ask your teacher to change the activity. You can return to your activities without opening a new tab.";
+    el("status").textContent = current?.preview ?
+      "If the website is blank, blocked, or requires sign-in, choose Activity Window or Browser Tab when assigning it, or select another activity." :
+      "This website may not allow embedded play. Ask your teacher to change the activity. You can return to your activities without opening a new tab.";
   };
-  dialog.addEventListener("cancel", (e) => {
-    e.preventDefault();
-    back();
-  });
+  dialog.addEventListener("cancel", e => { e.preventDefault(); back(); });
   resume.onclick = () => {
     validate();
-    if (current2 && !dialog.open) {
-      resume.hidden = true;
-      dialog.showModal();
-      if (current2.mode === "window") returnToWindow();
+    if (current && !dialog.open) {
+      resume.hidden = true; dialog.showModal();
+      if (current.mode === "window") returnToWindow();
     }
   };
-  root2.addEventListener("click", (event) => {
+  root.addEventListener("click", event => {
     const button = event.target.closest("[data-activity-launch],[data-activity-preview]");
     if (!button || button.disabled) return;
     const preview = button.hasAttribute("data-activity-preview");
-    if (!preview && !isAvailableActivity(button)) {
-      event.preventDefault();
-      return;
-    }
+    if (!preview && !isAvailableActivity(button)) { event.preventDefault(); return; }
     if (!preview && button.dataset.activityMode === "external" && button.tagName === "A") {
       const context = getContext();
       if (context?.role !== "student") event.preventDefault();
-      return;
+      if (practice || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     }
-    event.preventDefault();
-    event.stopPropagation();
+    event.preventDefault(); event.stopPropagation();
     if (preview) {
       const fields = button.closest(".platform-direction-resource-row") || button.closest("form");
-      open({ url: button.dataset.activityUrl || fields?.querySelector('[name="resourceUrl"],[name="url"]')?.value, title: button.dataset.activityTitle || fields?.querySelector('[name="resourceTitle"],[name="title"]')?.value, launchMode: button.dataset.activityMode || fields?.querySelector('[name="resourceLaunchMode"],[name="launchMode"]')?.value }, true, button);
-    } else open({ url: button.dataset.activityUrl, title: button.dataset.activityTitle, launchMode: button.dataset.activityMode }, false, button);
-  }, { capture: true, signal: controller.signal });
+      open({url: button.dataset.activityUrl || fields?.querySelector('[name="resourceUrl"],[name="url"]')?.value, title: button.dataset.activityTitle || fields?.querySelector('[name="resourceTitle"],[name="title"]')?.value, launchMode: button.dataset.activityMode || fields?.querySelector('[name="resourceLaunchMode"],[name="launchMode"]')?.value}, true, button);
+    } else open({url: button.dataset.activityUrl, title: button.dataset.activityTitle, launchMode:button.dataset.activityMode}, false, button);
+  }, {capture:true, signal:controller.signal});
   const validate = () => {
-    if (!current2) return;
-    const active = current2;
+    if (!current) return;
+    const active = current;
     const context = getContext();
-    if (current2 !== active) return;
-    if (context?.key !== current2.key || context?.role !== (current2.preview ? "teacher" : "student") || !current2.preview && !Array.from(root2.querySelectorAll("[data-activity-launch]")).some((button) => button.dataset.activityUrl === current2.url && launchModeFor({ url: button.dataset.activityUrl, launchMode: button.dataset.activityMode }) === current2.mode && isAvailableActivity(button))) finish();
+    if (current !== active) return;
+    // Logout, switching students, withdrawn assignments, and visibility gates
+    // must not leave behind a playable iframe or a new-launch control.
+    // Independent outside windows remain under the user's browser control.
+    if (context?.key !== current.key || context?.role !== (current.preview ? "teacher" : "student") ||
+        (!current.preview && !Array.from(root.querySelectorAll("[data-activity-launch]")).some(button =>
+          button.dataset.activityUrl === current.url && launchModeFor({url:button.dataset.activityUrl,launchMode:button.dataset.activityMode}) === current.mode && isAvailableActivity(button)))) finish();
   };
   const observer = new MutationObserver(validate);
-  observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-disabled", "class", "hidden", "disabled", "data-activity-url", "data-activity-mode"] });
-  window.addEventListener("hashchange", validate, { signal: controller.signal });
-  window.addEventListener("pagehide", cancelCapture, { signal: controller.signal });
+  observer.observe(root, {subtree:true,childList:true,attributes:true,attributeFilter:["aria-disabled","class","hidden","disabled","data-activity-url","data-activity-mode"]});
+  window.addEventListener("hashchange", validate, {signal:controller.signal});
+  window.addEventListener("pagehide", cancelCapture, {signal:controller.signal});
   function dispose() {
-    finish();
-    observer.disconnect();
-    controller.abort();
-    dialog.remove();
-    resume.remove();
+    finish(); observer.disconnect(); controller.abort();
+    dialog.remove(); resume.remove();
   }
+  // Home controls live outside the (often inert) student dashboard, but
+  // authorization comes exclusively from its actual assigned launch button.
   function launchAssigned(source, homeButton) {
-    if (!root2.contains(source) || !source.matches("[data-activity-launch][data-home-activity]") || !isAvailableActivity(source)) return;
-    open({ url: source.dataset.activityUrl, title: source.dataset.activityTitle, launchMode: source.dataset.activityMode }, false, homeButton);
+    if (!root.contains(source) || !source.matches("[data-activity-launch][data-home-activity]") ||
+        !isAvailableActivity(source)) return;
+    open({source,url:source.dataset.activityUrl,title:source.dataset.activityTitle,launchMode:source.dataset.activityMode}, false, homeButton);
   }
-  return { finish, validate, dispose, launchAssigned, setThinkery, endThinkery };
+  return {finish, validate, dispose, launchAssigned, setThinkery, endThinkery};
 }
 
 // platform/scripts/step-capture.mjs
@@ -2650,6 +2862,13 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
     if (!leave()) return;
     show("");
   };
+  root2.addEventListener('bob-toolbox-open',event=>{
+   event.preventDefault();
+   const id=event.detail;
+   if(!['captains-log','inventors-workshop'].includes(id))return;
+   const task=tasks().get(id);
+   if(task&&!task.locked)show(id);
+ },{signal});
   root2.addEventListener("click", (e) => {
     if (e.target.closest('[data-action="start-due-captains-log"]')) show("captains-log");
   }, { signal });
