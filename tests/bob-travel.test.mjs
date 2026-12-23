@@ -43,7 +43,9 @@ test("PiP requested during student click, original tab resumed, no duplicate, te
   root.ownerDocument={head:{append(el){style=el}},createElement:()=>({remove(){style=null}})};
   root.setAttribute=k=>{if(k==="data-bob-docked")docked=true};
   root.removeAttribute=k=>{if(k==="data-bob-docked")docked=false};
-  const player=installActivityPlayer({root,practice:true,getContext:()=>({key:"sample",role:"student"})});
+  let shots=0,requestedMode;
+  const player=installActivityPlayer({root,practice:true,onScreenshot:()=>true,canCaptureEvidence:()=>true,
+    takeScreenshot:async({mode})=>{shots++;requestedMode=mode;throw Error("picker cancelled")},getContext:()=>({key:"sample",role:"student"})});
   t.after(()=>player.dispose());
   const event={target:source,preventDefault(){this.defaultPrevented=true}};
   click(event);
@@ -55,6 +57,15 @@ test("PiP requested during student click, original tab resumed, no duplicate, te
   assert.deepEqual(tab.args,["about:blank","_blank"]);
   assert.equal(tab.opener,null);
   assert.equal(anchor.href,url);
+  const shot=node("[data-player-shot]");
+  assert.equal(shot.hidden,false);
+  assert.match(shot.textContent,/Screenshot Drawing/);
+  assert.equal(node("[data-player-reopen]").hidden,true);
+  await shot.onclick();
+  assert.equal(requestedMode,"external");
+  assert.equal(shots,1);
+  assert.equal(launches,1);
+  assert.equal(shot.disabled,false);
   assert.equal(anchor.rel,"noreferrer noopener");
   const resume=node("button"),back=node("[data-player-back]");
   back.onclick();
@@ -68,7 +79,7 @@ test("PiP requested during student click, original tab resumed, no duplicate, te
   tab.closed=true;
   back.onclick();resume.onclick();
   assert.equal(launches,1);
-  assert.match(node("[data-player-window-message]").textContent,/Look for/);
+  assert.match(node("[data-player-status]").textContent,/Look for/);
   assert.equal(requests,3);
   tab.closed=false;
   player.finish();

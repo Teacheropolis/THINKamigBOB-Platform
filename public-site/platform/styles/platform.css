@@ -5115,3 +5115,16 @@ button.platform-activity-resume:focus-visible {
     box-shadow:0 0 0 3px white,0 0 0 8px #1fff57,0 0 26px 12px #2aff62;
   }
 }
+
+.platform-activity-player [data-player-shot]:not([hidden]){
+  background:#53ff69;color:#082911;border:3px solid #075128;border-radius:14px;
+  padding:14px 20px;font:800 1.14rem/1.3 system-ui;cursor:pointer;max-width:100%;overflow-wrap:anywhere;
+  margin:12px 0;box-shadow:0 0 0 3px white,0 0 16px 5px #2aff62,0 5px 14px #08291180
+}
+.platform-activity-player [data-player-shot]:focus-visible{outline:4px solid #132c59;outline-offset:4px}
+.platform-activity-player [data-player-shot]:disabled{opacity:.65;cursor:wait}
+.activity-window-return:has([data-player-shot]:not([hidden])){justify-content:safe center}
+.activity-window-return:has([data-player-shot]:not([hidden])) [data-player-window-message]{font:700 1.05rem/1.45 system-ui;color:#12344c}
+@media(prefers-reduced-motion:no-preference){
+ .platform-activity-player [data-player-shot]:not([hidden]){animation:thinkery-resume-pulse 1.4s ease-in-out 3}
+}
