@@ -49,7 +49,7 @@ test("PiP requested during student click, original tab resumed, no duplicate, te
   root.querySelector=q=>q.startsWith("[data-evidence-foundation]")?vault:original(q);
   win.focus=()=>{};win.navigator={mediaDevices:{}};
   const player=installActivityPlayer({root,practice:true,onScreenshot:()=>{stages++;return true},canCaptureEvidence:()=>true,
-    takeScreenshot:async({mode})=>{shots++;requestedMode=mode;if(mode==="toolbox")return new Blob(["test"],{type:"image/png"});throw Error("picker cancelled")},getContext:()=>({key:"sample",role:"student"})});
+    takeScreenshot:async({mode})=>{shots++;requestedMode=mode;if(mode==="external" && shots>1)return new Blob(["test"],{type:"image/png"});throw Error("picker cancelled")},getContext:()=>({key:"sample",role:"student"})});
   t.after(()=>player.dispose());
   const event={target:source,preventDefault(){this.defaultPrevented=true}};
   click(event);
@@ -144,7 +144,7 @@ test("PiP requested during student click, original tab resumed, no duplicate, te
   assert.equal(node("#guide").hidden,false);
   node("#snap").onclick();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(requestedMode,"toolbox");
+  assert.equal(requestedMode,"external");
   assert.equal(stages,0);
   assert.equal(saves,0);
   node("#keep").onclick();

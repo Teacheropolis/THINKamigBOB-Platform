@@ -388,7 +388,8 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
     nav{display:grid;grid-template-columns:1.48fr .94fr .65fr 1.19fr;gap:5px}
     nav button{font-size:14px;padding-inline:2px;min-width:0}
     #snap,#keep{background:linear-gradient(#a5ffab,#53ef73);color:#062d19;border-color:#11623c;box-shadow:0 2px #075128}
-    #snap{font-size:13px;line-height:1.15}
+    #snap{font-size:13px;line-height:1.15;padding-block:3px}
+    #snap[data-source]::after{content:attr(data-source);display:block;font-size:11px;line-height:1.2;margin-top:2px;color:#13432b}
     #keep{display:block;width:100%;margin:8px 0;font-size:16px}
     #retry,#cancel{width:calc(50% - 4px)}
     #tutorial{background:linear-gradient(#a6e2d5,#67b4ae);border-color:#165b61;box-shadow:0 2px #174c54}
@@ -492,6 +493,10 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
   const alive = () => !life.signal.aborted && valid();
   const tell = (text) => q("[role=status]").textContent = text;
   const floating = win !== window;
+  const source = floating ? "Window" : "Chrome Tab";
+  const hint = floating ? "Choose Window, select the window showing your work, then click Share." : "Choose Chrome Tab, select your work, then click Share.";
+  q("#snap").setAttribute("data-source", source + " only");
+  q("#snap").title = hint;
   let file, url, pending, revision = 0;
   const bob2 = q("#bob");
   let mode = "", pose = "", cue = "", unread = 0, speaking, entering = !!art;
@@ -680,6 +685,8 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
     file = url = null;
     q("#picture").removeAttribute("src");
     q("#snap").textContent = "\u{1F4F7} Screenshot";
+    q("#snap").setAttribute("data-source", source + " only");
+    q("#snap").title = hint;
   }
   async function snap() {
     if (pending) return;
@@ -687,7 +694,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
       panel2("preview");
       return;
     }
-    tell("Choose the Chrome tab with your work, then click Share.");
+    tell(hint);
     pending = new AbortController();
     updatePose();
     q("#snap").disabled = true;
@@ -698,10 +705,18 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
       url = URL.createObjectURL(image);
       q("#picture").src = url;
       q("#snap").textContent = "\u{1F4F7} Review";
-      tell("Sharing stopped. Check your picture before saving.");
+      q("#snap").removeAttribute("data-source");
+      q("#snap").title = "Review your screenshot";
+      tell(floating ? "Sharing stopped. Check for private details and other tab titles before saving." : "Sharing stopped. Check your picture before saving.");
       panel2("preview");
     } catch (error) {
-      if (alive()) tell(error.message === "vault" ? "Finish your Looksee or Vault draft first." : "No picture taken. Choose a Chrome tab or paste a screenshot in the activity player.");
+      if (alive()) {
+        tell(error.message === "vault" ? "Finish your Looksee or Vault draft first." : "No picture taken. " + hint);
+        if (floating) try {
+          win.resizeTo(Math.max(368, win.outerWidth), Math.max(344, win.outerHeight));
+        } catch {
+        }
+      }
     } finally {
       pending = null;
       updatePose();
@@ -948,8 +963,9 @@ function abortError() {
 async function captureActivityScreenshot({ mode, signal, title: title2 = "Activity", media = globalThis.navigator?.mediaDevices, page = globalThis.document } = {}) {
   if (signal?.aborted) throw abortError();
   if (!media?.getDisplayMedia) throw new Error("Screen capture unavailable");
+  const required = mode === "toolbox" ? "window" : "browser";
   const stream = await media.getDisplayMedia({
-    video: { displaySurface: ["embedded", "toolbox", "external"].includes(mode) ? "browser" : "window" },
+    video: { displaySurface: required },
     audio: false,
     monitorTypeSurfaces: "exclude",
     selfBrowserSurface: mode === "embedded" ? "include" : "exclude",
@@ -969,10 +985,12 @@ async function captureActivityScreenshot({ mode, signal, title: title2 = "Activi
   try {
     if (signal?.aborted) throw abortError();
     const track = stream.getVideoTracks()[0];
-    const surface = track?.getSettings().displaySurface;
-    if (!track || (["embedded", "toolbox", "external"].includes(mode) ? surface !== "browser" : !["window", "browser"].includes(surface))) {
-      throw new Error("Choose the activity tab or window, not your whole screen.");
-    }
+    const verifySurface = () => {
+      if (track?.getSettings?.()?.displaySurface !== required) {
+        throw new Error(required === "window" ? "Choose Window only." : "Choose Chrome Tab only.");
+      }
+    };
+    verifySurface();
     video = page.createElement("video");
     video.muted = true;
     video.playsInline = true;
@@ -1001,6 +1019,7 @@ async function captureActivityScreenshot({ mode, signal, title: title2 = "Activi
     });
     await Promise.race([Promise.all([video.play(), ready]), cancel]);
     if (signal?.aborted) throw abortError();
+    verifySurface();
     const canvas = page.createElement("canvas");
     const scale = Math.min(1, 1920 / video.videoWidth, 1200 / video.videoHeight);
     canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
@@ -1206,7 +1225,7 @@ function installActivityPlayer({ root: root2, getContext, onPracticeNavigate, on
       practice,
       capture: (options2) => {
         if (!captureAllowed(active)) throw Error("vault");
-        return takeScreenshot({ ...options2, title: active.title, mode: "toolbox" });
+        return takeScreenshot({ ...options2, title: active.title, mode: pip ? "toolbox" : active.mode });
       },
       stage: (file) => {
         if (!captureAllowed(active)) return false;
@@ -1396,7 +1415,7 @@ function installActivityPlayer({ root: root2, getContext, onPracticeNavigate, on
         el("shot").hidden = false;
         el("shot").textContent = "\u{1F4F7} Screenshot " + current2.title;
         el("reopen").hidden = true;
-        el("window-message").textContent = "Choose Chrome Tab, select " + current2.title + ", then click Share. BOB takes one picture for you to review.";
+        el("window-message").textContent = "Choose Chrome Tab only. Select " + current2.title + ", then click Share. BOB takes one picture for you to review.";
         el("status").textContent = "To keep working, click the " + current2.title + " tab at the top of Chrome.";
       }
       if (current2.source?.hasAttribute("data-open-google-assignment")) {
@@ -1459,14 +1478,14 @@ function installActivityPlayer({ root: root2, getContext, onPracticeNavigate, on
     const operation = new AbortController();
     captureAbort = operation;
     el("capture").disabled = el("shot").disabled = true;
-    el("status").textContent = active.mode === "embedded" ? "Choose this activity\u2019s Chrome tab. Only the selected tab will be captured." : active.asTab ? "Select the " + active.title + " tab and click Share." : "Choose the activity window or tab, not your entire screen.";
+    el("status").textContent = active.mode === "embedded" ? "Choose this activity\u2019s Chrome tab. Only the selected tab will be captured." : "Choose Chrome Tab only. Select the tab showing your work and click Share.";
     try {
       const file = await takeScreenshot({ mode: active.asTab ? "external" : active.mode, title: active.title, signal: operation.signal });
       if (current2 !== active || operation.signal.aborted) return;
       reviewScreenshot(file, active);
     } catch {
       if (current2 !== active || operation.signal.aborted) return;
-      el("status").textContent = "No screenshot taken. Try again, or use the Chromebook screenshot key, click this toolbar, and press Ctrl+V.";
+      el("status").textContent = "No screenshot taken. Choose Chrome Tab, select your work, then click Share.";
     } finally {
       if (captureAbort === operation) {
         captureAbort = null;
@@ -1693,7 +1712,7 @@ function stepCapture(root2, show, signal) {
       const ready = workspace.querySelector("[data-evidence-preview] :is(img,video)");
       const context = workspace.querySelector(".platform-evidence-context strong");
       if (context) context.textContent = title2;
-      const message = selected === "Screenshot" ? "Take a screenshot of your design. Choose just the activity tab or window, paste an image, or select a file." : selected === "Video" ? "Show the parts, movement or explanation in a short video. Start when you\u2019re ready." : "Point the camera at your work. Choose Video if you need to show several parts, movement or speech.";
+      const message = selected === "Screenshot" ? "Take a screenshot of your design. Choose the Chrome tab showing your work, paste an image, or select a file." : selected === "Video" ? "Show the parts, movement or explanation in a short video. Start when you\u2019re ready." : "Point the camera at your work. Choose Video if you need to show several parts, movement or speech.";
       banner.querySelector("span").textContent = (ready ? "Review your work before saving." : message) + " Save once to add it to your Evidence Vault and notebook.";
       const label = workspace.querySelector("[data-evidence-label-input]");
       if (label) label.value = title2.slice(0, 150);
@@ -1712,7 +1731,7 @@ function stepCapture(root2, show, signal) {
         b.onclick = () => action(b);
         buttons.append(b);
       }
-      if (selected === "Screenshot" && !ready && navigator.mediaDevices?.getDisplayMedia) add("Capture tab or window", async (b) => {
+      if (selected === "Screenshot" && !ready && navigator.mediaDevices?.getDisplayMedia) add("Capture Chrome Tab", async (b) => {
         b.disabled = true;
         try {
           const file = await captureActivityScreenshot({ mode: "external", title: title2, signal: control.signal });
@@ -1723,7 +1742,7 @@ function stepCapture(root2, show, signal) {
           input.files = transfer.files;
           input.dispatchEvent(new Event("change", { bubbles: true }));
         } catch {
-          banner.querySelector("small").textContent = "No screenshot taken. Try again, paste an image or choose a file.";
+          banner.querySelector("small").textContent = "No screenshot taken. Choose Chrome Tab, select your work, then click Share.";
         } finally {
           b.disabled = false;
         }
@@ -2140,7 +2159,7 @@ function pageDirections(panel2, id) {
     case "Video":
       return { title: title2, prop, detail: "Show the parts, movement or explanation. Select Start Recording and wait for the countdown. You have up to 30 seconds. " + (step2 ? "Select Stop and save video when you\u2019re done." : "Stop when you\u2019re done, then review and save.") };
     case "Screenshot":
-      return { title: title2, prop, detail: "Remember your screenshot! " + (find("[data-capture-banner] button") ? "Choose just the tab or window showing your work, or paste an image." : "Paste your screenshot or choose an image file.") + " Check the image before saving." };
+      return { title: title2, prop, detail: "Remember your screenshot! " + (find("[data-capture-banner] button") ? "Choose the Chrome tab showing your work, or paste an image." : "Paste your screenshot or choose an image file.") + " Check the image before saving." };
     case "Reflection":
       return { title: "Tell me what you noticed.", prop: "sketch", detail: "Write about something you tried or changed. Then select Save Evidence." };
     case "More Evidence":

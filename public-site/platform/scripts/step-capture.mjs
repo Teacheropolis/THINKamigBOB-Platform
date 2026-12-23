@@ -83,7 +83,7 @@ export function stepCapture(root,show,signal){
 
       const context=workspace.querySelector('.platform-evidence-context strong');
       if(context)context.textContent=title;
-      const message=selected==='Screenshot'?'Take a screenshot of your design. Choose just the activity tab or window, paste an image, or select a file.':
+      const message=selected==='Screenshot'?'Take a screenshot of your design. Choose the Chrome tab showing your work, paste an image, or select a file.':
         selected==='Video'?'Show the parts, movement or explanation in a short video. Start when you’re ready.':'Point the camera at your work. Choose Video if you need to show several parts, movement or speech.';
       banner.querySelector('span').textContent=(ready?'Review your work before saving.':message)+' Save once to add it to your Evidence Vault and notebook.';
       const label=workspace.querySelector('[data-evidence-label-input]');
@@ -96,7 +96,7 @@ export function stepCapture(root,show,signal){
       function add(name,action){
         const b=document.createElement('button');b.type='button';b.textContent=name;b.onclick=()=>action(b);buttons.append(b);
       }
-      if(selected==='Screenshot'&&!ready&&navigator.mediaDevices?.getDisplayMedia)add('Capture tab or window',async b=>{
+      if(selected==='Screenshot'&&!ready&&navigator.mediaDevices?.getDisplayMedia)add('Capture Chrome Tab',async b=>{
         b.disabled=true;
         try{
           const file=await captureActivityScreenshot({mode:'external',title,signal:control.signal});
@@ -104,7 +104,7 @@ export function stepCapture(root,show,signal){
           const input=workspace.querySelector('.platform-evidence-capture [data-evidence-file]');
           const transfer=new DataTransfer();transfer.items.add(file);input.files=transfer.files;
           input.dispatchEvent(new Event('change',{bubbles:true}));
-        }catch{banner.querySelector('small').textContent='No screenshot taken. Try again, paste an image or choose a file.'}
+        }catch{banner.querySelector('small').textContent='No screenshot taken. Choose Chrome Tab, select your work, then click Share.'}
         finally{b.disabled=false}
       });
       add('Finish without a capture',()=>{

@@ -112,8 +112,11 @@ function abortError() { return new DOMException("Capture canceled", "AbortError"
 export async function captureActivityScreenshot({mode, signal, title = "Activity", media = globalThis.navigator?.mediaDevices, page = globalThis.document} = {}) {
   if (signal?.aborted) throw abortError();
   if (!media?.getDisplayMedia) throw new Error("Screen capture unavailable");
+  // Chrome treats displaySurface as a picker preference. Check what was
+  // actually shared before attaching it to a video and again before drawing.
+  const required = mode === "toolbox" ? "window" : "browser";
   const stream = await media.getDisplayMedia({
-    video: { displaySurface: ["embedded","toolbox","external"].includes(mode) ? "browser" : "window" },
+    video: { displaySurface: required },
     audio: false, monitorTypeSurfaces: "exclude",
     selfBrowserSurface: mode === "embedded" ? "include" : "exclude",
     surfaceSwitching: "exclude",
@@ -129,10 +132,12 @@ export async function captureActivityScreenshot({mode, signal, title = "Activity
   try {
     if (signal?.aborted) throw abortError();
     const track = stream.getVideoTracks()[0];
-    const surface = track?.getSettings().displaySurface;
-    if (!track || (["embedded","toolbox","external"].includes(mode) ? surface !== "browser" : !["window","browser"].includes(surface))) {
-      throw new Error("Choose the activity tab or window, not your whole screen.");
-    }
+    const verifySurface = () => {
+      if (track?.getSettings?.()?.displaySurface !== required) {
+        throw new Error(required === "window" ? "Choose Window only." : "Choose Chrome Tab only.");
+      }
+    };
+    verifySurface();
     video = page.createElement("video");
     video.muted = true; video.playsInline = true; video.srcObject = stream;
     const ready = new Promise((resolve,reject) => {
@@ -150,6 +155,7 @@ export async function captureActivityScreenshot({mode, signal, title = "Activity
     });
     await Promise.race([Promise.all([video.play(),ready]), cancel]);
     if (signal?.aborted) throw abortError();
+    verifySurface();
     const canvas = page.createElement("canvas");
     const scale = Math.min(1,1920/video.videoWidth,1200/video.videoHeight);
     canvas.width = Math.max(1,Math.round(video.videoWidth*scale));
@@ -366,7 +372,7 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
       art, practice,
       capture:options=>{
         if(!captureAllowed(active))throw Error("vault");
-        return takeScreenshot({...options,title:active.title,mode:"toolbox"});
+        return takeScreenshot({...options,title:active.title,mode:pip ? "toolbox" : active.mode});
       },
       stage:file=>{
         if(!captureAllowed(active))return false;
@@ -528,7 +534,7 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
         el("shot").hidden=false;
         el("shot").textContent="📷 Screenshot "+current.title;
         el("reopen").hidden=true;
-        el("window-message").textContent="Choose Chrome Tab, select "+current.title+", then click Share. BOB takes one picture for you to review.";
+        el("window-message").textContent="Choose Chrome Tab only. Select "+current.title+", then click Share. BOB takes one picture for you to review.";
         el("status").textContent="To keep working, click the "+current.title+" tab at the top of Chrome.";
       }
       if (current.source?.hasAttribute("data-open-google-assignment")) {
@@ -602,14 +608,14 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
     el("capture").disabled = el("shot").disabled = true;
     el("status").textContent = active.mode === "embedded"
       ? "Choose this activity’s Chrome tab. Only the selected tab will be captured."
-      : active.asTab ? "Select the "+active.title+" tab and click Share." : "Choose the activity window or tab, not your entire screen.";
+      : "Choose Chrome Tab only. Select the tab showing your work and click Share.";
     try {
       const file = await takeScreenshot({mode:active.asTab?"external":active.mode,title:active.title,signal:operation.signal});
       if (current !== active || operation.signal.aborted) return;
       reviewScreenshot(file,active);
     } catch {
       if (current !== active || operation.signal.aborted) return;
-      el("status").textContent = "No screenshot taken. Try again, or use the Chromebook screenshot key, click this toolbar, and press Ctrl+V.";
+      el("status").textContent = "No screenshot taken. Choose Chrome Tab, select your work, then click Share.";
     } finally {
       if (captureAbort === operation) { captureAbort = null; el("capture").disabled = el("shot").disabled = false; }
     }

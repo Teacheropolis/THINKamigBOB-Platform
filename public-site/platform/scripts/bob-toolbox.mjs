@@ -42,7 +42,8 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
     nav{display:grid;grid-template-columns:1.48fr .94fr .65fr 1.19fr;gap:5px}
     nav button{font-size:14px;padding-inline:2px;min-width:0}
     #snap,#keep{background:linear-gradient(#a5ffab,#53ef73);color:#062d19;border-color:#11623c;box-shadow:0 2px #075128}
-    #snap{font-size:13px;line-height:1.15}
+    #snap{font-size:13px;line-height:1.15;padding-block:3px}
+    #snap[data-source]::after{content:attr(data-source);display:block;font-size:11px;line-height:1.2;margin-top:2px;color:#13432b}
     #keep{display:block;width:100%;margin:8px 0;font-size:16px}
     #retry,#cancel{width:calc(50% - 4px)}
     #tutorial{background:linear-gradient(#a6e2d5,#67b4ae);border-color:#165b61;box-shadow:0 2px #174c54}
@@ -144,6 +145,10 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
   const alive = () => !life.signal.aborted && valid();
   const tell = text => q("[role=status]").textContent = text;
   const floating = win !== window;
+  const source = floating ? "Window" : "Chrome Tab";
+  const hint = floating ? "Choose Window, select the window showing your work, then click Share." : "Choose Chrome Tab, select your work, then click Share.";
+  q("#snap").setAttribute("data-source",source+" only");
+  q("#snap").title=hint;
   let file, url, pending, revision=0;
   const bob=q("#bob");
   let mode="", pose="", cue="", unread=0, speaking, entering=!!art;
@@ -288,11 +293,13 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
     file=url=null;
     q("#picture").removeAttribute("src");
     q("#snap").textContent="📷 Screenshot";
+    q("#snap").setAttribute("data-source",source+" only");
+    q("#snap").title=hint;
   }
   async function snap(){
     if(pending)return;
     if(file){panel("preview");return;}
-    tell("Choose the Chrome tab with your work, then click Share.");
+    tell(hint);
     pending=new AbortController();updatePose();
     q("#snap").disabled=true;
     try{
@@ -302,10 +309,15 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
       url=URL.createObjectURL(image);
       q("#picture").src=url;
       q("#snap").textContent="📷 Review";
-      tell("Sharing stopped. Check your picture before saving.");
+      q("#snap").removeAttribute("data-source");
+      q("#snap").title="Review your screenshot";
+      tell(floating?"Sharing stopped. Check for private details and other tab titles before saving.":"Sharing stopped. Check your picture before saving.");
       panel("preview");
     }catch(error){
-      if(alive())tell(error.message==="vault"?"Finish your Looksee or Vault draft first.":"No picture taken. Choose a Chrome tab or paste a screenshot in the activity player.");
+      if(alive()){
+        tell(error.message==="vault"?"Finish your Looksee or Vault draft first.":"No picture taken. "+hint);
+        if(floating)try{win.resizeTo(Math.max(368,win.outerWidth),Math.max(344,win.outerHeight))}catch{}
+      }
     }finally{pending=null;updatePose();q("#snap").disabled=false;}
   }
   button("snap",snap);
