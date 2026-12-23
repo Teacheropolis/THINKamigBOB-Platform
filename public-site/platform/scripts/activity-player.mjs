@@ -252,7 +252,7 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
   const el = name => dialog.querySelector(`[data-player-${name}]`);
   // The PiP request must happen in the original click, before a popup
   // consumes transient activation. Never wait for the walk to finish.
-  const automatic=()=>root.querySelector(".platform-student-home")?.dataset.autoFloatBob!=="false";
+  const automatic=()=>practice && root.dataset?.autoFloatBob!==undefined ? root.dataset.autoFloatBob!=="false" : root.querySelector(".platform-student-home")?.dataset.autoFloatBob!=="false";
   const outsideSelector='a[target="_blank"][href]:is([data-open-google-assignment],.iw a,[data-class-resource-student] a,#student-lesson-resources a,[data-student-backup] a)';
   const art=new URL("./assets/images/thinkery-bob.svg?v=travel1",document.baseURI).href;
   // Hide the original in place, including when a refresh redraws the guide.

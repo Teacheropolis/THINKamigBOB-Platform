@@ -1,9 +1,9 @@
 import {cameraSave,savedCapture} from './step-capture.mjs';
 import {countdown} from './recording-countdown.mjs';
-export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, isActive }) {
+export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, isActive, initialItems=[] }) {
   const region = page.querySelector("[data-evidence-foundation]");
   const events = new AbortController();
-  const demo = { draft: null, items: [], logOpen: false, notice: "" };
+  const demo = { draft: null, items: [...initialItems], logOpen: false, notice: "" };
   let stream;
   let recorder, cancelCountdown, limit;
 

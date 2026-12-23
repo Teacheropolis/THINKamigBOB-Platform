@@ -1,3 +1,4 @@
+import {practiceTeacher} from './practice-teacher.mjs';
 import {notebookCaptures} from './notebook-captures.mjs';
 import {classPlan} from './class-plan.mjs';
 import {installActivityPlayer} from './activity-player.mjs';
@@ -39,8 +40,8 @@ export function startTour({root,roster,signIn,goals,workshop,vault,looksee,speec
  #student-tour [data-library]{white-space:pre-wrap;overflow-wrap:anywhere}
  @media(max-width:620px){#student-tour .tour-bar{gap:5px;justify-content:space-between}.tour-bar strong{width:100%;font-size:14px}.tour-bar small{display:inline;margin-left:8px}#student-tour .tour-bar button,.tour-bar select{font-size:13px;padding:9px}}
  </style>
- <header class="tour-bar"><strong>Student preview <small>Practice only · Nothing is sent to a teacher</small></strong>
- <button type="button" class="tour-btn" data-go="home">Castle</button>
+ <header class="tour-bar"><strong>Student preview <small>Practice only · This tab only</small></strong>
+ <button type="button" class="tour-btn" data-teacher-view>Teacher Dashboard</button><button type="button" class="tour-btn" data-go="home">Castle</button>
  <select aria-label="Jump to a student screen">${steps.map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select>
  <button type="button" class="tour-btn" data-next>Start here →</button></header>
  <div data-demo-student-entry hidden>
@@ -73,7 +74,12 @@ export function startTour({root,roster,signIn,goals,workshop,vault,looksee,speec
  const entry=get('[data-demo-student-entry]'),board=get('[data-demo-student-dashboard]');
  const form=get('[data-screen="captains-log"] form'),panel=get('.iw');
  const signal=new AbortController(),notes=[];
- let screen='',items=[],reflection='',ready=false;
+ const paired=new URLSearchParams(location.search).get('view')==='teacher';
+ const session={modes:{dance:'ask',studio:'soon'}};
+ board.practiceNotes=notes;
+ if(paired)notes.push({activity:'Example · Pixilart',text:'How can I show the folds in my bridge?',at:Date.now(),replies:[]});
+ let screen='',items=[],reflection=paired?'Example · I folded the paper into a zigzag. It held eight coins instead of two.':'',ready=false;
+ if(paired)get('#weekly-reflection-response').value=reflection;
  const send=data=>frame.contentWindow?.postMessage(data,castle);
  const plan=classPlan(board,send,id=>show(id||'home'),signal.signal);
  function resize(){frame.style.height=Math.max(320,innerHeight-bar.offsetHeight)+'px'}
@@ -125,19 +131,21 @@ export function startTour({root,roster,signIn,goals,workshop,vault,looksee,speec
   if(btn)show(btn.dataset.go);
   writing(event);
  });
- get('[data-reset]').onclick=()=>location.reload();
+ get('[data-reset]').onclick=()=>{const url=new URL(location.href);url.searchParams.delete('view');location.replace(url.href)};
  get('[data-form="production-student-entry"]').hidden=true;
  mountStudentSignInDemo(document,signIn);
  new MutationObserver(()=>{if(screen==='entry'&&entry.hidden)show('home')}).observe(entry,{attributes:true,attributeFilter:['hidden']});
  showNotebook(form,[],signal.signal);
  form.onsubmit=e=>{e.preventDefault();reflection=get('#weekly-reflection-response').value.trim();if(reflection)show('lookbook')};
  mountApps(panel,null,true);
- const vaultDemo=mountStudentEvidenceDemo({document,types,projectUrl,isActive:()=>screen==='evidence-vault'||screen==='home'||screen==='inventors-workshop',
+ const vaultDemo=mountStudentEvidenceDemo({document,types,projectUrl,
+  initialItems:paired?[{example:true,id:'1',type:types.REFLECTION,savedAt:Date.now(),title:'Example · My first bridge test',activity:'Bridge Challenge',detail:'Flat paper held 2 coins. Folded paper held 8 coins.'}]:[],
+  isActive:()=>!tour.querySelector('dialog[open]')&&(screen==='evidence-vault'||screen==='home'||screen==='inventors-workshop'),
   renderMarkup:demo=>{items=demo.items;panel.checkEvidence?.(!!items.length);return renderEvidence(demo)}});
  const player=installActivityPlayer({root:board,practice:true,onPracticeNavigate:show,getContext:()=>({key:'sample',role:'student'}),
   onHelp:()=>show('home'),onEvidence:()=>show('evidence-vault'),canCaptureEvidence:vaultDemo.canStageScreenshot,
   onScreenshot:file=>{show('evidence-vault');return vaultDemo.stageScreenshot(file)}});
- const stop=studentTime(panel,{classId:'tour',studentId:'sample'},player,()=>show('inventors-workshop'),practiceApprovals(panel));
+ const stop=studentTime(panel,{classId:'tour',studentId:'sample'},player,()=>show('inventors-workshop'),practiceApprovals(panel,session));
  window.addEventListener('message',event=>{
   if(event.origin!==castle||event.source!==frame.contentWindow)return;
   const d=event.data||{};
@@ -165,18 +173,22 @@ export function startTour({root,roster,signIn,goals,workshop,vault,looksee,speec
   frame.hidden=true;
  };
  if('credentialless' in frame){frame.src=castle+'/?classroom=1';setTimeout(fallback,10000)}else fallback();
- show(location.hash==="#toolbox"?"inventors-workshop":location.hash==='#signin'?'entry':'home');
+ show(paired||location.hash==="#toolbox"?"inventors-workshop":location.hash==='#signin'?'entry':'home');
+ const teacher=practiceTeacher({tour,panel,board,session,read:()=>({items,reflection,notes}),show,code:demoClassCode});
+ if(paired)teacher();
  window.addEventListener('pagehide',()=>{stop();player.dispose();vaultDemo();signal.abort()},{once:true});
  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 }
 
-function practiceApprovals(panel){
+function practiceApprovals(panel,session){
  return (_room,_student,render)=>{
-  const modes={dance:'ask',studio:'soon'};
+  const modes=session.modes;
   const sample=document.createElement('div');
   sample.className='tour-entry-tip';sample.hidden=true;
   panel.querySelector('.iw-choices').append(sample);
-  const update=entry=>render({modes,entry,now:Date.now()});
+  let current;
+  const update=entry=>{current=entry;session.pending=null;render({modes,entry,now:Date.now()})};
+  session.refresh=id=>{if(current?.app===id||current?.until<=Date.now()){sample.hidden=true;update(null)}else render({modes,entry:current,now:Date.now()})};
   update(null);
   return {stop(){},send({app,reason}){
    const token=crypto.randomUUID();
@@ -185,6 +197,8 @@ function practiceApprovals(panel){
    sample.innerHTML='<b>Practice teacher · '+reason+'</b> &nbsp; <button class="tour-btn" type="button">Approve 5 minutes</button> <button class="tour-btn" type="button">Not now</button>';
    sample.scrollIntoView({block:'nearest'});
    const [yes,no]=sample.querySelectorAll('button');
+   session.pending=(panel.querySelector('[data-tt-app="'+app+'"] h4')?.textContent||app)+' · '+reason;
+   session.actions=[yes,no];session.until=Date.now()+900000;
    yes.onclick=()=>{
     const grant={app,token,status:'playing',minutes:5,until:Date.now()+300000};
     update(grant);

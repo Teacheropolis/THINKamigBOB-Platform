@@ -302,10 +302,10 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
   button("cancel",()=>{clearImage();tell("");panel("");});
   button("keep",()=>{if(file&&!stage(file))tell("Finish your Looksee or Vault draft first.");});
   const studio=root.querySelector("student-bob-studio");
-  const samples=[];
+  const samples=practice && root.practiceNotes || [];
   async function notes(action,text,until,extra={}){
     if(practice){
-      if(action==="send")samples.unshift({text,replies:[]});
+      if(action==="send"||action==="help")samples.unshift({text,at:Date.now(),activity:extra.activity||active.title,replies:[]});
       return {items:samples};
     }
     const {room,student}=studio?.dataset||{};
