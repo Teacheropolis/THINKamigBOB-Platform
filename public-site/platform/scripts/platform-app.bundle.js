@@ -385,8 +385,12 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
     #heading b{font-size:19px;color:#ffdf91}
     #phase,time{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     #more{white-space:nowrap}
-    nav{display:grid;grid-template-columns:1.2fr 1fr .7fr 1.22fr;gap:5px}
+    nav{display:grid;grid-template-columns:1.48fr .94fr .65fr 1.19fr;gap:5px}
     nav button{font-size:14px;padding-inline:2px;min-width:0}
+    #snap,#keep{background:linear-gradient(#a5ffab,#53ef73);color:#062d19;border-color:#11623c;box-shadow:0 2px #075128}
+    #snap{font-size:13px;line-height:1.15}
+    #keep{display:block;width:100%;margin:8px 0;font-size:16px}
+    #retry,#cancel{width:calc(50% - 4px)}
     #tutorial{background:linear-gradient(#a6e2d5,#67b4ae);border-color:#165b61;box-shadow:0 2px #174c54}
     #tutorial[aria-expanded=true]{background:#fff9e4}
     #lesson{padding:9px 12px}
@@ -431,7 +435,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
   </style>
   <main aria-label="BOB toolbox">
     <header><button id="coach" aria-label="Ask BOB" title="Ask BOB" aria-expanded="false"><img id="bob" alt=""></button><div id="heading"><b>BOB</b><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More \u25BE</button></header>
-    <nav><button id="snap">\u{1F4F7} Evidence</button><button id="tutorial" aria-expanded="false" aria-controls="lesson">Tutorial</button><button id="help">Help</button><button id="messages">Messages<span id="badge" hidden></span></button></nav>
+    <nav><button id="snap">\u{1F4F7} Screenshot</button><button id="tutorial" aria-expanded="false" aria-controls="lesson">Tutorial</button><button id="help">Help</button><button id="messages">Messages<span id="badge" hidden></span></button></nav>
     <div role="status"></div>
     <div id="tools" hidden>
       <section id="guide" hidden>
@@ -468,7 +472,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
         <div id="threads"></div>
       </section>
       <section id="preview" hidden><h2>Is this your work?</h2><img id="picture" alt="Screenshot preview">
-        <button id="keep">Review in Vault</button> <button id="retry">Try again</button> <button id="cancel">Cancel</button>
+        <button id="keep">Save to Evidence Vault</button> <button id="retry">Retake</button> <button id="cancel">Cancel</button>
       </section>
       <footer><button id="steps">Directions</button><button id="book">Notebook</button><button id="home">The Thinkery</button></footer>
     </div>
@@ -668,7 +672,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
     if (url) URL.revokeObjectURL(url);
     file = url = null;
     q("#picture").removeAttribute("src");
-    q("#snap").textContent = "\u{1F4F7} Evidence";
+    q("#snap").textContent = "\u{1F4F7} Screenshot";
   }
   async function snap() {
     if (pending) return;
@@ -676,7 +680,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
       panel2("preview");
       return;
     }
-    tell("Choose your project\u2019s Chrome tab and click Share.");
+    tell("Choose the Chrome tab with your work, then click Share.");
     pending = new AbortController();
     updatePose();
     q("#snap").disabled = true;
@@ -687,7 +691,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
       url = URL.createObjectURL(image);
       q("#picture").src = url;
       q("#snap").textContent = "\u{1F4F7} Review";
-      tell("Sharing stopped. Save only your own work.");
+      tell("Sharing stopped. Check your picture before saving.");
       panel2("preview");
     } catch (error) {
       if (alive()) tell(error.message === "vault" ? "Finish your Looksee or Vault draft first." : "No picture taken. Choose a Chrome tab or paste a screenshot in the activity player.");
@@ -1200,7 +1204,7 @@ function installActivityPlayer({ root: root2, getContext, onPracticeNavigate, on
       stage: (file) => {
         if (!captureAllowed(active)) return false;
         window.focus();
-        reviewScreenshot(file, active);
+        reviewScreenshot(file, active, true);
         return !dialog.open;
       },
       navigate: (id) => {
@@ -1426,7 +1430,7 @@ function installActivityPlayer({ root: root2, getContext, onPracticeNavigate, on
     }
     return true;
   }
-  function reviewScreenshot(file, active) {
+  function reviewScreenshot(file, active, confirmed = false) {
     if (!captureAllowed(active)) return;
     if (!onScreenshot(file)) {
       el("status").textContent = "Couldn\u2019t prepare evidence. Open Evidence Vault or ask your teacher.";
@@ -1434,6 +1438,13 @@ function installActivityPlayer({ root: root2, getContext, onPracticeNavigate, on
     }
     back();
     onEvidence?.();
+    if (confirmed && current2 === active) {
+      const vault = root2.querySelector('[data-evidence-foundation]:not([aria-disabled="true"])');
+      if (!vault || vault.dataset.saving || vault.dataset.stepTitle) return;
+      if (!vault.querySelector('[data-evidence-type="Screenshot"][aria-pressed="true"]')) return;
+      const save = vault.querySelector('.platform-evidence-capture [data-action="evidence-save"]');
+      if (save && !save.hidden && !save.disabled) save.click();
+    }
   }
   async function captureEvidence() {
     const active = current2;

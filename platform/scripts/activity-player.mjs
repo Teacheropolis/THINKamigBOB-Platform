@@ -371,7 +371,7 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
       stage:file=>{
         if(!captureAllowed(active))return false;
         window.focus();
-        reviewScreenshot(file,active);
+        reviewScreenshot(file,active,true);
         return !dialog.open;
       },
       navigate:id=>{
@@ -573,7 +573,7 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
     }
     return true;
   }
-  function reviewScreenshot(file, active) {
+  function reviewScreenshot(file, active, confirmed = false) {
     if (!captureAllowed(active)) return;
     if (!onScreenshot(file)) {
       el("status").textContent = "Couldn’t prepare evidence. Open Evidence Vault or ask your teacher.";
@@ -583,6 +583,16 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
     // Resume after evidence review. Students close outside windows separately.
     back();
     onEvidence?.();
+    // The floating preview has already asked the student to confirm this frame.
+    // Reuse the Vault's normal save handler, including its validation and errors.
+    // Unreviewed screenshots from the activity page still open as drafts.
+    if (confirmed && current === active) {
+      const vault = root.querySelector('[data-evidence-foundation]:not([aria-disabled="true"])');
+      if (!vault || vault.dataset.saving || vault.dataset.stepTitle) return;
+      if (!vault.querySelector('[data-evidence-type="Screenshot"][aria-pressed="true"]')) return;
+      const save = vault.querySelector('.platform-evidence-capture [data-action="evidence-save"]');
+      if (save && !save.hidden && !save.disabled) save.click();
+    }
   }
   async function captureEvidence() {
     const active = current;

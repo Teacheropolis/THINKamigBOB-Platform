@@ -69,8 +69,11 @@ test("floating and inline controls, preview, messages, navigation and cleanup", 
       await click("return");assert.equal(route,"inventors-workshop");
       await click("coach");
       await click("more");assert.equal(node("#instructions").textContent,"Fold.");
+      assert.match(shadow.innerHTML,/id="snap">📷 Screenshot/);
+      assert.match(shadow.innerHTML,/id="keep">Save to Evidence Vault/);
+      assert.match(shadow.innerHTML,/id="retry">Retake/);
       await click("snap");assert.equal(node("#preview").hidden,false);assert.match(node("#bob").src,/#photo$/);
-      await click("cancel");assert.equal(staged,0);
+      await click("cancel");assert.equal(staged,0);assert.equal(node("#snap").textContent,"📷 Screenshot");
       await click("snap");await click("retry");await click("keep");assert.equal(staged,1);
       await click("help");
       const help=node("#help-flow");
