@@ -16,11 +16,12 @@ test("PiP requested during student click, native tab kept, no duplicate, teacher
   const node=key=>{
     if(!controls.has(key))controls.set(key,Object.assign(new EventTarget(),{
       classList:{toggle(){}},setAttribute(k,v){this[k]=v},showModal(){this.open=true},close(){this.open=false},
-      remove(){},querySelector:node,append(){},focus(){}
+      removeAttribute(){},remove(){},querySelector:node,append(){},focus(){}
     }));
     return controls.get(key);
   };
   const win=Object.assign(new EventTarget(),{
+    setInterval,clearInterval,
     matchMedia:()=>({matches:true}),
     documentPictureInPicture:{requestWindow(){requests++;return new Promise(resolve=>release=resolve)}},
     open(){assert.fail("Native tab must not be opened a second time")}
@@ -46,4 +47,26 @@ test("PiP requested during student click, native tab kept, no duplicate, teacher
   let closed=false;release({close(){closed=true}});await Promise.resolve();assert.ok(closed);
   allow="false";click(event);assert.equal(requests,1);assert.ok(!event.defaultPrevented);
   player.finish();allow="true";locked=true;click(event);assert.equal(requests,1);assert.ok(event.defaultPrevented);
+
+  // Simulate a school policy denying PiP. Keep the approved link, controls
+  // and navigation working without creating a second activity tab.
+  locked=false;
+  const fallback=node("div");
+  fallback.style={};
+  fallback.attachShadow=()=>({querySelector:node});
+  fallback.ownerDocument={defaultView:win};
+  node("#bob").classList={remove(){}};
+  win.documentPictureInPicture.requestWindow=async()=>{throw Error("disabled")};
+  const allowed={...event,defaultPrevented:false};
+  click(allowed);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(allowed.defaultPrevented,false);
+  assert.equal(node("[data-player-fallback]").href,url);
+  assert.match(node("[data-player-status]").textContent,/stays here/);
+  assert.equal(node("[data-player-tools]").textContent,"Close toolbox");
+  assert.match(node("#bob").src,/#idle$/);
+  node("#coach").onclick();
+  assert.equal(node("#guide").hidden,false);
+  player.finish();
+  assert.equal(node("[data-player-tools]").disabled,false);
 });
