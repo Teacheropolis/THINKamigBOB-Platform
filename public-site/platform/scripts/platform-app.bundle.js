@@ -389,7 +389,7 @@ function bobToolbox({host, root, active, valid, timer, art, practice, capture, s
     updatePose();
   }
   if(art){
-    bob.onerror=()=>{bob.onerror=null;entering=false;bob.src=new URL("./assets/images/whiteboard-bob.webp",document.baseURI).href;};
+    bob.onerror=()=>{bob.onerror=null;entering=false;bob.src=new URL("./assets/images/whiteboard-bob.webp?v=clear1",document.baseURI).href;};
     if(win.matchMedia?.("(prefers-reduced-motion: reduce)").matches)arrive();
     else{
       bob.onload=()=>{bob.onload=null;bob.classList.add("arrive");};
@@ -1576,7 +1576,7 @@ function walkBob(bob2, prop) {
     bob2.onerror = null;
     bob2.onload = null;
     bob2.style.visibility = "";
-    bob2.src = "./assets/images/whiteboard-bob.webp";
+    bob2.src = "./assets/images/whiteboard-bob.webp?v=clear1";
   };
   bob2.onload = () => {
     bob2.style.visibility = "";
@@ -1621,7 +1621,7 @@ function thinkeryGuide(signal) {
     box = document.createElement("aside");
     box.className = "bob-guide";
     box.setAttribute("aria-label", "Bob\u2019s directions");
-    box.innerHTML = style + '<img src="./assets/images/whiteboard-bob.webp" alt="Bob"><div class="bob-bubble"><div role="status" aria-atomic="true"><strong></strong><span></span></div><div class="bob-actions"><button type="button">\u21BB Replay</button><button type="button" title="Chrom Voice 4"></button><button type="button" data-fold aria-expanded="false">Directions</button></div></div>';
+    box.innerHTML = style + '<img src="./assets/images/whiteboard-bob.webp?v=clear1" alt="Bob"><div class="bob-bubble"><div role="status" aria-atomic="true"><strong></strong><span></span></div><div class="bob-actions"><button type="button">\u21BB Replay</button><button type="button" title="Chrom Voice 4"></button><button type="button" data-fold aria-expanded="false">Directions</button></div></div>';
     panel2.querySelector(".iw-head,.op-banner,.ev-banner").after(box);
     bob2 = box.querySelector("img");
     replay = box.querySelector("button");

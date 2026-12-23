@@ -133,7 +133,7 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
     updatePose();
   }
   if(art){
-    bob.onerror=()=>{bob.onerror=null;entering=false;bob.src=new URL("./assets/images/whiteboard-bob.webp",document.baseURI).href;};
+    bob.onerror=()=>{bob.onerror=null;entering=false;bob.src=new URL("./assets/images/whiteboard-bob.webp?v=clear1",document.baseURI).href;};
     if(win.matchMedia?.("(prefers-reduced-motion: reduce)").matches)arrive();
     else{
       bob.onload=()=>{bob.onload=null;bob.classList.add("arrive");};
