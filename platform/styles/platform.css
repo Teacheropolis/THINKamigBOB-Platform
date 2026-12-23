@@ -5088,3 +5088,30 @@ button[data-activity-launch].platform-school-start-launch-link { text-align:inhe
 @media(max-width:650px) {
   [data-my-tools] [data-areas] { grid-template-columns:1fr; gap:.35rem; }
 }
+
+button.platform-activity-resume:not([hidden]) {
+  background:#53ff69;
+  color:#082911;
+  border:3px solid #075128;
+  border-radius:14px;
+  padding:13px 18px;
+  font-size:1.05rem;
+  font-weight:800;
+  overflow-wrap:anywhere;
+  box-shadow:0 0 0 3px white,0 0 16px 5px #2aff62,0 5px 14px #08291180;
+}
+button.platform-activity-resume:focus-visible {
+  outline:4px solid #132c59;
+  outline-offset:4px;
+}
+@media (prefers-reduced-motion:no-preference) {
+  button.platform-activity-resume:not([hidden]) {
+    animation:thinkery-resume-pulse 1.4s ease-in-out 3;
+  }
+}
+@keyframes thinkery-resume-pulse {
+  50% {
+    background:#baff94;
+    box-shadow:0 0 0 3px white,0 0 0 8px #1fff57,0 0 26px 12px #2aff62;
+  }
+}

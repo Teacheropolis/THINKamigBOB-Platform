@@ -148,7 +148,7 @@ export function walkBob(bob,prop){
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  bob.getAnimations().forEach(a=>a.cancel());
  bob.style.visibility='hidden';
- bob.onerror=()=>{bob.onerror=null;bob.onload=null;bob.style.visibility='';bob.src='./assets/images/whiteboard-bob.webp'};
+ bob.onerror=()=>{bob.onerror=null;bob.onload=null;bob.style.visibility='';bob.src='./assets/images/whiteboard-bob.webp?v=clear1'};
  bob.onload=()=>{
    bob.style.visibility='';
    if(!reduced&&bob.offsetWidth)bob.animate([{transform:'translateX(-'+Math.max(bob.width,bob.getBoundingClientRect().right)+'px)'},{transform:'translateX(0)'}],{duration:3000,easing:'linear'});
@@ -180,7 +180,7 @@ export function thinkeryGuide(signal){
  }
  function attach(){
    box=document.createElement('aside');box.className='bob-guide';box.setAttribute('aria-label','Bob’s directions');
-   box.innerHTML=style+'<img src="./assets/images/whiteboard-bob.webp" alt="Bob"><div class="bob-bubble"><div role="status" aria-atomic="true"><strong></strong><span></span></div><div class="bob-actions"><button type="button">↻ Replay</button><button type="button" title="Chrom Voice 4"></button><button type="button" data-fold aria-expanded="false">Directions</button></div></div>';
+   box.innerHTML=style+'<img src="./assets/images/whiteboard-bob.webp?v=clear1" alt="Bob"><div class="bob-bubble"><div role="status" aria-atomic="true"><strong></strong><span></span></div><div class="bob-actions"><button type="button">↻ Replay</button><button type="button" title="Chrom Voice 4"></button><button type="button" data-fold aria-expanded="false">Directions</button></div></div>';
    panel.querySelector('.iw-head,.op-banner,.ev-banner').after(box);
    bob=box.querySelector('img');
    replay=box.querySelector('button');

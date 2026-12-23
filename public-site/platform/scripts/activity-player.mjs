@@ -66,8 +66,8 @@ export function activityWindowGeometry(screenInfo = {}, parent = {}) {
   return {width,height,left,top};
 }
 
-export function requestActivityWindow(value, {base = location.href, screenInfo = window.screen, parent = window, open = (...args) => window.open(...args)} = {}) {
-  const url = activityUrl(value, base, "window");
+export function requestActivityWindow(value, {asTab = false, base = location.href, screenInfo = window.screen, parent = window, open = (...args) => window.open(...args)} = {}) {
+  const url = activityUrl(value, base, asTab ? "external" : "window");
   if (!url) return null;
   const {width,height,left,top} = activityWindowGeometry(screenInfo,parent);
   let popup;
@@ -75,7 +75,7 @@ export function requestActivityWindow(value, {base = location.href, screenInfo =
     // Open a trusted blank document, detach its opener synchronously, then
     // navigate it without sending a referrer. Never load an outside URL while
     // the untrusted page could access the platform through window.opener.
-    popup = open("about:blank", "_blank", `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
+    popup = asTab ? open("about:blank", "_blank") : open("about:blank", "_blank", `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
     if (!popup) return null;
     popup.opener = null;
     if (popup.opener !== null) throw new Error("Could not detach opener");
@@ -238,7 +238,7 @@ export function installHomeActivityDock({root, mount, launch}) {
   };
 }
 
-export function installActivityPlayer({ root, getContext, onEvidence, onHelp, getTimer, canCaptureEvidence, onScreenshot, takeScreenshot = captureActivityScreenshot, mount = document.body, practice = false }) {
+export function installActivityPlayer({ root, getContext, onPracticeNavigate, onEvidence, onHelp, getTimer, canCaptureEvidence, onScreenshot, takeScreenshot = captureActivityScreenshot, mount = document.body, practice = false }) {
   let current = null, frame = null, timer = null, trigger = null, captureAbort = null;
   const dialog = document.createElement("dialog");
   dialog.className = "platform-activity-player";
@@ -250,11 +250,36 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
   mount.append(dialog, resume);
   const controller = new AbortController();
   const el = name => dialog.querySelector(`[data-player-${name}]`);
+  // The PiP request must happen in the original click, before a popup
+  // consumes transient activation. Never wait for the walk to finish.
+  const automatic=()=>root.querySelector(".platform-student-home")?.dataset.autoFloatBob!=="false";
+  const outsideSelector='a[target="_blank"][href]:is([data-open-google-assignment],.iw a,[data-class-resource-student] a,#student-lesson-resources a,[data-student-backup] a)';
+  const art=new URL("./assets/images/thinkery-bob.svg?v=travel1",document.baseURI).href;
+  // Hide the original in place, including when a refresh redraws the guide.
+  // The toolbox owns the only entry animation. Never launch a second image.
+  let guideStyle;
+  function dockGuide(){
+    if(!root.ownerDocument?.head || guideStyle)return;
+    guideStyle=root.ownerDocument.createElement("style");
+    guideStyle.textContent="[data-bob-docked] .iw .bob-guide > img{visibility:hidden!important}";
+    root.ownerDocument.head.append(guideStyle);
+    root.setAttribute("data-bob-docked","");
+  }
+  function restoreGuide(){
+    if(!guideStyle)return;
+    root.removeAttribute("data-bob-docked");
+    guideStyle.remove();
+    guideStyle=null;
+    const guide=root.querySelector(".iw .bob-guide > img");
+    if(guide&&!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches){
+      guide.animate?.([{opacity:0,transform:"translateX(-14px)"},{opacity:1,transform:"translateX(0)"}],{duration:380,easing:"ease-out"});
+    }
+  }
   let closeTools, opening, cardHelpClose, cardHelpDialog, cardHelpValid, helpOwner;
   const drafts=new Map();
   function draftFor(card,context){
     if(helpOwner!==context.key){drafts.clear();helpOwner=context.key;}
-    if(!card?.dataset.helpId)return undefined;
+    if(!card?.dataset?.helpId)return undefined;
     const key=card.dataset.helpId;
     if(!drafts.has(key))drafts.set(key,{kind:"step",text:"",attempts:[],chosen:null,urgent:false});
     return drafts.get(key);
@@ -288,6 +313,7 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
   function resetTools(){
     opening=null;
     closeTools?.();
+    restoreGuide();
     el("tools").disabled=false;
     el("tools").textContent="⚙ Float BOB";
   }
@@ -296,12 +322,14 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     validate();
     const active=current;
     if(!active||active.preview||opening)return;
-    opening=active;
+    const token={};
+    opening=token;
+    dockGuide();
     el("tools").disabled=true;
     let pip;
-    try { if(!showHelp)pip=await window.documentPictureInPicture.requestWindow({width:355,height:130}); }
+    try { if(!showHelp)pip=await window.documentPictureInPicture.requestWindow({width:378,height:184}); }
     catch { /* The inline version works when floating windows are unavailable. */ }
-    if(opening!==active||current!==active||!dialog.open){pip?.close();return;}
+    if(opening!==token||current!==active||!dialog.open){pip?.close();return;}
     opening=null;
     el("tools").disabled=false;
     const host=document.createElement("div");
@@ -311,13 +339,17 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
       pip.document.body.append(host);
       el("status").textContent=active.mode==="embedded"?"BOB is ready.":"BOB is ready. Open your activity below or switch to its tab.";
     }else{
-      host.style.cssText="position:absolute;right:8px;top:70px;width:min(355px,95%);max-height:70%;overflow:auto;z-index:10";
-      dialog.append(host);
+      host.style.cssText="width:min(372px,96%);max-height:45vh;overflow:auto;margin:6px auto;z-index:10";
+      if(active.mode==="embedded"){
+        host.style.cssText+=";position:absolute;right:8px;top:72px";
+        dialog.append(host);
+      }else el("window").append(host);
       el("status").textContent="BOB stays here on this device. Return to this tab for your tools.";
     }
     el("tools").textContent="Close toolbox";
     const valid=()=>{validate();return current===active&&dialog.open;};
     closeTools=bobToolbox({host,root,active,valid,timer:()=>el("timer").textContent,
+      art, practice,
       capture:options=>{
         if(!captureAllowed(active))throw Error("vault");
         return takeScreenshot({...options,title:active.title,mode:"toolbox"});
@@ -330,10 +362,12 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
       },
       navigate:id=>{
         const link=root.querySelector('.platform-student-quest-map [data-mission-stop="'+id+'"]');
+        if(practice&&onPracticeNavigate&&!link&&root.querySelector("[data-screen="+id+"]")){window.focus();back();onPracticeNavigate(id);return;}
         if(!link||link.dataset.promptLocked==="true"||link.getAttribute("aria-disabled")==="true"){
           (pip||window).alert("This tool is not available yet. Check your class plan.");return;
         }
         window.focus();back();
+        if(practice&&onPracticeNavigate){onPracticeNavigate(id);return;}
         if(root.dispatchEvent(new CustomEvent("bob-toolbox-open",{cancelable:true,detail:id})))link.click();
       },
       returnActivity:()=>{
@@ -343,7 +377,7 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
         else if(active.mode==="external")el("status").textContent="Return to your open activity tab. Your help progress is saved while this activity is open.";
         else frame?.focus();
       },
-      onClose:()=>{closeTools=null;el("tools").textContent="⚙ Float BOB";}
+      onClose:()=>{restoreGuide();closeTools=null;el("tools").textContent="⚙ Float BOB";}
     });
     if(showHelp)closeTools.openHelp();
   }
@@ -383,10 +417,11 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
   }
   function back() {
     if (!current) return;
+    current.restoreTools = !!(closeTools || opening);
     cancelCapture();
     if (current.preview) { finish(); return; }
     dialog.close(); resume.hidden = false;
-    resume.textContent = `Resume: ${current.title}`;
+    resume.textContent = `▶ Resume ${current.title}`;
     if (trigger?.isConnected) trigger.focus({preventScroll:true});
   }
   function open(resource, preview, button) {
@@ -397,19 +432,18 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     if (!context || (preview ? context.role !== "teacher" : context.role !== "student")) return;
     const ticket=button?.dataset?.thinkeryTicket;
     if(ticket&&(ticket!==reward?.token||Date.now()>=reward.deadline||mode!=="embedded"))return;
-    if (current?.ticket===ticket && current?.url === url && current.preview === preview && current.key === context.key && current.mode === mode) {
+    const card=(resource.source||button)?.closest(".iw-card");
+    const directions=card?.dataset?.helpDirections??(card?.querySelector(".iw-body details p")||card?.querySelector(".iw-body p"))?.textContent;
+    if (current && current.ticket===ticket && current.directions===directions && current.title===(resource.title||"Website activity") && current?.url === url && current.preview === preview && current.key === context.key && current.mode === mode) {
       trigger = button; resume.hidden = true; if (!dialog.open) dialog.showModal();
-      if (mode === "window" && current.windowStarted) returnToWindow();
-      return;
+      resumeActivity();
+      return true;
     }
     if (current && ["embedded","window"].includes(current.mode) && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
     finish();
     trigger = button;
     el("tools").hidden=preview;
-    const card=(resource.source||button)?.closest(".iw-card");
-    const directions=card?.dataset.helpDirections??(card?.querySelector(".iw-body details p")||card?.querySelector(".iw-body p"))?.textContent;
-    const helpResources=cardResources(card);
-    current = {ticket, directions, helpResources, helpDraft:draftFor(card,context), url, title: resource.title || "Website activity", key: context.key, preview, mode};
+    current = {ticket, directions, helpResources:cardResources(card), helpDraft:draftFor(card,context), proof:!!card?.querySelector(".tb-proof"), source:resource.outside, url, title: resource.title || "Website activity", key: context.key, preview, mode};
     dialog.querySelector("h2").textContent = current.title;
     el("kind").textContent = preview ? "Teacher preview · no student information" : practice ? "Practice student · no student information" : "THINKamigBOB · Activity Player";
     el("back").textContent = preview ? "← Back to setup" : "← Back to activities";
@@ -436,16 +470,14 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
       updateTimer(); timer = setInterval(updateTimer, 1000);
       resume.hidden = true;
       dialog.showModal();
-      // Open synchronously from the user click and retain the handle in
-      // this activity/session only.
-      if(!preview&&!practice){
-        el("reopen").textContent="Open Activity Window";
-        el("window-message").textContent="Choose Float BOB first to keep your tools with you. Then open your activity below. Keep this tab open.";
-        return;
+      el("fallback").textContent=mode==="window"?"Open in a tab instead":"Let’s Go! ↗";
+      el("reopen").textContent="Let’s Go! ↗";
+      if(!preview){
+        el("window-message").textContent="Keep this tab open. If your activity didn’t open, choose Let’s Go!";
+        if(automatic())void openTools();
       }
-      if (mode === "window") startWindow();
-      else window.open(url, "_blank", "noopener,noreferrer");
-      return;
+      startWindow();
+      return true;
     }
     el("status").textContent = preview ? "Try playing the activity here. Some sites block embedding; the preview cannot guarantee compatibility." : "Capture your work before finishing, or return to your activities.";
     frame = document.createElement("iframe");
@@ -461,27 +493,43 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     updateTimer(); timer = setInterval(updateTimer, 1000);
     resume.hidden = true; dialog.showModal(); el("back").focus();
   }
-  function startWindow() {
-    if (current?.mode !== "window") return;
-    current.popup = requestActivityWindow(current.url);
+  function startWindow(asTab = current?.mode === "external") {
+    if (!current || current.mode === "embedded" || current.windowStarted) return;
+    current.popup = requestActivityWindow(current.url, {asTab});
     current.windowStarted = !!current.popup;
-    el("reopen").textContent = current.windowStarted ? "Return to Activity Window" : "Open Activity Window";
+    current.asTab = asTab;
     el("fallback").hidden = current.windowStarted;
-    if (!current.windowStarted) el("status").textContent = "Chrome may have blocked the activity window. Allow pop-ups for THINKamigBOB, then choose Open Activity Window.";
+    el("reopen").hidden = asTab && !current.windowStarted;
+    el("reopen").textContent = current.windowStarted
+      ? (asTab ? "Return to activity tab" : "Return to Activity Window") : "Open Activity Window";
+    if (!current.windowStarted) {
+      el("window-message").textContent = asTab
+        ? "Choose Let’s Go! to open your activity. If it won’t open, ask your teacher about pop-ups."
+        : "Choose Open Activity Window or open in a tab instead.";
+    } else {
+      el("window-message").textContent = "Keep your activity open. You can come back here to save evidence.";
+      if (current.source?.hasAttribute("data-open-google-assignment")) {
+        current.source.dispatchEvent(new Event("bob-assignment-opened", {bubbles:true}));
+      }
+    }
   }
   function returnToWindow() {
-    if (current?.mode !== "window") return;
     validate();
-    if (current?.mode !== "window") return;
+    if (!current || current.mode === "embedded") return;
     if (!current.windowStarted) { startWindow(); return; }
-    if (focusActivityWindow(current.popup)) {
-      el("status").textContent = "Your existing activity window is still open. If Chrome did not bring it forward, use the window switcher.";
-    } else {
-      // Certain sites use Cross-Origin-Opener-Policy, which severs the
-      // handle even while the original window is open. Never start a new
-      // copy just because focus/closed cannot be checked.
-      el("status").textContent = "Use Chrome’s window switcher to return to your original activity. If you already closed it, finish this activity and start it again.";
-    }
+    // A site can sever the handle even while its tab is still open.
+    // Never replace the student's work by navigating or launching again.
+    const target = current.asTab ? "tab" : "window";
+    el("window-message").textContent = focusActivityWindow(current.popup)
+      ? `If your activity didn’t come forward, select its open ${target}.`
+      : `Look for your activity ${target} and select it. If you closed it, choose Finish Activity and start again.`;
+  }
+  function resumeActivity() {
+    if (!current) return;
+    const outside = current.mode !== "embedded";
+    if (!current.preview && !closeTools && !opening &&
+        (current.restoreTools || (outside && automatic()))) void openTools();
+    if (outside) returnToWindow();
   }
   function captureAllowed(active) {
     if (!active || active.preview || !onScreenshot) {
@@ -544,7 +592,8 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
   el("reopen").onclick = returnToWindow;
   el("fallback").onclick = event => {
     validate();
-    if (!current || current.mode === "embedded") event.preventDefault();
+    event.preventDefault();
+    startWindow(true);
   };
   el("expand").onclick = () => {
     const expanded = dialog.classList.toggle("is-expanded");
@@ -563,20 +612,26 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     validate();
     if (current && !dialog.open) {
       resume.hidden = true; dialog.showModal();
-      if (current.mode === "window") returnToWindow();
+      resumeActivity();
     }
   };
   root.addEventListener("click", event => {
+    if(event.defaultPrevented)return;
     const helpButton=event.target.closest("[data-card-help]");
     if(helpButton?.hasAttribute("data-card-help")){event.preventDefault();event.stopPropagation();showCardHelp(helpButton);return;}
-    const button = event.target.closest("[data-activity-launch],[data-activity-preview]");
+    const button = event.target.closest("[data-activity-launch],[data-activity-preview]") || event.target.closest(outsideSelector);
     if (!button || button.disabled) return;
     const preview = button.hasAttribute("data-activity-preview");
     if (!preview && !isAvailableActivity(button)) { event.preventDefault(); return; }
-    if (!preview && button.dataset.activityMode === "external" && button.tagName === "A") {
+    if (!preview && button.tagName==="A" && (button.dataset.activityMode==="external"||!button.hasAttribute("data-activity-launch"))) {
       const context = getContext();
-      if (context?.role !== "student") event.preventDefault();
-      if (practice || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (context?.role !== "student"){event.preventDefault();return;}
+      const assigned=button.hasAttribute("data-activity-launch");
+      const url=activityUrl(button.href,location.href,"external");
+      if(!url || (assigned&&url!==button.dataset.activityUrl)){event.preventDefault();return;}
+      event.preventDefault();
+      open({outside:assigned?null:button,url,title:button.dataset.activityTitle||button.textContent.trim(),launchMode:"external"},false,button);
+      return;
     }
     event.preventDefault(); event.stopPropagation();
     if (preview) {
@@ -595,11 +650,14 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
     // must not leave behind a playable iframe or a new-launch control.
     // Independent outside windows remain under the user's browser control.
     if (context?.key !== current.key || context?.role !== (current.preview ? "teacher" : "student") ||
-        (!current.preview && !Array.from(root.querySelectorAll("[data-activity-launch]")).some(button =>
-          button.dataset.activityUrl === current.url && launchModeFor({url:button.dataset.activityUrl,launchMode:button.dataset.activityMode}) === current.mode && isAvailableActivity(button)))) finish();
+        (!current.preview && (current.source ?
+          !root.contains(current.source)||!isAvailableActivity(current.source)||
+          (current.source.dataset.researchUrl||current.source.href)!==current.url :
+          !Array.from(root.querySelectorAll("[data-activity-launch]")).some(button =>
+          button.dataset.activityUrl === current.url && launchModeFor({url:button.dataset.activityUrl,launchMode:button.dataset.activityMode}) === current.mode && isAvailableActivity(button))))) finish();
   };
   const observer = new MutationObserver(validate);
-  observer.observe(root, {subtree:true,childList:true,attributes:true,attributeFilter:["aria-disabled","class","hidden","disabled","data-activity-url","data-activity-mode"]});
+  observer.observe(root, {subtree:true,childList:true,attributes:true,attributeFilter:["aria-disabled","class","hidden","disabled","data-activity-url","data-activity-mode","href","data-research-url"]});
   window.addEventListener("hashchange", validate, {signal:controller.signal});
   window.addEventListener("pagehide", cancelCapture, {signal:controller.signal});
   function dispose() {
@@ -613,5 +671,9 @@ export function installActivityPlayer({ root, getContext, onEvidence, onHelp, ge
         !isAvailableActivity(source)) return;
     open({source,url:source.dataset.activityUrl,title:source.dataset.activityTitle,launchMode:source.dataset.activityMode}, false, homeButton);
   }
-  return {finish, validate, dispose, launchAssigned, setThinkery, endThinkery};
+  function launchResearch(button,url){
+    if(!automatic()||!root.contains(button)||!isAvailableActivity(button)||button.dataset.researchUrl!==url)return false;
+    return open({outside:button,url,title:button.textContent.trim(),launchMode:"external"},false,button);
+  }
+  return {finish, validate, dispose, launchResearch, launchAssigned, setThinkery, endThinkery};
 }

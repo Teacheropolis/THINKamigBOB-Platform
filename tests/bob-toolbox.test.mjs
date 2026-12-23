@@ -30,7 +30,7 @@ test("floating and inline controls, preview, messages, navigation and cleanup", 
   function find(el,predicate){for(const child of el.children||[]){if(predicate(child))return child;const found=find(child,predicate);if(found)return found;}}
   const nodes=new Map();
   const node=id=>{
-    if(!nodes.has(id))nodes.set(id,Object.assign(doc.createElement(id),{hidden:true,removeAttribute(){},focus(){},append(...els){this.children.push(...els);this.row=els.at(-1)}}));
+    if(!nodes.has(id))nodes.set(id,Object.assign(doc.createElement(id),{classList:{remove(){}},hidden:true,removeAttribute(){},focus(){},append(...els){this.children.push(...els);this.row=els.at(-1)}}));
     return nodes.get(id);
   };
   const shadow={querySelector:node};
@@ -48,14 +48,28 @@ test("floating and inline controls, preview, messages, navigation and cleanup", 
   for(const floating of [true,false]){
     globalThis.window=floating?{}:win;
     let staged=0,route,closed=false;
-    const dispose=bobToolbox({host,root,active:{key:'["r","s"]',title:"Bridge",directions:"Fold."},
-      valid:()=>true,timer:()=>"Class timer: 10:32",capture:async()=>new Blob(["image"]),
+    let clock="10:32", phase="Build", tick;
+    win.setInterval=(fn,ms)=>{if(ms===1000)tick=fn};
+    win.matchMedia=()=>({matches:true});
+    const originalQuery=root.querySelector;
+    root.querySelector=q=>q==="[data-student-pomodoro-phase]"?{textContent:phase}:originalQuery(q);
+    const dispose=bobToolbox({host,root,art:"https://example.org/bob.svg?v=1",active:{key:'["r","s"]',title:"Bridge",directions:"Fold."},
+      valid:()=>true,timer:()=>"Class timer: "+clock,capture:async()=>new Blob(["image"]),
       stage:()=>++staged,navigate:id=>route=id,onClose:()=>closed=true});
     try{
       const click=async id=>{node("#"+id).onclick();await new Promise(resolve=>setImmediate(resolve))};
       assert.equal(node("time").textContent,"10:32");
+      assert.match(node("#bob").src,/#idle$/);
+      clock="05:00";tick();assert.match(node("#bob").src,/#point$/);phase="Clean up";tick();assert.match(node("#bob").src,/#tidy$/);phase="Build";tick();
+      await click("coach");assert.equal(node("#guide").hidden,false);
+      await click("goal");assert.match(node("#reply").textContent,/Bridge/);
+      await click("listen");assert.match(node("#reply").textContent,/Fold/);
+      await click("three");assert.match(node("#reply").textContent,/right away/);
+      await click("proof");assert.match(node("#reply").textContent,/project tab/);
+      await click("return");assert.equal(route,"inventors-workshop");
+      await click("coach");
       await click("more");assert.equal(node("#instructions").textContent,"Fold.");
-      await click("snap");assert.equal(node("#preview").hidden,false);
+      await click("snap");assert.equal(node("#preview").hidden,false);assert.match(node("#bob").src,/#photo$/);
       await click("cancel");assert.equal(staged,0);
       await click("snap");await click("retry");await click("keep");assert.equal(staged,1);
       await click("help");
@@ -76,7 +90,7 @@ test("floating and inline controls, preview, messages, navigation and cleanup", 
       await find(help,el=>el.tag==="button"&&el.textContent==="Ask my teacher").onclick();
       assert.ok(calls.some(c=>c.action==="help"&&c.text==="Where do I fold?"&&c.activity==="Bridge"&&c.attempts.length===3));
       await click("messages");
-      node("textarea").value="Private note";await click("send");assert.ok(calls.some(c=>c.action==="send"&&c.text==="Private note"));
+      node("#notes textarea").value="Private note";await click("send");assert.ok(calls.some(c=>c.action==="send"&&c.text==="Private note"));
       await click("messages");assert.match(node("#threads").row.textContent,/Teacher · Try again/);
       await click("book");assert.equal(route,"captains-log");
       await click("home");assert.equal(route,"inventors-workshop");

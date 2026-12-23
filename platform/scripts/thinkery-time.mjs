@@ -118,7 +118,7 @@ function bobNotice(){
   box.setAttribute('role','status');
   box.setAttribute('popover','manual');
   box.style.cssText='position:fixed;inset:auto 14px 14px auto;z-index:2147483647;margin:0;padding:15px;max-width:min(340px,83vw);border-radius:18px;border:3px solid #ffcc60;background:#102d49;color:white;font:700 17px/1.45 system-ui;box-shadow:0 6px 24px #00122566';
-  box.innerHTML='<img src="./assets/images/whiteboard-bob.webp" alt="Bob" style="float:left;width:64px;height:70px;object-fit:contain;margin-right:10px"><span></span><br><button type="button" style="margin:7px 4px 0 0;padding:6px 12px;border-radius:14px;background:#ffd272;color:#09243e">Open The Thinkery</button><button type="button" style="padding:6px;border-radius:12px">Mute</button>';
+  box.innerHTML='<img src="./assets/images/thinkery-bob.svg?v=travel1#idle" alt="Bob" style="background:transparent;border:0;box-shadow:none;float:left;width:64px;height:70px;object-fit:contain;margin-right:10px"><span></span><br><button type="button" style="margin:7px 4px 0 0;padding:6px 12px;border-radius:14px;background:#ffd272;color:#09243e">Open The Thinkery</button><button type="button" style="padding:6px;border-radius:12px">Mute</button>';
   let hide,spoken,muted=false;
   const [go,mute]=box.querySelectorAll('button');
   function sync(){muted=bobMuted();mute.textContent=muted?'Unmute':'Mute'}

@@ -1,3 +1,133 @@
+// platform/scripts/program-tutorials.mjs
+var guides = {
+  pixilart: [
+    "Pixilart",
+    ["Pencil", "Choose Pencil. Pick a color and click one square on the canvas. That little square is one pixel."],
+    ["Draw an outline", "Drag with Pencil to draw a small box. Connect the corners so there are no gaps."],
+    ["Bucket", "Pick a different color. Select Bucket and click inside your box. If color spills outside, undo the fill and close the gap."],
+    ["Eraser", "Choose Eraser. Click one square inside the box to remove its color. Try drawing that pixel again."],
+    ["Color picker", "Select Color picker. Click the outline to pick up its color. Switch back to Pencil and add a detail."],
+    ["Stamp", "Want to add a shape? Select Stamp, choose a stamp and click where you want it. Skip this if your teacher wants only hand-drawn pixels."],
+    ["Show your work", "Check your drawing against Directions. Save your project as your teacher showed you. For a picture of your work, choose Evidence and select the Pixilart tab."]
+  ],
+  builder: [
+    "STEM Builder",
+    ["Start building", "Choose Start Building. Pick the mission in your directions, or try Guided bridge for practice."],
+    ["Place a piece", "Choose a building material and select a spot on the grid. Add a second piece beside the first."],
+    ["Check the shape", "Look at your build from another side. Check that the pieces touch where you want support."],
+    ["Try one change", "Test the design against your mission. Change one piece, test again and capture the version you want to explain."]
+  ],
+  dance: [
+    "BOB\u2019s Dance Lab",
+    ["Choose a routine", "Open the song or routine your teacher picked. For a video project, use only a clip you have permission to use."],
+    ["Watch a short part", "Play a few seconds. Pause after the first move. Notice what the hands and feet do."],
+    ["Practice", "Replay that part slowly if you can. Practice one move, then connect it to the next move."],
+    ["Check your timing", "Play the section again. Notice one beat you matched and one move to improve."]
+  ],
+  zap: [
+    "Zap the Back",
+    ["Open an image", "Choose a picture your teacher approved. Decide which object should stay."],
+    ["Remove the background", "Use the background removal tool. Check the spaces around the edges of the object."],
+    ["Fix the edges", "Look closely at small details. If a part disappeared, undo or go back to your original and try again."],
+    ["Compare", "Compare your original with the result. Save the new picture separately so you keep both versions."]
+  ],
+  studio: [
+    "Challenge Creator Studio",
+    ["Choose a studio", "Open Level-Up Studio for a level challenge or Full Studio for your own design. Follow the mode your teacher assigned."],
+    ["Build a path", "Place a start and a goal. Leave a path the player can use. Add one challenge along the way."],
+    ["Play test", "Start a play test. Try to reach the goal without changing your design."],
+    ["Improve", "Return to editing. Fix one tricky spot and play again. Save your level with a name you will recognize."]
+  ],
+  scratch: [
+    "Scratch",
+    ["Start a project", "Open your assigned project or choose Create. Select the sprite you want to move."],
+    ["Events", "Open Events. Drag the block with the green flag into the coding area."],
+    ["Motion", "Open Motion. Snap a move 10 steps block under the flag block."],
+    ["Run it", "Click the green flag. Change 10 to 30 and click the flag again. What changed?"]
+  ],
+  slides: ["Google Slides", ["Choose a slide", "Select a slide on the left. If you are reading a directions deck, use the arrow keys to move through it."], ["Add words", "In an editable slide, click a text box to type. To make another one, choose Insert, then Text box and drag on the slide."], ["Move a picture", "Select a picture. Drag the middle to move it or a corner to resize it."], ["Check", "Look at the whole slide. Can you read the words and see the pictures without anything covering them?"]],
+  docs: ["Google Docs", ["Place the cursor", "Click where you want words to appear. Look for the blinking line."], ["Write", "Type one sentence. Press Enter to start a new paragraph."], ["Revise", "Drag across words to select them. Use the toolbar to make a heading bold, then reread your page."]],
+  sheets: ["Google Sheets", ["Choose a cell", "Click an empty cell in the assigned area. Its address uses a column letter and a row number."], ["Enter data", "Type a heading and press Enter. Put one value in each cell below it."], ["Check", "Look down the column. Correct a value by clicking its cell and typing the new number."]],
+  drive: ["Google Drive", ["Find your file", "Use the file name from Directions. Open the file or folder your teacher shared."], ["Read a page", "For a directions file, scroll or use the page controls to find your assigned page. Zoom in to read small words."], ["Go back", "Keep your directions open while you work. Switch back to the activity tab when ready."]],
+  tinkercad: ["Tinkercad", ["Choose a shape", "Open your assigned 3D design. Drag a box from Basic Shapes onto the workplane."], ["Resize", "Click the box. Drag a corner handle to change its base. Use the top handle to change its height."], ["Look around", "Try the view cube to look from the top and side. Check that the box touches the workplane."], ["Combine", "Add another shape. Select both and use Group if you want them to act like one piece."]],
+  canva: ["Canva", ["Start a design", "Open the design your teacher shared or choose the size in Directions."], ["Elements", "Select Elements. Choose a simple shape, then drag it into place. Use a corner to resize it."], ["Text", "Select Text and add a heading. Type your own words. Pick a color that stands out."], ["Check", "Look at the whole page. Make sure your words and pictures fit. Follow your teacher\u2019s saving directions."]],
+  piskel: ["Piskel", ["Draw", "Create a sprite. Pick a color and use the pen on the grid."], ["Make a frame", "Duplicate the first frame. Change a few pixels in the copy."], ["Preview", "Watch the animation preview. Adjust the speed until you can see the movement."]],
+  autodraw: ["AutoDraw", ["Sketch", "Select AutoDraw and sketch a simple object."], ["Choose", "Look at the suggestions across the top. Select one that matches your idea."], ["Color", "Pick a color and use Fill inside a closed shape."]],
+  colors: ["Coolors", ["Choose a palette", "Open the palette generator. Press the space bar to try a set of colors."], ["Lock a color", "Use the lock on a color you like. Press space again to change the unlocked colors."], ["Use the colors", "Copy the color codes you need so you can use the same colors in your design."]],
+  blocks: ["Toy Theater Build", ["Pick a piece", "Choose a block and drag it into the building area."], ["Line up pieces", "Add a second block beside it. Build a row before adding height."], ["Check your model", "Look for gaps or overlaps. Move one piece to improve the design."]],
+  tangram: ["Toy Theater Tangram", ["Explore", "Choose a puzzle. Find a corner that might fit a large triangle."], ["Move and turn", "Drag the triangle into place. Turn it until the edges match."], ["Finish", "Fit the smaller pieces into the spaces. Check for gaps and overlaps."]],
+  lightbot: ["Lightbot", ["Plan", "Find a blue tile. Decide which way the robot is facing."], ["Add commands", "Put move and turn commands in order. Add the light command when the robot reaches the tile."], ["Test", "Run your program. Fix the first command that sends the robot the wrong way."]],
+  code: ["Code.org", ["Open a puzzle", "Open the assigned lesson. Read the goal above the puzzle."], ["Build the code", "Drag a block to the workspace. Snap it below the starting block."], ["Run", "Choose Run. Compare what happened with the goal. Reset and change one block."]],
+  alchemy: ["Little Alchemy 2", ["Pick an element", "Drag one element into the workspace."], ["Combine", "Drag a second element onto the first. Watch for a new item."], ["Experiment", "Try your new item with another element. Record a combination that worked."]],
+  quick: ["Quick, Draw!", ["Read the word", "Look at the object you are asked to draw."], ["Sketch", "Start with its biggest shape. Add the detail that makes the object easy to recognize."], ["Compare", "Check the guesses. Which detail helped the computer recognize it?"]],
+  interland: ["Interland", ["Choose an island", "Select the island your teacher named. Read the goal and look at the control hints."], ["Practice", "Try one move using the keys shown. Read each situation before choosing an answer."], ["Check feedback", "Read what happened. Use that clue to decide what to try next."]],
+  rabbit: ["Coding for Carrots", ["Find the carrots", "Count the spaces between the rabbit and the next carrot."], ["Add blocks", "Place move and turn blocks in the order the rabbit should follow."], ["Play", "Run your code. Watch the first wrong move and change that block."]],
+  machine: ["Teachable Machine", ["Make groups", "Open your assigned project. Give each class a name that describes its objects."], ["Add examples", "Use approved object images in the correct groups. Try several angles for each object."], ["Train and test", "Train the model. Try a new object image and compare the prediction with the right group."]],
+  mech: ["Mecabricks", ["Open the workshop", "Find your first brick in the parts list. Add it to the building area."], ["Move the piece", "Select the brick and use the arrows to position it. Add a second brick."], ["Check from the side", "Turn the view and check that the pieces connect."]],
+  photo: ["Pixlr", ["Open", "Open a teacher-approved image in the editor."], ["Crop", "Choose Crop and drag the edges to frame the part you want. Apply the change."], ["Adjust", "Try one adjustment. Undo it if needed. Save a copy so you still have the original."]],
+  luna: ["LunaPic", ["Open", "Choose a teacher-approved picture. For coloring, start with an outline."], ["Fill", "Use Paint Bucket from the Draw tools. Choose a color and click inside a closed area."], ["Check edges", "If color spreads, undo it and check the outline. Choose another area and repeat."]],
+  nova: ["NOVA Labs", ["Open the lab", "Choose the assigned investigation and read its question."], ["Try a round", "Follow the first example. Change one choice and watch the result."], ["Collect evidence", "Compare your two results. Record a detail that helps answer the lab question."]],
+  demo: ["AI Experiments", ["Choose an experiment", "Find the experiment named in Directions. Read what it uses as input."], ["Test", "Try a teacher-approved example without personal information."], ["Compare", "Change one detail and compare the two results."]],
+  puzzle: ["Coolmath Games", ["Find the puzzle", "Open only the assigned game. Find its instructions or controls."], ["Try a move", "Make one move and check what changes on the board."], ["Plan", "Predict your next move. Test it and compare the result."]]
+};
+var hosts = new Map(Object.entries({
+  "builder.thinkamigbob.com": "builder",
+  "dance.thinkamigbob.com": "dance",
+  "zap.thinkamigbob.com": "zap",
+  "thinkamigbob-classroom-test.pages.dev": "studio",
+  "pixilart.com": "pixilart",
+  "scratch.mit.edu": "scratch",
+  "tinkercad.com": "tinkercad",
+  "slides.google.com": "slides",
+  "sheets.google.com": "sheets",
+  "drive.google.com": "drive",
+  "canva.com": "canva",
+  "piskelapp.com": "piskel",
+  "autodraw.com": "autodraw",
+  "coolors.co": "colors",
+  "lightbot.com": "lightbot",
+  "code.org": "code",
+  "studio.code.org": "code",
+  "littlealchemy2.com": "alchemy",
+  "quickdraw.withgoogle.com": "quick",
+  "beinternetawesome.withgoogle.com": "interland",
+  "teachablemachine.withgoogle.com": "machine",
+  "mecabricks.com": "mech",
+  "pixlr.com": "photo",
+  "lunapic.com": "luna",
+  "coolmathgames.com": "puzzle"
+}));
+function programTutorial(active) {
+  let site = "", path = "";
+  try {
+    const link = new URL(active.url);
+    if (/^https?:$/.test(link.protocol)) {
+      site = link.hostname.replace(/^www\./, "");
+      path = link.pathname;
+    }
+  } catch {
+  }
+  let key3 = hosts.get(site);
+  if (site === "docs.google.com") key3 = (/* @__PURE__ */ new Map([["presentation", "slides"], ["document", "docs"], ["spreadsheets", "sheets"]])).get(path.split("/")[1]);
+  if (site === "toytheater.com") key3 = (/* @__PURE__ */ new Map([["build", "blocks"], ["tangram", "tangram"]])).get(path.split("/")[1]);
+  if (site === "pbs.org" && path.startsWith("/wgbh/nova/labs/")) key3 = "nova";
+  if (site === "doodles.google" && path.includes("celebrating-50-years-of-kids-coding")) key3 = "rabbit";
+  if (site === "experiments.withgoogle.com" && path.startsWith("/collection/ai")) key3 = "demo";
+  if (key3) {
+    const [name2, ...steps3] = guides[key3];
+    return { name: name2, key: key3, steps: steps3 };
+  }
+  const name = active.title || site || "Your activity";
+  const instructions = String(active.directions || "").split(/\n+|(?<=[.!?])\s+/).map((line) => line.trim()).filter(Boolean);
+  const steps2 = instructions.map((line, i) => ["Teacher directions \xB7 " + (i + 1), line]);
+  steps2.push(
+    ["Find the controls", "Look for Help, a question mark, or a tutorial inside the program. Find the tool named in your directions."],
+    ["Try one action", "Try the tool on a small example. What changed? If you\u2019re stuck, choose Help and tell your teacher which tool you tried."],
+    ["Check your work", "Compare your result with Directions. Follow your teacher\u2019s instructions for saving or showing your work."]
+  );
+  return { key: "general", name, steps: steps2 };
+}
+
 // platform/scripts/bob-help-strategies.mjs
 var helpSources = Object.freeze({
   directions: { label: "Reread the directions", icon: "\u{1F4CB}", tip: "Go back to the activity directions. Find the step you are on and read it again. Look at the pictures, too.", short: "Directions" },
@@ -217,7 +347,7 @@ function createHelpFlow({ host, active, studio, valid, send, returnActivity, sig
 }
 
 // platform/scripts/bob-toolbox.mjs
-function bobToolbox({ host, root: root2, active, valid, timer, capture, stage, navigate: navigate2, returnActivity, onClose, helpOnly = false }) {
+function bobToolbox({ host, root: root2, active, valid, timer, art, practice, capture, stage, navigate: navigate2, returnActivity, onClose, helpOnly = false }) {
   const win = host.ownerDocument.defaultView;
   const shadow = host.attachShadow({ mode: "open" });
   shadow.innerHTML = `<style>
@@ -239,13 +369,48 @@ function bobToolbox({ host, root: root2, active, valid, timer, capture, stage, n
     footer button,section button{background:#21645e;color:white;border-color:#16493f;box-shadow:none}
     footer button:nth-child(2){background:#53547d}
     article{border-top:1px solid #c7a669;padding:7px 0;white-space:pre-wrap}
-    img{width:100%;max-height:43vh;object-fit:contain;background:white}
+    #picture{display:block;width:100%;max-height:43vh;object-fit:contain;background:white}
     [role=status]:not(:empty){padding:8px;background:#fff1be}
     #phase{display:block;font:700 10px system-ui;text-transform:uppercase;color:#a9d7cb;max-width:132px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     #messages{position:relative}
     #badge{position:absolute;right:-4px;top:-7px;background:#a33e35;color:white;border:1px solid #f9e1b5;border-radius:16px;min-width:20px;padding:2px;font-size:11px}
     #home{background:#28516c}
     #notes .choice{display:block;width:100%;text-align:left;background:#fffdf5;color:#25465a;border-color:#a98b59;margin-bottom:6px}
+    #instructions,#reply{white-space:pre-line}
+    header{display:grid;grid-template-columns:clamp(90px,32%,120px) minmax(0,1fr) auto;align-items:center;gap:6px;padding:3px 9px 3px 3px}
+    #coach{display:grid;place-items:center;min-width:0;width:100%;padding:0;overflow:hidden;background:transparent;box-shadow:none;border:0}
+    #coach:focus-visible{outline-offset:-3px}
+    #bob{display:block;width:100%;height:auto;aspect-ratio:600/582;object-fit:contain;background:transparent;filter:drop-shadow(0 2px 2px #061a2c)}
+    #heading{display:grid;justify-items:center;gap:2px;min-width:0;text-align:center}
+    #heading b{font-size:19px;color:#ffdf91}
+    #phase,time{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #more{white-space:nowrap}
+    nav{display:grid;grid-template-columns:1.2fr 1fr .7fr 1.22fr;gap:5px}
+    nav button{font-size:14px;padding-inline:2px;min-width:0}
+    #tutorial{background:linear-gradient(#a6e2d5,#67b4ae);border-color:#165b61;box-shadow:0 2px #174c54}
+    #tutorial[aria-expanded=true]{background:#fff9e4}
+    #lesson{padding:9px 12px}
+    #lesson h2{font-size:18px;margin:0;line-height:1.25}
+    #lesson #program{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+    #lesson small{color:#3a5865;display:block;font-size:12px}
+    #lesson select{max-width:100%;width:100%;padding:6px;font:700 14px system-ui;color:#163952;background:#fffef8;border:1px solid #ae8950;border-radius:7px;margin:7px 0}
+    #lesson select:focus-visible{outline:3px solid #259ba2}
+    #prompt{min-height:64px;font-size:16px;line-height:1.36;display:flow-root}
+    #pixels{float:right;margin:2px 0 3px 9px;width:76px;border-radius:5px;background:white}
+    #lesson .actions{display:flex;gap:5px;clear:both}
+    #lesson .actions button{padding:5px;min-height:38px}
+    #lesson #say{background:#514a77}
+    #lesson #prev:disabled{cursor:default;opacity:.48}
+    #lesson:not([hidden])~footer{display:none}
+    @media(max-width:335px){nav{grid-template-columns:1fr 1fr}}
+    #guide button{display:block;text-align:left;width:100%;margin-bottom:6px}
+    #reply:not(:empty){background:#fff0c5;border-left:4px solid #b37b2d;padding:9px}
+    @media(max-width:355px){nav button,#more{padding-inline:4px}time{font-size:17px}}
+    @media(max-width:260px){header{grid-template-columns:82px minmax(0,1fr)}#coach{grid-row:span 2}#more{min-height:32px}}
+    @media(prefers-reduced-motion:no-preference){
+      #bob.arrive{animation:walkIn 1.1s ease-out both}
+      @keyframes walkIn{from{transform:translateX(-64%)}to{transform:translateX(0)}}
+    }
     #instructions{white-space:pre-line}
     #help-flow{max-height:min(400px,70vh);overflow:auto;scrollbar-gutter:stable}
     #help-flow button,#help-flow a{display:block;width:100%;margin:7px 0;text-align:left;min-height:42px}
@@ -265,10 +430,35 @@ function bobToolbox({ host, root: root2, active, valid, timer, capture, stage, n
     #help-flow textarea{font:inherit}
   </style>
   <main aria-label="BOB toolbox">
-    <header><b>\u2699 BOB</b><div><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More \u25BE</button></header>
-    <nav><button id="snap">\u{1F4F7} Evidence</button><button id="help">Help</button><button id="messages">Messages<span id="badge" hidden></span></button></nav>
+    <header><button id="coach" aria-label="Ask BOB" title="Ask BOB" aria-expanded="false"><img id="bob" alt=""></button><div id="heading"><b>BOB</b><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More \u25BE</button></header>
+    <nav><button id="snap">\u{1F4F7} Evidence</button><button id="tutorial" aria-expanded="false" aria-controls="lesson">Tutorial</button><button id="help">Help</button><button id="messages">Messages<span id="badge" hidden></span></button></nav>
     <div role="status"></div>
     <div id="tools" hidden>
+      <section id="guide" hidden>
+        <h2>Ask BOB</h2>
+        <p id="reply" role="status"></p>
+        <button id="listen">\u{1F50A} Read my directions</button>
+        <button id="goal">\u{1F3AF} Remind me of my goal</button>
+        <button id="three">\u{1F4A1} Ask 3 Before Me</button>
+        <button id="proof">\u{1F4F7} What evidence do I need?</button>
+        <button id="return">\u{1F3E0} Take me back to The Thinkery</button>
+      </section>
+      <section id="lesson" hidden aria-label="Program tutorial">
+        <small id="lessonKind"></small><h2 id="program"></h2>
+        <select id="topics" aria-label="Jump to a tutorial step"></select>
+        <div id="prompt" aria-live="polite" aria-atomic="true">
+          <svg id="pixels" hidden viewBox="0 0 80 70" role="img" aria-label="Pixel example" xmlns="http://www.w3.org/2000/svg">
+            <rect id="fillBox" x="20" y="20" width="40" height="30" fill="#ffcc5e"/>
+            <path id="outline" d="M15 15H65V55H15Z" fill="none" stroke="#21527d" stroke-width="10"/>
+            <rect x="10" y="10" width="10" height="10" fill="#21527d"/>
+            <rect id="erased" x="30" y="30" width="10" height="10" fill="white"/>
+            <path id="detail" d="M30 30h10v10H30zM50 30h10v10H50z" fill="#21527d"/>
+            <path d="M0 0H80V70H0Z M0 10H80M0 20H80M0 30H80M0 40H80M0 50H80M0 60H80M10 0V70M20 0V70M30 0V70M40 0V70M50 0V70M60 0V70M70 0V70" stroke="#345168" stroke-opacity=".28" fill="none"/>
+          </svg>
+          <p id="stepText"></p>
+        </div>
+        <div class="actions"><button id="prev">\u2190 Back</button><button id="say">\u{1F50A} Read</button><button id="next">Next \u2192</button></div>
+      </section>
       <section id="directions"><h2></h2><p id="instructions"></p></section>
       <section id="help-flow" hidden aria-label="Ask 3 Before Me"></section>
       <section id="notes" hidden>
@@ -277,7 +467,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, capture, stage, n
         <button id="send">Send to teacher</button> <button id="refresh">Refresh</button>
         <div id="threads"></div>
       </section>
-      <section id="preview" hidden><h2>Is this your work?</h2><img alt="Screenshot preview">
+      <section id="preview" hidden><h2>Is this your work?</h2><img id="picture" alt="Screenshot preview">
         <button id="keep">Review in Vault</button> <button id="retry">Try again</button> <button id="cancel">Cancel</button>
       </section>
       <footer><button id="steps">Directions</button><button id="book">Notebook</button><button id="home">The Thinkery</button></footer>
@@ -292,20 +482,172 @@ function bobToolbox({ host, root: root2, active, valid, timer, capture, stage, n
   const tell = (text) => q("[role=status]").textContent = text;
   const floating = win !== window;
   let file, url, pending, revision = 0;
+  const bob2 = q("#bob");
+  let mode = "", pose = "", cue = "", unread = 0, speaking, entering = !!art;
+  const speech = win.speechSynthesis;
+  function updatePose() {
+    if (!art || entering) return;
+    const next = pending || mode === "preview" ? "photo" : mode === "notes" || mode === "help-flow" ? "ask" : cue === "tidy" ? cue : unread ? "mail" : cue || "idle";
+    if (next !== pose) {
+      pose = next;
+      bob2.src = art + "#" + next;
+    }
+  }
+  function arrive() {
+    if (!entering) return;
+    entering = false;
+    bob2.classList.remove("arrive");
+    updatePose();
+  }
+  if (art) {
+    bob2.onerror = () => {
+      bob2.onerror = null;
+      entering = false;
+      bob2.src = new URL("./assets/images/whiteboard-bob.webp?v=clear1", document.baseURI).href;
+    };
+    if (win.matchMedia?.("(prefers-reduced-motion: reduce)").matches) arrive();
+    else {
+      bob2.onload = () => {
+        bob2.onload = null;
+        bob2.classList.add("arrive");
+      };
+      bob2.addEventListener("animationend", arrive, { once: true });
+      bob2.src = art + "&enter=" + Date.now();
+    }
+  }
+  function stopVoice() {
+    if (speaking) {
+      speaking = null;
+      speech?.cancel();
+    }
+    q("#listen").textContent = "\u{1F50A} Read my directions";
+    q("#say").textContent = "\u{1F50A} Read";
+  }
   function panel2(name) {
+    stopVoice();
+    q("#tutorial").setAttribute("aria-expanded", String(name === "lesson"));
+    mode = name;
+    updatePose();
+    q("#coach").setAttribute("aria-expanded", String(name === "guide"));
     q("#tools").hidden = !name;
     q("#more").textContent = name ? "Less \u25B4" : "More \u25BE";
     q("#more").setAttribute("aria-expanded", String(!!name));
-    for (const id of ["directions", "notes", "preview", "help-flow"]) q("#" + id).hidden = name !== id;
+    for (const id of ["directions", "notes", "preview", "guide", "lesson", "help-flow"]) q("#" + id).hidden = name !== id;
     if (floating) {
       try {
-        win.resizeTo(Math.max(344, win.outerWidth), name ? 495 : 186);
+        win.resizeTo(Math.max(368, win.outerWidth), name === "lesson" ? 464 : name ? 535 : 232);
       } catch {
       }
     }
   }
-  q("h2").textContent = active.title;
+  q("#directions h2").textContent = active.title;
   q("#instructions").textContent = active.directions || "Open The Thinkery for your class assignment.";
+  const reply = (text) => q("#reply").textContent = text;
+  button("coach", () => {
+    tell("");
+    panel2(mode === "guide" ? "" : "guide");
+  });
+  button("return", () => navigate2("inventors-workshop"));
+  function readAloud(text, control) {
+    if (speaking) {
+      stopVoice();
+      return;
+    }
+    const unavailable = () => tell("Audio is unavailable on this device. Follow the words below.");
+    if (!speech || !win.SpeechSynthesisUtterance) {
+      unavailable();
+      return;
+    }
+    const utterance = new win.SpeechSynthesisUtterance(text);
+    const voices = speech.getVoices().filter((v) => /^en[-_]US/i.test(v.lang));
+    utterance.voice = voices[3] || voices[0] || null;
+    utterance.lang = "en-US";
+    utterance.rate = 0.92;
+    utterance.onend = () => {
+      if (speaking === utterance) stopVoice();
+    };
+    utterance.onerror = () => {
+      if (speaking === utterance) {
+        stopVoice();
+        unavailable();
+      }
+    };
+    speaking = utterance;
+    q(control).textContent = "Stop";
+    speech.speak(utterance);
+  }
+  button("listen", () => {
+    const text = q("#instructions").textContent;
+    reply(text);
+    readAloud(text, "#listen");
+  });
+  const lesson = programTutorial(active);
+  const topics = q("#topics");
+  let index = active.tutorialStep || 0;
+  if (index >= lesson.steps.length) index = 0;
+  q("#program").textContent = lesson.name;
+  q("#lessonKind").textContent = lesson.key === "general" ? "Getting started \xB7 General tips" : "BOB\u2019s tutorial";
+  lesson.steps.forEach(([name], i) => {
+    const option = host.ownerDocument.createElement("option");
+    option.textContent = i + 1 + " of " + lesson.steps.length + " \xB7 " + name;
+    option.value = String(i);
+    topics.append(option);
+  });
+  function step2(i) {
+    if (!lesson.steps[i]) return;
+    stopVoice();
+    index = active.tutorialStep = i;
+    topics.value = String(i);
+    q("#stepText").textContent = lesson.steps[i][1];
+    q("#prev").disabled = i === 0;
+    q("#next").textContent = i === lesson.steps.length - 1 ? "Done \u2713" : "Next \u2192";
+    const illustrated = lesson.key === "pixilart" && i < 5;
+    q("#pixels").setAttribute("visibility", illustrated ? "visible" : "hidden");
+    q("#pixels").toggleAttribute("hidden", !illustrated);
+    if (illustrated) {
+      q("#pixels").setAttribute("aria-label", ["One dark blue pixel", "A closed blue outline", "A yellow fill inside the outline", "One yellow pixel erased", "Two details in the outline color"][i]);
+      for (const [id, visible] of [["outline", i > 0], ["fillBox", i >= 2], ["erased", i === 3], ["detail", i === 4]]) {
+        q("#" + id).setAttribute("visibility", visible ? "visible" : "hidden");
+      }
+    }
+  }
+  topics.onchange = () => {
+    if (alive()) step2(Number(topics.value));
+  };
+  button("tutorial", () => {
+    tell("");
+    if (mode === "lesson") {
+      panel2("");
+      return;
+    }
+    panel2("lesson");
+    step2(index);
+  });
+  button("prev", () => step2(index - 1));
+  button("next", () => {
+    if (index + 1 < lesson.steps.length) {
+      step2(index + 1);
+      return;
+    }
+    active.tutorialStep = index = 0;
+    panel2("");
+  });
+  button("say", () => readAloud(lesson.steps[index].join(". "), "#say"));
+  button("goal", () => {
+    stopVoice();
+    const goals = root2.querySelector(".platform-student-goal:not([hidden]) .op-card, [data-screen='mission-briefing'] .op-card");
+    const items = Array.from(goals?.querySelectorAll("li") || [], (li) => li.textContent.trim()).filter(Boolean);
+    reply(items.join("\n") || goals?.querySelector("p")?.textContent.trim() || "Your activity is " + active.title + ". " + q("#instructions").textContent);
+  });
+  button("three", () => {
+    stopVoice();
+    reply("1. Check the directions. Which step are you on?\n2. Ask a classmate, \u201CHow did you try this step?\u201D\n3. Ask another classmate, \u201CWhat could I try next?\u201D\nStill stuck? Choose Help. For safety or something private, ask your teacher right away.");
+  });
+  button("proof", () => {
+    stopVoice();
+    const requested = (active.directions || "").split(/(?<=[.!?])\s+/).filter((line) => /evidence|screen ?shot|photo|video|record|turn in|submit|upload/i.test(line));
+    reply(requested.join(" ") || (active.proof ? "Your teacher requested evidence. Show the part you worked on." : "No specific evidence is listed here. Check your assignment before turning anything in.") + "\nFor a screenshot, select Evidence and share only your project tab.");
+  });
   button("more", () => panel2(q("#tools").hidden ? file ? "preview" : "directions" : ""));
   button("steps", () => panel2("directions"));
   button("home", () => navigate2("inventors-workshop"));
@@ -314,13 +656,18 @@ function bobToolbox({ host, root: root2, active, valid, timer, capture, stage, n
     const value = timer();
     q("time").textContent = value.replace(/^Class timer: /, "");
     q("#phase").textContent = !value ? "" : value.startsWith("Thinkery") ? "" : root2.querySelector("[data-student-pomodoro-phase]")?.textContent || "Class timer";
+    const phase = q("#phase").textContent;
+    const parts = value.match(/(?:^|[^\d:])(\d{1,2}):(\d{2})$/);
+    const remaining = parts ? Number(parts[1]) * 60 + Number(parts[2]) : Infinity;
+    cue = /clean[ -]?up|tidy|put away/i.test(phase) ? "tidy" : remaining > 0 && remaining <= 300 ? "point" : "";
+    updatePose();
   }
   tick();
   const clock = win.setInterval(tick, 1e3);
   function clearImage() {
     if (url) URL.revokeObjectURL(url);
     file = url = null;
-    q("img").removeAttribute("src");
+    q("#picture").removeAttribute("src");
     q("#snap").textContent = "\u{1F4F7} Evidence";
   }
   async function snap() {
@@ -331,13 +678,14 @@ function bobToolbox({ host, root: root2, active, valid, timer, capture, stage, n
     }
     tell("Choose your project\u2019s Chrome tab and click Share.");
     pending = new AbortController();
+    updatePose();
     q("#snap").disabled = true;
     try {
       const image = await capture({ page: win.document, media: win.navigator.mediaDevices, signal: pending.signal });
       if (!alive()) return;
       file = image;
       url = URL.createObjectURL(image);
-      q("img").src = url;
+      q("#picture").src = url;
       q("#snap").textContent = "\u{1F4F7} Review";
       tell("Sharing stopped. Save only your own work.");
       panel2("preview");
@@ -345,6 +693,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, capture, stage, n
       if (alive()) tell(error.message === "vault" ? "Finish your Looksee or Vault draft first." : "No picture taken. Choose a Chrome tab or paste a screenshot in the activity player.");
     } finally {
       pending = null;
+      updatePose();
       q("#snap").disabled = false;
     }
   }
@@ -363,7 +712,12 @@ function bobToolbox({ host, root: root2, active, valid, timer, capture, stage, n
     if (file && !stage(file)) tell("Finish your Looksee or Vault draft first.");
   });
   const studio = root2.querySelector("student-bob-studio");
+  const samples = [];
   async function notes(action, text, until, extra = {}) {
+    if (practice) {
+      if (action === "send") samples.unshift({ text, replies: [] });
+      return { items: samples };
+    }
     const { room, student } = studio?.dataset || {};
     if (!room || !student || JSON.stringify([room, student]) !== active.key || !alive()) throw Error();
     const response = await fetch("/api/bob-notes", {
@@ -379,6 +733,8 @@ function bobToolbox({ host, root: root2, active, valid, timer, capture, stage, n
     return data;
   }
   function badge(count) {
+    unread = count;
+    updatePose();
     q("#badge").hidden = !count;
     q("#badge").textContent = count > 9 ? "9+" : String(count);
   }
@@ -444,7 +800,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, capture, stage, n
   };
   button("help", openHelp);
   button("send", async () => {
-    const field = q("textarea");
+    const field = q("#notes textarea");
     const text = field.value.trim();
     if (!text) {
       tell("Write a question first.");
@@ -455,7 +811,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, capture, stage, n
     try {
       await notes("send", text);
       field.value = "";
-      tell("Sent to your teacher.");
+      tell(practice ? "Practice only. Nothing was sent." : "Sent to your teacher.");
       read();
     } catch {
       if (alive()) tell("Couldn\u2019t confirm delivery. Check Messages before sending again.");
@@ -465,6 +821,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, capture, stage, n
   });
   function dispose() {
     if (life.signal.aborted) return;
+    stopVoice();
     life.abort();
     help2.dispose();
     pending?.abort();
@@ -539,13 +896,13 @@ function activityWindowGeometry(screenInfo = {}, parent = {}) {
   const top = Math.round(parentTop + 8);
   return { width, height, left, top };
 }
-function requestActivityWindow(value, { base: base2 = location.href, screenInfo = window.screen, parent = window, open = (...args) => window.open(...args) } = {}) {
-  const url = activityUrl(value, base2, "window");
+function requestActivityWindow(value, { asTab = false, base: base2 = location.href, screenInfo = window.screen, parent = window, open = (...args) => window.open(...args) } = {}) {
+  const url = activityUrl(value, base2, asTab ? "external" : "window");
   if (!url) return null;
   const { width, height, left, top } = activityWindowGeometry(screenInfo, parent);
   let popup2;
   try {
-    popup2 = open("about:blank", "_blank", `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
+    popup2 = asTab ? open("about:blank", "_blank") : open("about:blank", "_blank", `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
     if (!popup2) return null;
     popup2.opener = null;
     if (popup2.opener !== null) throw new Error("Could not detach opener");
@@ -655,7 +1012,7 @@ async function captureActivityScreenshot({ mode, signal, title: title2 = "Activi
 function isAvailableActivity(button) {
   return Boolean(button && !button.disabled && !button.closest('[aria-disabled="true"],.is-captains-log-locked,[hidden]'));
 }
-function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, getTimer, canCaptureEvidence, onScreenshot, takeScreenshot = captureActivityScreenshot, mount = document.body, practice = false }) {
+function installActivityPlayer({ root: root2, getContext, onPracticeNavigate, onEvidence, onHelp, getTimer, canCaptureEvidence, onScreenshot, takeScreenshot = captureActivityScreenshot, mount = document.body, practice = false }) {
   let current2 = null, frame = null, timer = null, trigger = null, captureAbort = null;
   const dialog = document.createElement("dialog");
   dialog.className = "platform-activity-player";
@@ -669,6 +1026,27 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   mount.append(dialog, resume);
   const controller = new AbortController();
   const el = (name) => dialog.querySelector(`[data-player-${name}]`);
+  const automatic = () => root2.querySelector(".platform-student-home")?.dataset.autoFloatBob !== "false";
+  const outsideSelector = 'a[target="_blank"][href]:is([data-open-google-assignment],.iw a,[data-class-resource-student] a,#student-lesson-resources a,[data-student-backup] a)';
+  const art = new URL("./assets/images/thinkery-bob.svg?v=travel1", document.baseURI).href;
+  let guideStyle;
+  function dockGuide() {
+    if (!root2.ownerDocument?.head || guideStyle) return;
+    guideStyle = root2.ownerDocument.createElement("style");
+    guideStyle.textContent = "[data-bob-docked] .iw .bob-guide > img{visibility:hidden!important}";
+    root2.ownerDocument.head.append(guideStyle);
+    root2.setAttribute("data-bob-docked", "");
+  }
+  function restoreGuide() {
+    if (!guideStyle) return;
+    root2.removeAttribute("data-bob-docked");
+    guideStyle.remove();
+    guideStyle = null;
+    const guide = root2.querySelector(".iw .bob-guide > img");
+    if (guide && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      guide.animate?.([{ opacity: 0, transform: "translateX(-14px)" }, { opacity: 1, transform: "translateX(0)" }], { duration: 380, easing: "ease-out" });
+    }
+  }
   let closeTools, opening, cardHelpClose, cardHelpDialog, cardHelpValid, helpOwner;
   const drafts = /* @__PURE__ */ new Map();
   function draftFor(card, context) {
@@ -676,7 +1054,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
       drafts.clear();
       helpOwner = context.key;
     }
-    if (!card?.dataset.helpId) return void 0;
+    if (!card?.dataset?.helpId) return void 0;
     const key3 = card.dataset.helpId;
     if (!drafts.has(key3)) drafts.set(key3, { kind: "step", text: "", attempts: [], chosen: null, urgent: false });
     return drafts.get(key3);
@@ -746,6 +1124,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   function resetTools() {
     opening = null;
     closeTools?.();
+    restoreGuide();
     el("tools").disabled = false;
     el("tools").textContent = "\u2699 Float BOB";
   }
@@ -758,14 +1137,16 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     validate();
     const active = current2;
     if (!active || active.preview || opening) return;
-    opening = active;
+    const token = {};
+    opening = token;
+    dockGuide();
     el("tools").disabled = true;
     let pip;
     try {
-      if (!showHelp) pip = await window.documentPictureInPicture.requestWindow({ width: 355, height: 130 });
+      if (!showHelp) pip = await window.documentPictureInPicture.requestWindow({ width: 378, height: 184 });
     } catch {
     }
-    if (opening !== active || current2 !== active || !dialog.open) {
+    if (opening !== token || current2 !== active || !dialog.open) {
       pip?.close();
       return;
     }
@@ -778,8 +1159,11 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
       pip.document.body.append(host);
       el("status").textContent = active.mode === "embedded" ? "BOB is ready." : "BOB is ready. Open your activity below or switch to its tab.";
     } else {
-      host.style.cssText = "position:absolute;right:8px;top:70px;width:min(355px,95%);max-height:70%;overflow:auto;z-index:10";
-      dialog.append(host);
+      host.style.cssText = "width:min(372px,96%);max-height:45vh;overflow:auto;margin:6px auto;z-index:10";
+      if (active.mode === "embedded") {
+        host.style.cssText += ";position:absolute;right:8px;top:72px";
+        dialog.append(host);
+      } else el("window").append(host);
       el("status").textContent = "BOB stays here on this device. Return to this tab for your tools.";
     }
     el("tools").textContent = "Close toolbox";
@@ -793,6 +1177,8 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
       active,
       valid,
       timer: () => el("timer").textContent,
+      art,
+      practice,
       capture: (options2) => {
         if (!captureAllowed(active)) throw Error("vault");
         return takeScreenshot({ ...options2, title: active.title, mode: "toolbox" });
@@ -805,12 +1191,22 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
       },
       navigate: (id) => {
         const link = root2.querySelector('.platform-student-quest-map [data-mission-stop="' + id + '"]');
+        if (practice && onPracticeNavigate && !link && root2.querySelector("[data-screen=" + id + "]")) {
+          window.focus();
+          back();
+          onPracticeNavigate(id);
+          return;
+        }
         if (!link || link.dataset.promptLocked === "true" || link.getAttribute("aria-disabled") === "true") {
           (pip || window).alert("This tool is not available yet. Check your class plan.");
           return;
         }
         window.focus();
         back();
+        if (practice && onPracticeNavigate) {
+          onPracticeNavigate(id);
+          return;
+        }
         if (root2.dispatchEvent(new CustomEvent("bob-toolbox-open", { cancelable: true, detail: id }))) link.click();
       },
       returnActivity: () => {
@@ -821,6 +1217,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
         else frame?.focus();
       },
       onClose: () => {
+        restoreGuide();
         closeTools = null;
         el("tools").textContent = "\u2699 Float BOB";
       }
@@ -870,6 +1267,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   }
   function back() {
     if (!current2) return;
+    current2.restoreTools = !!(closeTools || opening);
     cancelCapture();
     if (current2.preview) {
       finish();
@@ -877,7 +1275,7 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     }
     dialog.close();
     resume.hidden = false;
-    resume.textContent = `Resume: ${current2.title}`;
+    resume.textContent = `\u25B6 Resume ${current2.title}`;
     if (trigger?.isConnected) trigger.focus({ preventScroll: true });
   }
   function open(resource, preview, button) {
@@ -891,21 +1289,20 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     if (!context || (preview ? context.role !== "teacher" : context.role !== "student")) return;
     const ticket = button?.dataset?.thinkeryTicket;
     if (ticket && (ticket !== reward?.token || Date.now() >= reward.deadline || mode !== "embedded")) return;
-    if (current2?.ticket === ticket && current2?.url === url && current2.preview === preview && current2.key === context.key && current2.mode === mode) {
+    const card = (resource.source || button)?.closest(".iw-card");
+    const directions2 = card?.dataset?.helpDirections ?? (card?.querySelector(".iw-body details p") || card?.querySelector(".iw-body p"))?.textContent;
+    if (current2 && current2.ticket === ticket && current2.directions === directions2 && current2.title === (resource.title || "Website activity") && current2?.url === url && current2.preview === preview && current2.key === context.key && current2.mode === mode) {
       trigger = button;
       resume.hidden = true;
       if (!dialog.open) dialog.showModal();
-      if (mode === "window" && current2.windowStarted) returnToWindow();
-      return;
+      resumeActivity();
+      return true;
     }
     if (current2 && ["embedded", "window"].includes(current2.mode) && !window.confirm("End the current activity and open a different one? Unsaved website work may be lost.")) return;
     finish();
     trigger = button;
     el("tools").hidden = preview;
-    const card = (resource.source || button)?.closest(".iw-card");
-    const directions2 = card?.dataset.helpDirections ?? (card?.querySelector(".iw-body details p") || card?.querySelector(".iw-body p"))?.textContent;
-    const helpResources = cardResources(card);
-    current2 = { ticket, directions: directions2, helpResources, helpDraft: draftFor(card, context), url, title: resource.title || "Website activity", key: context.key, preview, mode };
+    current2 = { ticket, directions: directions2, helpResources: cardResources(card), helpDraft: draftFor(card, context), proof: !!card?.querySelector(".tb-proof"), source: resource.outside, url, title: resource.title || "Website activity", key: context.key, preview, mode };
     dialog.querySelector("h2").textContent = current2.title;
     el("kind").textContent = preview ? "Teacher preview \xB7 no student information" : practice ? "Practice student \xB7 no student information" : "THINKamigBOB \xB7 Activity Player";
     el("back").textContent = preview ? "\u2190 Back to setup" : "\u2190 Back to activities";
@@ -932,14 +1329,14 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
       timer = setInterval(updateTimer, 1e3);
       resume.hidden = true;
       dialog.showModal();
-      if (!preview && !practice) {
-        el("reopen").textContent = "Open Activity Window";
-        el("window-message").textContent = "Choose Float BOB first to keep your tools with you. Then open your activity below. Keep this tab open.";
-        return;
+      el("fallback").textContent = mode === "window" ? "Open in a tab instead" : "Let\u2019s Go! \u2197";
+      el("reopen").textContent = "Let\u2019s Go! \u2197";
+      if (!preview) {
+        el("window-message").textContent = "Keep this tab open. If your activity didn\u2019t open, choose Let\u2019s Go!";
+        if (automatic()) void openTools();
       }
-      if (mode === "window") startWindow();
-      else window.open(url, "_blank", "noopener,noreferrer");
-      return;
+      startWindow();
+      return true;
     }
     el("status").textContent = preview ? "Try playing the activity here. Some sites block embedding; the preview cannot guarantee compatibility." : "Capture your work before finishing, or return to your activities.";
     frame = document.createElement("iframe");
@@ -956,27 +1353,38 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     dialog.showModal();
     el("back").focus();
   }
-  function startWindow() {
-    if (current2?.mode !== "window") return;
-    current2.popup = requestActivityWindow(current2.url);
+  function startWindow(asTab = current2?.mode === "external") {
+    if (!current2 || current2.mode === "embedded" || current2.windowStarted) return;
+    current2.popup = requestActivityWindow(current2.url, { asTab });
     current2.windowStarted = !!current2.popup;
-    el("reopen").textContent = current2.windowStarted ? "Return to Activity Window" : "Open Activity Window";
+    current2.asTab = asTab;
     el("fallback").hidden = current2.windowStarted;
-    if (!current2.windowStarted) el("status").textContent = "Chrome may have blocked the activity window. Allow pop-ups for THINKamigBOB, then choose Open Activity Window.";
+    el("reopen").hidden = asTab && !current2.windowStarted;
+    el("reopen").textContent = current2.windowStarted ? asTab ? "Return to activity tab" : "Return to Activity Window" : "Open Activity Window";
+    if (!current2.windowStarted) {
+      el("window-message").textContent = asTab ? "Choose Let\u2019s Go! to open your activity. If it won\u2019t open, ask your teacher about pop-ups." : "Choose Open Activity Window or open in a tab instead.";
+    } else {
+      el("window-message").textContent = "Keep your activity open. You can come back here to save evidence.";
+      if (current2.source?.hasAttribute("data-open-google-assignment")) {
+        current2.source.dispatchEvent(new Event("bob-assignment-opened", { bubbles: true }));
+      }
+    }
   }
   function returnToWindow() {
-    if (current2?.mode !== "window") return;
     validate();
-    if (current2?.mode !== "window") return;
+    if (!current2 || current2.mode === "embedded") return;
     if (!current2.windowStarted) {
       startWindow();
       return;
     }
-    if (focusActivityWindow(current2.popup)) {
-      el("status").textContent = "Your existing activity window is still open. If Chrome did not bring it forward, use the window switcher.";
-    } else {
-      el("status").textContent = "Use Chrome\u2019s window switcher to return to your original activity. If you already closed it, finish this activity and start it again.";
-    }
+    const target = current2.asTab ? "tab" : "window";
+    el("window-message").textContent = focusActivityWindow(current2.popup) ? `If your activity didn\u2019t come forward, select its open ${target}.` : `Look for your activity ${target} and select it. If you closed it, choose Finish Activity and start again.`;
+  }
+  function resumeActivity() {
+    if (!current2) return;
+    const outside = current2.mode !== "embedded";
+    if (!current2.preview && !closeTools && !opening && (current2.restoreTools || outside && automatic())) void openTools();
+    if (outside) returnToWindow();
   }
   function captureAllowed(active) {
     if (!active || active.preview || !onScreenshot) {
@@ -1037,7 +1445,8 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
   el("reopen").onclick = returnToWindow;
   el("fallback").onclick = (event) => {
     validate();
-    if (!current2 || current2.mode === "embedded") event.preventDefault();
+    event.preventDefault();
+    startWindow(true);
   };
   el("expand").onclick = () => {
     const expanded = dialog.classList.toggle("is-expanded");
@@ -1066,10 +1475,11 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     if (current2 && !dialog.open) {
       resume.hidden = true;
       dialog.showModal();
-      if (current2.mode === "window") returnToWindow();
+      resumeActivity();
     }
   };
   root2.addEventListener("click", (event) => {
+    if (event.defaultPrevented) return;
     const helpButton = event.target.closest("[data-card-help]");
     if (helpButton?.hasAttribute("data-card-help")) {
       event.preventDefault();
@@ -1077,17 +1487,28 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
       showCardHelp(helpButton);
       return;
     }
-    const button = event.target.closest("[data-activity-launch],[data-activity-preview]");
+    const button = event.target.closest("[data-activity-launch],[data-activity-preview]") || event.target.closest(outsideSelector);
     if (!button || button.disabled) return;
     const preview = button.hasAttribute("data-activity-preview");
     if (!preview && !isAvailableActivity(button)) {
       event.preventDefault();
       return;
     }
-    if (!preview && button.dataset.activityMode === "external" && button.tagName === "A") {
+    if (!preview && button.tagName === "A" && (button.dataset.activityMode === "external" || !button.hasAttribute("data-activity-launch"))) {
       const context = getContext();
-      if (context?.role !== "student") event.preventDefault();
-      if (practice || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (context?.role !== "student") {
+        event.preventDefault();
+        return;
+      }
+      const assigned = button.hasAttribute("data-activity-launch");
+      const url = activityUrl(button.href, location.href, "external");
+      if (!url || assigned && url !== button.dataset.activityUrl) {
+        event.preventDefault();
+        return;
+      }
+      event.preventDefault();
+      open({ outside: assigned ? null : button, url, title: button.dataset.activityTitle || button.textContent.trim(), launchMode: "external" }, false, button);
+      return;
     }
     event.preventDefault();
     event.stopPropagation();
@@ -1107,10 +1528,10 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     const active = current2;
     const context = getContext();
     if (current2 !== active) return;
-    if (context?.key !== current2.key || context?.role !== (current2.preview ? "teacher" : "student") || !current2.preview && !Array.from(root2.querySelectorAll("[data-activity-launch]")).some((button) => button.dataset.activityUrl === current2.url && launchModeFor({ url: button.dataset.activityUrl, launchMode: button.dataset.activityMode }) === current2.mode && isAvailableActivity(button))) finish();
+    if (context?.key !== current2.key || context?.role !== (current2.preview ? "teacher" : "student") || !current2.preview && (current2.source ? !root2.contains(current2.source) || !isAvailableActivity(current2.source) || (current2.source.dataset.researchUrl || current2.source.href) !== current2.url : !Array.from(root2.querySelectorAll("[data-activity-launch]")).some((button) => button.dataset.activityUrl === current2.url && launchModeFor({ url: button.dataset.activityUrl, launchMode: button.dataset.activityMode }) === current2.mode && isAvailableActivity(button)))) finish();
   };
   const observer = new MutationObserver(validate);
-  observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-disabled", "class", "hidden", "disabled", "data-activity-url", "data-activity-mode"] });
+  observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-disabled", "class", "hidden", "disabled", "data-activity-url", "data-activity-mode", "href", "data-research-url"] });
   window.addEventListener("hashchange", validate, { signal: controller.signal });
   window.addEventListener("pagehide", cancelCapture, { signal: controller.signal });
   function dispose() {
@@ -1126,7 +1547,11 @@ function installActivityPlayer({ root: root2, getContext, onEvidence, onHelp, ge
     if (!root2.contains(source) || !source.matches("[data-activity-launch][data-home-activity]") || !isAvailableActivity(source)) return;
     open({ source, url: source.dataset.activityUrl, title: source.dataset.activityTitle, launchMode: source.dataset.activityMode }, false, homeButton);
   }
-  return { finish, validate, dispose, launchAssigned, setThinkery, endThinkery };
+  function launchResearch(button, url) {
+    if (!automatic() || !root2.contains(button) || !isAvailableActivity(button) || button.dataset.researchUrl !== url) return false;
+    return open({ outside: button, url, title: button.textContent.trim(), launchMode: "external" }, false, button);
+  }
+  return { finish, validate, dispose, launchResearch, launchAssigned, setThinkery, endThinkery };
 }
 
 // platform/scripts/step-capture.mjs
@@ -1180,6 +1605,7 @@ function stepCapture(root2, show, signal) {
     }
     const existing = !!region.querySelector(".platform-evidence-capture");
     show("evidence-vault");
+    offerCancel(region, card, existing);
     if (existing) {
       region.querySelector("#evidence-capture-title")?.focus();
       const notice = region.querySelector(".platform-evidence-notice");
@@ -1283,9 +1709,51 @@ function stepCapture(root2, show, signal) {
     start.click();
     decorate();
   }
-  return { begin, visit(id) {
-    if (id !== "evidence-vault") end();
-  } };
+  let lastScreen, cancelButton;
+  function clearCancel() {
+    cancelButton?.remove();
+    cancelButton = null;
+  }
+  signal.addEventListener("abort", clearCancel, { once: true });
+  function offerCancel(region, card, preserveDraft = false) {
+    const header = region?.querySelector(".ev-banner");
+    if (!header) return;
+    clearCancel();
+    const button = header.ownerDocument.createElement("button");
+    cancelButton = button;
+    button.type = "button";
+    button.textContent = "Cancel";
+    button.title = "Back to The Thinkery without finishing this step";
+    button.style.cssText = "margin-left:auto;flex:none;min-height:44px;padding:9px 15px;background:#ffdf91;color:#102e36;border:2px solid #fff4dc;border-radius:12px;font:800 17px system-ui;cursor:pointer";
+    header.append(button);
+    const original = preserveDraft && region.querySelector(".platform-evidence-capture");
+    button.onclick = () => {
+      if (region.dataset.saving || signal.aborted || button !== cancelButton) return;
+      const draft = region.querySelector(".platform-evidence-capture");
+      if (draft && draft !== original) {
+        const discard = draft.querySelector('[data-action="evidence-cancel"]');
+        if (!discard || discard.disabled) return;
+        discard.click();
+      }
+      end();
+      clearCancel();
+      show("inventors-workshop");
+      if (card?.isConnected) {
+        card.scrollIntoView({ block: "center" });
+        card.querySelector(".iw-body button:not([disabled])")?.focus({ preventScroll: true });
+      }
+    };
+  }
+  function visit(id) {
+    if (id !== "evidence-vault") {
+      end();
+      clearCancel();
+    } else if (lastScreen === "inventors-workshop" && !cancelButton) {
+      offerCancel(vault());
+    }
+    lastScreen = id;
+  }
+  return { begin, visit };
 }
 function cameraSave(region) {
   if (region?.dataset.stepTitle) queueMicrotask(() => {
@@ -1647,7 +2115,7 @@ function walkBob(bob2, prop) {
     bob2.onerror = null;
     bob2.onload = null;
     bob2.style.visibility = "";
-    bob2.src = "./assets/images/whiteboard-bob.webp";
+    bob2.src = "./assets/images/whiteboard-bob.webp?v=clear1";
   };
   bob2.onload = () => {
     bob2.style.visibility = "";
@@ -1692,7 +2160,7 @@ function thinkeryGuide(signal) {
     box = document.createElement("aside");
     box.className = "bob-guide";
     box.setAttribute("aria-label", "Bob\u2019s directions");
-    box.innerHTML = style + '<img src="./assets/images/whiteboard-bob.webp" alt="Bob"><div class="bob-bubble"><div role="status" aria-atomic="true"><strong></strong><span></span></div><div class="bob-actions"><button type="button">\u21BB Replay</button><button type="button" title="Chrom Voice 4"></button><button type="button" data-fold aria-expanded="false">Directions</button></div></div>';
+    box.innerHTML = style + '<img src="./assets/images/whiteboard-bob.webp?v=clear1" alt="Bob"><div class="bob-bubble"><div role="status" aria-atomic="true"><strong></strong><span></span></div><div class="bob-actions"><button type="button">\u21BB Replay</button><button type="button" title="Chrom Voice 4"></button><button type="button" data-fold aria-expanded="false">Directions</button></div></div>';
     panel2.querySelector(".iw-head,.op-banner,.ev-banner").after(box);
     bob2 = box.querySelector("img");
     replay = box.querySelector("button");
@@ -2068,7 +2536,7 @@ function bobNotice() {
   box.setAttribute("role", "status");
   box.setAttribute("popover", "manual");
   box.style.cssText = "position:fixed;inset:auto 14px 14px auto;z-index:2147483647;margin:0;padding:15px;max-width:min(340px,83vw);border-radius:18px;border:3px solid #ffcc60;background:#102d49;color:white;font:700 17px/1.45 system-ui;box-shadow:0 6px 24px #00122566";
-  box.innerHTML = '<img src="./assets/images/whiteboard-bob.webp" alt="Bob" style="float:left;width:64px;height:70px;object-fit:contain;margin-right:10px"><span></span><br><button type="button" style="margin:7px 4px 0 0;padding:6px 12px;border-radius:14px;background:#ffd272;color:#09243e">Open The Thinkery</button><button type="button" style="padding:6px;border-radius:12px">Mute</button>';
+  box.innerHTML = '<img src="./assets/images/thinkery-bob.svg?v=travel1#idle" alt="Bob" style="background:transparent;border:0;box-shadow:none;float:left;width:64px;height:70px;object-fit:contain;margin-right:10px"><span></span><br><button type="button" style="margin:7px 4px 0 0;padding:6px 12px;border-radius:14px;background:#ffd272;color:#09243e">Open The Thinkery</button><button type="button" style="padding:6px;border-radius:12px">Mute</button>';
   let hide, spoken, muted = false;
   const [go, mute] = box.querySelectorAll("button");
   function sync() {
@@ -2994,6 +3462,7 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
   const player = installActivityPlayer({
     root: board,
     practice: true,
+    onPracticeNavigate: show,
     getContext: () => ({ key: "sample", role: "student" }),
     onHelp: () => show("home"),
     onEvidence: () => show("evidence-vault"),
@@ -3037,7 +3506,7 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
     frame.src = castle + "/?classroom=1";
     setTimeout(fallback, 1e4);
   } else fallback();
-  show(location.hash === "#signin" ? "entry" : "home");
+  show(location.hash === "#toolbox" ? "inventors-workshop" : location.hash === "#signin" ? "entry" : "home");
   window.addEventListener("pagehide", () => {
     stop();
     player.dispose();
@@ -5202,6 +5671,7 @@ var CLASSROOM_TOOLS = Object.freeze([
   ["message", "Show a message on the smartboard", "Smartboard", "Message controls and Classroom Display"],
   ["timer", "Use a class timer", "Teacher Page and Smartboard", "Start, pause, and end the class timer"],
   ["reflection", "Looksee", "Student Hub", "Show reflection prompts and reminders"],
+  ["autoFloatBob", "Float BOB on outside links", "Student Hub", "Turn off for independent work without an automatic toolbox. Students can still open BOB."],
   ["extras", "Tinkerings", "Student Hub", "Show optional side quests and apps"],
   ["backup", "Have a backup activity ready", "Student Hub", "A saved and released independent activity"]
 ]);
@@ -5212,7 +5682,7 @@ var PINNABLE_CLASSROOM_TOOLS = Object.freeze([
   ["savedMessages", "Saved Messages", "open-message-board-quick"]
 ]);
 function normalizeClassroomTools(value) {
-  return Object.fromEntries([...CLASSROOM_TOOLS, ...PINNABLE_CLASSROOM_TOOLS].map(([key3]) => [key3, value?.[key3] === true]));
+  return Object.fromEntries([...CLASSROOM_TOOLS, ...PINNABLE_CLASSROOM_TOOLS].map(([key3]) => [key3, key3 === "autoFloatBob" ? value?.[key3] !== false : value?.[key3] === true]));
 }
 function resolveClassroomTools(settings, date, fallback) {
   return normalizeClassroomTools(settings?.today?.date === date ? settings.today.tools : settings?.defaults ?? fallback);
@@ -12845,6 +13315,7 @@ function showTodaysStudentPreview() {
       root: page.querySelector("[data-demo-student-dashboard]"),
       mount: dialog,
       practice: true,
+      onPracticeNavigate: (id) => unmountCastle?.showTool(id),
       getContext: () => dialog.open && session.read().teacherId === teacherId && timer.check() ? { role: "student", key: JSON.stringify(["practice", teacherId, classroom.id]) } : null,
       getTimer: () => clock.textContent,
       canCaptureEvidence: () => Boolean(unmount?.canStageScreenshot?.() && page.querySelector('.platform-student-quest-map a[href="about:srcdoc#evidence-connections-title"]')),
@@ -12881,7 +13352,7 @@ function showTodaysStudentPreview() {
       const action = event.target.closest("button[data-action]");
       if (action?.dataset.action === "open-assigned-research") {
         const url = demoResourceUrl(action.dataset.researchUrl);
-        if (url) window.open(url, "_blank", "noopener,noreferrer");
+        if (url && !practiceActivityPlayer?.launchResearch(action, url)) window.open(url, "_blank", "noopener,noreferrer");
       }
       if (action?.dataset.action === "start-due-captains-log") {
         const heading = page.querySelector("#reflection-check-title");
@@ -13766,7 +14237,7 @@ function studentDashboardView(state, { previewClass } = {}) {
   const studentName = escapeHtml2(rawStudentName);
   const className = escapeHtml2(classRecord?.displayName ?? "STEM Class");
   return shell(`
-    <div class="platform-student-home">
+    <div class="platform-student-home" data-auto-float-bob="${classroomTools.autoFloatBob}">
       ${state.studentId === "student-preview-1" ? `<aside class="platform-student-preview-banner"><div><strong>Student Preview \u2014 No Sign-In Code</strong><p>You are viewing fictional student Ada Rivera in Preview STEM Class. Work completed here is only preview data in this browser.</p></div><a class="platform-button platform-button-secondary" href="#${ROUTES.WELCOME}">Exit Student Preview</a></aside>` : ""}
       ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
       ${productionIdentityConfig.enabled && !previewClass && state.studentId !== "student-preview-1" ? `<student-bob-studio data-room="${escapeHtml2(state.classId)}" data-student="${escapeHtml2(state.studentId)}"></student-bob-studio>` : ""}
@@ -21358,6 +21829,7 @@ async function handleClick(event) {
       if (status2) status2.textContent = "This resource is not currently approved by your teacher.";
       return;
     }
+    if (activityPlayer.launchResearch(action, approved.url)) return;
     const width = Math.max(480, Math.floor(screen.availWidth / 2)), height = screen.availHeight, researchWindow = window.open(approved.url, "thinkamigbob-assigned-research", `popup=yes,width=${width},height=${height},left=${width},top=0,resizable=yes`);
     if (!researchWindow) {
       if (status2) status2.textContent = "The browser blocked the research window. Allow pop-ups for this platform, then try again.";
@@ -25815,10 +26287,10 @@ document.addEventListener("keydown", (event) => {
   lessonTimerDisplayTrigger = null;
   focusTarget?.focus();
 });
-for (const eventName of ["click", "auxclick"]) {
+for (const eventName of ["click", "auxclick", "bob-assignment-opened"]) {
   document.addEventListener(eventName, (event) => {
     const assignment = event.target.closest?.("[data-open-google-assignment]");
-    if (!assignment || event.defaultPrevented || event.button !== (eventName === "click" ? 0 : 1)) return;
+    if (!assignment || event.defaultPrevented || eventName !== "bob-assignment-opened" && event.button !== (eventName === "click" ? 0 : 1)) return;
     const url = googleAssignmentUrl(assignment.href);
     if (url) void classroomLesson.saveWorkspace({ kind: "open-google-assignment", url });
   });
@@ -25999,7 +26471,7 @@ function renderStudentTour() {
     roster,
     signIn: { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices },
     goals: optionalHeading(1) + '<div class="op-card"><h3>Bridge Challenge</h3>' + missionGoalsMarkup(["Build a paper bridge between two books.", "Test how many coins it holds. Change one thing and test again.", "Save a photo or write down your results in the Evidence Vault."]) + "</div>",
-    workshop: workshopPanel({ step: 2, rule: "after-starred", assignmentContent: '<div class="iw-grid" data-quick-student>' + workshopCard(bridge) + workshopCard(model) + workshopCard({ title: "Try a longer bridge", directions: "Move the books farther apart. Can you span the gap with the same paper?" }) + "</div>", choices: workshopApps(["dance", "studio", "zap"]) }),
+    workshop: workshopPanel({ step: 2, rule: "after-starred", assignmentContent: '<div class="iw-grid" data-quick-student>' + (location.hash === "#toolbox" ? workshopCard({ id: "outside-drawing", must: true, title: "Draw your bridge in Pixilart", directions: "Sketch a bridge between two books. Take a screenshot of the design you want to test.", resources: [{ url: "https://www.pixilart.com/draw", title: "Pixilart", launchMode: "external" }] }) : workshopCard(bridge)) + workshopCard(model) + workshopCard({ title: "Try a longer bridge", directions: "Move the books farther apart. Can you span the gap with the same paper?" }) + "</div>", choices: workshopApps(["dance", "studio", "zap"]) }),
     mountApps: mountTinkerings,
     vault: vaultHeading(3) + renderEvidence({ items: [], draft: null, logOpen: false }),
     renderEvidence,
