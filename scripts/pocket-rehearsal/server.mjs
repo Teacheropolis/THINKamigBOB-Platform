@@ -3,6 +3,9 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { staging } from "./fixture.mjs";
+import { createHelpQueue } from "./help-queue.mjs";
+import { rehearsalActivities, defaultSearchPolicy, validateSearchPolicy, studentSearchEngines } from "./help-resources.mjs";
+let searchPolicy={grade:defaultSearchPolicy.grade,engines:[]};
 
 const PORT=8793;
 const hosts=new Set([`localhost:${PORT}`,`127.0.0.1:${PORT}`]);
@@ -16,7 +19,8 @@ const students=[
   {name:"Gear Bob",label:"Avery B.",mood:"Okay",text:"I need help connecting my circuit."},
   {name:"Spark Bob",label:"Quinn G.",mood:"Happy",text:"I finished my challenge!"}
 ];
-const room=await fixture.classroom(teacher,"Grade 4 · STEM rehearsal",["Sam Robot","Avery Builder","Quinn Gear"]);
+const room=await fixture.classroom(teacher,"Grade 4 · STEM rehearsal",["Sam Robot","Avery Builder","Quinn Gear"],students.map(s=>s.name));
+const queue=createHelpQueue({students,classId:room.classId,className:room.name});
 const cookies=await Promise.all(students.map((_,index)=>fixture.student(room,index)));
 for(let i=0;i<students.length;i++) {
   const s=students[i];
@@ -33,6 +37,10 @@ if(!exampleReply.ok)throw Error("Unable to seed fictional reply example");
 await fixture.send("/api/auth/v1/pocket/signout",{method:"POST",bearer:demoToken});
 const page=await readFile(new URL("./student.html",import.meta.url));
 const js=await readFile(new URL("./student.js",import.meta.url));
+const scaffoldJS=await readFile(new URL("./help-scaffold.mjs",import.meta.url));
+const resourceJS=await readFile(new URL("./help-resources.mjs",import.meta.url));
+const teacherPage=await readFile(new URL("./teacher.html",import.meta.url));
+const teacherJS=await readFile(new URL("./teacher.js",import.meta.url));
 const inboxJS=await readFile(new URL("../../platform/scripts/student-reply-inbox.mjs",import.meta.url));
 const common={"cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer","x-frame-options":"DENY",
   "content-security-policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"};
@@ -55,6 +63,15 @@ const server=createServer(async(req,res)=>{
     const url=new URL(req.url,"http://"+req.headers.host);
     if(!hosts.has(url.host)) return out(res,403,{error:"loopback-only"});
     if(req.method==="GET"&&url.pathname==="/") return out(res,200,page,"text/html; charset=utf-8");
+    if(req.method==="GET"&&url.pathname==="/teacher") return out(res,200,teacherPage,"text/html; charset=utf-8");
+    if(req.method==="GET"&&url.pathname==="/teacher.js") return out(res,200,teacherJS,"application/javascript; charset=utf-8");
+    if(req.method==="GET"&&url.pathname==="/help-resources.mjs") return out(res,200,resourceJS,"application/javascript; charset=utf-8");
+    if(req.method==="GET"&&url.pathname==="/rehearsal/search/go") {
+      const engine=studentSearchEngines(searchPolicy).find(e=>e.id===url.searchParams.get("engine"));
+      if(!engine)return out(res,403,"Your teacher has not enabled this search engine. Close this tab and return to help.","text/plain; charset=utf-8");
+      res.writeHead(302,{...common,location:engine.url});return res.end();
+    }
+    if(req.method==="GET"&&url.pathname==="/help-scaffold.mjs") return out(res,200,scaffoldJS,"application/javascript; charset=utf-8");
     if(req.method==="GET"&&url.pathname==="/student.js") return out(res,200,js,"application/javascript; charset=utf-8");
     if(req.method==="GET"&&url.pathname==="/student-reply-inbox.mjs") return out(res,200,inboxJS,"application/javascript; charset=utf-8");
     if(req.headers.origin && !localOrigins.has(req.headers.origin)) return out(res,403,{error:"local-origin-only"});
@@ -68,6 +85,34 @@ const server=createServer(async(req,res)=>{
       if(input?.confirmFictional!=="yes") return out(res,400,{error:"confirm-fictional-classroom"});
       const grant=await fixture.connectGrant(teacher,"classes:read inbox:read inbox:reply");
       return out(res,200,grant);
+    }
+    if(req.method==="GET"&&url.pathname==="/rehearsal/student/help-context")return out(res,200,{activities:rehearsalActivities,grade:searchPolicy.grade,searchEngines:studentSearchEngines(searchPolicy)});
+    if(url.pathname==="/rehearsal/help/queue"||url.pathname==="/rehearsal/help/action"||url.pathname==="/rehearsal/help/settings"){
+      const auth=/^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.headers.authorization||"");
+      if(!auth)return out(res,401,{error:"authorization-required"});
+      const grant=await fixture.send("/api/auth/v1/pocket/classes",{bearer:auth[1]});
+      if(!grant.ok||!(await grant.json()).classes?.some(c=>c.id===room.classId))return out(res,403,{error:"class-not-authorized"});
+      if(url.pathname.endsWith("/settings")){
+        if(req.method==="GET")return out(res,200,searchPolicy);
+        if(req.method==="POST"){
+          if(!localOrigins.has(req.headers.origin))return out(res,403,{error:"local-origin-only"});
+          const next=validateSearchPolicy(await body(req));if(!next)return out(res,400,{error:"invalid-grade-or-search-policy"});
+          searchPolicy=next;return out(res,200,searchPolicy);
+        }
+        return out(res,405,{error:"method"});
+      }
+      if(url.pathname.endsWith("/queue")&&req.method==="GET")return out(res,200,queue.snapshot());
+      if(url.pathname.endsWith("/action")&&req.method==="POST")return out(res,200,queue.apply(await body(req)));
+      return out(res,405,{error:"method"});
+    }
+    if(url.pathname==="/rehearsal/student/help"&&req.method==="GET"){
+      const i=indexOf(url.searchParams.get("student"));
+      return i<0?out(res,400,{error:"choose-student"}):out(res,200,queue.studentView(i));
+    }
+    if(url.pathname==="/rehearsal/student/help"&&req.method==="POST"){
+      if(!localOrigins.has(req.headers.origin))return out(res,403,{error:"local-origin-only"});
+      const input=await body(req),i=indexOf(input?.student),result=queue.add(i,input?.text,input?.priority,input?.topic??"",input?.attempts??[],{searchAllowed:searchPolicy.engines.length>0});
+      return out(res,result.error?409:200,result);
     }
     if(url.pathname.startsWith("/api/auth/v1/pocket/")) {
       const route=url.pathname.split("/").pop();

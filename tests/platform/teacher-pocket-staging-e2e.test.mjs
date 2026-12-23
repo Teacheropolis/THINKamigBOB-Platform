@@ -13,7 +13,7 @@ test("fictional student submits a real Bobiscool note; authorized phone sees it 
   try {
     const teacher=await f.teacher("fictional-teacher-one");
     const otherTeacher=await f.teacher("fictional-teacher-two");
-    const room=await f.classroom(teacher,"Grade 4 STEM",["Sam Robot","Avery Builder"]);
+    const room=await f.classroom(teacher,"Grade 4 STEM",["Sam Robot","Avery Builder"],["Inventor Bob","Gear Bob"]);
     const foreign=await f.classroom(otherTeacher,"Other classroom",["Quinn Gear"]);
     const s=await f.student(room), otherStudent=await f.student(foreign);
     const {id,priority}=await f.studentNote(s,room,0,{mood:"Worried",text:"I need help with my circuit.",personal:true});
@@ -29,9 +29,16 @@ test("fictional student submits a real Bobiscool note; authorized phone sees it 
     assert.equal(list.items.length,1);
     assert.equal(list.items[0].id,id);
     assert.equal(list.items[0].student,"Sam R.");
+    assert.equal(list.items[0].bobName,"Inventor Bob");
     assert.equal(list.items[0].mood,"Worried");
     assert.equal(list.items[0].text,"I need help with my circuit.");
     assert.equal(list.items[0].reviewed,false);
+    f.authSql.prepare("UPDATE platform_student_entries SET bob_name=? WHERE student_id=?").run("Rocket Bob",room.students[0].studentId);
+    assert.equal((await (await f.send(path,{bearer})).json()).items[0].bobName,"Rocket Bob");
+    f.authSql.prepare("UPDATE platform_student_entries SET bob_name=NULL WHERE student_id=?").run(room.students[0].studentId);
+    const missingAlias=(await (await f.send(path,{bearer})).json()).items[0];
+    assert.equal(missingAlias.student,"Sam R.");
+    assert.equal(missingAlias.bobName,null);
     assert.equal(JSON.stringify(list).includes("Sam Robot"),false);
     assert.equal(JSON.stringify(list).includes(room.students[0].studentId),false);
     assert.equal((await f.send("/api/auth/v1/pocket/inbox?classId="+foreign.classId,{bearer})).status,401);

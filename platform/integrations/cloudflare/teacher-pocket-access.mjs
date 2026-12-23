@@ -130,6 +130,8 @@ export async function handleTeacherPocketAccess(request, { env, session, platfor
     if (!inboxReady(env)) return json(503, {status:"inbox-setup-required"});
     const classId = url.searchParams.get("classId");
     if (!classId || !/^[A-Za-z0-9_-]{1,120}$/.test(classId) || url.searchParams.getAll("classId").length !== 1) return json(400,{error:"class-required"});
+    const filter = url.searchParams.get("priorityOnly");
+    if (url.searchParams.getAll("priorityOnly").length > 1 || (filter !== null && filter !== "1")) return json(400,{error:"invalid-filter"});
     const authHash = digest(token);
     const membership = () => db.prepare(`SELECT c.class_id FROM teacher_pocket_access a
       JOIN platform_sessions s ON s.session_hash=a.parent_hash
@@ -139,7 +141,7 @@ export async function handleTeacherPocketAccess(request, { env, session, platfor
         AND s.role='teacher' AND s.revoked_at IS NULL AND s.expires_at>?2 AND c.class_id=?4`)
       .bind(authHash,now,INBOX_SCOPE,classId).first();
     const roster = async () => {
-      const result = await db.prepare(`SELECT e.student_id, e.display_label FROM teacher_pocket_access a
+      const result = await db.prepare(`SELECT e.student_id, e.display_label, e.bob_name FROM teacher_pocket_access a
         JOIN platform_sessions s ON s.session_hash=a.parent_hash
         JOIN platform_class_teachers t ON t.teacher_id=s.user_id AND t.status='active'
         JOIN platform_class_entry c ON c.class_id=t.class_id AND c.status='active'
@@ -147,16 +149,16 @@ export async function handleTeacherPocketAccess(request, { env, session, platfor
         WHERE a.access_hash=?1 AND a.access_expires_at>?2 AND a.scope=?3 AND s.role='teacher'
         AND s.revoked_at IS NULL AND s.expires_at>?2 AND c.class_id=?4`)
         .bind(authHash,now,INBOX_SCOPE,classId).all();
-      return new Map(result.results.map(s=>[s.student_id,studentShortLabel(s.display_label)]));
+      return new Map(result.results.map(s=>[s.student_id,{student:studentShortLabel(s.display_label),bobName:typeof s.bob_name === "string" && s.bob_name.trim() ? s.bob_name.trim() : null}]));
     };
     if (!await membership()) return reject();
     const students = await roster();
-    const notes = await readPocketInbox({notesDb:env.BOB_NOTES,classId,authorizedStudents:students,now});
+    const notes = await readPocketInbox({notesDb:env.BOB_NOTES,classId,authorizedStudents:students,now,priorityOnly:filter==="1"});
     // The two D1 databases cannot share a transaction. Re-read membership and
     // roster after reading messages, so newly revoked classes/students fail closed.
     const current = await roster();
     if (!await membership()) return reject();
-    const items = notes.filter(n=>current.has(n.studentId)).map(({studentId,...note})=>({...note,student:current.get(studentId)}));
+    const items = notes.filter(n=>current.has(n.studentId)).map(({studentId,...note})=>({...note,...current.get(studentId)}));
     const grant = await db.prepare(`SELECT reply_allowed FROM teacher_pocket_access WHERE access_hash=?1 AND access_expires_at>?2`).bind(authHash,now).first();
     return json(200,{classId,items,limit:INBOX_LIMIT,readOnly:!(grant?.reply_allowed===1 && replyReady(env))});
   }

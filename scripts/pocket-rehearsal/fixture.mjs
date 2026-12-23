@@ -82,8 +82,8 @@ export function staging() {
     const res=await send("/api/auth/v1/google",{method:"POST",cookie:"g_csrf_token=fictional-csrf",form:{credential:name,g_csrf_token:"fictional-csrf"}});
     assert.equal(res.status,303);return cookieFrom(res);
   }
-  async function classroom(cookie,name,studentLabels) {
-    const res=await send("/api/classrooms/v1",{method:"POST",cookie,data:{name,studentLabels,signInMethod:"code"}});
+  async function classroom(cookie,name,studentLabels,bobNames) {
+    const res=await send("/api/classrooms/v1",{method:"POST",cookie,data:{name,studentLabels,bobNames,signInMethod:"code"}});
     assert.equal(res.status,201);
     return (await res.json()).classroom;
   }

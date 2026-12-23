@@ -5,13 +5,12 @@ import UIKit
 import UniformTypeIdentifiers
 
 private let navy = Color(red: 0.06, green: 0.16, blue: 0.24)
-private let brass = PocketColors.brass
-private let copper = Color(red: 0.73, green: 0.39, blue: 0.27)
+private let teal = PocketColors.teal
 private let parchment = PocketColors.parchment
 
 @main @MainActor struct TeacherPocketApp: App {
     @StateObject private var store = PhoneStore()
-    var body: some Scene { WindowGroup { PocketHome().environmentObject(store).preferredColorScheme(.dark).tint(brass) } }
+    var body: some Scene { WindowGroup { PocketHome().environmentObject(store).preferredColorScheme(.dark).tint(teal) } }
 }
 @MainActor struct PocketHome: View {
     @EnvironmentObject var store: PhoneStore
@@ -37,24 +36,29 @@ private let parchment = PocketColors.parchment
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Image(systemName: "gearshape.2.fill").font(.title2).foregroundStyle(brass)
+                    Image(systemName: "gearshape.2.fill").font(.title2).foregroundStyle(PocketColors.brass)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("THINKamigBOB").font(.caption.weight(.heavy)).foregroundStyle(brass)
+                        Text("THINKamigBOB").font(.caption.weight(.heavy)).foregroundStyle(teal)
                         Text("Teacher Pocket").font(.title2.weight(.bold))
                     }
                     Spacer()
-                    Image(systemName: "applewatch").foregroundStyle(brass).accessibilityHidden(true)
+                    Image(systemName: "applewatch").foregroundStyle(PocketColors.brass).accessibilityHidden(true)
                 }
+                if let rehearsal = store.rehearsalSnapshot, selectedTab == 0 {
+                    Text("BOBISCOOL REHEARSAL · Fictional students").font(.caption.weight(.semibold)).foregroundStyle(teal)
+                    Text(rehearsal.className).font(.subheadline).foregroundStyle(parchment)
+                } else {
                 Text("DEMO · Fictional students").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Picker("Class", selection: Binding(get: {store.state.current.id}, set: {store.select($0); student = ""; draft = ""; practiceCheckInMessage = ""; privateReplyTarget = nil; replyError = ""})) {
                     ForEach(store.state.classes) { Text($0.name).tag($0.id) }
                 }.pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)
+                }
             }.padding().background(navy)
-            if let first = store.state.topicSuggestions.first {
+            if store.rehearsalSnapshot == nil, let first = store.state.topicSuggestions.first {
                 similarHelpAlert(first)
             }
             TabView(selection: $selectedTab) {
-                NavigationStack { queue }.tabItem { Label("Queue", systemImage: "hand.raised.fill") }.tag(0)
+                NavigationStack { if let snapshot = store.rehearsalSnapshot { connectedQueue(snapshot) } else { queue } }.tabItem { Label("Queue", systemImage: "hand.raised.fill") }.tag(0)
                 NavigationStack { messages }.tabItem { Label("Messages", systemImage: "bubble.left.and.bubble.right") }.badge(store.state.unansweredPrivateMessages.count).tag(1)
                 NavigationStack { moods }.tabItem { Label("Check-ins", systemImage: "heart.text.clipboard") }.badge(store.state.waitingCheckIns.count).tag(2)
                 NavigationStack { timer }.tabItem { Label("Timer", systemImage: "timer") }.tag(3)
@@ -211,7 +215,7 @@ private let parchment = PocketColors.parchment
     }
     private func matchingHelpStudent(_ request: HelpRequest) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(request.student)
+            Text(store.state.current.teacherLabel(for: request.student))
                 .font(.headline.weight(.semibold))
                 .foregroundStyle(.white)
             Text(request.reason)
@@ -224,14 +228,26 @@ private let parchment = PocketColors.parchment
     }
     private var queue: some View {
         List {
+            if store.rehearsalAvailable {
+                Section {
+                    Button {
+                        store.connectRehearsalQueue()
+                    } label: {
+                        Label("Connect Bobiscool rehearsal", systemImage: "link")
+                    }.buttonStyle(PocketActionStyle(fill: PocketColors.sharedHelp, fullWidth: true))
+                    .disabled(store.rehearsalBusy)
+                    if !store.rehearsalNotice.isEmpty { Text(store.rehearsalNotice).font(.caption) }
+                    Text("Connect the student preview, iPhone and paired Watch. Fictional requests only.").font(.caption).foregroundStyle(parchment)
+                }
+            }
             Section {
                 Toggle("Teacher Roaming Mode", isOn: Binding(get: {store.state.roaming}, set: {_ in store.run(.roaming)}))
                 Picker("Availability", selection: Binding(get: {store.state.availability}, set: {store.run(.availability, value: $0.rawValue)})) {
                     ForEach(Availability.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented)
                 HStack {
-                    metric("\(store.state.pending.filter(\.priority).count)", "Priority", color: copper)
-                    metric("\(store.state.pending.filter { $0.status == .waiting }.count)", "Waiting", color: brass)
+                    metric("\(store.state.pending.filter(\.priority).count)", "Priority", color: PocketColors.attention)
+                    metric("\(store.state.pending.filter { $0.status == .waiting }.count)", "Waiting", color: teal)
                     metric("\(store.state.pending.filter { $0.status == .replied }.count)", "Replied", color: .cyan)
                 }
                 HStack {
@@ -251,8 +267,8 @@ private let parchment = PocketColors.parchment
                             groupSessionControls(session, status: request.status)
                         }
                         HStack {
-                            Text(request.student).font(.headline)
-                            if request.priority { Label("Priority", systemImage: "exclamationmark.circle.fill").font(.caption).foregroundStyle(copper) }
+                            Text(store.state.current.teacherLabel(for: request.student)).font(.headline)
+                            if request.priority { Label("Priority", systemImage: "exclamationmark.circle.fill").font(.caption).foregroundStyle(PocketColors.attention) }
                             Spacer()
                         }
                         Text(request.reason).font(.subheadline)
@@ -261,7 +277,7 @@ private let parchment = PocketColors.parchment
                         }
                         Text(request.status.displayLabel(position: store.state.queuePosition(request.id)))
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(request.status == .helping ? Color.green : request.status == .replied || request.status == .queued ? Color.cyan : brass)
+                            .foregroundStyle(request.status == .helping ? Color.green : request.status == .replied || request.status == .queued ? Color.cyan : teal)
                         HStack {
                             if request.status.canJoinHelpLine {
                                 Button("I’m coming") { store.run(.coming, requestID: request.id) }
@@ -284,6 +300,90 @@ private let parchment = PocketColors.parchment
                 Button("Add 6 matching help requests") { store.sampleMatchingRequests(count: 6) }
             }
         }.navigationTitle("Today")
+    }
+    private func connectedQueue(_ snapshot: WatchSnapshot) -> some View {
+        List {
+            Section {
+                Label(store.rehearsalNotice, systemImage: snapshot.actionsPaused == true ? "exclamationmark.triangle" : "link.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(snapshot.actionsPaused == true ? PocketColors.attention : teal)
+                HStack {
+                    metric("\(snapshot.requests.filter(\.priority).count)", "Priority", color: PocketColors.attention)
+                    metric("\(snapshot.requests.filter { $0.status == .waiting }.count)", "Waiting", color: teal)
+                    metric("\(snapshot.requests.filter { $0.status == .replied }.count)", "Replied", color: .cyan)
+                }
+                HStack {
+                    metric("\(max(0, (snapshot.helpSessions?.count ?? 0) - 1))", "Help stops in line", color: .cyan)
+                    metric(snapshot.helpSessions?.isEmpty == false ? "1" : "0", "Active session", color: .green)
+                }
+                Label(store.watchStatus, systemImage: "applewatch").font(.caption)
+                if store.rehearsalBusy { ProgressView("Updating…") }
+                Button("Refresh queue") { Task { await store.refreshRehearsalQueue() } }
+                if snapshot.actionsPaused == true {
+                    Button("Reconnect rehearsal") { store.connectRehearsalQueue() }
+                }
+                Button("Disconnect rehearsal") { store.disconnectRehearsalQueue() }
+                Text("Only this help queue is connected. Other tabs remain separate practice tools.").font(.caption).foregroundStyle(parchment)
+            }
+            ForEach(snapshot.topicSuggestions ?? []) { suggestion in
+                Section("Similar help") {
+                    Text(suggestion.topic).font(.headline).foregroundStyle(teal)
+                    Text("\(suggestion.studentCount) students need this help").foregroundStyle(teal)
+                    ForEach(suggestion.smallGroupRequestIDs.prefix(5), id: \.self) { id in
+                        if let request = snapshot.requests.first(where: { $0.id == id }) {
+                            Text(request.teacherLabel).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            Text(request.helpMessage ?? "").font(.caption)
+                        }
+                    }
+                    if suggestion.smallGroupCount >= 2 {
+                        Button("Help \(suggestion.smallGroupCount) together") { store.runRehearsal(.groupHelp, requestID: suggestion.id) }
+                            .buttonStyle(PocketActionStyle(fill: PocketColors.sharedHelp, fullWidth: true)).disabled(!store.rehearsalCanAct)
+                    }
+                    if suggestion.canHelpWholeClass {
+                        Button("Plan class review") { store.runRehearsal(.classHelp, requestID: suggestion.id) }
+                            .buttonStyle(PocketActionStyle(fill: PocketColors.sharedHelp, fullWidth: true)).disabled(!store.rehearsalCanAct)
+                    }
+                }
+            }
+            Section("Help queue") {
+                Toggle("Priority only", isOn: $priorityOnly)
+                let requests = snapshot.requests.filter { !priorityOnly || $0.priority }
+                if requests.isEmpty { Text("No open help requests. Ask for help in the Bobiscool student preview.").foregroundStyle(parchment) }
+                ForEach(requests) { request in
+                    let session = snapshot.helpSession(for: request.id)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(request.teacherLabel).font(.headline).foregroundStyle(.white)
+                        if request.priority { Label("Priority", systemImage: "exclamationmark.circle.fill").font(.caption.weight(.semibold)).foregroundStyle(PocketColors.attention) }
+                        Text(request.helpMessage ?? "").font(.body)
+                        Text(request.status.displayLabel(position: request.queuePosition)).font(.caption.weight(.semibold))
+                            .foregroundStyle(request.status == .helping ? .green : teal)
+                        if let session, session.scope != .individual {
+                            Text(session.scope.title).font(.caption).foregroundStyle(teal)
+                            if session.requestIDs.first == request.id {
+                                if request.status == .onTheWay {
+                                    Button("Start group help") { store.runRehearsal(.startHelping, requestID: session.id) }.buttonStyle(PocketActionStyle(fill: PocketColors.sharedHelp))
+                                } else if request.status == .helping {
+                                    Button("Finish group help") { store.runRehearsal(.finishSession, requestID: session.id) }.buttonStyle(PocketActionStyle(fill: PocketColors.sharedHelp))
+                                }
+                            }
+                        }
+                        HStack {
+                            if request.status.canJoinHelpLine {
+                                Button("I’m coming") { store.runRehearsal(.coming, requestID: request.id) }.buttonStyle(PocketActionStyle())
+                            } else if request.status == .onTheWay && session?.scope == .individual {
+                                Button("Start helping") { store.runRehearsal(.startHelping, requestID: request.id) }.buttonStyle(PocketActionStyle(fill: PocketColors.replySend))
+                            }
+                            Menu("Quick reply") {
+                                ForEach(PocketState.quickReplies, id: \.self) { reply in
+                                    Button(reply) { store.runRehearsal(.quickReply, requestID: request.id, value: reply) }
+                                }
+                            }.buttonStyle(PocketActionStyle(fill: PocketColors.quietAction, ink: teal))
+                            Button("Resolve") { store.runRehearsal(.resolve, requestID: request.id) }.buttonStyle(PocketActionStyle(fill: PocketColors.quietAction, ink: parchment))
+                        }.font(.caption.weight(.semibold))
+                    }.padding(.vertical, 5).disabled(!store.rehearsalCanAct)
+                }
+            }
+        }.navigationTitle("Bobiscool help")
     }
     private func groupSessionControls(_ session: HelpSession, status: RequestStatus) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -322,11 +422,11 @@ private let parchment = PocketColors.parchment
             List {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("To: \(target.student)").font(.title2.weight(.bold)).foregroundStyle(.white)
+                        Text("To: \(store.state.current.teacherLabel(for: target.student))").font(.title2.weight(.bold)).foregroundStyle(.white)
                         Text(store.state.current.name).font(.subheadline).foregroundStyle(parchment)
                         if let context, !context.isEmpty {
                             Text(target.source.title).font(.subheadline.weight(.semibold))
-                                .foregroundStyle(brass)
+                                .foregroundStyle(teal)
                             Text(context).font(.body).foregroundStyle(parchment)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -360,24 +460,24 @@ private let parchment = PocketColors.parchment
                             ForEach(suggestions.alternatives, id: \.self) { response in
                                 privateReplyChoice(response)
                             }
-                        }.foregroundStyle(parchment).tint(brass)
+                        }.foregroundStyle(parchment).tint(teal)
                     }
                 } else {
                     Text("This conversation is no longer available. Cancel and reopen it.").foregroundStyle(parchment)
                 }
             }
             VStack(alignment: .leading, spacing: 9) {
-                Text("Your reply").font(.headline).foregroundStyle(brass)
+                Text("Your reply").font(.headline).foregroundStyle(teal)
                 TextField("Type your own or edit a suggested response", text: $draft, axis: .vertical)
                     .lineLimit(2...5)
                     .foregroundStyle(.white)
                     .padding(10)
                     .background(PocketColors.quietAction, in: RoundedRectangle(cornerRadius: 12))
                 if approvedText.count > 400 {
-                    Text("Please shorten the reply to 400 characters.").font(.caption).foregroundStyle(.orange)
+                    Text("Please shorten the reply to 400 characters.").font(.caption).foregroundStyle(PocketColors.attention)
                 }
                 if !replyError.isEmpty {
-                    Text(replyError).font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                    Text(replyError).font(.caption.weight(.semibold)).foregroundStyle(PocketColors.attention)
                 }
                 Button("Approve & send") {
                     if store.approveReply(draft, target: target) {
@@ -426,6 +526,7 @@ private let parchment = PocketColors.parchment
             Label("Contact counselor", systemImage: "envelope")
         }
         .buttonStyle(PocketActionStyle(fill: PocketColors.quietAction, ink: PocketColors.sharedHelp))
+        .disabled(store.state.current.parentNames[student]?.displayName == nil)
         .accessibilityHint("Opens a private email draft for teacher review")
     }
     private func privateReplyChoice(_ response: String) -> some View {
@@ -440,7 +541,7 @@ private let parchment = PocketColors.parchment
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Image(systemName: draft == response ? "checkmark.circle.fill" : "plus.circle")
-                    .foregroundStyle(brass)
+                    .foregroundStyle(teal)
                     .accessibilityHidden(true)
             }.padding(.vertical, 5)
             .contentShape(Rectangle())
@@ -454,7 +555,7 @@ private let parchment = PocketColors.parchment
                 Section("New student messages") {
                     ForEach(store.state.unansweredPrivateMessages) { note in
                         VStack(alignment: .leading, spacing: 7) {
-                            Text(note.student).font(.headline).foregroundStyle(.white)
+                            Text(store.state.current.teacherLabel(for: note.student)).font(.headline).foregroundStyle(.white)
                             Text(note.text).font(.body).foregroundStyle(parchment)
                             Button("Reply") { openPrivateReply(to: note.student, source: .message(note.id)) }
                                 .buttonStyle(PocketActionStyle())
@@ -466,7 +567,7 @@ private let parchment = PocketColors.parchment
             }
             Section {
                 Picker("Student", selection: Binding(get: {activeStudent}, set: { student = $0 })) {
-                    ForEach(store.state.current.students, id: \.self) { Text($0).tag($0) }
+                    ForEach(store.state.current.students, id: \.self) { Text(store.state.current.teacherLabel(for: $0)).tag($0) }
                 }
                 Button("Write private message") { openPrivateReply(to: activeStudent, source: .newMessage) }
                     .buttonStyle(PocketActionStyle())
@@ -477,9 +578,9 @@ private let parchment = PocketColors.parchment
                 if notes.isEmpty { Text("No practice messages yet.").foregroundStyle(parchment) }
                 ForEach(notes) { note in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(note.fromTeacher ? "Teacher" : note.student)
+                        Text(note.fromTeacher ? "Teacher" : store.state.current.teacherLabel(for: note.student))
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(note.fromTeacher ? brass : .white)
+                            .foregroundStyle(note.fromTeacher ? teal : .white)
                         Text(note.text).foregroundStyle(parchment)
                         if !note.fromTeacher {
                             Button(store.state.hasMessageResponse(note) ? "Reply again" : "Reply") {
@@ -509,7 +610,7 @@ private let parchment = PocketColors.parchment
                 ForEach(checkIns) { mood in
                     let responded = store.state.hasCheckInResponse(mood)
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(mood.student).font(.headline).foregroundStyle(.white)
+                        Text(store.state.current.teacherLabel(for: mood.student)).font(.headline).foregroundStyle(.white)
                         Text(mood.mood).font(.body).foregroundStyle(parchment)
                         if let message = mood.message, !message.isEmpty {
                             Text(message).font(.body).foregroundStyle(.white)
@@ -519,7 +620,7 @@ private let parchment = PocketColors.parchment
                                 .font(.subheadline.weight(.semibold)).foregroundStyle(.green)
                         } else if mood.wantsPrivateFollowUp {
                             Label("Private follow-up requested", systemImage: "bubble.left.fill")
-                                .font(.subheadline.weight(.semibold)).foregroundStyle(brass)
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(teal)
                         }
                         Button(responded ? "Follow up again" : "Private follow-up") {
                             openPrivateReply(to: mood.student, source: .checkIn(mood.id))
@@ -531,7 +632,7 @@ private let parchment = PocketColors.parchment
             }
             Section("Practice events") {
                 Picker("Student", selection: Binding(get: { activeStudent }, set: { student = $0 })) {
-                    ForEach(store.state.current.students, id: \.self) { Text($0).tag($0) }
+                    ForEach(store.state.current.students, id: \.self) { Text(store.state.current.teacherLabel(for: $0)).tag($0) }
                 }
                 Picker("Feeling", selection: $practiceMood) {
                     ForEach(CheckInMood.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -550,9 +651,9 @@ private let parchment = PocketColors.parchment
         List {
             Section("Remaining") {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(clockText(store.state.current.timer.seconds(at: context.date))).font(.system(size: 60, weight: .bold, design: .monospaced)).foregroundStyle(brass).frame(maxWidth: .infinity).accessibilityLabel("Time remaining")
+                    Text(clockText(store.state.current.timer.seconds(at: context.date))).font(.system(size: 60, weight: .bold, design: .monospaced)).foregroundStyle(teal).frame(maxWidth: .infinity).accessibilityLabel("Time remaining")
                 }
-                if store.state.current.timer.finished { Text("Time is up").foregroundStyle(copper) }
+                if store.state.current.timer.finished { Text("Time is up").foregroundStyle(PocketColors.attention) }
                 HStack {
                     Button(store.state.current.timer.deadline == nil ? "Start" : "Pause") { store.run(.timerToggle) }.buttonStyle(PocketActionStyle())
                     Button("Reset") { store.run(.timerReset) }.buttonStyle(PocketActionStyle(fill: PocketColors.quietAction, ink: parchment))
@@ -608,18 +709,18 @@ private struct CounselorEmailPreferences: View {
             .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
             .foregroundStyle(.white)
         if !counselorEmail.isEmpty && CounselorEmailDraft.address(counselorEmail) == nil {
-            Text("Enter one valid counselor email address.").font(.caption).foregroundStyle(.orange)
+            Text("Enter one valid counselor email address.").font(.caption).foregroundStyle(PocketColors.attention)
         }
         TextField("Your school email (optional)", text: $schoolSenderEmail)
             .keyboardType(.emailAddress).textInputAutocapitalization(.never).autocorrectionDisabled()
             .foregroundStyle(.white)
         if !schoolSenderEmail.isEmpty && CounselorEmailDraft.address(schoolSenderEmail) == nil {
-            Text("Enter a valid sending address or leave it blank.").font(.caption).foregroundStyle(.orange)
+            Text("Enter a valid sending address or leave it blank.").font(.caption).foregroundStyle(PocketColors.attention)
         }
         TextField("Your name for email signature (optional)", text: $emailSignature)
             .textInputAutocapitalization(.words).foregroundStyle(.white)
         if emailSignature.count > 120 {
-            Text("Please shorten your signature to 120 characters.").font(.caption).foregroundStyle(.orange)
+            Text("Please shorten your signature to 120 characters.").font(.caption).foregroundStyle(PocketColors.attention)
         }
         Text("Verify these school addresses before sending. Your preferred sending address requests the school account in Apple Mail; check the actual From account there. Practice only: use a test recipient.")
             .font(.footnote).foregroundStyle(parchment)
@@ -653,9 +754,9 @@ private struct CounselorEmailPreferences: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Label("Private student concern", systemImage: "envelope")
                             .font(.headline).foregroundStyle(PocketColors.sharedHelp)
-                        Text(context.student).font(.title2.bold()).foregroundStyle(.white)
+                        Text(context.studentDisplayName).font(.title2.bold()).foregroundStyle(.white)
                         Text(context.className).foregroundStyle(parchment)
-                        Text("Practice only • fictional students").font(.caption.weight(.semibold)).foregroundStyle(brass)
+                        Text("Practice only • fictional students").font(.caption.weight(.semibold)).foregroundStyle(teal)
                     }.padding(.vertical, 4)
                     Text("For an immediate safety concern, contact school staff directly rather than waiting for email.").font(.footnote).foregroundStyle(parchment)
                 }
@@ -673,7 +774,7 @@ private struct CounselorEmailPreferences: View {
                 }
                 Section("Details to include") {
                     Toggle("Include class", isOn: $includeClass)
-                    Text(context.sourceTitle).font(.caption.weight(.semibold)).foregroundStyle(brass)
+                    Text(context.sourceTitle).font(.caption.weight(.semibold)).foregroundStyle(teal)
                     Text(context.sourceText).foregroundStyle(parchment).fixedSize(horizontal: false, vertical: true)
                     Toggle(context.privateFollowUpRequested == nil ? "Include this student message" : "Include reported mood", isOn: $includeSource)
                     if let requested = context.privateFollowUpRequested {
@@ -686,7 +787,7 @@ private struct CounselorEmailPreferences: View {
                     TextField("Describe only what you observed or the student told you", text: $observation, axis: .vertical)
                         .lineLimit(3...6).foregroundStyle(.white)
                     if observation.count > 1500 {
-                        Text("Please shorten your observation to 1,500 characters.").font(.caption).foregroundStyle(.orange)
+                        Text("Please shorten your observation to 1,500 characters.").font(.caption).foregroundStyle(PocketColors.attention)
                     }
                 }
                 Section("Requested support") {
@@ -698,7 +799,7 @@ private struct CounselorEmailPreferences: View {
                                 Text(request).foregroundStyle(parchment).fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 8)
                                 Image(systemName: concern == request ? "checkmark.circle.fill" : "plus.circle")
-                                    .foregroundStyle(brass).accessibilityHidden(true)
+                                    .foregroundStyle(teal).accessibilityHidden(true)
                             }
                         }.buttonStyle(.plain)
                         .accessibilityHint("Adds this suggestion to your editable email draft")
@@ -706,7 +807,7 @@ private struct CounselorEmailPreferences: View {
                     TextField("Write or edit your request", text: $concern, axis: .vertical)
                         .lineLimit(3...8).foregroundStyle(.white)
                     if concern.count > 1500 {
-                        Text("Please shorten your concern to 1,500 characters.").font(.caption).foregroundStyle(.orange)
+                        Text("Please shorten your concern to 1,500 characters.").font(.caption).foregroundStyle(PocketColors.attention)
                     }
                 }
                 Section("Review email") {
@@ -735,7 +836,7 @@ private struct CounselorEmailPreferences: View {
             }
         }
         .preferredColorScheme(.dark)
-        .tint(brass)
+        .tint(teal)
         .sheet(item: $mailDraft) { draft in
             CounselorMailComposer(draft: draft) { result in
                 mailDraft = nil
@@ -888,14 +989,14 @@ private struct CounselorEmailPreferences: View {
                     }
                 } else {
                     Text("The student's exact words will be included. Review for private or identifying details.")
-                        .font(.footnote).foregroundStyle(.orange)
+                        .font(.footnote).foregroundStyle(PocketColors.attention)
                 }
             }
             Text("Turn on either switch, both, or neither. Both are off by default.")
                 .font(.footnote).foregroundStyle(parchment)
             if !store.state.isCurrentParentContact(context) {
                 Text("This response changed. Choose a current response below or reopen Contact parent.")
-                    .font(.footnote).foregroundStyle(.orange)
+                    .font(.footnote).foregroundStyle(PocketColors.attention)
             }
         } header: {
             Text("Choose what to share").foregroundStyle(PocketColors.sharedHelp)
@@ -942,7 +1043,7 @@ private struct CounselorEmailPreferences: View {
                                 .font(.headline).foregroundStyle(PocketColors.sharedHelp)
                             Text(context.studentDisplayName).font(.title2.bold()).foregroundStyle(.white)
                             Text(context.className).foregroundStyle(parchment)
-                            Text("Practice only • fictional students").font(.caption.weight(.semibold)).foregroundStyle(brass)
+                            Text("Practice only • fictional students").font(.caption.weight(.semibold)).foregroundStyle(teal)
                         }.padding(.vertical, 4)
                     }
                     sharingSection
@@ -959,7 +1060,7 @@ private struct CounselorEmailPreferences: View {
                                     Text(reason.rawValue).foregroundStyle(parchment)
                                     Spacer()
                                     Image(systemName: input.reason == reason ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(input.reason == reason ? brass : parchment)
+                                        .foregroundStyle(input.reason == reason ? teal : parchment)
                                         .accessibilityHidden(true)
                                 }.padding(.vertical, 4)
                             }
@@ -977,7 +1078,7 @@ private struct CounselorEmailPreferences: View {
                             .textInputAutocapitalization(.words).foregroundStyle(.white)
                         if input.details.count > 1500 || input.messageSummary.count > 1500 || input.nextStep.count > 1000 || signatureInvalid {
                             Text("Shorten details and summary to 1,500 characters each, next steps to 1,000, and your name to 120.")
-                                .font(.footnote).foregroundStyle(.orange)
+                                .font(.footnote).foregroundStyle(PocketColors.attention)
                         }
                         Text(hasStudentContext
                              ? "Only the information you choose and the details you enter will be included."
@@ -1031,7 +1132,7 @@ private struct CounselorEmailPreferences: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
             }
         }
-        .tint(brass).preferredColorScheme(.dark)
+        .tint(teal).preferredColorScheme(.dark)
     }
 
     private var review: some View {
@@ -1041,7 +1142,7 @@ private struct CounselorEmailPreferences: View {
                     Text(context.studentDisplayName).font(.title2.bold()).foregroundStyle(.white)
                     Text(input.reason.rawValue).font(.subheadline.weight(.semibold)).foregroundStyle(PocketColors.sharedHelp)
                     Text(ParentMessageDraft.practiceLabel)
-                        .font(.caption.weight(.semibold)).foregroundStyle(brass)
+                        .font(.caption.weight(.semibold)).foregroundStyle(teal)
                     TextEditor(text: $draftText)
                         .frame(minHeight: 300)
                         .foregroundStyle(.white)
@@ -1051,7 +1152,7 @@ private struct CounselorEmailPreferences: View {
                         .accessibilityLabel("Editable parent message")
                     if approvedCopyText == nil {
                         Text("Enter a nonempty message of no more than 4,000 characters, or return to regenerate.")
-                            .font(.footnote).foregroundStyle(.orange)
+                            .font(.footnote).foregroundStyle(PocketColors.attention)
                     }
                     Text("After copying, choose the correct guardian in ParentSquare, paste the message and manually send it. Teacher Pocket does not send it for you.")
                         .font(.footnote).foregroundStyle(parchment)

@@ -2,7 +2,17 @@ import SwiftUI
 
 // Keep the same meanings and contrast on both devices.
 enum PocketColors {
+    // Brass stays as a decorative accent/filled button with black ink.
     static let brass = Color(red: 0.87, green: 0.69, blue: 0.39)
+    // High-contrast text and interactive accents for dark surfaces.
+    static let teal = Color(red: 0.38, green: 0.90, blue: 0.84)
+    // A red-forward coral on the Watch keeps urgent cues distinct from teal.
+    // Keep the existing iPhone accent unchanged.
+    #if os(watchOS)
+    static let attention = Color(red: 1.0, green: 0.36, blue: 0.40)
+    #else
+    static let attention = Color(red: 1.0, green: 0.47, blue: 0.60)
+    #endif
     static let sharedHelp = Color(red: 0.34, green: 0.87, blue: 0.80)
     static let sharedHelpPanel = Color(red: 0.05, green: 0.22, blue: 0.21)
     // Blue indicates a pending review; bright green always indicates a send action or success.

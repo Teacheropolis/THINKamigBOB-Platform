@@ -11,7 +11,7 @@ const origin = "https://school.test";
 const clock = 1_000_000_000;
 function fixture() {
   const sql = new DatabaseSync(":memory:");
-  for (const migration of ["0001_platform_auth.sql", "0002_identity_entry.sql", "0021_teacher_pocket_class_access.sql", "0022_teacher_pocket_inbox_scope.sql","0023_teacher_pocket_reply_permission.sql"]) {
+  for (const migration of ["0001_platform_auth.sql", "0002_identity_entry.sql", "0007_classroom_roster_settings.sql", "0021_teacher_pocket_class_access.sql", "0022_teacher_pocket_inbox_scope.sql","0023_teacher_pocket_reply_permission.sql"]) {
     sql.exec(readFileSync(new URL("../../platform/integrations/cloudflare/auth-migrations/" + migration, import.meta.url), "utf8"));
   }
   const token = random();
@@ -22,10 +22,10 @@ function fixture() {
     ["c3","Inactive class","t1","inactive","active"],
     ["c4","Inactive membership","t1","active","inactive"],
   ]) {
-    sql.prepare("INSERT INTO platform_class_entry VALUES(?,?,?,?,?,?)").run(id,name,id,status,clock,clock);
+    sql.prepare("INSERT INTO platform_class_entry(class_id,class_name,class_code_hash,status,created_at,updated_at) VALUES(?,?,?,?,?,?)").run(id,name,id,status,clock,clock);
     sql.prepare("INSERT INTO platform_class_teachers VALUES(?,?,?,?,?)").run(owner,id,member,clock,clock);
   }
-  sql.prepare("INSERT INTO platform_student_entries VALUES(?,?,?,?,?,?,?)").run("student-secret","c1","Private Name","secret","active",clock,clock);
+  sql.prepare("INSERT INTO platform_student_entries(student_id,class_id,display_label,student_code_hash,status,created_at,updated_at,bob_name) VALUES(?,?,?,?,?,?,?,?)").run("student-secret","c1","Private Name","secret","active",clock,clock,"Inventor Bob");
   const db = { prepare(statement) { const q=sql.prepare(statement); return {bind(...args) {return {
     run: async()=>({meta:{changes:q.run(...args).changes}}),
     first:async()=>q.get(...args),
@@ -160,6 +160,7 @@ test("inbox has one class scope, active roster only, short display label, and ne
   assert.equal(data.classId,"c1");
   assert.deepEqual(data.items.map(n=>n.id),["priority","routine"]);
   assert.equal(data.items[0].student,"Private N.");
+  assert.equal(data.items[0].bobName,"Inventor Bob");
   assert.deepEqual(data.items[0].replies.map(r=>r.text),["Reply 2","Reply 3","Reply 4"]);
   assert.deepEqual(data.items[1].replies.map(r=>r.source),["Bob (automatic)","Teacher"]);
   const serialized=JSON.stringify(data);
@@ -171,6 +172,26 @@ test("inbox has one class scope, active roster only, short display label, and ne
   assert.equal((await f.call("inbox?classId=c1",{headers,method:"POST",body:'{"action":"review"}'})).status,404);
   assert.equal(f.notes.prepare("SELECT reviewed FROM bob_notes WHERE id='priority'").get().reviewed,0);
 });
+test("newest student messages stay first regardless of priority or review state, with separate older urgent filter",async()=>{
+  const f=inboxFixture(), grant=await f.grant(inboxScope), headers={authorization:"Bearer "+grant.accessToken};
+  const add=f.notes.prepare("INSERT INTO bob_notes VALUES(?,?,?,?,?,?,?,?,?,?)");
+  add.run("new-reviewed","c1","student-secret",clock-50,"Happy","A newer reviewed message",0,"",1,0);
+  add.run("new-unreviewed","c1","student-secret",clock-100,"Sad","A newer personal message",1,"",0,0);
+  const inbox=async(suffix="")=>(await (await f.call("inbox?classId=c1"+suffix,{headers})).json()).items;
+  assert.deepEqual((await inbox()).map(n=>n.id),["new-reviewed","new-unreviewed","priority","routine"]);
+  // All messages really retrieves recent messages; not a sorted selection
+  // of previously prioritized notes. The older urgent note stays accessible.
+  for(let i=0;i<20;i++) add.run("later-"+i,"c1","student-secret",clock+i,"Okay","Later message "+i,0,"",0,0);
+  const latest=await inbox();
+  assert.equal(latest.length,20);
+  assert.deepEqual(latest.map(n=>n.id),Array.from({length:20},(_,i)=>"later-"+(19-i)));
+  assert.deepEqual((await inbox("&priorityOnly=1")).map(n=>n.id),["priority"]);
+  assert.equal((await f.call("inbox?classId=c2&priorityOnly=1",{headers})).status,401);
+  assert.equal((await f.call("inbox?classId=c1&priorityOnly=1&priorityOnly=1",{headers})).status,400);
+  f.notes.prepare("UPDATE bob_notes SET reviewed=1 WHERE id='priority'").run();
+  assert.deepEqual(await inbox("&priorityOnly=1"),[]);
+});
+
 test("inbox checks student removal, class membership and parent revocation on every refresh",async()=>{
   const f=inboxFixture(), grant=await f.grant(inboxScope), headers={authorization:"Bearer "+grant.accessToken};
   f.sql.prepare("UPDATE platform_student_entries SET status='inactive'").run();

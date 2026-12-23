@@ -14,15 +14,17 @@ export function studentShortLabel(value) {
 const primary = db => typeof db.withSession === "function" ? db.withSession("first-primary") : db;
 const bounded = value => String(value || "").slice(0,400);
 
-export async function readPocketInbox({ notesDb, classId, authorizedStudents, now }) {
+export async function readPocketInbox({ notesDb, classId, authorizedStudents, now, priorityOnly = false }) {
   const db = primary(notesDb);
-  // Retrieve only the requested class's highest-priority recent threads,
-  // up to 20, and their latest 3 teacher replies. Roster validation is
+  // Keep the latest 20 student messages in sent-time order, including
+  // reviewed messages. Priority-only mode separately retrieves unanswered
+  // urgent messages even if they are older than the main feed. Roster validation is
   // performed by the caller again, immediately before returning data.
   const { results = [] } = await db.prepare(`WITH selected AS (
     SELECT id, student, created, mood, note, priority, automatic, reviewed
       FROM bob_notes WHERE classroom=?1
-      ORDER BY COALESCE(reviewed,0) ASC, priority DESC, created DESC, id ASC LIMIT 20
+        AND (?2=0 OR (priority=2 AND COALESCE(reviewed,0)=0))
+      ORDER BY created DESC, id ASC LIMIT 20
     ), replies AS (
       SELECT r.parent,r.answer,r.sent,r.id,
         ROW_NUMBER() OVER(PARTITION BY r.parent ORDER BY r.sent DESC,r.id DESC) AS rank,
@@ -31,7 +33,7 @@ export async function readPocketInbox({ notesDb, classId, authorizedStudents, no
     )
     SELECT n.*, r.answer, r.sent, r.first_sent FROM selected n
     LEFT JOIN replies r ON n.id=r.parent AND r.rank<=3
-    ORDER BY COALESCE(n.reviewed,0), n.priority DESC,n.created DESC,n.id,r.sent,r.id`).bind(classId).all();
+    ORDER BY n.created DESC,n.id,r.sent,r.id`).bind(classId,priorityOnly?1:0).all();
   const notes = new Map();
   for (const row of results) {
     if (!authorizedStudents.has(row.student)) continue;

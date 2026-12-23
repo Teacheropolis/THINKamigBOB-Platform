@@ -76,7 +76,8 @@ struct PrivateReplyTarget: Identifiable, Equatable {
 // recorded as a referral, or included in a WatchSnapshot.
 struct CounselorConcernContext: Identifiable, Equatable {
     let id = UUID()
-    let student: String
+    let student: String // Internal Bob alias
+    let studentDisplayName: String
     let className: String
     let sourceTitle: String
     let sourceText: String
@@ -121,7 +122,7 @@ struct CounselorEmailDraft: Identifiable, Equatable {
         guard observation.count <= 1500, signature.count <= 120 else { return nil }
         // Use only teacher-selected facts and teacher-authored observations.
         // No interpretation or conversation history is added automatically.
-        var body = "PRACTICE ONLY — fictional classroom data.\n\nHello,\n\nI wanted to bring a student concern to your attention.\n\nStudent: \(context.student)"
+        var body = "PRACTICE ONLY — fictional classroom data.\n\nHello,\n\nI wanted to bring a student concern to your attention.\n\nStudent: \(context.studentDisplayName)"
         if includeClass {
             body += "\nClass: \(context.className)"
         }
@@ -459,8 +460,14 @@ struct DemoClass: Codable, Identifiable, Equatable {
     var timer = PocketTimer()
     // Exactly one help session can be active; an intentional group occupies one slot.
     var helpLine: [HelpSession] = []
-    // Phone-only fictional mapping; names are not in WatchSnapshot.
+    // Fictional roster mapping. Only the abbreviated names of open help requests
+    // are included in the paired practice watch snapshot.
     var parentNames: [String: ParentStudentName] = [:]
+
+    func teacherLabel(for student: String) -> String {
+        guard let name = parentNames[student]?.displayName else { return student }
+        return "\(name) · \(student)"
+    }
 }
 struct WatchRequest: Codable, Identifiable, Equatable {
     var id: String
@@ -471,6 +478,11 @@ struct WatchRequest: Codable, Identifiable, Equatable {
     // Optional so a watch can safely display the old phone's snapshot while updating.
     var helpMessage: String? = nil
     var queuePosition: Int? = nil
+    var studentDisplayName: String? = nil
+    var teacherLabel: String {
+        guard let studentDisplayName, !studentDisplayName.isEmpty else { return student }
+        return "\(studentDisplayName) · \(student)"
+    }
     var readableHelpMessage: String? {
         guard let helpMessage else { return nil }
         let message = helpMessage.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -489,6 +501,9 @@ struct WatchSnapshot: Codable, Equatable {
     var timer: PocketTimer
     var helpSessions: [HelpSession]? = nil
     var topicSuggestions: [HelpTopicSuggestion]? = nil
+    // Present only in the isolated Mac rehearsal; nil is the original demo.
+    var rehearsal: Bool? = nil
+    var actionsPaused: Bool? = nil
 
     func helpSession(for requestID: String) -> HelpSession? {
         helpSessions?.first { $0.requestIDs.contains(requestID) }
@@ -603,7 +618,7 @@ struct PocketState {
     }
     func snapshot(at now: Date = Date()) -> WatchSnapshot {
         .init(session: session, revision: revision, updatedAt: now, classID: current.id, className: current.name, requests: pending.map {
-            .init(id: $0.id, student: $0.student, priority: $0.priority, status: $0.status, helpMessage: $0.reason, queuePosition: queuePosition($0.id))
+            .init(id: $0.id, student: $0.student, priority: $0.priority, status: $0.status, helpMessage: $0.reason, queuePosition: queuePosition($0.id), studentDisplayName: current.parentNames[$0.student]?.displayName)
         }, availability: availability, roaming: roaming, timer: current.timer,
            helpSessions: current.helpLine, topicSuggestions: topicSuggestions)
     }
@@ -840,15 +855,16 @@ struct PocketState {
         return ParentMessageDraft.generate(context: context, input: input)
     }
     func counselorConcernContext(_ target: PrivateReplyTarget) -> CounselorConcernContext? {
-        guard let text = privateReplyContext(target), !text.isEmpty else { return nil }
+        guard let text = privateReplyContext(target), !text.isEmpty,
+              let displayName = current.parentNames[target.student]?.displayName else { return nil }
         switch target.source {
         case .checkIn(let id):
             guard let checkIn = current.moods.first(where: { $0.id == id && $0.student == target.student }) else { return nil }
-            return .init(student: target.student, className: current.name,
+            return .init(student: target.student, studentDisplayName: displayName, className: current.name,
                          sourceTitle: target.source.title, sourceText: text,
                          privateFollowUpRequested: checkIn.wantsPrivateFollowUp)
         case .message:
-            return .init(student: target.student, className: current.name,
+            return .init(student: target.student, studentDisplayName: displayName, className: current.name,
                          sourceTitle: target.source.title, sourceText: text,
                          privateFollowUpRequested: nil)
         case .helpRequest, .newMessage:

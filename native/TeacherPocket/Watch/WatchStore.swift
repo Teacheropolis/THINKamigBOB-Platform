@@ -63,7 +63,7 @@ import WatchConnectivity
         })
     }
     func run(_ kind: CommandKind, requestID: String? = nil, value: String? = nil) {
-        guard !waiting, let session, session.activationState == .activated, session.isReachable, let snapshot else {
+        guard !waiting, let session, session.activationState == .activated, session.isReachable, let snapshot, snapshot.actionsPaused != true else {
             feedback = "Open Teacher Pocket on your iPhone."; return
         }
         if kind == .quickReply && !snapshot.requests.contains(where: { $0.id == requestID && $0.readableHelpMessage != nil }) {

@@ -27,3 +27,16 @@ precondition(phone.current.timer.finished)
 phone.select("five")
 precondition(phone.current.timer.remaining == 600)
 print("PASS: acknowledgement and idempotence; stale class/revision; quick replies and snapshot privacy; timer expiry and class isolation")
+
+let names = PocketState()
+precondition(names.current.teacherLabel(for: "Inventor Bob") == "Sam R. · Inventor Bob")
+let snapshot = try JSONDecoder().decode(WatchSnapshot.self, from: JSONEncoder().encode(names.snapshot()))
+precondition(snapshot.requests.first?.teacherLabel == "Sam R. · Inventor Bob")
+let check = names.waitingCheckIns[0]
+let counselor = names.counselorConcernContext(names.privateReplyTarget(to: check.student, source: .checkIn(check.id)))!
+let counselorDraft = CounselorEmailDraft.make(context: counselor, recipient: "counselor@school.example", preferredSender: "", concern: "Please check in.", includeSource: false)!
+precondition(counselorDraft.body.contains("Student: Sam R.") && !counselorDraft.body.contains("Inventor Bob"))
+let parent = names.parentContactContext(to: "Inventor Bob")!
+let parentDraft = names.parentMessageDraft(parent, input: .init(reason: .celebrate, details: "Completed a challenge."))!
+precondition(parentDraft.contains("Sam R.") && !parentDraft.contains("Inventor Bob"))
+print("PASS: paired teacher names, abbreviated names in external drafts")

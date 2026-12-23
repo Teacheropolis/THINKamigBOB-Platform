@@ -26,6 +26,11 @@ private struct PilotReply: Decodable {
 private struct PilotNote: Decodable, Identifiable {
     let id: String
     let student: String
+    let bobName: String?
+    var teacherLabel: String {
+        guard let bobName, !bobName.isEmpty else { return student }
+        return "\(student) · \(bobName)"
+    }
     let at: Double
     let mood: String
     let text: String
@@ -96,6 +101,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     @Published private(set) var connected = false
     @Published private(set) var notes: [PilotNote] = []
     @Published private(set) var selectedClass: String?
+    @Published private(set) var priorityOnly = false
     @Published private(set) var inboxBusy = false
     @Published private(set) var inboxNotice = ""
     @Published private(set) var scope: PilotScope = .classes
@@ -271,6 +277,7 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     private func clearInbox() {
         inboxRevision = UUID()
         selectedClass = nil
+        priorityOnly = false
         notes = []
         inboxBusy = false
         inboxNotice = ""
@@ -281,6 +288,16 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         guard connected, scope.hasInbox, !sendingReply, pendingReply == nil, classes.contains(where: { $0.id == id }) else { return }
         clearInbox()
         selectedClass = id
+        refreshInbox()
+    }
+    func setPriorityOnly(_ value: Bool) {
+        guard connected, selectedClass != nil, !inboxBusy, !sendingReply,
+              pendingReply == nil, replyTarget == nil, value != priorityOnly else { return }
+        priorityOnly = value
+        notes = []
+        serverCanReply = false
+        inboxNotice = ""
+        clearReply()
         refreshInbox()
     }
     func refreshInbox() {
@@ -294,14 +311,19 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
         Task {
             guard attempt == generation, revision == inboxRevision else { return }
             do {
-                let bytes = try await request("inbox", method:"GET", bearer:token, query:[URLQueryItem(name:"classId",value:id)], localOverride: local)
+                var query = [URLQueryItem(name:"classId",value:id)]
+                if priorityOnly { query.append(URLQueryItem(name:"priorityOnly",value:"1")) }
+                let bytes = try await request("inbox", method:"GET", bearer:token, query:query, localOverride: local)
                 let result = try JSONDecoder().decode(PilotInbox.self, from:bytes)
                 guard attempt == generation, revision == inboxRevision, selectedClass == id else { return }
                 guard result.classId == id, (scope == .replies || result.readOnly), result.items.count <= 20, expires > Date() else {
                     clear("Connection expired or returned invalid data. Sign in again.")
                     return
                 }
-                notes = result.items
+                // Keep the visible feed chronological even against an older
+                // gateway. Replying never moves a thread ahead of another.
+                notes = result.items.filter { !priorityOnly || ($0.priority == 2 && !$0.reviewed) }
+                    .sorted { $0.at == $1.at ? $0.id < $1.id : $0.at > $1.at }
                 serverCanReply = !result.readOnly && scope == .replies
                 if !serverCanReply || (replyTarget != nil && !notes.contains(where: {$0.id == replyTarget?.id})) { clearReply() }
                 inboxBusy = false
@@ -467,6 +489,13 @@ struct PocketClassConnectionView: View {
                     if connection.scope.hasInbox, let id = connection.selectedClass {
                         Section(connection.canReply ? "Class inbox · approved replies" : "Class inbox · read only") {
                             Text(connection.classes.first(where: { $0.id == id })?.name ?? "Selected class").font(.headline)
+                            Picker("Show messages", selection: Binding(get: { connection.priorityOnly }, set: { connection.setPriorityOnly($0) })) {
+                                Text("All messages").tag(false)
+                                Text("Priority only").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                            .disabled(connection.inboxBusy || connection.sendingReply || connection.pendingReply != nil || connection.replyTarget != nil)
+                            Text("Newest sent first").font(.caption.weight(.semibold)).foregroundStyle(PocketColors.teal)
                             Button("Refresh inbox") { connection.refreshInbox() }.disabled(connection.inboxBusy || connection.sendingReply || connection.pendingReply != nil)
                             if !connection.replyNotice.isEmpty,
                                !connection.notes.contains(where: { $0.id == connection.replyNoticeNoteID }) {
@@ -474,11 +503,11 @@ struct PocketClassConnectionView: View {
                             }
                             if connection.inboxBusy { ProgressView() }
                             if !connection.inboxNotice.isEmpty { Text(connection.inboxNotice).font(.caption) }
-                            if connection.notes.isEmpty && !connection.inboxBusy { Text("No messages to display.").font(.subheadline) }
+                            if connection.notes.isEmpty && !connection.inboxBusy { Text(connection.priorityOnly ? "No unanswered priority messages." : "No messages to display.").font(.subheadline) }
                             ForEach(connection.notes) { note in
                                 noteCard(note).id(note.id)
                             }
-                            Text("Up to 20 prioritized notes and the 3 latest teacher replies per note. Automatically refreshes while this screen is open.").font(.caption)
+                            Text("Up to 20 recent messages and the 3 latest teacher replies per message. Automatically refreshes while this screen is open.").font(.caption)
                         }
                     }
                 }
@@ -488,6 +517,7 @@ struct PocketClassConnectionView: View {
                     }
                 }
             }
+            .tint(PocketColors.teal)
             .privacySensitive()
             .overlay { if phase != .active { Color.black.ignoresSafeArea() } }
             .onReceive(pulse) { _ in if phase == .active { connection.refreshInbox() } }
@@ -502,10 +532,10 @@ struct PocketClassConnectionView: View {
     private func noteCard(_ note: PilotNote) -> some View {
         VStack(alignment:.leading, spacing:8) {
             HStack {
-                Text(note.student).font(.headline)
+                Text(note.teacherLabel).font(.headline).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Text(note.status).font(.caption.weight(.semibold))
-                    .foregroundStyle(!note.reviewed && note.priority == 2 ? Color.orange : Color.primary)
+                    .foregroundStyle(!note.reviewed && note.priority == 2 ? PocketColors.attention : Color.primary)
             }
             Text(note.date.formatted(date:.abbreviated,time:.shortened)).font(.caption)
             if !note.mood.isEmpty { Label(note.mood,systemImage:"heart.text.clipboard").font(.subheadline) }
@@ -556,13 +586,14 @@ struct PocketClassConnectionView: View {
                     }
                 } else {
                     Button("Reply privately") { connection.compose(note) }
-                        .disabled(!connection.canCompose || connection.replyReview != nil).buttonStyle(.bordered)
+                        .disabled(!connection.canCompose || connection.replyReview != nil)
+                        .buttonStyle(PocketActionStyle(fill: PocketColors.quietAction, ink: PocketColors.teal))
                 }
             }
             if connection.replyNoticeNoteID == note.id, !connection.replyNotice.isEmpty {
                 Label(connection.replyNotice, systemImage: connection.pendingReply == nil ? "checkmark.circle.fill" : connection.sendingReply ? "clock" : "exclamationmark.triangle.fill")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(connection.pendingReply == nil ? PocketColors.replySend : .orange)
+                    .foregroundStyle(connection.pendingReply == nil ? PocketColors.replySend : PocketColors.attention)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("reply-delivery-status")
             }
@@ -575,7 +606,7 @@ struct PocketClassConnectionView: View {
                 .font(.caption.weight(.heavy))
                 .foregroundStyle(PocketColors.replyReview)
                 .accessibilityAddTraits(.isHeader)
-            Text("Send private reply to \(note.student)?")
+            Text("Send private reply to \(note.teacherLabel)?")
                 .font(.headline)
                 .foregroundStyle(.white)
             Text(review.text)

@@ -16,14 +16,59 @@
 .student-reply-thread button.student-reply-read{width:100%;min-height:44px;margin-top:12px;padding:10px 14px;border:2px solid #0e503a;border-radius:10px;background:#18704e;color:white;font:700 1rem system-ui,sans-serif;cursor:pointer}
 .student-reply-read:focus-visible{outline:3px solid #1265b3;outline-offset:3px}
 .student-reply-read:disabled{opacity:.65;cursor:wait}
+
+.help-panel{grid-column:1/-1;display:grid;grid-template-columns:1fr 1.15fr;gap:22px}
+#help-send{background:#12776d;color:white;width:100%;margin-top:14px;min-height:48px}
+.help-card{border:2px solid #23877c;border-radius:12px;background:#f0fff9;padding:14px;margin:8px 0}
+.help-card[data-state="resolved"]{border-color:#9cb6a8;background:#f5f8f5}
+.help-card[data-priority="true"]:not([data-state="resolved"]){border-color:#c83d69}
+.help-card strong{display:block;color:#0d635b;font-size:1.15rem}
+.help-card p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.help-card .priority{color:#9e2851;font-weight:700}
+
+.try-three{margin-top:18px;border:2px solid #218075;border-radius:14px;background:#effbf5;padding:16px;min-width:0}
+.try-three h3{margin:0 0 8px;color:#105b53;font-size:20px}.try-three p{line-height:1.45;margin:8px 0}.try-three label{margin-top:10px}
+.try-progress{display:flex;gap:8px;margin:12px 0}.try-progress span{flex:1;display:flex;align-items:center;justify-content:center;background:#dce4df;border-radius:8px;padding:8px;color:#425650;font-weight:750}.try-progress .done{background:#18704e;color:white}.try-progress .current{background:#d3eee8;color:#105b53;border:2px solid #13756c;padding:6px}
+.try-step{padding:13px;background:white;border:1px solid #b4d8cc;border-radius:10px;margin-top:10px}.try-step h4{margin:10px 0;font-size:18px;color:#124e49}.try-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.try-actions button{flex:1;min-height:46px;background:#13756c;color:white}.try-actions .fixed{background:#e2eee8;color:#195a45;border:1px solid #6ba58e}.try-reset{font-size:14px;background:transparent;color:#145c53;text-decoration:underline;padding:8px 0}.try-completed{padding-left:24px;margin:8px 0;font-size:15px;color:#145f46;font-weight:600}.urgent-note{font-size:14px;color:#813b33;margin:7px 0 0}.try-three [hidden]{display:none}.try-complete{font-weight:750;color:#145f46}
+
+#resource-dialog{width:min(640px,94vw);max-height:90vh;border:2px solid #218075;background:#fffaf0;color:var(--ink);border-radius:18px;padding:23px;box-shadow:0 16px 50px #0004}#resource-dialog::backdrop{background:#102b40bc}#resource-dialog h2{margin:0 30px 14px 0;color:#105b53}#resource-dialog ol{padding-left:26px;line-height:1.55}#resource-dialog li{margin:10px 0}#resource-close{float:right;background:transparent;color:#105b53;padding:4px 9px;font-size:25px;line-height:1}.resource-nav{display:flex;flex-wrap:wrap;gap:9px;margin-top:22px;padding-top:16px;border-top:1px solid #cdbb98}.resource-nav button{flex:1;min-height:44px;background:#13756c;color:white}.resource-nav button.secondary{background:#e1eee7;color:#124e49}.resource-link{display:block;margin:8px 0;padding:12px;border:2px solid #13756c;border-radius:10px;color:#125d44;font-weight:750;background:white;text-decoration:none}.resource-link:hover{text-decoration:underline}#open-source{width:100%;background:#145c53;color:white;min-height:46px;margin:6px 0}.activity-open{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.activity-open button{font-size:14px;background:#e1eee7;color:#124e49;padding:10px;min-height:40px}.circuit-demo{background:#e9f4f0;border:1px solid #b7d8cc;border-radius:12px;padding:14px}.circuit-demo .lamp{font-size:52px;text-align:center;margin:4px}.pixel-grid{display:grid;grid-template-columns:repeat(6,1fr);width:min(100%,280px);gap:2px;padding:4px;background:#cad4d5;border-radius:5px}.pixel-grid button{aspect-ratio:1;border-radius:0;background:white;padding:0;border:1px solid #a3b3b5}.palette{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}.palette button{min-height:42px;min-width:42px;border:2px solid #667b80;padding:4px;color:#142832;font-size:13px;background:white}.palette button[aria-pressed=true]{outline:3px solid #13756c;outline-offset:2px}button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #1265b3;outline-offset:3px}[hidden]{display:none!important}
+@media(max-width:750px){.help-panel{grid-template-columns:1fr}}
+
+
 </style></head><body>
 <header><b>THINKamigBOB</b><h1>Bobiscool student rehearsal</h1><p>Fictional classroom • Your Mac only • No real student information</p></header>
-<main><section class="panel"><h2>Send a private message</h2><form id="form">
+<main><section class="panel help-panel">
+<div><h2>Ask for help <span aria-hidden="true">✋</span></h2>
 <label for="student">Choose a practice student</label><select id="student" required></select>
+<form id="help-form">
+<label for="assigned-activity">Today’s assigned activity</label><select id="assigned-activity"></select>
+<div class="activity-open"><button id="activity-start" type="button">▶ Open activity</button><button id="activity-directions" type="button">📋 Directions</button><button id="activity-tutorial" type="button">▶ BOB’s tutorial</button></div>
+<label for="help-topic">What are you working on?</label><input id="help-topic" maxlength="120" placeholder="Example: Circuit troubleshooting" style="font:inherit;padding:12px;border:1px solid #9c8967;border-radius:8px;width:100%">
+<label for="help-note">What do you need help with?</label><textarea id="help-note" maxlength="400" required placeholder="Tell your teacher what you need."></textarea>
+<section class="try-three" aria-labelledby="try-title">
+<h3 id="try-title">🤝 Try 3 before me</h3>
+<p>Bob can help you find help! Try 3 different ways before asking your teacher. If a choice is not available, choose another.</p>
+<label for="help-kind">What kind of help do you need?</label><select id="help-kind"></select>
+<div class="try-progress" id="try-progress" aria-live="polite"><span>1</span><span>2</span><span>3</span></div>
+<ol id="try-completed" class="try-completed" hidden></ol>
+<div class="try-step" id="try-step">
+<label for="try-source">Choose a way to get help</label><select id="try-source"></select>
+<h4 id="try-step-title"></h4><p id="try-step-tip"></p><button id="open-source" type="button" hidden></button>
+<div class="try-actions"><button id="try-still" type="button">I tried it. Still stuck.</button><button id="try-fixed" type="button" class="fixed">I figured it out!</button></div>
+</div>
+<p id="try-done" class="try-complete" role="status" hidden>✓ You tried 3 ways! Now your teacher can help.</p>
+<button id="try-reset" type="button" class="try-reset" hidden>Start over</button>
+</section>
+<label class="choice"><input id="help-priority" type="checkbox"> I need an adult right now (urgent safety or personal concern)</label>
+<p class="urgent-note">For an emergency or if someone is hurt, get a nearby adult immediately. You do not need to try 3 first.</p>
+<button id="help-send" type="submit" disabled>✋ Ask my teacher for help</button><p id="help-status" role="status"></p>
+</form></div>
+<div><h2>My help status</h2><div id="help-items" aria-live="polite"><p class="muted">Checking for help requests…</p></div></div></section>
+<section class="panel"><h2>Send a private message</h2><form id="form">
 <label for="mood">How do you feel?</label><select id="mood"><option value="">No mood</option><option>Excited</option><option>Happy</option><option selected>Okay</option><option>Worried</option><option>Sad</option><option>Angry</option></select>
 <label for="note">Message for your teacher</label><textarea id="note" maxlength="400" placeholder="I need help with my project."></textarea>
 <label class="choice"><input id="personal" type="checkbox" checked> I want a private follow-up</label>
 <label class="choice"><input id="urgent" type="checkbox"> I need help right away</label>
 <button id="send" type="submit">Send to Teacher Pocket</button><p id="status" role="status"></p></form></section>
 <section class="panel"><div class="top"><h2>My messages</h2><button id="refresh" type="button">Refresh</button></div><p id="who" class="muted"></p><div id="inbox"></div><p class="muted">New teacher replies appear here automatically. Tap “I read it” after you read the reply.</p></section>
-<footer>In the iPhone simulator: Teacher Pocket → Settings → Connect teacher account → Mac rehearsal. Leave this page open to see the student side.</footer></main><script type="module" src="/student.js"></script></body></html>
+<footer>For help: Teacher Pocket → Queue → Connect Bobiscool rehearsal. For private messages: Settings → Connect teacher account → Mac rehearsal. Leave this page open to see updates.</footer></main><dialog id="resource-dialog" aria-labelledby="resource-title"><button id="resource-close" type="button" aria-label="Close help resource">×</button><h2 id="resource-title"></h2><p id="resource-activity" class="muted"></p><div id="resource-body"></div><div class="resource-nav"><button id="back-question" type="button" class="secondary">✍ Back to question</button><button id="back-activity" type="button">▶ Return to activity</button><button id="back-help" type="button">🤝 Back to help</button></div></dialog><script type="module" src="/student.js"></script></body></html>

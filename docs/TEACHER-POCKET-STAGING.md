@@ -164,3 +164,39 @@ dashboard are prepared in this branch's platform source and public build.
 The rehearsal polls every four seconds while visible; the platform polls
 every ten seconds while the signed-in student dashboard is visible. These
 changes are local only; no live website was deployed.
+
+### Approved help flow and search settings (December 23, 2026)
+
+The teacher approved the rehearsal's help settings and format. Preserve this
+version on the separate Teacher Pocket staging branch, not the live class
+platform. The Mac-only teacher settings page is at
+http://127.0.0.1:8793/teacher and the student rehearsal at
+http://127.0.0.1:8793/. Search is off by default; Google is an optional
+teacher choice, Kiddle is eligible for K–3, and KidzSearch is eligible for
+grades 3–12. Grade 3 overlaps. Only teacher-enabled eligible engines appear.
+The redirect rechecks the setting; it never sends a student name or query.
+School-managed filtering remains necessary.
+
+Students choose a fictional activity, open its actual rehearsal directions
+or tutorial, try and reflect on three distinct help strategies before a
+regular teacher request, or bypass the requirement for urgent safety or
+personal help. The help queue is shared with the simulator-only phone and
+paired practice watch. It sends fictional data only. Teacher-only name
+labels, chronological inbox ordering, and the priority filter remain
+supported in this staging version.
+
+For production, replace the rehearsal's in-memory settings, activity
+fixtures, and queue with authenticated, persistent class-scoped services
+and real assigned resources. Integrate the approved design with the
+current Thinkery and floating BOB toolbox, verify authorization and district
+filtering, and test the isolated deployment before merging to the live
+platform. Do not copy rehearsal endpoints or fictional data into production.
+
+Validation:
+```sh
+node --test tests/platform/teacher-pocket-help-rehearsal.test.mjs \
+  tests/platform/teacher-pocket-staging-e2e.test.mjs \
+  tests/platform/teacher-pocket-access.test.mjs \
+  tests/platform/teacher-pocket-staging-config.test.mjs \
+  tests/platform/student-reply-inbox.test.mjs
+```

@@ -77,7 +77,7 @@ The existing app bundle identifiers and display names remain unchanged.
    The class is included by default; student responses and follow-up details
    must be opted in separately. An optional saved teacher signature is added
    to the draft. Review the complete email. The subject excludes names and the body is marked
-   fictional. On a Mail-enabled iPhone, Open school email draft opens the native
+   fictional, and uses only the roster-provided first name and last initial, never the Bob alias in the generated name field. Missing names cannot generate a draft. On a Mail-enabled iPhone, Open school email draft opens the native
    Mail composer; verify To and your school From account and manually send.
    Apple Mail is unavailable in some simulators; review is still available there.
    Only school addresses and an optional teacher signature persist locally. No
@@ -307,10 +307,10 @@ staging deployment, real login, or real APNs test has yet taken place.
 Settings → Connect teacher account offers **Connect classes & inbox** and
 **Connect class names only**. The first requests separate explicit
 `classes:read inbox:read` consent (the second preserves the previous scope).
-The iPhone reads one selected class, displays prioritized messages, moods,
+The iPhone reads one selected class, displays messages in newest-sent-first order, moods,
 review status and existing replies, and refreshes about every 15 seconds
-while the screen is active. It shows first name and last initial from the
-authorized roster label. It does not transmit replies, change review status,
+while the screen is active. It shows the first name and last initial from the
+authorized roster label alongside the student’s selected Bob name (if assigned). It does not transmit replies, change review status,
 or share real information with the watch, the fictional queue or notification
 content. The app clears the inbox on class change, sign-out, expiration,
 backgrounding or failed refresh. It obscures the view when inactive.
@@ -319,8 +319,9 @@ The server uses the same `bob_notes` and `bob_replies` schema as the newer
 Bobiscool Pages messaging service (reviewed at platform commit c3a70fc).
 No duplicate storage, write paths or automatic messages are introduced.
 Only the selected active class and its active students are included.
-Up to 20 priority-sorted notes and the 3 latest teacher replies per
+Up to 20 recent notes (newest sent first) and the 3 latest teacher replies per
 note are returned (plus the existing due automatic reply, if applicable).
+Priority labels remain visible, and Priority only retrieves unanswered priority messages even when they predate the latest 20 messages.
 Archived students may reduce the number of visible notes in a page.
 No student IDs, teacher IDs, credentials or roster export are returned.
 The auth and Bobiscool messages databases cannot share a transaction;
@@ -372,3 +373,70 @@ from the browser and approve a private response in the simulator. See the
 reply in the browser. The watch remains in separate practice mode. Stop or
 restart the server to clear fictional data. No physical device or App Store
 account is required. See docs/TEACHER-POCKET-STAGING.md for isolation details.
+
+### Teacher-only name display
+
+The fictional iPhone queue, similar-help cards, messages, check-ins and reply composers show both labels (for example, Sam R. · Inventor Bob). The paired practice watch receives only abbreviated names for current fictional help requests, not the roster, private check-ins or message threads. The connected inbox reads both fields from its active, authorized class membership; the Bob name is optional until selected. Counselor and ParentSquare draft name fields use only first name and last initial. No real student records are synced to the watch in this pilot.
+
+### Connected Bobiscool help-queue rehearsal (local only)
+
+Restart the Mac rehearsal server to load the updated student page (this clears
+the existing fictional session), then rebuild both simulator apps. Open
+http://127.0.0.1:8793/ and choose a fictional student. The **Ask for help**
+form is distinct from mood/private messages. On iPhone, open **Queue →
+Connect Bobiscool rehearsal**; the paired watch switches to the same queue.
+Submit a help request from the student page. Both devices show the student's
+first name + last initial, Bob alias, request, priority, and status. Choose
+**I'm coming**, **Start helping**, then **Resolve** on either device. Student
+status refreshes automatically; a second promised request waits in line and
+advances to on-the-way when the current session finishes. Only the student's
+own help requests, positions, and quick replies appear in their browser.
+Matching topics can be grouped in the connected rehearsal. One open request
+per fictional student prevents duplicate requests. Disconnection and stale
+commands pause or reject actions; reconnect after the 15-minute grant expires
+or the server restarts.
+
+The Mac-only server owns this queue in memory. The iPhone polls it and relays
+the minimal fictional help snapshot to its paired watch, with revision and
+command-ID validation. No real school backend, new push notification system,
+or persistent student storage is connected. Only the help queue is linked;
+private messages and mood check-ins continue to use the separate rehearsal
+inbox, and the practice timer/availability remain separate. The old practice
+queue remains available by disconnecting. The connected rehearsal has three
+fictional students, so whole-class (>5) help is still tested in practice mode.
+
+### Try 3 before me (Mac rehearsal)
+
+Ordinary student help requests now require three different self-reported attempts.
+The student selects the type of difficulty to get suggested help strategies,
+can choose another available strategy, and marks each as tried/still stuck or
+solved. The request stays disabled until three distinct sources are tried.
+The queue also validates attempts server-side. Teachers see the question and
+short tried-source summary on iPhone and Watch without a native rebuild.
+Urgent safety/personal help bypasses the gate and is flagged; students are told
+to seek an adult immediately in an emergency. Private messages and check-ins
+remain available without this academic help gate. No real assignments or
+external tutorials are connected to the fictional preview; students use their
+actual assigned directions/resources as available. This is self-reporting,
+not automatic verification of students’ actions.
+
+### Actionable help resources and teacher-approved search (Mac rehearsal)
+
+The student rehearsal has two fictional assigned activities, each with a working
+practice activity, its own directions, example and step-by-step BOB tutorial.
+Selecting a resource opens it within the student page; Back to question, Return
+to activity, and Back to help retain the current help draft, attempt count and
+practice activity state during the page session. No real Thinkery assignment or
+outside app is launched by these sample activities.
+
+Open http://127.0.0.1:8793/teacher to connect as the fictional teacher and set
+search options. Google is available as a teacher choice across grades, Kiddle
+for K–3, and KidzSearch for grades 3–12. All are off by default. Grade 3 overlaps.
+Only enabled age-eligible engines are offered in the student help menu; a local
+redirect checks the current policy again before opening the destination. No
+student name, activity, question or search query is passed to external sites.
+The student types their own query. This does not enforce school internet
+filtering or restrict direct URL use; Google SafeSearch must be managed by the
+school. The settings are in-memory fictional rehearsal settings, not real
+teacher account settings, and reset on server restart. Production integration
+requires authenticated class-scoped settings and real activity resource links.

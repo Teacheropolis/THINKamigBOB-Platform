@@ -2,7 +2,7 @@ import SwiftUI
 
 @main @MainActor struct TeacherPocketWatch: App {
     @StateObject private var store = WatchStore()
-    var body: some Scene { WindowGroup { WatchHome().environmentObject(store).tint(PocketColors.brass).buttonStyle(PocketActionStyle(fullWidth: true)) } }
+    var body: some Scene { WindowGroup { WatchHome().environmentObject(store).tint(PocketColors.teal).buttonStyle(PocketActionStyle(fullWidth: true)) } }
 }
 @MainActor struct WatchHome: View {
     @EnvironmentObject var store: WatchStore
@@ -20,6 +20,7 @@ import SwiftUI
             timer
             availability
         }.tabViewStyle(.page)
+        .privacySensitive()
         .task(id: phase) {
             guard phase == .active else { return }
             store.refresh()
@@ -33,7 +34,7 @@ import SwiftUI
         .sheet(item: $replySelection) { selection in
             ScrollView {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text("Reply to \(selection.request.student)").font(.headline)
+                    Text("Reply to \(selection.request.teacherLabel)").font(.headline)
                     if let message = selection.request.readableHelpMessage {
                         Text("Student’s request").font(.caption2).foregroundStyle(.tint)
                         Text(message).font(.caption).fixedSize(horizontal: false, vertical: true)
@@ -55,7 +56,7 @@ import SwiftUI
             }
         }
     }
-    private var canAct: Bool { store.connected && !store.waiting && store.snapshot != nil }
+    private var canAct: Bool { store.connected && !store.waiting && store.snapshot != nil && store.snapshot?.actionsPaused != true }
     private func replyIsCurrent(_ selection: ReplySelection) -> Bool {
         guard canAct, let snapshot = store.snapshot else { return false }
         guard snapshot.session == selection.session, snapshot.classID == selection.classID,
@@ -66,9 +67,10 @@ import SwiftUI
         ScrollView {
             VStack(alignment: .leading, spacing: 7) {
                 Text("Teacher Pocket").font(.headline).foregroundStyle(.tint)
-                Text("Practice only").font(.caption2).foregroundStyle(.secondary)
+                Text(store.snapshot?.rehearsal == true ? "Bobiscool rehearsal" : "Practice only").font(.caption2).foregroundStyle(.secondary)
                 if let snapshot = store.snapshot {
                     Text(snapshot.className).font(.caption2)
+                    if snapshot.actionsPaused == true { Text("Rehearsal paused. Reconnect on iPhone.").font(.caption2).foregroundStyle(PocketColors.attention) }
                     Text("\(snapshot.requests.count) open · \(snapshot.requests.filter(\.priority).count) priority").font(.caption.weight(.semibold))
                     if !store.feedback.isEmpty { Text(store.feedback).font(.caption2).foregroundStyle(.tint) }
                     if snapshot.requests.isEmpty { Text("No open requests").font(.caption) }
@@ -78,9 +80,9 @@ import SwiftUI
                             Text(suggestion.topic).font(.caption2)
                             if suggestion.smallGroupCount >= 2 {
                                 let names = suggestion.smallGroupRequestIDs.prefix(5).compactMap { id in
-                                    snapshot.requests.first(where: { $0.id == id })?.student
+                                    snapshot.requests.first(where: { $0.id == id })?.teacherLabel
                                 }
-                                Text(names.joined(separator: ", ")).font(.caption2).foregroundStyle(.secondary)
+                                Text(names.joined(separator: "\n")).font(.caption2).foregroundStyle(.white)
                                 Button(suggestion.smallGroupRequestIDs.count > 5 ? "Group first 5" : "Group \(suggestion.smallGroupCount)") { store.run(.groupHelp, requestID: suggestion.id) }
                                     .buttonStyle(PocketActionStyle(fill: PocketColors.sharedHelp, fullWidth: true))
                             }
@@ -100,14 +102,14 @@ import SwiftUI
                             if let session, session.scope != .individual, session.requestIDs.first == request.id {
                                 groupSessionControls(session, status: request.status)
                             }
-                            Text(request.student).font(.caption.weight(.bold))
-                            if request.priority { Text("Priority help").font(.caption2).foregroundStyle(.orange) }
+                            Text(request.teacherLabel).font(.caption.weight(.bold)).fixedSize(horizontal: false, vertical: true)
+                            if request.priority { Text("Priority help").font(.caption2).foregroundStyle(PocketColors.attention) }
                             if let session, session.scope != .individual {
                                 Text(session.scope.title).font(.caption2).foregroundStyle(PocketColors.sharedHelp)
                             }
                             Text(request.status.displayLabel(position: request.queuePosition))
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(request.status == .helping ? Color.green : request.status == .replied || request.status == .queued ? Color.cyan : request.status == .onTheWay ? Color.orange : Color.secondary)
+                                .foregroundStyle(request.status == .helping ? Color.green : request.status == .replied || request.status == .queued ? Color.cyan : request.status == .onTheWay ? PocketColors.attention : Color.secondary)
                             if let message = request.readableHelpMessage {
                                 Text(message).font(.caption2).fixedSize(horizontal: false, vertical: true)
                             } else {
@@ -115,7 +117,7 @@ import SwiftUI
                             }
                             if request.status.canJoinHelpLine {
                                 Button("I’m coming") { store.run(.coming, requestID: request.id) }
-                                    .buttonStyle(PocketActionStyle(fill: .orange, fullWidth: true))
+                                    .buttonStyle(PocketActionStyle(fill: PocketColors.attention, fullWidth: true))
                                     .accessibilityHint("Adds student to your help line and notifies them")
                             } else if request.status == .onTheWay && (session == nil || session?.scope == .individual) {
                                 Button("Start helping") { store.run(.startHelping, requestID: request.id) }
@@ -152,7 +154,8 @@ import SwiftUI
     private var timer: some View {
         VStack(spacing: 7) {
             Text("Class timer").font(.headline)
-            if let snapshot = store.snapshot {
+            if store.snapshot?.rehearsal == true { Text("Help queue rehearsal only. Use the iPhone practice timer.").font(.caption) }
+            else if let snapshot = store.snapshot {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     Text(clockText(snapshot.timer.seconds(at: context.date))).font(.system(size: 32, weight: .bold, design: .monospaced)).foregroundStyle(.tint)
                 }
@@ -166,7 +169,8 @@ import SwiftUI
         ScrollView {
             VStack(spacing: 6) {
                 Text("Availability").font(.headline)
-                if let snapshot = store.snapshot {
+                if store.snapshot?.rehearsal == true { Text("Help queue rehearsal only.").font(.caption) }
+                else if let snapshot = store.snapshot {
                     Text(snapshot.availability.rawValue).font(.title3.weight(.bold)).foregroundStyle(.tint)
                     ForEach(Availability.allCases, id: \.self) { status in
                         Button(status.rawValue) { store.run(.availability, value: status.rawValue) }.disabled(!canAct)

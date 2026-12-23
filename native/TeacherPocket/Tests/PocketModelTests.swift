@@ -3,6 +3,21 @@ import XCTest
 @testable import PocketModel
 
 final class PocketModelTests: XCTestCase {
+    func testTeacherIdentityLabelsStaySeparateFromExternalMessages() throws {
+        var phone = PocketState()
+        XCTAssertEqual(phone.current.teacherLabel(for: "Inventor Bob"), "Sam R. · Inventor Bob")
+        let decoded = try JSONDecoder().decode(WatchSnapshot.self, from: JSONEncoder().encode(phone.snapshot()))
+        XCTAssertEqual(decoded.requests.first?.teacherLabel, "Sam R. · Inventor Bob")
+        let checkIn = try XCTUnwrap(phone.waitingCheckIns.first)
+        let target = phone.privateReplyTarget(to: checkIn.student, source: .checkIn(checkIn.id))
+        let counselor = try XCTUnwrap(phone.counselorConcernContext(target))
+        XCTAssertEqual(counselor.studentDisplayName, "Sam R.")
+        phone.classes[0].parentNames.removeValue(forKey: "Inventor Bob")
+        XCTAssertEqual(phone.current.teacherLabel(for: "Inventor Bob"), "Inventor Bob")
+        XCTAssertNil(phone.counselorConcernContext(target))
+        XCTAssertNil(phone.parentContactContext(to: "Inventor Bob"))
+    }
+
     func testAcknowledgementSendsOneReplyAndRejectsDuplicate() {
         var phone = PocketState()
         let command = phone.command(.coming, requestID: "q1")
@@ -367,7 +382,8 @@ final class PocketModelTests: XCTestCase {
             concern: "Please check in privately.", includeSource: true,
             includeFollowUp: true, observation: "Student reported being distracted.",
             signature: "Practice Teacher"))
-        XCTAssertTrue(draft.body.contains("Student: Inventor Bob"))
+        XCTAssertTrue(draft.body.contains("Student: Sam R."))
+        XCTAssertFalse(draft.body.contains("Inventor Bob"))
         XCTAssertTrue(draft.body.contains("Class: Grade 4 • STEM"))
         XCTAssertTrue(draft.body.contains("Reported mood: Worried"))
         XCTAssertTrue(draft.body.contains("Private follow-up requested: Yes"))
@@ -432,7 +448,7 @@ final class PocketModelTests: XCTestCase {
         let snapshot = String(data: try JSONEncoder().encode(phone.snapshot()), encoding: .utf8)!
         XCTAssertFalse(snapshot.contains("Ask about their next design."))
         XCTAssertFalse(snapshot.contains("Practice Teacher"))
-        XCTAssertFalse(snapshot.contains("Sam R."))
+        XCTAssertTrue(snapshot.contains("Sam R.")) // Abbreviated name of an open practice help request.
         phone.select("five")
         XCTAssertFalse(phone.isCurrentParentContact(context))
         XCTAssertNil(phone.parentMessageDraft(context, input: .init(details: "This must not cross classes.")))
@@ -456,8 +472,9 @@ final class PocketModelTests: XCTestCase {
         let generatedContext = try XCTUnwrap(phone.parentContactContext(to: generatedStudent))
         XCTAssertFalse(generatedContext.studentDisplayName.contains("Bob"))
         let snapshot = String(decoding: try JSONEncoder().encode(phone.snapshot()), as: UTF8.self)
-        XCTAssertFalse(snapshot.contains(generatedContext.studentDisplayName))
-        XCTAssertFalse(snapshot.contains("Sam R."))
+        XCTAssertTrue(snapshot.contains(generatedContext.studentDisplayName))
+        XCTAssertFalse(snapshot.contains("parentNames"))
+        XCTAssertTrue(snapshot.contains("Sam R.")) // Abbreviated name of an open practice help request.
     }
 
     func testGeneralParentContactPreviewsStudentWordsWithoutAutomaticallySharing() throws {
