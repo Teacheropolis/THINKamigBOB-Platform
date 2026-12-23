@@ -15,7 +15,7 @@ test("PiP requested during student click, native tab kept, no duplicate, teacher
   const controls=new Map();
   const node=key=>{
     if(!controls.has(key))controls.set(key,Object.assign(new EventTarget(),{
-      classList:{toggle(){}},setAttribute(k,v){this[k]=v},showModal(){this.open=true},close(){this.open=false},
+      classList:{toggle(){}},toggleAttribute(k,v){this[k]=v},setAttribute(k,v){this[k]=v},showModal(){this.open=true},close(){this.open=false},
       removeAttribute(){},remove(){},querySelector:node,append(){},focus(){}
     }));
     return controls.get(key);
@@ -63,7 +63,7 @@ test("PiP requested during student click, native tab kept, no duplicate, teacher
   fallback.style={};
   const shadow={querySelector:node};
   fallback.attachShadow=()=>shadow;
-  fallback.ownerDocument={defaultView:win};
+  fallback.ownerDocument={defaultView:win,createElement:()=>({})};
   node("#bob").classList={remove(){}};
   win.documentPictureInPicture.requestWindow=async()=>{throw Error("disabled")};
   const allowed={...event,defaultPrevented:false};
@@ -79,6 +79,23 @@ test("PiP requested during student click, native tab kept, no duplicate, teacher
   assert.match(shadow.innerHTML,/#bob\{[^}]*background:transparent/);
   assert.match(shadow.innerHTML,/#picture\{[^}]*background:white/);
   assert.match(shadow.innerHTML,/<img id="bob" alt=""><\/button><div id="heading">/);
+  node("#tutorial").onclick();
+  assert.equal(node("#lesson").hidden,false);
+  assert.equal(node("#program").textContent,"Pixilart");
+  assert.match(node("#stepText").textContent,/Pencil/);
+  assert.equal(node("#pixels").hidden,false);
+  node("#next").onclick();
+  node("#next").onclick();
+  assert.match(node("#stepText").textContent,/Bucket/);
+  node("#more").onclick();
+  node("#tutorial").onclick();
+  assert.match(node("#stepText").textContent,/Bucket/);
+  node("#prev").onclick();
+  assert.match(node("#stepText").textContent,/corners/);
+  node("#topics").value="6";node("#topics").onchange();
+  assert.equal(node("#next").textContent,"Done ✓");
+  node("#next").onclick();
+  assert.equal(node("#tools").hidden,true);
   node("#coach").onclick();
   assert.equal(node("#guide").hidden,false);
   player.finish();

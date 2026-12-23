@@ -152,6 +152,104 @@ async function captureActivityScreenshot({mode, signal, title = "Activity", medi
 function isAvailableActivity(button) {
   return Boolean(button && !button.disabled && !button.closest('[aria-disabled="true"],.is-captains-log-locked,[hidden]'));
 }
+// platform/scripts/program-tutorials.mjs
+// Match the assigned launch address locally. No reading other tabs or third-party requests.
+// Each step has a short control label followed by one thing to try.
+const guides = {
+  pixilart:["Pixilart",
+    ["Pencil","Choose Pencil. Pick a color and click one square on the canvas. That little square is one pixel."],
+    ["Draw an outline","Drag with Pencil to draw a small box. Connect the corners so there are no gaps."],
+    ["Bucket","Pick a different color. Select Bucket and click inside your box. If color spills outside, undo the fill and close the gap."],
+    ["Eraser","Choose Eraser. Click one square inside the box to remove its color. Try drawing that pixel again."],
+    ["Color picker","Select Color picker. Click the outline to pick up its color. Switch back to Pencil and add a detail."],
+    ["Stamp","Want to add a shape? Select Stamp, choose a stamp and click where you want it. Skip this if your teacher wants only hand-drawn pixels."],
+    ["Show your work","Check your drawing against Directions. Save your project as your teacher showed you. For a picture of your work, choose Evidence and select the Pixilart tab."]],
+  builder:["STEM Builder",
+    ["Start building","Choose Start Building. Pick the mission in your directions, or try Guided bridge for practice."],
+    ["Place a piece","Choose a building material and select a spot on the grid. Add a second piece beside the first."],
+    ["Check the shape","Look at your build from another side. Check that the pieces touch where you want support."],
+    ["Try one change","Test the design against your mission. Change one piece, test again and capture the version you want to explain."]],
+  dance:["BOB’s Dance Lab",
+    ["Choose a routine","Open the song or routine your teacher picked. For a video project, use only a clip you have permission to use."],
+    ["Watch a short part","Play a few seconds. Pause after the first move. Notice what the hands and feet do."],
+    ["Practice","Replay that part slowly if you can. Practice one move, then connect it to the next move."],
+    ["Check your timing","Play the section again. Notice one beat you matched and one move to improve."]],
+  zap:["Zap the Back",
+    ["Open an image","Choose a picture your teacher approved. Decide which object should stay."],
+    ["Remove the background","Use the background removal tool. Check the spaces around the edges of the object."],
+    ["Fix the edges","Look closely at small details. If a part disappeared, undo or go back to your original and try again."],
+    ["Compare","Compare your original with the result. Save the new picture separately so you keep both versions."]],
+  studio:["Challenge Creator Studio",
+    ["Choose a studio","Open Level-Up Studio for a level challenge or Full Studio for your own design. Follow the mode your teacher assigned."],
+    ["Build a path","Place a start and a goal. Leave a path the player can use. Add one challenge along the way."],
+    ["Play test","Start a play test. Try to reach the goal without changing your design."],
+    ["Improve","Return to editing. Fix one tricky spot and play again. Save your level with a name you will recognize."]],
+  scratch:["Scratch",
+    ["Start a project","Open your assigned project or choose Create. Select the sprite you want to move."],
+    ["Events","Open Events. Drag the block with the green flag into the coding area."],
+    ["Motion","Open Motion. Snap a move 10 steps block under the flag block."],
+    ["Run it","Click the green flag. Change 10 to 30 and click the flag again. What changed?"]],
+  slides:["Google Slides",["Choose a slide","Select a slide on the left. If you are reading a directions deck, use the arrow keys to move through it."],["Add words","In an editable slide, click a text box to type. To make another one, choose Insert, then Text box and drag on the slide."],["Move a picture","Select a picture. Drag the middle to move it or a corner to resize it."],["Check","Look at the whole slide. Can you read the words and see the pictures without anything covering them?"]],
+  docs:["Google Docs",["Place the cursor","Click where you want words to appear. Look for the blinking line."],["Write","Type one sentence. Press Enter to start a new paragraph."],["Revise","Drag across words to select them. Use the toolbar to make a heading bold, then reread your page."]],
+  sheets:["Google Sheets",["Choose a cell","Click an empty cell in the assigned area. Its address uses a column letter and a row number."],["Enter data","Type a heading and press Enter. Put one value in each cell below it."],["Check","Look down the column. Correct a value by clicking its cell and typing the new number."]],
+  drive:["Google Drive",["Find your file","Use the file name from Directions. Open the file or folder your teacher shared."],["Read a page","For a directions file, scroll or use the page controls to find your assigned page. Zoom in to read small words."],["Go back","Keep your directions open while you work. Switch back to the activity tab when ready."]],
+  tinkercad:["Tinkercad",["Choose a shape","Open your assigned 3D design. Drag a box from Basic Shapes onto the workplane."],["Resize","Click the box. Drag a corner handle to change its base. Use the top handle to change its height."],["Look around","Try the view cube to look from the top and side. Check that the box touches the workplane."],["Combine","Add another shape. Select both and use Group if you want them to act like one piece."]],
+  canva:["Canva",["Start a design","Open the design your teacher shared or choose the size in Directions."],["Elements","Select Elements. Choose a simple shape, then drag it into place. Use a corner to resize it."],["Text","Select Text and add a heading. Type your own words. Pick a color that stands out."],["Check","Look at the whole page. Make sure your words and pictures fit. Follow your teacher’s saving directions."]],
+  piskel:["Piskel",["Draw","Create a sprite. Pick a color and use the pen on the grid."],["Make a frame","Duplicate the first frame. Change a few pixels in the copy."],["Preview","Watch the animation preview. Adjust the speed until you can see the movement."]],
+  autodraw:["AutoDraw",["Sketch","Select AutoDraw and sketch a simple object."],["Choose","Look at the suggestions across the top. Select one that matches your idea."],["Color","Pick a color and use Fill inside a closed shape."]],
+  colors:["Coolors",["Choose a palette","Open the palette generator. Press the space bar to try a set of colors."],["Lock a color","Use the lock on a color you like. Press space again to change the unlocked colors."],["Use the colors","Copy the color codes you need so you can use the same colors in your design."]],
+  blocks:["Toy Theater Build",["Pick a piece","Choose a block and drag it into the building area."],["Line up pieces","Add a second block beside it. Build a row before adding height."],["Check your model","Look for gaps or overlaps. Move one piece to improve the design."]],
+  tangram:["Toy Theater Tangram",["Explore","Choose a puzzle. Find a corner that might fit a large triangle."],["Move and turn","Drag the triangle into place. Turn it until the edges match."],["Finish","Fit the smaller pieces into the spaces. Check for gaps and overlaps."]],
+  lightbot:["Lightbot",["Plan","Find a blue tile. Decide which way the robot is facing."],["Add commands","Put move and turn commands in order. Add the light command when the robot reaches the tile."],["Test","Run your program. Fix the first command that sends the robot the wrong way."]],
+  code:["Code.org",["Open a puzzle","Open the assigned lesson. Read the goal above the puzzle."],["Build the code","Drag a block to the workspace. Snap it below the starting block."],["Run","Choose Run. Compare what happened with the goal. Reset and change one block."]],
+  alchemy:["Little Alchemy 2",["Pick an element","Drag one element into the workspace."],["Combine","Drag a second element onto the first. Watch for a new item."],["Experiment","Try your new item with another element. Record a combination that worked."]],
+  quick:["Quick, Draw!",["Read the word","Look at the object you are asked to draw."],["Sketch","Start with its biggest shape. Add the detail that makes the object easy to recognize."],["Compare","Check the guesses. Which detail helped the computer recognize it?"]],
+  interland:["Interland",["Choose an island","Select the island your teacher named. Read the goal and look at the control hints."],["Practice","Try one move using the keys shown. Read each situation before choosing an answer."],["Check feedback","Read what happened. Use that clue to decide what to try next."]],
+  rabbit:["Coding for Carrots",["Find the carrots","Count the spaces between the rabbit and the next carrot."],["Add blocks","Place move and turn blocks in the order the rabbit should follow."],["Play","Run your code. Watch the first wrong move and change that block."]],
+  machine:["Teachable Machine",["Make groups","Open your assigned project. Give each class a name that describes its objects."],["Add examples","Use approved object images in the correct groups. Try several angles for each object."],["Train and test","Train the model. Try a new object image and compare the prediction with the right group."]],
+  mech:["Mecabricks",["Open the workshop","Find your first brick in the parts list. Add it to the building area."],["Move the piece","Select the brick and use the arrows to position it. Add a second brick."],["Check from the side","Turn the view and check that the pieces connect."]],
+  photo:["Pixlr",["Open","Open a teacher-approved image in the editor."],["Crop","Choose Crop and drag the edges to frame the part you want. Apply the change."],["Adjust","Try one adjustment. Undo it if needed. Save a copy so you still have the original."]],
+  luna:["LunaPic",["Open","Choose a teacher-approved picture. For coloring, start with an outline."],["Fill","Use Paint Bucket from the Draw tools. Choose a color and click inside a closed area."],["Check edges","If color spreads, undo it and check the outline. Choose another area and repeat."]],
+  nova:["NOVA Labs",["Open the lab","Choose the assigned investigation and read its question."],["Try a round","Follow the first example. Change one choice and watch the result."],["Collect evidence","Compare your two results. Record a detail that helps answer the lab question."]],
+  demo:["AI Experiments",["Choose an experiment","Find the experiment named in Directions. Read what it uses as input."],["Test","Try a teacher-approved example without personal information."],["Compare","Change one detail and compare the two results."]],
+  puzzle:["Coolmath Games",["Find the puzzle","Open only the assigned game. Find its instructions or controls."],["Try a move","Make one move and check what changes on the board."],["Plan","Predict your next move. Test it and compare the result."]]
+};
+const hosts = new Map(Object.entries({
+  "builder.thinkamigbob.com":"builder", "dance.thinkamigbob.com":"dance",
+  "zap.thinkamigbob.com":"zap","thinkamigbob-classroom-test.pages.dev":"studio",
+  "pixilart.com":"pixilart","scratch.mit.edu":"scratch","tinkercad.com":"tinkercad",
+  "slides.google.com":"slides","sheets.google.com":"sheets","drive.google.com":"drive",
+  "canva.com":"canva","piskelapp.com":"piskel","autodraw.com":"autodraw","coolors.co":"colors",
+  "lightbot.com":"lightbot","code.org":"code","studio.code.org":"code","littlealchemy2.com":"alchemy",
+  "quickdraw.withgoogle.com":"quick","beinternetawesome.withgoogle.com":"interland",
+  "teachablemachine.withgoogle.com":"machine","mecabricks.com":"mech","pixlr.com":"photo",
+  "lunapic.com":"luna","coolmathgames.com":"puzzle"
+}));
+function programTutorial(active){
+  let site="",path="";
+  try{
+    const link=new URL(active.url);
+    if(/^https?:$/.test(link.protocol)){site=link.hostname.replace(/^www\./,"");path=link.pathname;}
+  }catch{}
+  let key=hosts.get(site);
+  if(site==="docs.google.com")key=new Map([["presentation","slides"],["document","docs"],["spreadsheets","sheets"]]).get(path.split("/")[1]);
+  if(site==="toytheater.com")key=new Map([["build","blocks"],["tangram","tangram"]]).get(path.split("/")[1]);
+  if(site==="pbs.org"&&path.startsWith("/wgbh/nova/labs/"))key="nova";
+  if(site==="doodles.google"&&path.includes("celebrating-50-years-of-kids-coding"))key="rabbit";
+  if(site==="experiments.withgoogle.com"&&path.startsWith("/collection/ai"))key="demo";
+  if(key){
+    const [name,...steps]=guides[key];
+    return {name,key,steps};
+  }
+  const name=active.title||site||"Your activity";
+  const instructions=String(active.directions||"").split(/\n+|(?<=[.!?])\s+/).map(line=>line.trim()).filter(Boolean);
+  const steps=instructions.map((line,i)=>["Teacher directions · "+(i+1),line]);
+  steps.push(["Find the controls","Look for Help, a question mark, or a tutorial inside the program. Find the tool named in your directions."],
+    ["Try one action","Try the tool on a small example. What changed? If you’re stuck, choose Help and tell your teacher which tool you tried."],
+    ["Check your work","Compare your result with Directions. Follow your teacher’s instructions for saving or showing your work."]);
+  return {key:"general",name,steps};
+}
+
 // platform/scripts/bob-toolbox.mjs
 // A single student-owned view. No third-party page or student IDs are embedded.
 function bobToolbox({host, root, active, valid, timer, art, practice, capture, stage, navigate, onClose}) {
@@ -192,6 +290,24 @@ function bobToolbox({host, root, active, valid, timer, art, practice, capture, s
     #heading b{font-size:19px;color:#ffdf91}
     #phase,time{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     #more{white-space:nowrap}
+    nav{display:grid;grid-template-columns:1.2fr 1fr .7fr 1.22fr;gap:5px}
+    nav button{font-size:14px;padding-inline:2px;min-width:0}
+    #tutorial{background:linear-gradient(#a6e2d5,#67b4ae);border-color:#165b61;box-shadow:0 2px #174c54}
+    #tutorial[aria-expanded=true]{background:#fff9e4}
+    #lesson{padding:9px 12px}
+    #lesson h2{font-size:18px;margin:0;line-height:1.25}
+    #lesson #program{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+    #lesson small{color:#3a5865;display:block;font-size:12px}
+    #lesson select{max-width:100%;width:100%;padding:6px;font:700 14px system-ui;color:#163952;background:#fffef8;border:1px solid #ae8950;border-radius:7px;margin:7px 0}
+    #lesson select:focus-visible{outline:3px solid #259ba2}
+    #prompt{min-height:64px;font-size:16px;line-height:1.36;display:flow-root}
+    #pixels{float:right;margin:2px 0 3px 9px;width:76px;border-radius:5px;background:white}
+    #lesson .actions{display:flex;gap:5px;clear:both}
+    #lesson .actions button{padding:5px;min-height:38px}
+    #lesson #say{background:#514a77}
+    #lesson #prev:disabled{cursor:default;opacity:.48}
+    #lesson:not([hidden])~footer{display:none}
+    @media(max-width:335px){nav{grid-template-columns:1fr 1fr}}
     #guide button{display:block;text-align:left;width:100%;margin-bottom:6px}
     #reply:not(:empty){background:#fff0c5;border-left:4px solid #b37b2d;padding:9px}
     @media(max-width:355px){nav button,#more{padding-inline:4px}time{font-size:17px}}
@@ -203,7 +319,7 @@ function bobToolbox({host, root, active, valid, timer, art, practice, capture, s
   </style>
   <main aria-label="BOB toolbox">
     <header><button id="coach" aria-label="Ask BOB" title="Ask BOB" aria-expanded="false"><img id="bob" alt=""></button><div id="heading"><b>BOB</b><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More ▾</button></header>
-    <nav><button id="snap">📷 Evidence</button><button id="help">Help</button><button id="messages">Messages<span id="badge" hidden></span></button></nav>
+    <nav><button id="snap">📷 Evidence</button><button id="tutorial" aria-expanded="false" aria-controls="lesson">Tutorial</button><button id="help">Help</button><button id="messages">Messages<span id="badge" hidden></span></button></nav>
     <div role="status"></div>
     <div id="tools" hidden>
       <section id="guide" hidden>
@@ -214,6 +330,22 @@ function bobToolbox({host, root, active, valid, timer, art, practice, capture, s
         <button id="three">💡 Ask 3 Before Me</button>
         <button id="proof">📷 What evidence do I need?</button>
         <button id="return">🏠 Take me back to The Thinkery</button>
+      </section>
+      <section id="lesson" hidden aria-label="Program tutorial">
+        <small id="lessonKind"></small><h2 id="program"></h2>
+        <select id="topics" aria-label="Jump to a tutorial step"></select>
+        <div id="prompt" aria-live="polite" aria-atomic="true">
+          <svg id="pixels" hidden viewBox="0 0 80 70" role="img" aria-label="Pixel example" xmlns="http://www.w3.org/2000/svg">
+            <rect id="fillBox" x="20" y="20" width="40" height="30" fill="#ffcc5e"/>
+            <path id="outline" d="M15 15H65V55H15Z" fill="none" stroke="#21527d" stroke-width="10"/>
+            <rect x="10" y="10" width="10" height="10" fill="#21527d"/>
+            <rect id="erased" x="30" y="30" width="10" height="10" fill="white"/>
+            <path id="detail" d="M30 30h10v10H30zM50 30h10v10H50z" fill="#21527d"/>
+            <path d="M0 0H80V70H0Z M0 10H80M0 20H80M0 30H80M0 40H80M0 50H80M0 60H80M10 0V70M20 0V70M30 0V70M40 0V70M50 0V70M60 0V70M70 0V70" stroke="#345168" stroke-opacity=".28" fill="none"/>
+          </svg>
+          <p id="stepText"></p>
+        </div>
+        <div class="actions"><button id="prev">← Back</button><button id="say">🔊 Read</button><button id="next">Next →</button></div>
       </section>
       <section id="directions"><h2></h2><p id="instructions"></p></section>
       <section id="notes" hidden>
@@ -264,37 +396,86 @@ function bobToolbox({host, root, active, valid, timer, art, practice, capture, s
   function stopVoice(){
     if(speaking){speaking=null;speech?.cancel();}
     q("#listen").textContent="🔊 Read my directions";
+    q("#say").textContent="🔊 Read";
   }
   function panel(name) {
-    if(name!=="guide")stopVoice();
+    stopVoice();
+    q("#tutorial").setAttribute("aria-expanded",String(name==="lesson"));
     mode=name;updatePose();
     q("#coach").setAttribute("aria-expanded",String(name==="guide"));
     q("#tools").hidden = !name;
     q("#more").textContent = name ? "Less ▴" : "More ▾";
     q("#more").setAttribute("aria-expanded",String(!!name));
-    for (const id of ["directions","notes","preview","guide"]) q("#"+id).hidden = name !== id;
+    for (const id of ["directions","notes","preview","guide","lesson"]) q("#"+id).hidden = name !== id;
     if (floating) {
-      try { win.resizeTo(Math.max(368,win.outerWidth), name ? 535 : 232); } catch {}
+      try { win.resizeTo(Math.max(368,win.outerWidth), name==="lesson" ? 464 : name ? 535 : 232); } catch {}
     }
   }
-  q("h2").textContent = active.title;
+  q("#directions h2").textContent = active.title;
   q("#instructions").textContent = active.directions || "Open The Thinkery for your class assignment.";
   const reply=text=>q("#reply").textContent=text;
   button("coach",()=>{tell("");panel(mode==="guide"?"":"guide");});
   button("return",()=>navigate("inventors-workshop"));
-  button("listen",()=>{
+  function readAloud(text,control){
     if(speaking){stopVoice();return;}
-    const text=q("#instructions").textContent;
-    reply(text);
-    if(!speech||!win.SpeechSynthesisUtterance){reply(text+"\nAudio is unavailable on this device.");return;}
+    const unavailable=()=>tell("Audio is unavailable on this device. Follow the words below.");
+    if(!speech||!win.SpeechSynthesisUtterance){unavailable();return;}
     const utterance=new win.SpeechSynthesisUtterance(text);
     const voices=speech.getVoices().filter(v=>/^en[-_]US/i.test(v.lang));
     utterance.voice=voices[3]||voices[0]||null;
     utterance.lang="en-US";utterance.rate=.92;
-    utterance.onend=utterance.onerror=()=>{if(speaking===utterance)stopVoice();};
-    speaking=utterance;q("#listen").textContent="Stop reading";
+    utterance.onend=()=>{if(speaking===utterance)stopVoice();};
+    utterance.onerror=()=>{if(speaking===utterance){stopVoice();unavailable();}};
+    speaking=utterance;q(control).textContent="Stop";
     speech.speak(utterance);
+  }
+  button("listen",()=>{
+    const text=q("#instructions").textContent;
+    reply(text);
+    readAloud(text,"#listen");
   });
+  const lesson=programTutorial(active);
+  const topics=q("#topics");
+  let index=active.tutorialStep||0;
+  if(index>=lesson.steps.length)index=0;
+  q("#program").textContent=lesson.name;
+  q("#lessonKind").textContent=lesson.key==="general"?"Getting started · General tips":"BOB’s tutorial";
+  lesson.steps.forEach(([name],i)=>{
+    const option=host.ownerDocument.createElement("option");
+    option.textContent=(i+1)+" of "+lesson.steps.length+" · "+name;
+    option.value=String(i);
+    topics.append(option);
+  });
+  function step(i){
+    if(!lesson.steps[i])return;
+    stopVoice();
+    index=active.tutorialStep=i;
+    topics.value=String(i);
+    q("#stepText").textContent=lesson.steps[i][1];
+    q("#prev").disabled=i===0;
+    q("#next").textContent=i===lesson.steps.length-1?"Done ✓":"Next →";
+    const illustrated=lesson.key==="pixilart"&&i<5;
+    q("#pixels").setAttribute("visibility",illustrated?"visible":"hidden");
+    q("#pixels").toggleAttribute("hidden",!illustrated);
+    if(illustrated){
+      q("#pixels").setAttribute("aria-label",["One dark blue pixel","A closed blue outline","A yellow fill inside the outline","One yellow pixel erased","Two details in the outline color"][i]);
+      for(const [id,visible] of [["outline",i>0],["fillBox",i>=2],["erased",i===3],["detail",i===4]]){
+        q("#"+id).setAttribute("visibility",visible?"visible":"hidden");
+      }
+    }
+  }
+  topics.onchange=()=>{if(alive())step(Number(topics.value));};
+  button("tutorial",()=>{
+    tell("");
+    if(mode==="lesson"){panel("");return;}
+    panel("lesson");step(index);
+  });
+  button("prev",()=>step(index-1));
+  button("next",()=>{
+    if(index+1<lesson.steps.length){step(index+1);return;}
+    active.tutorialStep=index=0;panel("");
+  });
+  button("say",()=>readAloud(lesson.steps[index].join(". "),"#say"));
   button("goal",()=>{
     stopVoice();
     const goals=root.querySelector(".platform-student-goal:not([hidden]) .op-card, [data-screen='mission-briefing'] .op-card");
@@ -586,7 +767,9 @@ function installActivityPlayer({ root, getContext, onPracticeNavigate, onEvidenc
     if (!context || (preview ? context.role !== "teacher" : context.role !== "student")) return;
     const ticket=button?.dataset?.thinkeryTicket;
     if(ticket&&(ticket!==reward?.token||Date.now()>=reward.deadline||mode!=="embedded"))return;
-    if (current?.ticket===ticket && current?.url === url && current.preview === preview && current.key === context.key && current.mode === mode) {
+    const card=(resource.source||button)?.closest(".iw-card");
+    const directions=(card?.querySelector(".iw-body details p")||card?.querySelector(".iw-body p"))?.textContent;
+    if (current && current.ticket===ticket && current.directions===directions && current.title===(resource.title||"Website activity") && current?.url === url && current.preview === preview && current.key === context.key && current.mode === mode) {
       trigger = button; resume.hidden = true; if (!dialog.open) dialog.showModal();
       if(!preview && mode!=="embedded" && automatic() && !closeTools && !opening)void floatBob();
       if (mode === "window") returnToWindow();
@@ -596,8 +779,6 @@ function installActivityPlayer({ root, getContext, onPracticeNavigate, onEvidenc
     finish();
     trigger = button;
     el("tools").hidden=preview;
-    const card=(resource.source||button)?.closest(".iw-card");
-    const directions=(card?.querySelector(".iw-body details p")||card?.querySelector(".iw-body p"))?.textContent;
     current = {ticket, directions, proof:!!card?.querySelector(".tb-proof"), source:resource.outside, url, title: resource.title || "Website activity", key: context.key, preview, mode};
     dialog.querySelector("h2").textContent = current.title;
     el("kind").textContent = preview ? "Teacher preview · no student information" : practice ? "Practice student · no student information" : "THINKamigBOB · Activity Player";

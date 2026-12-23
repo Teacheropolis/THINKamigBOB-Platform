@@ -389,7 +389,9 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
     if (!context || (preview ? context.role !== "teacher" : context.role !== "student")) return;
     const ticket=button?.dataset?.thinkeryTicket;
     if(ticket&&(ticket!==reward?.token||Date.now()>=reward.deadline||mode!=="embedded"))return;
-    if (current?.ticket===ticket && current?.url === url && current.preview === preview && current.key === context.key && current.mode === mode) {
+    const card=(resource.source||button)?.closest(".iw-card");
+    const directions=(card?.querySelector(".iw-body details p")||card?.querySelector(".iw-body p"))?.textContent;
+    if (current && current.ticket===ticket && current.directions===directions && current.title===(resource.title||"Website activity") && current?.url === url && current.preview === preview && current.key === context.key && current.mode === mode) {
       trigger = button; resume.hidden = true; if (!dialog.open) dialog.showModal();
       if(!preview && mode!=="embedded" && automatic() && !closeTools && !opening)void floatBob();
       if (mode === "window") returnToWindow();
@@ -399,8 +401,6 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
     finish();
     trigger = button;
     el("tools").hidden=preview;
-    const card=(resource.source||button)?.closest(".iw-card");
-    const directions=(card?.querySelector(".iw-body details p")||card?.querySelector(".iw-body p"))?.textContent;
     current = {ticket, directions, proof:!!card?.querySelector(".tb-proof"), source:resource.outside, url, title: resource.title || "Website activity", key: context.key, preview, mode};
     dialog.querySelector("h2").textContent = current.title;
     el("kind").textContent = preview ? "Teacher preview · no student information" : practice ? "Practice student · no student information" : "THINKamigBOB · Activity Player";

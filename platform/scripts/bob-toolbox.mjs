@@ -1,3 +1,4 @@
+import {programTutorial} from "./program-tutorials.mjs";
 // A single student-owned view. No third-party page or student IDs are embedded.
 export function bobToolbox({host, root, active, valid, timer, art, practice, capture, stage, navigate, onClose}) {
   const win = host.ownerDocument.defaultView;
@@ -37,6 +38,24 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
     #heading b{font-size:19px;color:#ffdf91}
     #phase,time{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     #more{white-space:nowrap}
+    nav{display:grid;grid-template-columns:1.2fr 1fr .7fr 1.22fr;gap:5px}
+    nav button{font-size:14px;padding-inline:2px;min-width:0}
+    #tutorial{background:linear-gradient(#a6e2d5,#67b4ae);border-color:#165b61;box-shadow:0 2px #174c54}
+    #tutorial[aria-expanded=true]{background:#fff9e4}
+    #lesson{padding:9px 12px}
+    #lesson h2{font-size:18px;margin:0;line-height:1.25}
+    #lesson #program{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+    #lesson small{color:#3a5865;display:block;font-size:12px}
+    #lesson select{max-width:100%;width:100%;padding:6px;font:700 14px system-ui;color:#163952;background:#fffef8;border:1px solid #ae8950;border-radius:7px;margin:7px 0}
+    #lesson select:focus-visible{outline:3px solid #259ba2}
+    #prompt{min-height:64px;font-size:16px;line-height:1.36;display:flow-root}
+    #pixels{float:right;margin:2px 0 3px 9px;width:76px;border-radius:5px;background:white}
+    #lesson .actions{display:flex;gap:5px;clear:both}
+    #lesson .actions button{padding:5px;min-height:38px}
+    #lesson #say{background:#514a77}
+    #lesson #prev:disabled{cursor:default;opacity:.48}
+    #lesson:not([hidden])~footer{display:none}
+    @media(max-width:335px){nav{grid-template-columns:1fr 1fr}}
     #guide button{display:block;text-align:left;width:100%;margin-bottom:6px}
     #reply:not(:empty){background:#fff0c5;border-left:4px solid #b37b2d;padding:9px}
     @media(max-width:355px){nav button,#more{padding-inline:4px}time{font-size:17px}}
@@ -48,7 +67,7 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
   </style>
   <main aria-label="BOB toolbox">
     <header><button id="coach" aria-label="Ask BOB" title="Ask BOB" aria-expanded="false"><img id="bob" alt=""></button><div id="heading"><b>BOB</b><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More ▾</button></header>
-    <nav><button id="snap">📷 Evidence</button><button id="help">Help</button><button id="messages">Messages<span id="badge" hidden></span></button></nav>
+    <nav><button id="snap">📷 Evidence</button><button id="tutorial" aria-expanded="false" aria-controls="lesson">Tutorial</button><button id="help">Help</button><button id="messages">Messages<span id="badge" hidden></span></button></nav>
     <div role="status"></div>
     <div id="tools" hidden>
       <section id="guide" hidden>
@@ -59,6 +78,22 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
         <button id="three">💡 Ask 3 Before Me</button>
         <button id="proof">📷 What evidence do I need?</button>
         <button id="return">🏠 Take me back to The Thinkery</button>
+      </section>
+      <section id="lesson" hidden aria-label="Program tutorial">
+        <small id="lessonKind"></small><h2 id="program"></h2>
+        <select id="topics" aria-label="Jump to a tutorial step"></select>
+        <div id="prompt" aria-live="polite" aria-atomic="true">
+          <svg id="pixels" hidden viewBox="0 0 80 70" role="img" aria-label="Pixel example" xmlns="http://www.w3.org/2000/svg">
+            <rect id="fillBox" x="20" y="20" width="40" height="30" fill="#ffcc5e"/>
+            <path id="outline" d="M15 15H65V55H15Z" fill="none" stroke="#21527d" stroke-width="10"/>
+            <rect x="10" y="10" width="10" height="10" fill="#21527d"/>
+            <rect id="erased" x="30" y="30" width="10" height="10" fill="white"/>
+            <path id="detail" d="M30 30h10v10H30zM50 30h10v10H50z" fill="#21527d"/>
+            <path d="M0 0H80V70H0Z M0 10H80M0 20H80M0 30H80M0 40H80M0 50H80M0 60H80M10 0V70M20 0V70M30 0V70M40 0V70M50 0V70M60 0V70M70 0V70" stroke="#345168" stroke-opacity=".28" fill="none"/>
+          </svg>
+          <p id="stepText"></p>
+        </div>
+        <div class="actions"><button id="prev">← Back</button><button id="say">🔊 Read</button><button id="next">Next →</button></div>
       </section>
       <section id="directions"><h2></h2><p id="instructions"></p></section>
       <section id="notes" hidden>
@@ -109,37 +144,86 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
   function stopVoice(){
     if(speaking){speaking=null;speech?.cancel();}
     q("#listen").textContent="🔊 Read my directions";
+    q("#say").textContent="🔊 Read";
   }
   function panel(name) {
-    if(name!=="guide")stopVoice();
+    stopVoice();
+    q("#tutorial").setAttribute("aria-expanded",String(name==="lesson"));
     mode=name;updatePose();
     q("#coach").setAttribute("aria-expanded",String(name==="guide"));
     q("#tools").hidden = !name;
     q("#more").textContent = name ? "Less ▴" : "More ▾";
     q("#more").setAttribute("aria-expanded",String(!!name));
-    for (const id of ["directions","notes","preview","guide"]) q("#"+id).hidden = name !== id;
+    for (const id of ["directions","notes","preview","guide","lesson"]) q("#"+id).hidden = name !== id;
     if (floating) {
-      try { win.resizeTo(Math.max(368,win.outerWidth), name ? 535 : 232); } catch {}
+      try { win.resizeTo(Math.max(368,win.outerWidth), name==="lesson" ? 464 : name ? 535 : 232); } catch {}
     }
   }
-  q("h2").textContent = active.title;
+  q("#directions h2").textContent = active.title;
   q("#instructions").textContent = active.directions || "Open The Thinkery for your class assignment.";
   const reply=text=>q("#reply").textContent=text;
   button("coach",()=>{tell("");panel(mode==="guide"?"":"guide");});
   button("return",()=>navigate("inventors-workshop"));
-  button("listen",()=>{
+  function readAloud(text,control){
     if(speaking){stopVoice();return;}
-    const text=q("#instructions").textContent;
-    reply(text);
-    if(!speech||!win.SpeechSynthesisUtterance){reply(text+"\nAudio is unavailable on this device.");return;}
+    const unavailable=()=>tell("Audio is unavailable on this device. Follow the words below.");
+    if(!speech||!win.SpeechSynthesisUtterance){unavailable();return;}
     const utterance=new win.SpeechSynthesisUtterance(text);
     const voices=speech.getVoices().filter(v=>/^en[-_]US/i.test(v.lang));
     utterance.voice=voices[3]||voices[0]||null;
     utterance.lang="en-US";utterance.rate=.92;
-    utterance.onend=utterance.onerror=()=>{if(speaking===utterance)stopVoice();};
-    speaking=utterance;q("#listen").textContent="Stop reading";
+    utterance.onend=()=>{if(speaking===utterance)stopVoice();};
+    utterance.onerror=()=>{if(speaking===utterance){stopVoice();unavailable();}};
+    speaking=utterance;q(control).textContent="Stop";
     speech.speak(utterance);
+  }
+  button("listen",()=>{
+    const text=q("#instructions").textContent;
+    reply(text);
+    readAloud(text,"#listen");
   });
+  const lesson=programTutorial(active);
+  const topics=q("#topics");
+  let index=active.tutorialStep||0;
+  if(index>=lesson.steps.length)index=0;
+  q("#program").textContent=lesson.name;
+  q("#lessonKind").textContent=lesson.key==="general"?"Getting started · General tips":"BOB’s tutorial";
+  lesson.steps.forEach(([name],i)=>{
+    const option=host.ownerDocument.createElement("option");
+    option.textContent=(i+1)+" of "+lesson.steps.length+" · "+name;
+    option.value=String(i);
+    topics.append(option);
+  });
+  function step(i){
+    if(!lesson.steps[i])return;
+    stopVoice();
+    index=active.tutorialStep=i;
+    topics.value=String(i);
+    q("#stepText").textContent=lesson.steps[i][1];
+    q("#prev").disabled=i===0;
+    q("#next").textContent=i===lesson.steps.length-1?"Done ✓":"Next →";
+    const illustrated=lesson.key==="pixilart"&&i<5;
+    q("#pixels").setAttribute("visibility",illustrated?"visible":"hidden");
+    q("#pixels").toggleAttribute("hidden",!illustrated);
+    if(illustrated){
+      q("#pixels").setAttribute("aria-label",["One dark blue pixel","A closed blue outline","A yellow fill inside the outline","One yellow pixel erased","Two details in the outline color"][i]);
+      for(const [id,visible] of [["outline",i>0],["fillBox",i>=2],["erased",i===3],["detail",i===4]]){
+        q("#"+id).setAttribute("visibility",visible?"visible":"hidden");
+      }
+    }
+  }
+  topics.onchange=()=>{if(alive())step(Number(topics.value));};
+  button("tutorial",()=>{
+    tell("");
+    if(mode==="lesson"){panel("");return;}
+    panel("lesson");step(index);
+  });
+  button("prev",()=>step(index-1));
+  button("next",()=>{
+    if(index+1<lesson.steps.length){step(index+1);return;}
+    active.tutorialStep=index=0;panel("");
+  });
+  button("say",()=>readAloud(lesson.steps[index].join(". "),"#say"));
   button("goal",()=>{
     stopVoice();
     const goals=root.querySelector(".platform-student-goal:not([hidden]) .op-card, [data-screen='mission-briefing'] .op-card");
