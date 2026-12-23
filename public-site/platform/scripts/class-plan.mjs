@@ -1,3 +1,4 @@
+import {pageGuide} from './page-directions.mjs';
 import {stepCapture} from './step-capture.mjs';
 import {thinkeryGuide} from './thinkery-guide.mjs';
 // Keep launch controls in the platform. The castle only receives labels and row numbers.
@@ -5,6 +6,7 @@ export function classPlan(root,send,show,signal,studentKey){
   const capture=stepCapture(root,show,signal);
   let returning;
   const guide=thinkeryGuide(signal);
+  const showDirections=pageGuide(root,thinkeryGuide(signal),signal);
   const memory=new Set();
   let last='',rows=[],active=false,revision=0;
   function complete(key){
@@ -101,6 +103,7 @@ export function classPlan(root,send,show,signal,studentKey){
       capture.visit(id);
       const here=id==='inventors-workshop';
       guide.visit(here);
+      showDirections(id);
       if(here){active=true;refresh(false,returning);returning=null}
     },
     open(data){

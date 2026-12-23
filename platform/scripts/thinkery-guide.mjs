@@ -15,16 +15,16 @@ export function chromVoice4(voices){
 }
 
 const style=`<style>
-#student-todays-activities .bob-guide{display:flex;align-items:center;gap:10px;scroll-margin-top:92px;color:#0b3151;font:600 16px/1.4 system-ui}
+:is(#student-todays-activities,.guided-page) .bob-guide{display:flex;align-items:center;gap:10px;scroll-margin-top:92px;color:#0b3151;font:600 16px/1.4 system-ui}
 .bob-guide>img{width:clamp(110px,12vw,156px);flex:none;position:relative;z-index:1}
 .bob-guide .bob-bubble{flex:1;position:relative;background:white;border:2px solid #11669c;padding:12px 16px;border-radius:18px;box-shadow:0 4px 0 #0c3c6417}
 .bob-guide .bob-bubble:before{content:"";position:absolute;left:-9px;top:43%;width:14px;height:14px;background:white;border:solid #11669c;border-width:0 0 2px 2px;transform:rotate(45deg)}
-#student-todays-activities .bob-guide strong{display:block;color:#064b86;font:800 19px/1.3 system-ui}
+:is(#student-todays-activities,.guided-page) .bob-guide strong{display:block;color:#064b86;font:800 19px/1.3 system-ui}
 .bob-guide .bob-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
-#student-todays-activities .bob-guide button{padding:6px 12px;background:#e3f2ff;color:#093b61;border:1px solid #87bedd;border-radius:12px;font:700 14px system-ui;cursor:pointer}
-#student-todays-activities .bob-guide button[data-find]{background:#0066cd;color:white;border-color:#0054bb}
-#student-todays-activities .bob-guide button[data-find=extra]{background:#007439;border-color:#006734}
-#student-todays-activities .bob-guide button:disabled{opacity:.55;cursor:default}
+:is(#student-todays-activities,.guided-page) .bob-guide button{padding:6px 12px;background:#e3f2ff;color:#093b61;border:1px solid #87bedd;border-radius:12px;font:700 14px system-ui;cursor:pointer}
+:is(#student-todays-activities,.guided-page) .bob-guide button[data-find]{background:#0066cd;color:white;border-color:#0054bb}
+:is(#student-todays-activities,.guided-page) .bob-guide button[data-find=extra]{background:#007439;border-color:#006734}
+:is(#student-todays-activities,.guided-page) .bob-guide button:disabled{opacity:.55;cursor:default}
 #student-todays-activities [data-bob-glow]{--light:#058aff;--aura:#00acff99;outline:4px solid var(--light);outline-offset:0;box-shadow:0 0 10px 4px var(--aura),0 0 21px 4px var(--aura);border-radius:16px;scroll-margin:90px}
 #student-todays-activities [data-bob-glow=extra]{--light:#00e457;--aura:#04ed7099}
 @media(prefers-reduced-motion:no-preference){
@@ -34,28 +34,34 @@ const style=`<style>
  @keyframes bobLight{50%{outline-width:6px;box-shadow:0 0 15px 7px var(--aura),0 0 26px 6px var(--aura)}}
 }
 @media(max-width:540px){
- #student-todays-activities .bob-guide{align-items:flex-start;gap:1px;font-size:15px}
+ :is(#student-todays-activities,.guided-page) .bob-guide{align-items:flex-start;gap:1px;font-size:15px}
  .bob-guide>img{width:82px;margin-left:-9px}
  .bob-guide .bob-bubble{padding:10px}
  .bob-guide .bob-bubble:before{top:26px}
- #student-todays-activities .bob-guide strong{font-size:17px}
+ :is(#student-todays-activities,.guided-page) .bob-guide strong{font-size:17px}
 }
 .bob-guide [data-fold]{display:none}
 .bob-guide [role=status]{overflow-wrap:anywhere}
 .bob-guide .bob-actions{align-items:center}
-#student-todays-activities .bob-guide button[aria-pressed=false]{background:#ffe7b5;color:#653408;border-color:#c4913c}
+:is(#student-todays-activities,.guided-page) .bob-guide button[aria-pressed=false]{background:#ffe7b5;color:#653408;border-color:#c4913c}
 @media(min-width:960px){
- #student-todays-activities.iw:has(>.bob-guide){
+ .guided-page:has(>.bob-guide){grid-auto-rows:min-content;align-content:start;align-items:start}
+ .guided-page:has(>.bob-guide)>.bob-guide{grid-row:1/span 12!important}
+ .guided-page:has(>.bob-guide)>:not(.bob-guide,.ev-banner,.op-banner){margin-top:15px!important}
+ .guided-page .platform-evidence-workspace{container-type:inline-size}
+ .guided-page :is(.op-banner,.ev-banner) img{max-width:56px}
+
+ :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide){
   --spread:min(96vw,1460px);
   width:var(--spread)!important;max-width:none!important;margin-inline:calc(50% - var(--spread)/2)!important;
   grid-template-columns:clamp(245px,23vw,350px) minmax(0,1fr);
   gap:0 clamp(16px,1.8vw,28px);padding:clamp(14px,1.25vw,20px);overflow:visible;
  }
- #student-todays-activities.iw:has(>.bob-guide)>:not(.bob-guide){grid-column:2;min-width:0}
- #student-todays-activities.iw:has(>.bob-guide)>.iw-group{margin-top:15px}
- #student-todays-activities.iw:has(>.bob-guide) .iw-head{padding:6px 15px;gap:10px}
- #student-todays-activities.iw:has(>.bob-guide) .iw-head img{width:52px}
- #student-todays-activities.iw .bob-guide{
+ :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide)>:not(.bob-guide){grid-column:2;min-width:0}
+ :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide)>.iw-group{margin-top:15px}
+ :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide) .iw-head{padding:6px 15px;gap:10px}
+ :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide) .iw-head img{width:52px}
+ :is(#student-todays-activities.iw,.guided-page) .bob-guide{
   grid-column:1;grid-row:1/span 5;align-self:start;position:sticky;top:84px;
   flex-direction:column-reverse;gap:14px;min-width:0;max-height:calc(100dvh - 122px)
  }
@@ -63,33 +69,33 @@ const style=`<style>
  .bob-guide .bob-bubble{width:100%;box-sizing:border-box;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px}
  .bob-guide .bob-bubble:before{top:auto;bottom:-9px;left:48%;transform:rotate(-45deg)}
  .bob-guide [role=status]{overflow:auto;min-height:0}
- #student-todays-activities .bob-guide strong{margin-bottom:7px;font-size:clamp(18px,1.5vw,22px)}
+ :is(#student-todays-activities,.guided-page) .bob-guide strong{margin-bottom:7px;font-size:clamp(18px,1.5vw,22px)}
  .bob-guide .bob-actions{margin:0;display:grid;grid-template-columns:1fr 1fr;flex:none}
- #student-todays-activities .bob-guide button{min-height:38px;padding:6px}
+ :is(#student-todays-activities,.guided-page) .bob-guide button{min-height:38px;padding:6px}
  .bob-guide button[data-find]{grid-column:1/-1}
  @media(max-height:800px){
   .bob-guide>img{max-height:34dvh;width:min(100%,35dvh)}
-  #student-todays-activities.iw .bob-guide{font-size:15px;line-height:1.3}
+  :is(#student-todays-activities.iw,.guided-page) .bob-guide{font-size:15px;line-height:1.3}
   .bob-guide .bob-bubble{padding:12px}
  }
  @media(max-height:650px){
-  #student-todays-activities.iw .bob-guide{gap:8px;font-size:14px;line-height:1.26}
+  :is(#student-todays-activities.iw,.guided-page) .bob-guide{gap:8px;font-size:14px;line-height:1.26}
   .bob-guide>img{width:min(100%,28dvh);max-height:27dvh}
   .bob-guide .bob-bubble{padding:10px;gap:7px}
-  #student-todays-activities .bob-guide button{min-height:32px}
+  :is(#student-todays-activities,.guided-page) .bob-guide button{min-height:32px}
  }
  @media(max-height:500px){
-  #student-todays-activities.iw .bob-guide{position:static;max-height:none}
+  :is(#student-todays-activities.iw,.guided-page) .bob-guide{position:static;max-height:none}
  }
 }
 @media(max-width:959px){
- #student-todays-activities.iw .bob-guide{gap:4px;align-items:center}
+ :is(#student-todays-activities.iw,.guided-page) .bob-guide{gap:4px;align-items:center}
  .bob-guide>img{width:clamp(100px,22vw,175px)}
  .bob-guide [data-fold]{display:inline-block}
  .bob-guide:has([data-fold][aria-expanded=false]) [role=status] span,
  .bob-guide:has([data-fold][aria-expanded=false]) [data-find]{display:none}
  .bob-guide .bob-bubble{min-width:0}
- #student-todays-activities .bob-guide button{min-height:34px;padding:5px 9px}
+ :is(#student-todays-activities,.guided-page) .bob-guide button{min-height:34px;padding:5px 9px}
 }
 </style>`;
 
@@ -168,7 +174,7 @@ export function thinkeryGuide(signal){
  function attach(){
    box=document.createElement('aside');box.className='bob-guide';box.setAttribute('aria-label','Bob’s directions');
    box.innerHTML=style+'<img src="./assets/images/whiteboard-bob.webp" alt="Bob"><div class="bob-bubble"><div role="status" aria-atomic="true"><strong></strong><span></span></div><div class="bob-actions"><button type="button">↻ Replay</button><button type="button" title="Chrom Voice 4"></button><button type="button" data-fold aria-expanded="false">Directions</button></div></div>';
-   panel.querySelector('.iw-head').after(box);
+   panel.querySelector('.iw-head,.op-banner,.ev-banner').after(box);
    bob=box.querySelector('img');
    replay=box.querySelector('button');
    sync=audioControls(box,play,stop,signal);
@@ -182,19 +188,27 @@ export function thinkeryGuide(signal){
  }
  function leave(){
    visible=false;stop();previous='';praise=false;
+   if(panel?.classList.contains('guided-page')){panel.classList.remove('guided-page');box?.remove()}
    panel?.querySelectorAll('[data-bob-glow]').forEach(el=>delete el.dataset.bobGlow);
  }
  signal.addEventListener('abort',leave,{once:true});
  return {
+   stop,
    visit(on){
      if(!on){leave();return}
      if(!visible){previous='';visible=true;sync?.()}
    },
-   update(target,work,extras,options,gated,event){
+   update(target,work,extras,options,gated,event,message){
      if(!visible||!target)return;
-     if(target!==panel||!box?.isConnected){panel=target;attach();previous=''}
+     if(message)target.classList.add('guided-page');
+     if(target!==panel||!box?.isConnected){
+       panel=target;
+       if(!box)attach();
+       else panel.querySelector('.iw-head,.op-banner,.ev-banner').after(box);
+       previous='';
+     }
      if(event)praise=event==='undo'?false:event;
-     latest=directions(work,extras,options,gated,praise);
+     latest=message?{...message,lights:new Map()}:directions(work,extras,options,gated,praise);
      const {lights,title,detail}=latest;
      for(const el of panel.querySelectorAll('[data-bob-glow]'))if(!lights.has(el))delete el.dataset.bobGlow;
      lights.forEach((color,el)=>{if(el.dataset.bobGlow!==color)el.dataset.bobGlow=color});
@@ -221,7 +235,7 @@ export function thinkeryGuide(signal){
      box.querySelector('strong').textContent=title;
      box.querySelector('span').textContent=detail;
      if(announce){box.querySelector('[role=status]').scrollTop=0;sync();play()}
-     if(event){box.tabIndex=-1;box.focus({preventScroll:true});box.scrollIntoView({block:'start'})}
+     if(event&&!message){box.tabIndex=-1;box.focus({preventScroll:true});box.scrollIntoView({block:'start'})}
    }
  };
 }

@@ -1,5 +1,3 @@
-import {audioControls,bobMuted} from './bob-audio.mjs';
-import {chromVoice4,walkBob} from './thinkery-guide.mjs';
 import {captureActivityScreenshot} from './activity-player.mjs';
 
 export function suggestedCapture(text,digital=false){
@@ -15,7 +13,6 @@ export function stepCapture(root,show,signal){
   function end(){
     if(!pending)return;
     const {region,control,observer,previous}=pending;
-    pending.stopVoice?.();
     pending=null;
     control.abort();observer.disconnect();
     delete region.dataset.stepTitle;
@@ -56,13 +53,13 @@ export function stepCapture(root,show,signal){
     function decorate(){
       const workspace=region.querySelector('.platform-evidence-workspace');
       if(!workspace||!pending||workspace.querySelector('[data-capture-banner]'))return;
-      pending.stopVoice?.();
       const banner=document.createElement('section');
       banner.dataset.captureBanner='';
       banner.innerHTML=`<style>
       [data-capture-banner]{background:#e7f6ff;color:#123552;border:2px solid #1372a4;border-radius:14px;padding:14px;font:600 16px/1.4 system-ui;scroll-margin-top:110px}
-      [data-capture-banner]{display:flow-root}
-      [data-capture-banner] img{float:left;width:clamp(70px,10vw,110px);margin-right:10px}
+      .guided-page [data-capture-banner] :is(b,span){display:none}
+      .guided-page [data-capture-banner]:not(:has(button)){display:none}
+      .guided-page [data-capture-banner]{background:transparent;border:0;padding:0}
       [data-step-title] [data-evidence-preview]:not(:has(img,video)){display:none}
       [data-capture-banner] b{font-size:19px;display:block}
       [data-capture-banner] button{margin:8px 8px 0 0;border:1px solid #126696;background:#fff;color:#125076;border-radius:10px;padding:8px 12px;font:700 15px system-ui}
@@ -79,12 +76,10 @@ export function stepCapture(root,show,signal){
       [data-step-title] [data-evidence-type]:not(:is([data-evidence-type="Photo"],[data-evidence-type="Video"],[data-evidence-type="Screenshot"])){display:none!important}
       </style><b></b><span></span><div></div><small role="status"></small>`;
       workspace.prepend(banner);
-      const bob=document.createElement('img');bob.alt='Bob with a camera';bob.width=95;bob.height=92;
-      banner.prepend(bob);walkBob(bob,'capture');
       banner.querySelector('b').textContent='Show your work · '+title;
       const selected=workspace.querySelector('[data-evidence-type][aria-pressed=true]')?.dataset.evidenceType||type;
       const ready=workspace.querySelector('[data-evidence-preview] :is(img,video)');
-      if(ready)bob.remove();
+
       const context=workspace.querySelector('.platform-evidence-context strong');
       if(context)context.textContent=title;
       const message=selected==='Screenshot'?'Take a screenshot of your design. Choose just the activity tab or window, paste an image, or select a file.':
@@ -111,27 +106,6 @@ export function stepCapture(root,show,signal){
         }catch{banner.querySelector('small').textContent='No screenshot taken. Try again, paste an image or choose a file.'}
         finally{b.disabled=false}
       });
-      if(selected==='Screenshot'&&!ready){
-        const audio=document.createElement('span');
-        audio.innerHTML='<button type="button">↻ Replay</button><button type="button"></button>';
-        buttons.append(audio);
-        let current;
-        const voiceEvents=new AbortController();
-        function stop(){
-          if(current){current=null;window.speechSynthesis?.cancel()}
-        }
-        pending.stopVoice=()=>{voiceEvents.abort();stop()};
-        function play(){
-          stop();
-          if(bobMuted()||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
-          const line=new SpeechSynthesisUtterance('Remember your screenshot! Choose the tab or window showing your work, or paste a screenshot here.');
-          line.lang='en-US';const voice=chromVoice4(speechSynthesis.getVoices());if(voice)line.voice=voice;
-          line.onend=line.onerror=()=>{if(current===line)current=null};
-          current=line;speechSynthesis.speak(line);
-        }
-        audioControls(audio,play,stop,voiceEvents.signal);
-        play();
-      }
       add('Finish without a capture',()=>{
         if(region.dataset.saving)return;
         const cancel=workspace.querySelector('[data-action="evidence-cancel"]');
@@ -141,7 +115,7 @@ export function stepCapture(root,show,signal){
       });
       const skip=buttons.lastElementChild;skip.dataset.skipStep='';
       workspace.querySelector('.platform-evidence-capture')?.append(skip);
-      banner.scrollIntoView({block:'start'});
+      region.scrollIntoView({block:'start'});
     }
     const observer=new MutationObserver(decorate);
     observer.observe(region,{subtree:true,childList:true});

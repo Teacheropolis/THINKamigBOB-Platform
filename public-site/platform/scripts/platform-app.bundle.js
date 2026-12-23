@@ -1,302 +1,3 @@
-// platform/scripts/bob-audio.mjs
-var key = "thinkamigbob.screenshotVoice";
-var off = false;
-function bobMuted() {
-  try {
-    off = localStorage.getItem(key) === "off";
-  } catch {
-  }
-  return off;
-}
-function muteBob(value) {
-  off = value;
-  try {
-    localStorage.setItem(key, off ? "off" : "on");
-  } catch {
-  }
-  if (off) window.speechSynthesis?.cancel();
-  window.dispatchEvent(new CustomEvent("bob-voice-change", { detail: off }));
-}
-function audioControls(container, play, stop, signal) {
-  const [replay, voice] = container.querySelectorAll("button");
-  function sync() {
-    const muted = bobMuted();
-    if (muted) stop();
-    replay.disabled = muted;
-    voice.textContent = muted ? "Voice off" : "Voice on";
-    voice.setAttribute("aria-pressed", String(!muted));
-    voice.title = muted ? "Turn Bob\u2019s voice on" : "Mute Bob";
-  }
-  replay.onclick = play;
-  voice.onclick = () => {
-    muteBob(!bobMuted());
-    if (!bobMuted()) play();
-  };
-  replay.hidden = voice.hidden = !window.speechSynthesis || !window.SpeechSynthesisUtterance;
-  window.addEventListener("bob-voice-change", sync, { signal });
-  window.addEventListener("storage", sync, { signal });
-  sync();
-  return sync;
-}
-
-// platform/scripts/thinkery-guide.mjs
-function chromVoice4(voices) {
-  const male = /\b(male|guy|andrew|brian|evan|aaron|nathan|tom|daniel|alex|fred|oliver|reed|ryan|david|mark|matthew|joey|james|arthur|christopher|rishi|eric|brandon|roger|stephen|jamie|alexander)\b/i;
-  const female = /\b(female|zira|samantha|ava|susan|victoria|karen|jenny|aria|emma|michelle|moira|allison|siri female|sandy|shelley|tessa|serena|catherine|zoe|joanna|kendra|salli|kimberly|sara|natasha|hazel)\b|^Google US English$/i;
-  const english = voices.filter((v) => /^en\b/i.test(v.lang.replace("_", "-")));
-  const us = english.filter((v) => /^en[-_]US/i.test(v.lang));
-  const fourth = us[3];
-  if (fourth) return fourth;
-  const numbered = us.find((v) => /\b(?:english|voice)\s*0?4\b/i.test(v.name));
-  if (numbered) return numbered;
-  const match = (v) => male.test(v.name) && !female.test(v.name);
-  return us.find(match) || english.find(match) || us[0] || english[0];
-}
-var style = `<style>
-#student-todays-activities .bob-guide{display:flex;align-items:center;gap:10px;scroll-margin-top:92px;color:#0b3151;font:600 16px/1.4 system-ui}
-.bob-guide>img{width:clamp(110px,12vw,156px);flex:none;position:relative;z-index:1}
-.bob-guide .bob-bubble{flex:1;position:relative;background:white;border:2px solid #11669c;padding:12px 16px;border-radius:18px;box-shadow:0 4px 0 #0c3c6417}
-.bob-guide .bob-bubble:before{content:"";position:absolute;left:-9px;top:43%;width:14px;height:14px;background:white;border:solid #11669c;border-width:0 0 2px 2px;transform:rotate(45deg)}
-#student-todays-activities .bob-guide strong{display:block;color:#064b86;font:800 19px/1.3 system-ui}
-.bob-guide .bob-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
-#student-todays-activities .bob-guide button{padding:6px 12px;background:#e3f2ff;color:#093b61;border:1px solid #87bedd;border-radius:12px;font:700 14px system-ui;cursor:pointer}
-#student-todays-activities .bob-guide button[data-find]{background:#0066cd;color:white;border-color:#0054bb}
-#student-todays-activities .bob-guide button[data-find=extra]{background:#007439;border-color:#006734}
-#student-todays-activities .bob-guide button:disabled{opacity:.55;cursor:default}
-#student-todays-activities [data-bob-glow]{--light:#058aff;--aura:#00acff99;outline:4px solid var(--light);outline-offset:0;box-shadow:0 0 10px 4px var(--aura),0 0 21px 4px var(--aura);border-radius:16px;scroll-margin:90px}
-#student-todays-activities [data-bob-glow=extra]{--light:#00e457;--aura:#04ed7099}
-@media(prefers-reduced-motion:no-preference){
- #student-todays-activities [data-bob-glow]{animation:bobLight 1.3s ease-in-out 3}
- #student-todays-activities [data-plan-step][data-current]{animation:stepBreathe 2.6s ease-in-out infinite}
- @keyframes stepBreathe{0%,100%{background:#ffefb4;transform:scale(1)}50%{background:#ffd35d;transform:scale(1.017);box-shadow:0 0 8px #ffbf4477}}
- @keyframes bobLight{50%{outline-width:6px;box-shadow:0 0 15px 7px var(--aura),0 0 26px 6px var(--aura)}}
-}
-@media(max-width:540px){
- #student-todays-activities .bob-guide{align-items:flex-start;gap:1px;font-size:15px}
- .bob-guide>img{width:82px;margin-left:-9px}
- .bob-guide .bob-bubble{padding:10px}
- .bob-guide .bob-bubble:before{top:26px}
- #student-todays-activities .bob-guide strong{font-size:17px}
-}
-.bob-guide [data-fold]{display:none}
-.bob-guide [role=status]{overflow-wrap:anywhere}
-.bob-guide .bob-actions{align-items:center}
-#student-todays-activities .bob-guide button[aria-pressed=false]{background:#ffe7b5;color:#653408;border-color:#c4913c}
-@media(min-width:960px){
- #student-todays-activities.iw:has(>.bob-guide){
-  --spread:min(96vw,1460px);
-  width:var(--spread)!important;max-width:none!important;margin-inline:calc(50% - var(--spread)/2)!important;
-  grid-template-columns:clamp(245px,23vw,350px) minmax(0,1fr);
-  gap:0 clamp(16px,1.8vw,28px);padding:clamp(14px,1.25vw,20px);overflow:visible;
- }
- #student-todays-activities.iw:has(>.bob-guide)>:not(.bob-guide){grid-column:2;min-width:0}
- #student-todays-activities.iw:has(>.bob-guide)>.iw-group{margin-top:15px}
- #student-todays-activities.iw:has(>.bob-guide) .iw-head{padding:6px 15px;gap:10px}
- #student-todays-activities.iw:has(>.bob-guide) .iw-head img{width:52px}
- #student-todays-activities.iw .bob-guide{
-  grid-column:1;grid-row:1/span 5;align-self:start;position:sticky;top:84px;
-  flex-direction:column-reverse;gap:14px;min-width:0;max-height:calc(100dvh - 122px)
- }
- .bob-guide>img{width:min(100%,36dvh);height:auto;max-height:36dvh;object-fit:contain;filter:drop-shadow(0 8px 5px #0a35562b)}
- .bob-guide .bob-bubble{width:100%;box-sizing:border-box;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px}
- .bob-guide .bob-bubble:before{top:auto;bottom:-9px;left:48%;transform:rotate(-45deg)}
- .bob-guide [role=status]{overflow:auto;min-height:0}
- #student-todays-activities .bob-guide strong{margin-bottom:7px;font-size:clamp(18px,1.5vw,22px)}
- .bob-guide .bob-actions{margin:0;display:grid;grid-template-columns:1fr 1fr;flex:none}
- #student-todays-activities .bob-guide button{min-height:38px;padding:6px}
- .bob-guide button[data-find]{grid-column:1/-1}
- @media(max-height:800px){
-  .bob-guide>img{max-height:34dvh;width:min(100%,35dvh)}
-  #student-todays-activities.iw .bob-guide{font-size:15px;line-height:1.3}
-  .bob-guide .bob-bubble{padding:12px}
- }
- @media(max-height:650px){
-  #student-todays-activities.iw .bob-guide{gap:8px;font-size:14px;line-height:1.26}
-  .bob-guide>img{width:min(100%,28dvh);max-height:27dvh}
-  .bob-guide .bob-bubble{padding:10px;gap:7px}
-  #student-todays-activities .bob-guide button{min-height:32px}
- }
- @media(max-height:500px){
-  #student-todays-activities.iw .bob-guide{position:static;max-height:none}
- }
-}
-@media(max-width:959px){
- #student-todays-activities.iw .bob-guide{gap:4px;align-items:center}
- .bob-guide>img{width:clamp(100px,22vw,175px)}
- .bob-guide [data-fold]{display:inline-block}
- .bob-guide:has([data-fold][aria-expanded=false]) [role=status] span,
- .bob-guide:has([data-fold][aria-expanded=false]) [data-find]{display:none}
- .bob-guide .bob-bubble{min-width:0}
- #student-todays-activities .bob-guide button{min-height:34px;padding:5px 9px}
-}
-</style>`;
-function activityProp(title2, task = "") {
-  const choose = (text) => {
-    if (/sketch|draw|illustrat|invent an idea/i.test(text)) return "sketch";
-    if (/measure|length|ruler|plan|dimension/i.test(text)) return "plan";
-    if (/model|construct|assemble|build/i.test(text)) return "hat";
-    if (/improve|redesign|repair|fix/i.test(text)) return "improve";
-    if (/test|investigate|observ|inspect|experiment|compare/i.test(text)) return "test";
-    if (/photo|picture|video|screenshot|record|film/i.test(text)) return "capture";
-  };
-  return choose(title2) || choose(task) || "reflect";
-}
-function directions(work, extras, options2, gated, completed) {
-  const required = work.filter((row) => row.must && !row.done);
-  const [first, second] = required;
-  const blue = first ? [first] : work;
-  const green = options2.flatMap((o, i) => !o.locked && o.status !== "Ask my teacher" ? [extras[i]] : []);
-  const lights = /* @__PURE__ */ new Map();
-  if (gated) return { lights, title: "Start with Looksee.", detail: "Finish your reflection first. Then come back here." };
-  for (const item of blue) lights.set(item.el, "work");
-  for (const card of green) lights.set(card, "extra");
-  const praise = completed === "saved" ? "Saved to your Vault and notebook! " : completed ? "Nice work! " : "";
-  if (first) {
-    const number = work.indexOf(first) + 1;
-    const title3 = praise + (number === 1 ? "Start with " : "Next up, ") + first.title + ".";
-    const body = first.el.querySelector(".iw-body");
-    const task = (body?.querySelector("details p") || body?.querySelector("p"))?.textContent.trim();
-    const instruction = task && task.length <= 185 ? task : "Open the glowing blue card and follow its directions.";
-    const after = second ? "Next, look for \u201C" + second.title + ".\u201D" : work.length > 1 ? "Then you can choose any blue activity." : "Then you can revisit your work.";
-    const opening = options2.filter((o) => o.unlocks);
-    const extra = opening.length === 1 ? " You\u2019ll also unlock " + opening[0].label + " in green." : opening.length ? " You\u2019ll also unlock green Tinkerings." : green.length ? " You can also choose a green Tinkering." : "";
-    return { lights, title: title3, prop: activityProp(first.title, task), detail: instruction + " When you\u2019re done, select \u201CI finished step " + number + ".\u201D " + after + extra };
-  }
-  if (!lights.size) return { lights, title: praise + "No activities are open yet.", detail: options2.some((o) => o.status === "Ask my teacher") ? "You can ask your teacher for Thinkery Time." : "Check with your teacher for the next step." };
-  const both = blue.length && green.length;
-  const title2 = praise + (lights.size > 1 ? "You choose!" : "Start with " + (blue[0]?.title || options2[extras.indexOf(green[0])].label) + ".");
-  const detail = both ? "Pick any glowing blue Thinkering or try a green Tinkering for fun." : blue.length ? "Choose a glowing blue Thinkering." : "Choose a glowing green Tinkering.";
-  return { lights, title: title2, detail: detail + (options2.some((o) => o.status === "Ask my teacher") ? " Ask your teacher first for cards marked \u201CAsk My Teacher.\u201D" : "") };
-}
-function walkBob(bob2, prop) {
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  bob2.getAnimations().forEach((a) => a.cancel());
-  bob2.src = "./assets/images/thinkery-bob.svg?visit=" + Date.now() + "#" + prop;
-  if (!reduced) bob2.animate([{ transform: "translateX(-" + Math.max(bob2.width, bob2.getBoundingClientRect().right) + "px)" }, { transform: "translateX(0)" }], { duration: 2400, easing: "linear" });
-}
-function thinkeryGuide(signal) {
-  let panel2, box, bob2, sync, replay, utterance, timer, visible = false, latest, previous = "", praise = false;
-  function stop() {
-    clearTimeout(timer);
-    if (utterance) {
-      utterance = null;
-      window.speechSynthesis?.cancel();
-    }
-  }
-  function speak(retry = true) {
-    const synth = window.speechSynthesis;
-    if (!visible || document.hidden || bobMuted() || !synth || !window.SpeechSynthesisUtterance) return;
-    const selected = chromVoice4(synth.getVoices());
-    if (!selected && retry) {
-      timer = setTimeout(() => speak(false), 600);
-      return;
-    }
-    const line = new SpeechSynthesisUtterance(latest.title + " " + latest.detail);
-    line.lang = selected?.lang || "en-US";
-    line.pitch = 1.04;
-    if (selected) line.voice = selected;
-    line.onend = line.onerror = () => {
-      if (utterance === line) utterance = null;
-    };
-    utterance = line;
-    synth.speak(line);
-  }
-  function play() {
-    stop();
-    if (!visible || !latest) return;
-    walkBob(bob2, latest.prop || "reflect");
-    speak();
-  }
-  function attach() {
-    box = document.createElement("aside");
-    box.className = "bob-guide";
-    box.setAttribute("aria-label", "Bob\u2019s directions");
-    box.innerHTML = style + '<img src="./assets/images/whiteboard-bob.webp" alt="Bob"><div class="bob-bubble"><div role="status" aria-atomic="true"><strong></strong><span></span></div><div class="bob-actions"><button type="button">\u21BB Replay</button><button type="button" title="Chrom Voice 4"></button><button type="button" data-fold aria-expanded="false">Directions</button></div></div>';
-    panel2.querySelector(".iw-head").after(box);
-    bob2 = box.querySelector("img");
-    replay = box.querySelector("button");
-    sync = audioControls(box, play, stop, signal);
-    const fold = box.querySelector("[data-fold]");
-    fold.onclick = () => {
-      const expanded = fold.getAttribute("aria-expanded") !== "true";
-      fold.setAttribute("aria-expanded", String(expanded));
-      fold.textContent = expanded ? "Hide directions" : "Directions";
-    };
-    if (bobMuted() || replay.hidden) fold.click();
-  }
-  function leave() {
-    visible = false;
-    stop();
-    previous = "";
-    praise = false;
-    panel2?.querySelectorAll("[data-bob-glow]").forEach((el) => delete el.dataset.bobGlow);
-  }
-  signal.addEventListener("abort", leave, { once: true });
-  return {
-    visit(on) {
-      if (!on) {
-        leave();
-        return;
-      }
-      if (!visible) {
-        previous = "";
-        visible = true;
-        sync?.();
-      }
-    },
-    update(target, work, extras, options2, gated, event) {
-      if (!visible || !target) return;
-      if (target !== panel2 || !box?.isConnected) {
-        panel2 = target;
-        attach();
-        previous = "";
-      }
-      if (event) praise = event === "undo" ? false : event;
-      latest = directions(work, extras, options2, gated, praise);
-      const { lights, title: title2, detail } = latest;
-      for (const el of panel2.querySelectorAll("[data-bob-glow]")) if (!lights.has(el)) delete el.dataset.bobGlow;
-      lights.forEach((color2, el) => {
-        if (el.dataset.bobGlow !== color2) el.dataset.bobGlow = color2;
-      });
-      const text = title2 + detail + Array.from(lights.values()).join();
-      if (previous === text && !event) return;
-      const announce = !previous || event;
-      if (!announce && utterance && latest.title !== box.querySelector("strong").textContent) stop();
-      previous = text;
-      const actions = box.querySelector(".bob-actions");
-      actions.querySelectorAll("[data-find]").forEach((b) => b.remove());
-      for (const color2 of ["work", "extra"]) {
-        const count = Array.from(lights.values()).filter((value) => value === color2).length;
-        if (!count) continue;
-        const jump = document.createElement("button");
-        jump.type = "button";
-        jump.dataset.find = color2;
-        jump.textContent = color2 === "work" ? count === 1 ? "Show my card" : "Blue choices" : "Green choices";
-        jump.onclick = () => {
-          const first = panel2.querySelector("[data-bob-glow=" + color2 + "]");
-          if (!first) return;
-          first.tabIndex = -1;
-          first.focus({ preventScroll: true });
-          first.scrollIntoView({ block: "center" });
-        };
-        actions.insertBefore(jump, replay);
-      }
-      box.querySelector("strong").textContent = title2;
-      box.querySelector("span").textContent = detail;
-      if (announce) {
-        box.querySelector("[role=status]").scrollTop = 0;
-        sync();
-        play();
-      }
-      if (event) {
-        box.tabIndex = -1;
-        box.focus({ preventScroll: true });
-        box.scrollIntoView({ block: "start" });
-      }
-    }
-  };
-}
-
 // platform/scripts/activity-player.mjs
 function launchModeFor(resource = {}) {
   if (["embedded", "window", "external"].includes(resource.launchMode)) return resource.launchMode;
@@ -767,7 +468,6 @@ function stepCapture(root2, show, signal) {
   function end() {
     if (!pending) return;
     const { region, control, observer, previous } = pending;
-    pending.stopVoice?.();
     pending = null;
     control.abort();
     observer.disconnect();
@@ -816,13 +516,13 @@ function stepCapture(root2, show, signal) {
     function decorate() {
       const workspace = region.querySelector(".platform-evidence-workspace");
       if (!workspace || !pending || workspace.querySelector("[data-capture-banner]")) return;
-      pending.stopVoice?.();
       const banner = document.createElement("section");
       banner.dataset.captureBanner = "";
       banner.innerHTML = `<style>
       [data-capture-banner]{background:#e7f6ff;color:#123552;border:2px solid #1372a4;border-radius:14px;padding:14px;font:600 16px/1.4 system-ui;scroll-margin-top:110px}
-      [data-capture-banner]{display:flow-root}
-      [data-capture-banner] img{float:left;width:clamp(70px,10vw,110px);margin-right:10px}
+      .guided-page [data-capture-banner] :is(b,span){display:none}
+      .guided-page [data-capture-banner]:not(:has(button)){display:none}
+      .guided-page [data-capture-banner]{background:transparent;border:0;padding:0}
       [data-step-title] [data-evidence-preview]:not(:has(img,video)){display:none}
       [data-capture-banner] b{font-size:19px;display:block}
       [data-capture-banner] button{margin:8px 8px 0 0;border:1px solid #126696;background:#fff;color:#125076;border-radius:10px;padding:8px 12px;font:700 15px system-ui}
@@ -839,16 +539,9 @@ function stepCapture(root2, show, signal) {
       [data-step-title] [data-evidence-type]:not(:is([data-evidence-type="Photo"],[data-evidence-type="Video"],[data-evidence-type="Screenshot"])){display:none!important}
       </style><b></b><span></span><div></div><small role="status"></small>`;
       workspace.prepend(banner);
-      const bob2 = document.createElement("img");
-      bob2.alt = "Bob with a camera";
-      bob2.width = 95;
-      bob2.height = 92;
-      banner.prepend(bob2);
-      walkBob(bob2, "capture");
       banner.querySelector("b").textContent = "Show your work \xB7 " + title2;
       const selected = workspace.querySelector("[data-evidence-type][aria-pressed=true]")?.dataset.evidenceType || type;
       const ready = workspace.querySelector("[data-evidence-preview] :is(img,video)");
-      if (ready) bob2.remove();
       const context = workspace.querySelector(".platform-evidence-context strong");
       if (context) context.textContent = title2;
       const message = selected === "Screenshot" ? "Take a screenshot of your design. Choose just the activity tab or window, paste an image, or select a file." : selected === "Video" ? "Show the parts, movement or explanation in a short video. Start when you\u2019re ready." : "Point the camera at your work. Choose Video if you need to show several parts, movement or speech.";
@@ -886,37 +579,6 @@ function stepCapture(root2, show, signal) {
           b.disabled = false;
         }
       });
-      if (selected === "Screenshot" && !ready) {
-        let stop = function() {
-          if (current2) {
-            current2 = null;
-            window.speechSynthesis?.cancel();
-          }
-        }, play = function() {
-          stop();
-          if (bobMuted() || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
-          const line = new SpeechSynthesisUtterance("Remember your screenshot! Choose the tab or window showing your work, or paste a screenshot here.");
-          line.lang = "en-US";
-          const voice = chromVoice4(speechSynthesis.getVoices());
-          if (voice) line.voice = voice;
-          line.onend = line.onerror = () => {
-            if (current2 === line) current2 = null;
-          };
-          current2 = line;
-          speechSynthesis.speak(line);
-        };
-        const audio = document.createElement("span");
-        audio.innerHTML = '<button type="button">\u21BB Replay</button><button type="button"></button>';
-        buttons.append(audio);
-        let current2;
-        const voiceEvents = new AbortController();
-        pending.stopVoice = () => {
-          voiceEvents.abort();
-          stop();
-        };
-        audioControls(audio, play, stop, voiceEvents.signal);
-        play();
-      }
       add("Finish without a capture", () => {
         if (region.dataset.saving) return;
         const cancel = workspace.querySelector('[data-action="evidence-cancel"]');
@@ -928,7 +590,7 @@ function stepCapture(root2, show, signal) {
       const skip = buttons.lastElementChild;
       skip.dataset.skipStep = "";
       workspace.querySelector(".platform-evidence-capture")?.append(skip);
-      banner.scrollIntoView({ block: "start" });
+      region.scrollIntoView({ block: "start" });
     }
     const observer = new MutationObserver(decorate);
     observer.observe(region, { subtree: true, childList: true });
@@ -1027,11 +689,422 @@ function notebookCaptures(read, signal) {
   load(false);
 }
 
+// platform/scripts/page-directions.mjs
+var selectors = {
+  "mission-briefing": ".op-panel:not(.op-log)",
+  "evidence-vault": "[data-evidence-foundation]",
+  "captains-log": ".op-panel.op-log"
+};
+function pageDirections(panel2, id) {
+  const find = (q) => panel2.querySelector(q);
+  const text = (q) => find(q)?.textContent.trim();
+  if (id === "mission-briefing") {
+    const goals = Array.from(panel2.querySelectorAll(".op-card ul li"), (el) => el.textContent.trim()).filter(Boolean);
+    const due = find('[data-captains-log-obligation="due"]');
+    const first = goals[0] || text("[data-pb002j-current-goal] p");
+    const title3 = goals.length ? "Here\u2019s today\u2019s challenge." : "Let\u2019s check today\u2019s goals.";
+    const detail = first ? goals.length > 1 ? goals.map((goal) => /[.!?]$/.test(goal) ? goal : goal + ".").join(" ") : first : "Your teacher hasn\u2019t posted a goal yet. Check with your teacher before starting.";
+    const next = due ? " Finish Looksee before starting your activities." : goals.length && panel2.parentElement?.querySelector(".iw") ? " Open Thinkerings when you\u2019re ready to begin." : "";
+    return { title: title3, detail: detail + next, prop: "test" };
+  }
+  if (id === "captains-log") {
+    const picker = find("select[name=promptId]");
+    const prompt = picker?.value ? picker.selectedOptions[0]?.textContent.trim() : text(".platform-captains-log-prompt");
+    const form = find("form");
+    const question = prompt || (picker ? "Choose a question to answer." : "Think about your work today.");
+    const submit = text("[data-weekly-reflection-submit],form button[type=submit],form button.tour-btn");
+    return {
+      prop: "sketch",
+      title: form ? "Let\u2019s reflect." : "You\u2019re all caught up.",
+      detail: form ? [
+        find("details.platform-student-reflection-form") ? "Select Open Looksee." : "",
+        question,
+        find("#weekly-reflection-activity") ? "Choose your activity and progress." : "",
+        find("[data-action=reflection-dictate]") ? "Type your answer or use Speak Answer." : "Write your answer.",
+        submit ? "Then select \u201C" + submit + ".\u201D" : ""
+      ].filter(Boolean).join(" ") : "There\u2019s no Looksee question to answer right now."
+    };
+  }
+  const type = find("[data-evidence-type][aria-pressed=true]")?.dataset.evidenceType;
+  const step2 = panel2.dataset.stepTitle;
+  const prop = "capture";
+  if (panel2.getAttribute("aria-disabled") === "true") return { title: "Start with Looksee.", detail: "Finish your reflection before adding evidence.", prop: "sketch" };
+  const title2 = step2 ? "Show your work \xB7 " + step2 : "Let\u2019s save your work.";
+  if (find("[data-evidence-preview] :is(img,video)")) {
+    return { title: "Check your capture.", detail: "Make sure it shows just the work you want to share. " + (step2 ? "Select Save to both and finish, or Retake to try again." : "Select Save Evidence to keep it, or Retake to try again."), prop };
+  }
+  const save = step2 ? " I\u2019ll add it to your Evidence Vault and notebook." : " Review it and select Save Evidence.";
+  switch (type) {
+    case "Photo":
+      return { title: title2, prop, detail: "Point the camera at your work. " + (step2 ? "Select Take photo and save." : "Select Take Photo.") + save + " Choose Video to show moving parts or explain your design." };
+    case "Video":
+      return { title: title2, prop, detail: "Show the parts, movement or explanation. Select Start Recording and wait for the countdown. You have up to 30 seconds. " + (step2 ? "Select Stop and save video when you\u2019re done." : "Stop when you\u2019re done, then review and save.") };
+    case "Screenshot":
+      return { title: title2, prop, detail: "Remember your screenshot! " + (find("[data-capture-banner] button") ? "Choose just the tab or window showing your work, or paste an image." : "Paste your screenshot or choose an image file.") + " Check the image before saving." };
+    case "Reflection":
+      return { title: "Tell me what you noticed.", prop: "sketch", detail: "Write about something you tried or changed. Then select Save Evidence." };
+    case "More Evidence":
+      return { title: "Choose your file.", prop: "reflect", detail: "Check that it\u2019s the right file, then select Save Evidence." };
+    default:
+      if (find("[data-evidence-project-url]")) return { title: "Share your project.", prop: "reflect", detail: "Name your project, paste its link, and select Save Evidence." };
+      return { title: title2, prop, detail: "Choose Photo for a still picture, Video for movement or speech, or Screenshot for work on your screen. Saved captures also appear in My captures in your notebook." };
+  }
+}
+function pageGuide(root2, guide, signal) {
+  let current2, observed, previous;
+  function update() {
+    if (!current2 || signal.aborted) return;
+    const panel2 = root2.querySelector(selectors[current2]);
+    if (!panel2 || panel2.hidden) return;
+    const message = pageDirections(panel2, current2);
+    const signature = JSON.stringify(message);
+    if (panel2 === observed && signature === previous && panel2.querySelector(".bob-guide")) return;
+    previous = signature;
+    observed = panel2;
+    guide.visit(true);
+    guide.update(panel2, [], [], [], false, "page", message);
+  }
+  const observer = new MutationObserver(update);
+  const stop = (event) => {
+    if (current2 && event.target.closest('[data-action="reflection-dictate"],[data-action="evidence-camera-capture"],[data-action="evidence-save"],[data-capture-banner] button')) guide.stop();
+  };
+  root2.addEventListener("click", stop, { capture: true, signal });
+  root2.addEventListener("change", (event) => {
+    if (event.target.matches("select[name=promptId]")) update();
+  }, { signal });
+  signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+  return (id) => {
+    const next = Object.hasOwn(selectors, id) ? id : null;
+    if (current2 !== next) {
+      observer.disconnect();
+      guide.visit(false);
+      observed = null;
+      previous = null;
+      current2 = next;
+      if (current2) observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-pressed", "data-step-title"] });
+    }
+    if (current2) queueMicrotask(update);
+  };
+}
+
+// platform/scripts/bob-audio.mjs
+var key = "thinkamigbob.screenshotVoice";
+var off = false;
+function bobMuted() {
+  try {
+    off = localStorage.getItem(key) === "off";
+  } catch {
+  }
+  return off;
+}
+function muteBob(value) {
+  off = value;
+  try {
+    localStorage.setItem(key, off ? "off" : "on");
+  } catch {
+  }
+  if (off) window.speechSynthesis?.cancel();
+  window.dispatchEvent(new CustomEvent("bob-voice-change", { detail: off }));
+}
+function audioControls(container, play, stop, signal) {
+  const [replay, voice] = container.querySelectorAll("button");
+  function sync() {
+    const muted = bobMuted();
+    if (muted) stop();
+    replay.disabled = muted;
+    voice.textContent = muted ? "Voice off" : "Voice on";
+    voice.setAttribute("aria-pressed", String(!muted));
+    voice.title = muted ? "Turn Bob\u2019s voice on" : "Mute Bob";
+  }
+  replay.onclick = play;
+  voice.onclick = () => {
+    muteBob(!bobMuted());
+    if (!bobMuted()) play();
+  };
+  replay.hidden = voice.hidden = !window.speechSynthesis || !window.SpeechSynthesisUtterance;
+  window.addEventListener("bob-voice-change", sync, { signal });
+  window.addEventListener("storage", sync, { signal });
+  sync();
+  return sync;
+}
+
+// platform/scripts/thinkery-guide.mjs
+function chromVoice4(voices) {
+  const male = /\b(male|guy|andrew|brian|evan|aaron|nathan|tom|daniel|alex|fred|oliver|reed|ryan|david|mark|matthew|joey|james|arthur|christopher|rishi|eric|brandon|roger|stephen|jamie|alexander)\b/i;
+  const female = /\b(female|zira|samantha|ava|susan|victoria|karen|jenny|aria|emma|michelle|moira|allison|siri female|sandy|shelley|tessa|serena|catherine|zoe|joanna|kendra|salli|kimberly|sara|natasha|hazel)\b|^Google US English$/i;
+  const english = voices.filter((v) => /^en\b/i.test(v.lang.replace("_", "-")));
+  const us = english.filter((v) => /^en[-_]US/i.test(v.lang));
+  const fourth = us[3];
+  if (fourth) return fourth;
+  const numbered = us.find((v) => /\b(?:english|voice)\s*0?4\b/i.test(v.name));
+  if (numbered) return numbered;
+  const match = (v) => male.test(v.name) && !female.test(v.name);
+  return us.find(match) || english.find(match) || us[0] || english[0];
+}
+var style = `<style>
+:is(#student-todays-activities,.guided-page) .bob-guide{display:flex;align-items:center;gap:10px;scroll-margin-top:92px;color:#0b3151;font:600 16px/1.4 system-ui}
+.bob-guide>img{width:clamp(110px,12vw,156px);flex:none;position:relative;z-index:1}
+.bob-guide .bob-bubble{flex:1;position:relative;background:white;border:2px solid #11669c;padding:12px 16px;border-radius:18px;box-shadow:0 4px 0 #0c3c6417}
+.bob-guide .bob-bubble:before{content:"";position:absolute;left:-9px;top:43%;width:14px;height:14px;background:white;border:solid #11669c;border-width:0 0 2px 2px;transform:rotate(45deg)}
+:is(#student-todays-activities,.guided-page) .bob-guide strong{display:block;color:#064b86;font:800 19px/1.3 system-ui}
+.bob-guide .bob-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+:is(#student-todays-activities,.guided-page) .bob-guide button{padding:6px 12px;background:#e3f2ff;color:#093b61;border:1px solid #87bedd;border-radius:12px;font:700 14px system-ui;cursor:pointer}
+:is(#student-todays-activities,.guided-page) .bob-guide button[data-find]{background:#0066cd;color:white;border-color:#0054bb}
+:is(#student-todays-activities,.guided-page) .bob-guide button[data-find=extra]{background:#007439;border-color:#006734}
+:is(#student-todays-activities,.guided-page) .bob-guide button:disabled{opacity:.55;cursor:default}
+#student-todays-activities [data-bob-glow]{--light:#058aff;--aura:#00acff99;outline:4px solid var(--light);outline-offset:0;box-shadow:0 0 10px 4px var(--aura),0 0 21px 4px var(--aura);border-radius:16px;scroll-margin:90px}
+#student-todays-activities [data-bob-glow=extra]{--light:#00e457;--aura:#04ed7099}
+@media(prefers-reduced-motion:no-preference){
+ #student-todays-activities [data-bob-glow]{animation:bobLight 1.3s ease-in-out 3}
+ #student-todays-activities [data-plan-step][data-current]{animation:stepBreathe 2.6s ease-in-out infinite}
+ @keyframes stepBreathe{0%,100%{background:#ffefb4;transform:scale(1)}50%{background:#ffd35d;transform:scale(1.017);box-shadow:0 0 8px #ffbf4477}}
+ @keyframes bobLight{50%{outline-width:6px;box-shadow:0 0 15px 7px var(--aura),0 0 26px 6px var(--aura)}}
+}
+@media(max-width:540px){
+ :is(#student-todays-activities,.guided-page) .bob-guide{align-items:flex-start;gap:1px;font-size:15px}
+ .bob-guide>img{width:82px;margin-left:-9px}
+ .bob-guide .bob-bubble{padding:10px}
+ .bob-guide .bob-bubble:before{top:26px}
+ :is(#student-todays-activities,.guided-page) .bob-guide strong{font-size:17px}
+}
+.bob-guide [data-fold]{display:none}
+.bob-guide [role=status]{overflow-wrap:anywhere}
+.bob-guide .bob-actions{align-items:center}
+:is(#student-todays-activities,.guided-page) .bob-guide button[aria-pressed=false]{background:#ffe7b5;color:#653408;border-color:#c4913c}
+@media(min-width:960px){
+ .guided-page:has(>.bob-guide){grid-auto-rows:min-content;align-content:start;align-items:start}
+ .guided-page:has(>.bob-guide)>.bob-guide{grid-row:1/span 12!important}
+ .guided-page:has(>.bob-guide)>:not(.bob-guide,.ev-banner,.op-banner){margin-top:15px!important}
+ .guided-page .platform-evidence-workspace{container-type:inline-size}
+ .guided-page :is(.op-banner,.ev-banner) img{max-width:56px}
+
+ :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide){
+  --spread:min(96vw,1460px);
+  width:var(--spread)!important;max-width:none!important;margin-inline:calc(50% - var(--spread)/2)!important;
+  grid-template-columns:clamp(245px,23vw,350px) minmax(0,1fr);
+  gap:0 clamp(16px,1.8vw,28px);padding:clamp(14px,1.25vw,20px);overflow:visible;
+ }
+ :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide)>:not(.bob-guide){grid-column:2;min-width:0}
+ :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide)>.iw-group{margin-top:15px}
+ :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide) .iw-head{padding:6px 15px;gap:10px}
+ :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide) .iw-head img{width:52px}
+ :is(#student-todays-activities.iw,.guided-page) .bob-guide{
+  grid-column:1;grid-row:1/span 5;align-self:start;position:sticky;top:84px;
+  flex-direction:column-reverse;gap:14px;min-width:0;max-height:calc(100dvh - 122px)
+ }
+ .bob-guide>img{width:min(100%,36dvh);height:auto;max-height:36dvh;object-fit:contain;filter:drop-shadow(0 8px 5px #0a35562b)}
+ .bob-guide .bob-bubble{width:100%;box-sizing:border-box;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px}
+ .bob-guide .bob-bubble:before{top:auto;bottom:-9px;left:48%;transform:rotate(-45deg)}
+ .bob-guide [role=status]{overflow:auto;min-height:0}
+ :is(#student-todays-activities,.guided-page) .bob-guide strong{margin-bottom:7px;font-size:clamp(18px,1.5vw,22px)}
+ .bob-guide .bob-actions{margin:0;display:grid;grid-template-columns:1fr 1fr;flex:none}
+ :is(#student-todays-activities,.guided-page) .bob-guide button{min-height:38px;padding:6px}
+ .bob-guide button[data-find]{grid-column:1/-1}
+ @media(max-height:800px){
+  .bob-guide>img{max-height:34dvh;width:min(100%,35dvh)}
+  :is(#student-todays-activities.iw,.guided-page) .bob-guide{font-size:15px;line-height:1.3}
+  .bob-guide .bob-bubble{padding:12px}
+ }
+ @media(max-height:650px){
+  :is(#student-todays-activities.iw,.guided-page) .bob-guide{gap:8px;font-size:14px;line-height:1.26}
+  .bob-guide>img{width:min(100%,28dvh);max-height:27dvh}
+  .bob-guide .bob-bubble{padding:10px;gap:7px}
+  :is(#student-todays-activities,.guided-page) .bob-guide button{min-height:32px}
+ }
+ @media(max-height:500px){
+  :is(#student-todays-activities.iw,.guided-page) .bob-guide{position:static;max-height:none}
+ }
+}
+@media(max-width:959px){
+ :is(#student-todays-activities.iw,.guided-page) .bob-guide{gap:4px;align-items:center}
+ .bob-guide>img{width:clamp(100px,22vw,175px)}
+ .bob-guide [data-fold]{display:inline-block}
+ .bob-guide:has([data-fold][aria-expanded=false]) [role=status] span,
+ .bob-guide:has([data-fold][aria-expanded=false]) [data-find]{display:none}
+ .bob-guide .bob-bubble{min-width:0}
+ :is(#student-todays-activities,.guided-page) .bob-guide button{min-height:34px;padding:5px 9px}
+}
+</style>`;
+function activityProp(title2, task = "") {
+  const choose = (text) => {
+    if (/sketch|draw|illustrat|invent an idea/i.test(text)) return "sketch";
+    if (/measure|length|ruler|plan|dimension/i.test(text)) return "plan";
+    if (/model|construct|assemble|build/i.test(text)) return "hat";
+    if (/improve|redesign|repair|fix/i.test(text)) return "improve";
+    if (/test|investigate|observ|inspect|experiment|compare/i.test(text)) return "test";
+    if (/photo|picture|video|screenshot|record|film/i.test(text)) return "capture";
+  };
+  return choose(title2) || choose(task) || "reflect";
+}
+function directions(work, extras, options2, gated, completed) {
+  const required = work.filter((row) => row.must && !row.done);
+  const [first, second] = required;
+  const blue = first ? [first] : work;
+  const green = options2.flatMap((o, i) => !o.locked && o.status !== "Ask my teacher" ? [extras[i]] : []);
+  const lights = /* @__PURE__ */ new Map();
+  if (gated) return { lights, title: "Start with Looksee.", detail: "Finish your reflection first. Then come back here." };
+  for (const item of blue) lights.set(item.el, "work");
+  for (const card of green) lights.set(card, "extra");
+  const praise = completed === "saved" ? "Saved to your Vault and notebook! " : completed ? "Nice work! " : "";
+  if (first) {
+    const number = work.indexOf(first) + 1;
+    const title3 = praise + (number === 1 ? "Start with " : "Next up, ") + first.title + ".";
+    const body = first.el.querySelector(".iw-body");
+    const task = (body?.querySelector("details p") || body?.querySelector("p"))?.textContent.trim();
+    const instruction = task && task.length <= 185 ? task : "Open the glowing blue card and follow its directions.";
+    const after = second ? "Next, look for \u201C" + second.title + ".\u201D" : work.length > 1 ? "Then you can choose any blue activity." : "Then you can revisit your work.";
+    const opening = options2.filter((o) => o.unlocks);
+    const extra = opening.length === 1 ? " You\u2019ll also unlock " + opening[0].label + " in green." : opening.length ? " You\u2019ll also unlock green Tinkerings." : green.length ? " You can also choose a green Tinkering." : "";
+    return { lights, title: title3, prop: activityProp(first.title, task), detail: instruction + " When you\u2019re done, select \u201CI finished step " + number + ".\u201D " + after + extra };
+  }
+  if (!lights.size) return { lights, title: praise + "No activities are open yet.", detail: options2.some((o) => o.status === "Ask my teacher") ? "You can ask your teacher for Thinkery Time." : "Check with your teacher for the next step." };
+  const both = blue.length && green.length;
+  const title2 = praise + (lights.size > 1 ? "You choose!" : "Start with " + (blue[0]?.title || options2[extras.indexOf(green[0])].label) + ".");
+  const detail = both ? "Pick any glowing blue Thinkering or try a green Tinkering for fun." : blue.length ? "Choose a glowing blue Thinkering." : "Choose a glowing green Tinkering.";
+  return { lights, title: title2, detail: detail + (options2.some((o) => o.status === "Ask my teacher") ? " Ask your teacher first for cards marked \u201CAsk My Teacher.\u201D" : "") };
+}
+function walkBob(bob2, prop) {
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  bob2.getAnimations().forEach((a) => a.cancel());
+  bob2.src = "./assets/images/thinkery-bob.svg?visit=" + Date.now() + "#" + prop;
+  if (!reduced) bob2.animate([{ transform: "translateX(-" + Math.max(bob2.width, bob2.getBoundingClientRect().right) + "px)" }, { transform: "translateX(0)" }], { duration: 2400, easing: "linear" });
+}
+function thinkeryGuide(signal) {
+  let panel2, box, bob2, sync, replay, utterance, timer, visible = false, latest, previous = "", praise = false;
+  function stop() {
+    clearTimeout(timer);
+    if (utterance) {
+      utterance = null;
+      window.speechSynthesis?.cancel();
+    }
+  }
+  function speak(retry = true) {
+    const synth = window.speechSynthesis;
+    if (!visible || document.hidden || bobMuted() || !synth || !window.SpeechSynthesisUtterance) return;
+    const selected = chromVoice4(synth.getVoices());
+    if (!selected && retry) {
+      timer = setTimeout(() => speak(false), 600);
+      return;
+    }
+    const line = new SpeechSynthesisUtterance(latest.title + " " + latest.detail);
+    line.lang = selected?.lang || "en-US";
+    line.pitch = 1.04;
+    if (selected) line.voice = selected;
+    line.onend = line.onerror = () => {
+      if (utterance === line) utterance = null;
+    };
+    utterance = line;
+    synth.speak(line);
+  }
+  function play() {
+    stop();
+    if (!visible || !latest) return;
+    walkBob(bob2, latest.prop || "reflect");
+    speak();
+  }
+  function attach() {
+    box = document.createElement("aside");
+    box.className = "bob-guide";
+    box.setAttribute("aria-label", "Bob\u2019s directions");
+    box.innerHTML = style + '<img src="./assets/images/whiteboard-bob.webp" alt="Bob"><div class="bob-bubble"><div role="status" aria-atomic="true"><strong></strong><span></span></div><div class="bob-actions"><button type="button">\u21BB Replay</button><button type="button" title="Chrom Voice 4"></button><button type="button" data-fold aria-expanded="false">Directions</button></div></div>';
+    panel2.querySelector(".iw-head,.op-banner,.ev-banner").after(box);
+    bob2 = box.querySelector("img");
+    replay = box.querySelector("button");
+    sync = audioControls(box, play, stop, signal);
+    const fold = box.querySelector("[data-fold]");
+    fold.onclick = () => {
+      const expanded = fold.getAttribute("aria-expanded") !== "true";
+      fold.setAttribute("aria-expanded", String(expanded));
+      fold.textContent = expanded ? "Hide directions" : "Directions";
+    };
+    if (bobMuted() || replay.hidden) fold.click();
+  }
+  function leave() {
+    visible = false;
+    stop();
+    previous = "";
+    praise = false;
+    if (panel2?.classList.contains("guided-page")) {
+      panel2.classList.remove("guided-page");
+      box?.remove();
+    }
+    panel2?.querySelectorAll("[data-bob-glow]").forEach((el) => delete el.dataset.bobGlow);
+  }
+  signal.addEventListener("abort", leave, { once: true });
+  return {
+    stop,
+    visit(on) {
+      if (!on) {
+        leave();
+        return;
+      }
+      if (!visible) {
+        previous = "";
+        visible = true;
+        sync?.();
+      }
+    },
+    update(target, work, extras, options2, gated, event, message) {
+      if (!visible || !target) return;
+      if (message) target.classList.add("guided-page");
+      if (target !== panel2 || !box?.isConnected) {
+        panel2 = target;
+        if (!box) attach();
+        else panel2.querySelector(".iw-head,.op-banner,.ev-banner").after(box);
+        previous = "";
+      }
+      if (event) praise = event === "undo" ? false : event;
+      latest = message ? { ...message, lights: /* @__PURE__ */ new Map() } : directions(work, extras, options2, gated, praise);
+      const { lights, title: title2, detail } = latest;
+      for (const el of panel2.querySelectorAll("[data-bob-glow]")) if (!lights.has(el)) delete el.dataset.bobGlow;
+      lights.forEach((color2, el) => {
+        if (el.dataset.bobGlow !== color2) el.dataset.bobGlow = color2;
+      });
+      const text = title2 + detail + Array.from(lights.values()).join();
+      if (previous === text && !event) return;
+      const announce = !previous || event;
+      if (!announce && utterance && latest.title !== box.querySelector("strong").textContent) stop();
+      previous = text;
+      const actions = box.querySelector(".bob-actions");
+      actions.querySelectorAll("[data-find]").forEach((b) => b.remove());
+      for (const color2 of ["work", "extra"]) {
+        const count = Array.from(lights.values()).filter((value) => value === color2).length;
+        if (!count) continue;
+        const jump = document.createElement("button");
+        jump.type = "button";
+        jump.dataset.find = color2;
+        jump.textContent = color2 === "work" ? count === 1 ? "Show my card" : "Blue choices" : "Green choices";
+        jump.onclick = () => {
+          const first = panel2.querySelector("[data-bob-glow=" + color2 + "]");
+          if (!first) return;
+          first.tabIndex = -1;
+          first.focus({ preventScroll: true });
+          first.scrollIntoView({ block: "center" });
+        };
+        actions.insertBefore(jump, replay);
+      }
+      box.querySelector("strong").textContent = title2;
+      box.querySelector("span").textContent = detail;
+      if (announce) {
+        box.querySelector("[role=status]").scrollTop = 0;
+        sync();
+        play();
+      }
+      if (event && !message) {
+        box.tabIndex = -1;
+        box.focus({ preventScroll: true });
+        box.scrollIntoView({ block: "start" });
+      }
+    }
+  };
+}
+
 // platform/scripts/class-plan.mjs
 function classPlan(root2, send, show, signal, studentKey) {
   const capture = stepCapture(root2, show, signal);
   let returning;
   const guide = thinkeryGuide(signal);
+  const showDirections = pageGuide(root2, thinkeryGuide(signal), signal);
   const memory = /* @__PURE__ */ new Set();
   let last = "", rows = [], active = false, revision = 0;
   function complete(key3) {
@@ -1142,6 +1215,7 @@ function classPlan(root2, send, show, signal, studentKey) {
       capture.visit(id);
       const here = id === "inventors-workshop";
       guide.visit(here);
+      showDirections(id);
       if (here) {
         active = true;
         refresh(false, returning);
@@ -3219,8 +3293,8 @@ function mountDashboard(root2, teacherId, classId, selectWork, target) {
       else button.dataset.action = action;
       actions.append(button);
     }
-    for (const [id, selectors] of Object.entries(panels)) {
-      selectors.forEach((selector, index) => {
+    for (const [id, selectors2] of Object.entries(panels)) {
+      selectors2.forEach((selector, index) => {
         const panel2 = find(selector);
         if (panel2) panel2.hidden = id !== area || index > 0 && selector !== "#teacher-mission-workshop" && selector !== "#" + destination2;
       });
