@@ -1,3 +1,54 @@
+// platform/scripts/recording-countdown.mjs
+function countdown(button, status2, ready, start, video = null) {
+  const doc = button.ownerDocument;
+  const original = button.textContent, message = status2.textContent;
+  const number = doc.createElement("span");
+  number.setAttribute("aria-hidden", "true");
+  number.style.cssText = "display:grid;place-items:center;border-radius:50%;background:#102f45ee;color:#ffdb65;border:4px solid white;font:bold 2rem system-ui;width:1.6em;height:1.6em;pointer-events:none";
+  if (video) {
+    number.style.cssText += ";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:clamp(2rem,10vw,5rem)";
+    video.after(number);
+  } else status2.before(number);
+  let timer, remaining = 3, done = false;
+  const events = new AbortController();
+  const listen = { signal: events.signal };
+  function finish() {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    events.abort();
+    number.remove();
+    button.textContent = original;
+    status2.textContent = message;
+  }
+  function tick() {
+    if (done) return;
+    if (!button.isConnected || doc.hidden || button.closest('[inert], [hidden], .hub-away, [aria-disabled="true"]') || !ready()) {
+      finish();
+      return;
+    }
+    if (!remaining) {
+      finish();
+      start();
+      return;
+    }
+    number.textContent = String(remaining);
+    status2.textContent = (video ? "Recording" : "Listening") + " starts in " + remaining + "\u2026";
+    remaining--;
+    timer = setTimeout(tick, 1e3);
+  }
+  button.textContent = "Cancel countdown";
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    finish();
+  }, { capture: true, ...listen });
+  doc.addEventListener("visibilitychange", finish, listen);
+  doc.defaultView.addEventListener("pagehide", finish, listen);
+  tick();
+  return finish;
+}
+
 // platform/scripts/notebook-looksee.mjs
 function notesFromBook(book) {
   if (!Array.isArray(book?.pages)) throw Error();
@@ -2689,8 +2740,10 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
   const events = new AbortController();
   const demo = { draft: null, items: [], logOpen: false, notice: "" };
   let stream;
-  let recorder;
+  let recorder, cancelCountdown, limit;
   function stopCamera() {
+    cancelCountdown?.();
+    clearTimeout(limit);
     if (recorder?.state === "recording") recorder.stop();
     recorder = null;
     stream?.getTracks().forEach((track) => track.stop());
@@ -2774,6 +2827,8 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
       const video = find("[data-evidence-camera-preview]");
       video.srcObject = stream;
       video.hidden = false;
+      await video.play();
+      if (!checkTime() || stream !== next || draft !== demo.draft) return;
       find('[data-action="evidence-camera-capture"]').hidden = false;
       find('[data-action="evidence-camera-open"]').hidden = true;
       output.textContent = "Camera ready.";
@@ -2799,6 +2854,17 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
       recorder.stop();
       return;
     }
+    const output = find("[data-evidence-camera-status]");
+    const source = stream;
+    cancelCountdown = countdown(
+      button,
+      output,
+      () => checkTime() && draft === demo.draft && source === stream && source.active,
+      () => recordVideo(button, draft, output),
+      video
+    );
+  }
+  function recordVideo(button, draft, output) {
     try {
       const recording = new MediaRecorder(stream);
       const chunks = [];
@@ -2812,6 +2878,10 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
       });
       recording.start();
       recorder = recording;
+      output.textContent = "Recording\u2026";
+      limit = setTimeout(() => {
+        if (recording.state === "recording") recording.stop();
+      }, 3e4);
       button.textContent = "Stop Recording";
     } catch {
       error("Recording is unavailable. You can still choose a video file.");
@@ -8894,6 +8964,9 @@ function captainsLogStudentWeekMarkup(classId, studentId) {
   }).join("")}</ul></div></li>` : "";
   return `<section class="platform-captains-log-week-map" aria-labelledby="captains-log-week-map-title"><div><h3 id="captains-log-week-map-title">Your Week</h3><p><strong>${done} of ${required} done</strong> \xB7 ${remaining} left</p></div><p class="platform-captains-log-week-instruction">Complete the assigned prompts and ${choiceRequired ? `choose ${choiceRequired} more` : "follow the assigned days"}.</p><ol>${assignedPrompts}${choiceGroup}</ol><div class="platform-captains-log-student-timeline"><strong>Suggested plan</strong>${timeline.map((item) => `<p>${escapeHtml2(item)}</p>`).join("")}</div></section>`;
 }
+function speechControls() {
+  return `<div data-writing-speech><button class="platform-reflection-speech-button" type="button" data-action="reflection-dictate" aria-pressed="false">Speak Answer</button><button class="platform-reflection-speech-stop" type="button" data-action="reflection-dictate-stop" hidden>Stop Speaking</button><p class="platform-reflection-speech-status" data-reflection-speech-status role="status">Type or speak.</p></div>`;
+}
 function studentReflectionMarkup(reflectionStatus, teacherActivities, reflectionOptions, classId, studentId, stepNumber) {
   if (!reflectionStatus.required) return "";
   const due = new Date(reflectionActivityWindowStart(/* @__PURE__ */ new Date()) + 6 * 24 * 60 * 60 * 1e3);
@@ -8903,7 +8976,7 @@ function studentReflectionMarkup(reflectionStatus, teacherActivities, reflection
   const weekMap = captainsLogStudentWeekMarkup(classId, studentId);
   const promptChoice = choices.length > 1 ? `<label class="platform-student-prompt-choice">Choose a prompt<select name="promptId" required><option value="">Choose one</option>${choices.map((item) => `<option value="${escapeHtml2(item.promptId)}">${escapeHtml2(item.prompt)}</option>`).join("")}</select></label>` : `<input type="hidden" name="promptId" value="${escapeHtml2(choices[0]?.promptId ?? plan.promptId)}"><p class="platform-captains-log-prompt"><strong>${escapeHtml2(choices[0]?.prompt ?? plan.prompt)}</strong></p>`;
   const availableToday = weeklyReflections.captainLogAvailableToday(classId) && choices.length;
-  return `<section class="platform-student-reflection platform-student-reflection-inline platform-student-zone platform-student-zone-review op-panel op-log platform-student-trail-stop platform-student-trail-stop-right" data-reflection-state="${reflectionStatus.state}" aria-labelledby="reflection-check-title">${optionalHeading(stepNumber, true)}<p class="platform-student-status" data-weekly-reflection-status>${reflectionStatus.remaining === 0 ? `Done! ${reflectionStatus.completed} finished this week.` : `Exit ticket \xB7 ${reflectionStatus.remaining} left this week \xB7 Due ${escapeHtml2(dueLabel)}.`}</p>${weekMap}${reflectionStatus.remaining === 0 ? "" : availableToday ? `<details class="platform-student-reflection-form"><summary>Open Looksee</summary><form data-form="weekly-reflection" data-coaching-started-at="${Date.now()}" novalidate>${promptChoice}<label for="weekly-reflection-activity">Activity Worked On Today</label><select id="weekly-reflection-activity" name="activityChoice" required><option value="">Choose an activity</option>${teacherActivities.map((activity) => `<option value="${escapeHtml2(activity)}">${escapeHtml2(activity)}</option>`).join("")}<option value="__other__">Other activity \u2014 type my own</option></select><label data-reflection-other-activity hidden>Type the activity name<input name="activityOther" maxlength="120"></label><label for="weekly-reflection-progress">Mission Progress</label><select id="weekly-reflection-progress" name="progress" required>${reflectionOptions(REFLECTION_PROGRESS_OPTIONS)}</select><label for="weekly-reflection-response">Your answer</label><textarea id="weekly-reflection-response" name="explanation" minlength="10" maxlength="500" required></textarea><button class="platform-reflection-speech-button" type="button" data-action="reflection-dictate" aria-pressed="false">Speak Answer</button><button class="platform-reflection-speech-stop" type="button" data-action="reflection-dictate-stop" hidden>Stop Speaking</button><p class="platform-reflection-speech-status" data-reflection-speech-status role="status">Type or speak.</p><label>Did you improve your idea?<select name="improved" required>${reflectionOptions(REFLECTION_IMPROVEMENT_OPTIONS)}</select></label><label>Badge<select name="badge" required>${reflectionOptions(REFLECTION_BADGE_OPTIONS)}</select></label><label>Need help next class?<select name="help" required>${reflectionOptions(REFLECTION_HELP_OPTIONS)}</select></label><label>Could you help someone?<select name="helpOther" required>${reflectionOptions(REFLECTION_HELP_OTHER_OPTIONS)}</select></label><label>How did it go?<select name="rating" required>${reflectionOptions(REFLECTION_ACTIVITY_RATING_OPTIONS)}</select></label><section class="platform-bob-coaching" data-bob-coaching hidden aria-labelledby="bob-coaching-title"><h3 id="bob-coaching-title">Bob\u2019s Next Questions</h3><p>Show a little more of your thinking.</p><div data-bob-coaching-questions></div></section><button type="submit" data-weekly-reflection-submit>Continue with Bob</button><p class="platform-error" data-weekly-reflection-error role="alert" hidden></p></form></details>` : `<p class="platform-student-status">No Looksee prompt is due today. Check the plan above for your next prompt.</p>`}</section>`;
+  return `<section class="platform-student-reflection platform-student-reflection-inline platform-student-zone platform-student-zone-review op-panel op-log platform-student-trail-stop platform-student-trail-stop-right" data-reflection-state="${reflectionStatus.state}" aria-labelledby="reflection-check-title">${optionalHeading(stepNumber, true)}<p class="platform-student-status" data-weekly-reflection-status>${reflectionStatus.remaining === 0 ? `Done! ${reflectionStatus.completed} finished this week.` : `Exit ticket \xB7 ${reflectionStatus.remaining} left this week \xB7 Due ${escapeHtml2(dueLabel)}.`}</p>${weekMap}${reflectionStatus.remaining === 0 ? "" : availableToday ? `<details class="platform-student-reflection-form"><summary>Open Looksee</summary><form data-form="weekly-reflection" data-coaching-started-at="${Date.now()}" novalidate>${promptChoice}<label for="weekly-reflection-activity">Activity Worked On Today</label><select id="weekly-reflection-activity" name="activityChoice" required><option value="">Choose an activity</option>${teacherActivities.map((activity) => `<option value="${escapeHtml2(activity)}">${escapeHtml2(activity)}</option>`).join("")}<option value="__other__">Other activity \u2014 type my own</option></select><label data-reflection-other-activity hidden>Type the activity name<input name="activityOther" maxlength="120"></label><label for="weekly-reflection-progress">Mission Progress</label><select id="weekly-reflection-progress" name="progress" required>${reflectionOptions(REFLECTION_PROGRESS_OPTIONS)}</select><label for="weekly-reflection-response">Your answer</label><textarea id="weekly-reflection-response" name="explanation" minlength="10" maxlength="500" required></textarea>${speechControls()}<label>Did you improve your idea?<select name="improved" required>${reflectionOptions(REFLECTION_IMPROVEMENT_OPTIONS)}</select></label><label>Badge<select name="badge" required>${reflectionOptions(REFLECTION_BADGE_OPTIONS)}</select></label><label>Need help next class?<select name="help" required>${reflectionOptions(REFLECTION_HELP_OPTIONS)}</select></label><label>Could you help someone?<select name="helpOther" required>${reflectionOptions(REFLECTION_HELP_OTHER_OPTIONS)}</select></label><label>How did it go?<select name="rating" required>${reflectionOptions(REFLECTION_ACTIVITY_RATING_OPTIONS)}</select></label><section class="platform-bob-coaching" data-bob-coaching hidden aria-labelledby="bob-coaching-title"><h3 id="bob-coaching-title">Bob\u2019s Next Questions</h3><p>Show a little more of your thinking.</p><div data-bob-coaching-questions></div></section><button type="submit" data-weekly-reflection-submit>Continue with Bob</button><p class="platform-error" data-weekly-reflection-error role="alert" hidden></p></form></details>` : `<p class="platform-student-status">No Looksee prompt is due today. Check the plan above for your next prompt.</p>`}</section>`;
 }
 function captainsLogPlannerMarkup(classId) {
   const editorWeek = captainLogEditorWeek(classId), activeWeek = currentRotationWeek(classId);
@@ -9112,16 +9185,19 @@ function renderOptionalExample() {
     ${log ? `<div class="op-card"><h3>Your Week</h3><strong>1 of 2 prompts complete</strong> \xB7 One left this week</div>
       <form class="op-card"><h3>Bridge Challenge</h3>
       <label for="sample-answer">What did you change after your first test? How did it help your bridge?</label>
-      <p><textarea id="sample-answer" required placeholder="At first, my bridge\u2026"></textarea></p>
-      <button>Finish practice reflection</button><p role="status">Practice only. Your answer clears when you leave.</p></form>` : `<div class="op-card"><h3>Today\u2019s Goals</h3>${missionGoalsMarkup(["Build a paper bridge that spans the gap between two books.", "Test how many coins it holds. Change one thing and test again.", "Save a photo of your strongest design in the Evidence Vault."])}</div>
+      <p><textarea id="sample-answer" maxlength="500" required placeholder="At first, my bridge\u2026"></textarea></p>
+      ${speechControls()}
+      <button type="submit">Finish practice reflection</button><p role="status">Practice only. Your answer clears when you leave.</p></form>` : `<div class="op-card"><h3>Today\u2019s Goals</h3>${missionGoalsMarkup(["Build a paper bridge that spans the gap between two books.", "Test how many coins it holds. Change one thing and test again.", "Save a photo of your strongest design in the Evidence Vault."])}</div>
       ${weeklyEvidenceMarkup({}, true)}
       <div class="op-card"><h3>Looksee</h3><p>One prompt left this week.</p><a href="?looksee=sample">Start Looksee \u2192</a></div>`}
     </section>`;
   root.style.display = "none";
   root.after(main);
+  main.addEventListener("click", handleWritingSpeech);
   main.querySelector("form")?.addEventListener("submit", (e) => {
     e.preventDefault();
     main.querySelector(".op-card strong").parentElement.textContent = "2 of 2 prompts complete";
+    e.currentTarget.querySelector("[data-writing-speech]").remove();
     e.currentTarget.querySelector("[role=status]").textContent = "Practice complete. Your answer stays on this page only.";
     e.currentTarget.querySelector("button").disabled = true;
     main.querySelector("textarea").readOnly = true;
@@ -9202,6 +9278,7 @@ function renderVaultExample() {
     ${vaultHeading(2)}${renderMarkup({ items: [], draft: null, logOpen: false })}</section>`;
   root.style.display = "none";
   root.after(main);
+  main.addEventListener("click", handleWritingSpeech);
   const dispose = mountStudentEvidenceDemo({ document, renderMarkup, types: EVIDENCE_TYPES, projectUrl: evidenceProjectUrl, isActive: () => main.isConnected });
   window.addEventListener("pagehide", () => dispose(), { once: true });
   window.addEventListener("pageshow", (event) => {
@@ -9233,9 +9310,9 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
           <label>Project name<input data-evidence-project-title maxlength="150" placeholder="Example: My robot design" value="${draft.googleProject === "vids" ? "Google Vids project" : ""}"></label>
           <label>Link to your saved project<input data-evidence-project-url type="url" maxlength="2000" placeholder="https://\u2026"></label>
           <p>${draft.type === EVIDENCE_TYPES.LINK ? "Use the link to your saved Docs, Sheets, Drawings, Canva, Pixilart, Piskel, or other project. " : ""}${demo ? "Files created in Google stay in Google Drive." : "Give your teacher access in the project\u2019s sharing settings before saving the link."}</p>
-        </div>` : `<label for="evidence-reflection">What did you try, notice, or change?</label><textarea id="evidence-reflection" data-evidence-reflection maxlength="600" rows="4">${escapeHtml2(draft.detail || "")}</textarea>`}
+        </div>` : `<label for="evidence-reflection">What did you try, notice, or change?</label><textarea id="evidence-reflection" data-evidence-reflection maxlength="600" rows="4">${escapeHtml2(draft.detail || "")}</textarea>${speechControls()}`}
         ${isCameraEvidence(draft.type) && !draft.hasSelection ? `<div data-evidence-camera>
-          <video data-evidence-camera-preview autoplay muted playsinline hidden aria-label="Live camera preview"></video>
+          <div style="position:relative"><video data-evidence-camera-preview autoplay muted playsinline hidden aria-label="Live camera preview"></video></div>
           <p data-evidence-camera-status role="status"></p>
           <button type="button" data-action="evidence-camera-capture" hidden>${draft.type === EVIDENCE_TYPES.PHOTO ? "Take Photo" : "Start Recording"}</button>
           <button type="button" data-action="evidence-camera-open">Open Camera</button>
@@ -13439,6 +13516,7 @@ function releaseEvidenceCamera() {
   const camera = evidenceCamera;
   evidenceCamera = null;
   if (!camera) return;
+  camera.cancelCountdown?.();
   clearTimeout(camera.timer);
   if (camera.recorder?.state === "recording") camera.recorder.stop();
   camera.stream?.getTracks().forEach((track) => track.stop());
@@ -13545,6 +13623,16 @@ function captureEvidenceMedia() {
     camera.recorder.stop();
     return;
   }
+  camera.cancelCountdown = countdown(
+    capture,
+    status2,
+    () => camera === evidenceCamera && draft === evidenceDraft && camera.stream.active,
+    () => recordEvidenceVideo(camera),
+    video
+  );
+}
+function recordEvidenceVideo(camera) {
+  const { video, draft, capture, status: status2, retry } = camera;
   try {
     const chunks = [];
     const recorder = new MediaRecorder(camera.stream);
@@ -18644,13 +18732,20 @@ async function startVoiceMeter() {
     stopVoiceMeter("Microphone permission is blocked. Allow microphone access, then try again.");
   }
 }
+function handleWritingSpeech(event) {
+  const button = event.target.closest("[data-writing-speech] button");
+  if (!button) return;
+  if (button.dataset.action === "reflection-dictate") void startReflectionDictation(button);
+  else reflectionRecognition?.stop();
+}
 async function startReflectionDictation(button) {
-  const form = button.closest('[data-form="weekly-reflection"]');
-  const field = form?.elements.explanation;
-  const status2 = form?.querySelector("[data-reflection-speech-status]");
-  const stopButton = form?.querySelector('[data-action="reflection-dictate-stop"]');
+  const controls = button.closest("[data-writing-speech]");
+  const field = controls?.parentElement.querySelector("#weekly-reflection-response,#sample-answer,[data-evidence-reflection]");
+  const status2 = controls?.querySelector("[data-reflection-speech-status]");
+  const stopButton = controls?.querySelector('[data-action="reflection-dictate-stop"]');
+  const available = () => button.isConnected && field.isConnected && !field.readOnly && !document.hidden && !button.closest('[inert],[hidden]:not(button),.hub-away,[aria-disabled="true"]');
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!form || !field || !status2) return;
+  if (!field || !status2 || !available()) return;
   if (!Recognition) {
     status2.textContent = "Speak Answer is not supported in this browser. Open the platform in Chrome or type your answer.";
     return;
@@ -18673,9 +18768,22 @@ async function startReflectionDictation(button) {
     status2.textContent = "Microphone permission is blocked. Allow microphone access in the browser, then try again.";
     return;
   }
+  button.disabled = false;
+  button.setAttribute("aria-pressed", "false");
+  status2.textContent = "Type or speak.";
+  if (!available()) return;
+  countdown(button, status2, () => available() && !reflectionRecognition, () => listenForWriting({ button, field, status: status2, stopButton, Recognition, available }));
+}
+function listenForWriting({ button, field, status: status2, stopButton, Recognition, available }) {
   const recognition = new Recognition();
   reflectionRecognition = recognition;
-  const answerBeforeListening = field.value.trim();
+  button.setAttribute("aria-pressed", "true");
+  const monitor = setInterval(() => {
+    if (!available()) {
+      clearInterval(monitor);
+      recognition.abort();
+    }
+  }, 250);
   recognition.lang = document.documentElement.lang || "en-US";
   recognition.interimResults = false;
   recognition.maxAlternatives = 1;
@@ -18684,16 +18792,19 @@ async function startReflectionDictation(button) {
   status2.textContent = "Start speaking now \u2014 listening.";
   recognition.onresult = (event) => {
     const spoken = Array.from(event.results ?? []).filter((result) => result.isFinal !== false).map((result) => String(result?.[0]?.transcript ?? "").trim()).filter(Boolean).join(" ");
-    if (!spoken) return;
-    field.value = `${answerBeforeListening}${answerBeforeListening ? " " : ""}${spoken}`.slice(0, 500);
+    if (!spoken || !available()) return;
+    const text = field.value + (field.value && !/\s$/.test(field.value) ? " " : "") + spoken;
+    field.value = text.slice(0, field.maxLength);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
     field.focus();
-    status2.textContent = "Your spoken answer was added. Check it before submitting.";
+    status2.textContent = text.length > field.maxLength ? "The answer reached its character limit. Check the last words." : "Your spoken answer was added. Check it before submitting.";
   };
   recognition.onerror = (event) => {
     const permissionError = event.error === "not-allowed" || event.error === "service-not-allowed";
     status2.textContent = permissionError ? "Microphone permission is blocked. Allow microphone access in the browser, then try again." : "I couldn't hear that. Try again or type your answer.";
   };
   recognition.onend = () => {
+    clearInterval(monitor);
     reflectionRecognition = null;
     button.disabled = false;
     button.hidden = false;
@@ -18704,6 +18815,7 @@ async function startReflectionDictation(button) {
   try {
     recognition.start();
   } catch {
+    clearInterval(monitor);
     reflectionRecognition = null;
     button.disabled = false;
     button.hidden = false;
@@ -20717,7 +20829,7 @@ ${title2}`)) return;
   }
   if (action.dataset.action === "reflection-dictate-stop") {
     reflectionRecognition?.stop();
-    const status2 = action.closest("form")?.querySelector("[data-reflection-speech-status]");
+    const status2 = action.closest("[data-writing-speech]")?.querySelector("[data-reflection-speech-status]");
     if (status2) status2.textContent = "Stopping\u2026";
     return;
   }

@@ -1,11 +1,13 @@
+import {countdown} from './recording-countdown.mjs';
 export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, isActive }) {
   const region = page.querySelector("[data-evidence-foundation]");
   const events = new AbortController();
   const demo = { draft: null, items: [], logOpen: false, notice: "" };
   let stream;
-  let recorder;
+  let recorder, cancelCountdown, limit;
 
   function stopCamera() {
+    cancelCountdown?.();clearTimeout(limit);
     if (recorder?.state === "recording") recorder.stop();
     recorder = null;
     stream?.getTracks().forEach((track) => track.stop());
@@ -89,6 +91,8 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
       const video = find("[data-evidence-camera-preview]");
       video.srcObject = stream;
       video.hidden = false;
+      await video.play();
+      if (!checkTime() || stream !== next || draft !== demo.draft) return;
       find('[data-action="evidence-camera-capture"]').hidden = false;
       find('[data-action="evidence-camera-open"]').hidden = true;
       output.textContent = "Camera ready.";
@@ -112,6 +116,14 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
       return;
     }
     if (recorder?.state === "recording") { recorder.stop(); return; }
+    const output=find("[data-evidence-camera-status]");
+    const source=stream;
+    cancelCountdown=countdown(button,output,
+      ()=>checkTime()&&draft===demo.draft&&source===stream&&source.active,
+      ()=>recordVideo(button,draft,output),video);
+  }
+
+  function recordVideo(button,draft,output) {
     try {
       const recording = new MediaRecorder(stream);
       const chunks = [];
@@ -123,6 +135,8 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
       });
       recording.start();
       recorder = recording;
+      output.textContent="Recording…";
+      limit=setTimeout(()=>{if(recording.state==="recording")recording.stop()},30000);
       button.textContent = "Stop Recording";
     } catch { error("Recording is unavailable. You can still choose a video file."); }
   }
