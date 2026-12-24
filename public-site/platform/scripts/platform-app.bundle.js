@@ -10447,22 +10447,26 @@ async function shareLessonStep(classId, card) {
       continue;
     }
     const result = await classroomLesson.workspace({ classId, kind: `${reference.type}-assignments` });
-    if (!result.ok) throw new Error("Couldn\u2019t load this class\u2019s assigned activities.");
-    const matches = result.assignments.filter(({ title: title2, status: status2 }) => title2 === resource.title && (!status2 || status2 === "active"));
+    if (!result.ok) throw new Error("Couldn’t load this class’s assigned activities.");
+    const matches = result.assignments.filter(({ title, status }) =>
+      title === resource.title && (!status || status === "active"));
     if (reference.type === "whiteboard" ? matches.length !== 1 : !matches.length) {
-      throw new Error(`Assign \u201C${resource.title}\u201D in this class first, or attach the activity there manually.`);
+      throw new Error(`Assign “${resource.title}” in this class first, or attach the activity there manually.`);
     }
-    const key3 = reference.type === "whiteboard" ? matches[0].id : matches[0].title;
-    resources.push({ ...resource, url: `./?lesson-${reference.type}=${encodeURIComponent(key3)}` });
+    const key = reference.type === "whiteboard" ? matches[0].id : matches[0].title;
+    resources.push({ ...resource, url: `./?lesson-${reference.type}=${encodeURIComponent(key)}` });
   }
   const sharedId = await copiedStepId(classId, card.id);
-  const id = String(card.id).startsWith("quick-0-write-") ? "quick-0-write-" + sharedId : sharedId;
+  const plan=scheduledQuickInfo(card.id), end=quickEnd(card.id);
+  const id=plan?"quick-0-"+(plan.writing?"write-":"")+"schedule-"+plan.day.replaceAll("-","")+"-"+plan.minutes+"-"+sharedId:
+    end!==null?"quick-"+end+"-"+(String(card.id).startsWith("quick-0-write-")?"write-":"")+sharedId:sharedId;
   const sharedCard = { ...card, id, resources };
   if (productionIdentityConfig.enabled && session.read().teacherId !== "teacher-preview-1") {
     const target = await classroomLesson.teacherSteps(classId);
     if (!target.ok) return false;
-    const existing = target.steps.find((step2) => step2.id === id);
-    const order = existing?.order ?? target.steps.reduce((next, step2) => step2.id === backupAssignmentId(classId) ? next : Math.max(next, Number(step2.order || 0) + 1), 0);
+    const existing = target.steps.find((step) => step.id === id);
+    const order = existing?.order ?? target.steps.reduce((next, step) =>
+      step.id === backupAssignmentId(classId) ? next : Math.max(next, Number(step.order || 0) + 1), 0);
     const result = await classroomLesson.saveStep({ classId, step: lessonStepForService(sharedCard, order) });
     if (!result.ok) return false;
   }
@@ -10471,6 +10475,7 @@ async function shareLessonStep(classId, card) {
   else if (local.ok) activityDirections.withdraw(classId, local.card.id);
   return onlineClass() || local.ok;
 }
+
 function teacherClassSelectMarkup(teacherId) {
   const selected = currentTeacherClass(teacherId);
   const classes2 = teacherClassOptions(teacherId);
@@ -11150,12 +11155,37 @@ function quickEnd(id) {
   const match = /^quick-(\d+)-/.exec(id);
   return match ? Number(match[1]) : null;
 }
+// The schedule is held as private classroom lesson drafts until their selected day.
+function thinkeryDate(value=new Date()){
+  const d=new Date(value);
+  return Number.isFinite(d.getTime())?new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10):"";
+}
+function validThinkeryDate(day){
+  return /^\d{4}-\d{2}-\d{2}$/.test(day)&&thinkeryDate(new Date(day+"T12:00:00"))===day;
+}
+function thinkeryShift(day,delta){
+  const d=new Date(day+"T12:00:00");d.setDate(d.getDate()+delta);return thinkeryDate(d);
+}
+function scheduledQuickInfo(id){
+  const m=/^quick-0-(write-)?schedule-(\d{4})(\d{2})(\d{2})-(\d{1,3})-/.exec(String(id||""));
+  if(!m)return null;
+  const day=m[2]+"-"+m[3]+"-"+m[4],minutes=Number(m[5]);
+  return validThinkeryDate(day)&&minutes<=240?{day,minutes,writing:!!m[1]}:null;
+}
+function quickCardEnd(card){
+  const plan=scheduledQuickInfo(card.id);
+  if(!plan)return quickEnd(card.id);
+  const start=Number(card.releasedAt||card.updatedAt);
+  return plan.minutes&&card.status==="released"&&start>0?start+plan.minutes*60000:0;
+}
 function quickVisible(card) {
-  const end = quickEnd(card.id);
+  const plan=scheduledQuickInfo(card.id);
+  if(plan&&plan.day>thinkeryDate())return false;
+  const end = quickCardEnd(card);
   return card.status === "released" && (!end || end > Date.now());
 }
 function quickKey(card) {
-  return JSON.stringify([card.title, card.resources.map((r) => r.url), card.directions]);
+  return JSON.stringify([card.title, card.resources.map(r => r.url), card.directions]);
 }
 function quickInput(raw, name = "", notes = "", evidence = false) {
   const value = raw.trim();
@@ -11168,18 +11198,19 @@ function quickInput(raw, name = "", notes = "", evidence = false) {
     url = new URL(address);
     if (url.href.length > 1500 || lessonAssignmentReference(url.href)) throw Error("Choose a shorter, direct website link.");
   }
-  const title2 = name.trim() || (url ? url.hostname === "docs.google.com" && url.pathname.startsWith("/presentation/") ? "Google Slides" : url.hostname.replace(/^www\./i, "") : value);
-  if (title2.length > 100) throw Error("Use a title of 100 characters or fewer.");
-  const directions2 = (notes.trim() || (url ? "Open the activity below." : "Follow your teacher\u2019s directions for this activity.")) + (evidence ? " Add your work to the Evidence Vault when you finish." : "");
-  return { title: title2, directions: directions2, resources: url ? [{ title: title2, url: url.href, mediaType: "webpage", launchMode: "external" }] : [] };
+  const title = name.trim() || (url ? (url.hostname === "docs.google.com" && url.pathname.startsWith("/presentation/") ? "Google Slides" : url.hostname.replace(/^www\./i,"")) : value);
+  if (title.length > 100) throw Error("Use a title of 100 characters or fewer.");
+  const directions = (notes.trim() || (url ? "Open the activity below." : "Follow your teacher’s directions for this activity.")) +
+    (evidence ? " Add your work to the Evidence Vault when you finish." : "");
+  return {title, directions, resources:url ? [{title, url:url.href, mediaType:"webpage", launchMode:"external"}] : []};
 }
 function thinkeryTitle(tool) {
   return '<img class="tb-title" alt="" src="./assets/images/workshop-launcher/' + tool.theme + (tool.theme === "builder" ? "-title" : "-card") + '.webp?v=engineer56">';
 }
-function thinkeryFlags(card, teacher = false) {
-  const end = quickEnd(card.id), proof = (card.directions || "").endsWith("Add your work to the Evidence Vault when you finish.");
-  const time = end === 0 ? "Until removed" : end ? "Until " + new Date(end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
-  return '<div class="tb-flags">' + (time ? "<span>" + escapeHtml2(time) + "</span>" : "") + (proof ? '<span class="tb-proof">Evidence requested</span>' : "") + (teacher ? '<span class="tb-class">Whole class</span>' : "") + "</div>";
+function thinkeryFlags(card,teacher=false){
+  const end=quickCardEnd(card), proof=(card.directions||"").endsWith("Add your work to the Evidence Vault when you finish.");
+  const time=end===0?"Until removed":end?"Until "+new Date(end).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";
+  return '<div class="tb-flags">'+(time?'<span>'+escapeHtml(time)+'</span>':'')+(proof?'<span class="tb-proof">Evidence requested</span>':'')+(teacher?'<span class="tb-class">Whole class</span>':'')+'</div>';
 }
 function thinkeryTeacherCard(tile, card, title2, favorite, remove, button, classId, teacherId) {
   const body = document.createElement("div"), actions = document.createElement("div");
@@ -11278,65 +11309,45 @@ function teacherThinkeryNav(classId) {
   const jump = ([key3, label]) => '<button type="button" data-tb-go="' + key3 + '">' + label + "</button>";
   return '<nav class="tb-next" aria-label="Go to another section">' + lanes.map(jump).join("") + (activeClassroomTools(classId).directions ? jump(["spark", "Today\u2019s Spark"]) : "") + jump(["vault", "Evidence Vault"]) + jump(["look", "Looksee"]) + "</nav>";
 }
-function teacherThinkeryMount(area, classId, draw) {
-  const get = (q) => area.querySelector(q);
-  const core = get("[data-tb-core]"), extra = get("[data-tb-extra]"), write = get("[data-tb-write]");
-  const optional = root.querySelector(".platform-workshop-start-settings");
-  if (!optional) for (const b of area.querySelectorAll("[data-tb-go=extra]")) b.hidden = true;
-  const goto = (node) => {
-    if (!node) return;
-    for (let p = node; p && p !== root; p = p.parentElement) if (p.tagName === "DETAILS") p.open = true;
-    node.tabIndex = -1;
-    node.focus({ preventScroll: true });
-    node.scrollIntoView({ block: "start" });
+function teacherThinkeryMount(area,classId,draw){
+  const get=q=>area.querySelector(q);
+  const core=get("[data-tb-core]"), extra=get("[data-tb-extra]"), write=get("[data-tb-write]");
+  const optional=root.querySelector(".platform-workshop-start-settings");
+
+  if(!optional)for(const b of area.querySelectorAll("[data-tb-go=extra]"))b.hidden=true;
+  const goto=(node)=>{
+    if(!node)return;
+    for(let p=node;p&&p!==root;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;
+    node.tabIndex=-1;node.focus({preventScroll:true});node.scrollIntoView({block:"start"});
   };
-  const choose = (key3, move = true) => {
-    area.dataset.tbLane = key3;
-    for (const b of area.querySelectorAll("[data-tb-go]")) {
-      if (b.closest(".tb-next")) b.hidden = b.dataset.tbGo === key3 || !optional && b.dataset.tbGo === "extra";
-      else b.setAttribute("aria-pressed", String(b.dataset.tbGo === key3));
+  const choose=(key,move=true)=>{
+    area.dataset.tbLane=key;
+    for(const b of area.querySelectorAll("[data-tb-go]")){
+      if(b.closest(".tb-next"))b.hidden=b.dataset.tbGo===key||(!optional&&b.dataset.tbGo==="extra");
+      else b.setAttribute("aria-pressed",String(b.dataset.tbGo===key));
     }
-    core.hidden = key3 !== "core";
-    extra.hidden = key3 !== "extra";
-    write.hidden = key3 !== "write";
-    if (optional && key3 === "extra") {
-      if (optional.parentElement !== extra) extra.append(optional);
-      optional.hidden = false;
-    }
-    if (move) goto(get(".tb-tabs [data-tb-go=" + key3 + "]"));
+    core.hidden=key!=="core";extra.hidden=key!=="extra";write.hidden=key!=="write";
+    if(optional&&key==="extra"){const host=get("[data-extra-today]");if(optional.parentElement!==host)host.append(optional);optional.hidden=false}
+    if(move){draw();goto(get(".tb-tabs [data-tb-go="+key+"]"));}
   };
-  for (const b of area.querySelectorAll("[data-tb-go]")) b.onclick = () => {
-    const k = b.dataset.tbGo;
-    if (k === "spark") {
-      root.querySelector('#teacher-mission-briefing [data-action="open-class-readiness"]')?.click();
-      return;
-    }
-    if (k === "look") {
-      const section = root.querySelector("#teacher-mission-captains-log");
-      if (section) {
-        section.hidden = false;
-        goto(section);
-      }
-      return;
-    }
-    if (k === "vault") {
-      root.querySelector('[data-areas] [data-area="data"]')?.click();
-      setTeacherStudentWorkView("evidence");
-      goto(root.querySelector("#teacher-mission-data"));
-      return;
-    }
+  for(const b of area.querySelectorAll("[data-tb-go]"))b.onclick=()=>{
+    const k=b.dataset.tbGo;
+    if(k==="spark"){root.querySelector('#teacher-mission-briefing [data-action="open-class-readiness"]')?.click();return}
+    if(k==="look"){const section=root.querySelector("#teacher-mission-captains-log");if(section){section.hidden=false;goto(section)}return}
+    if(k==="vault"){root.querySelector('[data-areas] [data-area="data"]')?.click();setTeacherStudentWorkView("evidence");goto(root.querySelector("#teacher-mission-data"));return}
     choose(k);
   };
-  if (optional) {
-    root.querySelector("[data-shortcuts]")?.addEventListener("click", (e) => {
-      if (e.target.closest("button")?.textContent === "Extra activities") choose("extra");
+  if(optional){
+    root.querySelector('[data-shortcuts]')?.addEventListener("click",e=>{
+      if(e.target.closest("button")?.textContent==="Extra activities")choose("extra");
     });
-    root.querySelector("[data-areas]")?.addEventListener("click", (e) => {
-      if (e.target.closest("button")?.dataset.area === "students" && area.dataset.tbLane === "extra") choose("extra", false);
+    root.querySelector('[data-areas]')?.addEventListener("click",e=>{
+      if(e.target.closest("button")?.dataset.area==="students"&&area.dataset.tbLane==="extra")choose("extra",false);
     });
   }
-  choose("core", false);
+  choose("core",false);
 }
+
 function quickMarkup(className, classId) {
   return `<section id="quick-assign" aria-label="Quick Add">
   <style>
@@ -11408,38 +11419,59 @@ function quickMarkup(className, classId) {
   #quick-assign [data-tb-prompts]{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
   #quick-assign [data-tb-prompts] .tb-hero{background:#e5d4f8}
   #quick-assign [data-tb-prompts] .tb-actions{background:#f4ecfb}
+  #quick-assign .tb-schedule{background:white;border:1px solid #a7cbce;border-radius:14px;padding:12px;display:grid;gap:10px}
+  #quick-assign .tb-schedule h3{margin:0;color:#15394b}
+  #quick-assign .tb-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+  #quick-assign .tb-week button{padding:7px 2px;font-size:.86rem;display:grid;gap:2px;text-align:center}
+  #quick-assign .tb-week button[aria-pressed=true]{background:#0e6974;color:white}
+  #quick-assign .tb-week button[aria-pressed=true] small,#quick-assign button[aria-pressed=true] .tb-total{color:white}
+  #quick-assign [data-create-editor],#quick-assign [data-other-days]{display:grid;gap:9px;background: white;border-radius:14px;padding:12px;border:1px solid #b1d2d3}
+  #quick-assign .tb-send{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #quick-assign button[data-later]{background:#cef1d9;border-color:#438460;color:#124c35}
+  #quick-assign [data-copy-classes]{display:grid;gap:5px;padding:8px}
+  #quick-assign .tb-day-card{border:1px solid #c5dcdf;background:#f7fbfb;border-radius:10px;padding:10px;display:grid;gap:5px}
+  #quick-assign .tb-total{margin-left:5px}
+  @media(max-width:560px){#quick-assign .tb-week{grid-template-columns:repeat(4,minmax(0,1fr))}}
   #quick-assign.qa-over {outline:4px dashed #ffd052}
   [data-dashboard-area=students] .platform-current-plan-details:not([open]) {margin:0}
   </style>
-  <div class="qa-line"><strong class="qa-fill" style="font-size:1.2rem">The Thinkery \xB7 ${escapeHtml2(className)}</strong><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div>
-  <nav class="tb-tabs" aria-label="The Thinkery"><button type="button" data-tb-go="core">Thinkerings (Core)</button><button type="button" data-tb-go="extra">Tinkerings (Enrichment)</button><button type="button" data-tb-go="write">Writing Prompts</button></nav>
+  <div class="qa-line"><strong class="qa-fill" style="font-size:1.2rem">The Thinkery · ${escapeHtml(className)}</strong><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div>
+  <nav class="tb-tabs" aria-label="The Thinkery"><button type="button" data-tb-go="core">Thinkerings (Core) <b class="tb-total" data-total="core">0</b></button><button type="button" data-tb-go="extra">Tinkerings (Enrichment) <b class="tb-total" data-total="extra">0</b></button><button type="button" data-tb-go="write">Writing Prompts <b class="tb-total" data-total="write">0</b></button></nav>
+  <section class="tb-schedule" aria-label="Thinkery schedule">
+    <div class="qa-line"><h3 class="qa-fill" data-pl-title>Your Thinkerings Schedule</h3><button type="button" class="qa-primary" data-pl-add>＋ Add new activity</button></div>
+    <div class="qa-line"><button type="button" data-week="-7" aria-label="Previous week">‹</button><input type="date" data-pl-date aria-label="Calendar date"><button type="button" data-week="7" aria-label="Next week">›</button><button type="button" data-today>Today</button><small class="qa-fill" data-pl-note></small></div>
+    <div class="tb-week" data-week-row aria-label="Week calendar"></div>
+  </section><div data-other-days hidden></div>
   <div data-tb-core>
-  <h3>Your Thinkerings Schedule</h3>
-  <form><div class="qa-line"><input class="qa-fill" name="activity" aria-label="Activity name or website" placeholder="Type an activity or paste a link" autocomplete="off" maxlength="1500"><button type="submit" class="qa-primary">Assign Now</button></div>
-  <details><summary>Options \xB7 Whole class \xB7 <span data-duration></span></summary>
-    <div class="qa-line"><input name="label" class="qa-fill" maxlength="100" placeholder="Optional display title" aria-label="Display title">
-    <select name="duration" aria-label="Show activity for"><option value="class">Class time</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="40">40 minutes</option><option value="0">Until removed</option></select>
-    <label><input type="checkbox" name="proof"> Ask for evidence</label></div>
-    <textarea name="notes" rows="2" maxlength="1850" placeholder="Optional directions" aria-label="Optional directions"></textarea>
-  </details></form>
-  <div class="qa-line"><button type="button" data-upload>Drop files here or choose a file</button><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden><small class="qa-fill">Or drop a PDF or image here to assign a class whiteboard until paused.</small></div>
-
-  <strong data-count>Today\u2019s Thinkerings \xB7 0 Core Activities</strong>
+  <section data-today-core style="display:grid;gap:10px">
+    <div><strong style="font-size:1.25rem" data-count>Today’s Thinkerings · 0 Core Activities</strong><br><small>Assigned activities for this class</small></div>
   <section data-core-order style="background:#e5f3f4;border:1px solid #83b5ba;border-left:5px solid #126d78;border-radius:12px;padding:12px;display:grid;gap:8px" aria-label="Work order">
     <strong>Work order</strong>
     <div class="qa-line" role="group" aria-label="Choose work order"><button type="button" data-core-choice="any">Student Choice</button><button type="button" data-core-choice="priority">Priority Order</button></div>
     <small data-core-order-status aria-live="polite"></small>
-  </section>${teacherCatchUpMarkup(classId)}<div class="qa-list" data-live></div>
-  <strong>Activity Library <span aria-hidden="true">\u2606</span></strong><small>Choose \u2606 on a card to save it to Favorites in the Activity Library.</small>
+  </section>${teacherCatchUpMarkup(classId)}<div class="qa-list" data-live></div></section>
+  <div data-create-editor hidden>
+    <div class="qa-line"><strong class="qa-fill">New Thinkering</strong><button type="button" data-close-add>Cancel</button></div>
+    <form data-create-activity>
+    <div class="qa-line"><strong class="qa-fill">For the whole class</strong><label>Show activity for <select name="duration" aria-label="Show activity for"><option value="class">Class time</option><option value="10">10 minutes</option><option value="20">20 minutes</option><option value="40">40 minutes</option><option value="0">Until removed</option></select> <small data-duration></small></label><label><input type="checkbox" name="proof"> Ask for evidence</label></div>
+    <div class="qa-line"><input class="qa-fill" name="activity" aria-label="Activity name or website" placeholder="Type an activity or paste a link" autocomplete="off" maxlength="1500"></div>
+    <details><summary>Add a title or directions</summary><input name="label" class="qa-fill" maxlength="100" placeholder="Optional display title" aria-label="Display title"><textarea name="notes" rows="2" maxlength="1850" placeholder="Optional directions" aria-label="Optional directions"></textarea></details>
+    <div class="qa-line"><button type="button" data-upload>Drop files here or choose a file</button><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden><small class="qa-fill">PDF or image · up to 15 MB · assign as a whiteboard until paused.</small></div>
+    <div class="tb-send"><button type="button" aria-pressed="false" data-later>Schedule for Later</button><button type="submit" class="qa-primary">Assign Now</button></div>
+    <div data-calendar hidden><label>Assignment day <input data-day type="date" disabled></label><small>Saved privately until you open this class on that day. The activity timer begins then.</small></div>
+    <details><summary>Copy to other classes</summary><div data-copy-classes></div><small>Same day and duration; whole class.</small></details>
+    </form>
+  </div>
+  <section data-library-panel style="display:grid;gap:9px"><strong>Activity Library <span aria-hidden="true">☆</span></strong><small>Choose ☆ on a card to save it to Favorites in the Activity Library.</small>
   <div class="qa-line"><input type="search" class="qa-fill" placeholder="Search activities" aria-label="Search activities">
-  <select aria-label="Activity library" data-filter>${["All activities", "My Activities", "Favorites", "Recent", "Hands-on", "Bob apps", "Side Paths", "Files"].map((x) => `<option>${x}</option>`).join("")}</select></div>
-  <div class="qa-list" data-library></div></div>
-  <div data-tb-extra hidden><h3>Your Tinkerings Schedule</h3>${appAccessTeacherMarkup(classId)}</div>
-  <div data-tb-write hidden><h3>Your Writing Schedule</h3><details><summary>\uFF0B Add new writing prompt</summary>
+  <select aria-label="Activity library" data-filter>${["All activities","My Activities","Favorites","Recent","Hands-on","Bob apps","Side Paths","Files"].map(x=>`<option>${x}</option>`).join("")}</select></div>
+  <div class="qa-list" data-library></div></section></div>
+  <div data-tb-extra hidden><section data-extra-today><h3>Tinkerings</h3><p>Optional extras for this class</p>${appAccessTeacherMarkup(classId)}</section></div>
+  <div data-tb-write hidden><details data-prompt-editor><summary>＋ Add new writing prompt</summary>
   <form data-tb-prompt><input name="promptTitle" maxlength="100" aria-label="Prompt title" placeholder="Optional title">
   <textarea name="promptText" required maxlength="1500" rows="4" aria-label="Writing prompt" placeholder="What would you like students to write about?"></textarea>
-  <small>Whole class \xB7 Until removed. Students can respond in Evidence Vault using Reflection.</small>
-  <button type="submit">Assign now</button></form></details><strong data-writing-count>Today\u2019s Writing Prompts \xB7 0 Prompts</strong><div data-tb-prompts></div></div>
+  <label>Show on <input name="promptDate" type="date" required></label><small>Whole class · Students respond in Evidence Vault using Reflection.</small>
+  <button type="submit">Assign now</button></form></details><section data-today-writing><strong data-writing-count>Today’s Writing Prompts · 0 Prompts</strong><div data-tb-prompts></div></section></div>
   <output role="status" aria-live="polite"></output>
   ${teacherThinkeryNav(classId)}
   </section>`;
@@ -11467,298 +11499,335 @@ async function quickFilePages(file) {
 function mountQuick(classId, teacherId) {
   const area = root.querySelector("#quick-assign");
   if (!area || !classId) return;
-  const el = (selector) => area.querySelector(selector);
-  const form = el("form"), input = form.elements.activity, duration2 = form.elements.duration;
+  const el = selector => area.querySelector(selector);
+  const form = el("[data-create-activity]"), input = form.elements.activity, duration = form.elements.duration;
   const search = el('[type="search"]'), filter = el("[data-filter]"), file = el('[type="file"]');
-  const status2 = (message, error = false) => {
-    el("output").textContent = message;
-    el("output").dataset.error = String(error);
+  const status = (message,error=false) => { el("output").textContent=message; el("output").dataset.error=String(error); };
+  const current = () => area.isConnected && session.read().teacherId===teacherId && currentTeacherClass(teacherId)?.id===classId;
+  const prefKey = JSON.stringify(["quick-favorites",teacherId,classId]);
+  const promptList=el("[data-tb-prompts]"),promptForm=el("[data-tb-prompt]");
+  const editor=el("[data-create-editor]"),plDate=el("[data-pl-date]"),day=el("[data-day]"),later=el("[data-later]");
+  const today=()=>classroomToolsDate();
+  let chosen=today(),scheduling=false;
+  const isWriting=c=>String(c.id).startsWith("quick-0-write-");
+  const dateOf=c=>scheduledQuickInfo(c.id)?.day||thinkeryDate(c.releasedAt||c.updatedAt||c.createdAt);
+  const pretty=day=>new Date(day+"T12:00:00").toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"});
+  const minutes=()=>duration.value==="class"?Math.max(1,Math.min(240,Math.round(classTimerSchedule.readEffective().durationMinutes||40))):Number(duration.value);
+  function setLater(on){
+    scheduling=on;later.setAttribute("aria-pressed",String(on));later.textContent=on?"Cancel schedule":"Schedule for Later";
+    el("[data-calendar]").hidden=!on;day.disabled=!on;day.required=on;day.min=thinkeryShift(today(),1);
+    if(on&&(!validThinkeryDate(day.value)||day.value<=today()))day.value=chosen>today()?chosen:day.min;
+    form.querySelector('[type="submit"]').textContent=on?"Schedule":"Assign Now";
+  }
+  function selectDate(value){
+    if(!validThinkeryDate(value))return;
+    chosen=value;editor.hidden=true;el("[data-prompt-editor]").open=false;setLater(false);draw();
+  }
+  plDate.onchange=()=>selectDate(plDate.value);
+  el("[data-today]").onclick=()=>selectDate(today());
+  area.querySelectorAll("[data-week]").forEach(b=>b.onclick=()=>selectDate(thinkeryShift(chosen,Number(b.dataset.week))));
+  el("[data-close-add]").onclick=()=>{editor.hidden=true;setLater(false)};
+  later.onclick=()=>setLater(!scheduling);
+  el("[data-pl-add]").onclick=()=>{
+    const lane=area.dataset.tbLane;
+    if(lane==="write"){el("[data-prompt-editor]").open=true;promptForm.elements.promptDate.value=chosen;promptForm.elements.promptTitle.focus()}
+    else if(lane==="extra"){el("[data-extra-today]").querySelector("details")?.setAttribute("open","");el("[data-extra-today]").scrollIntoView({block:"start"})}
+    else{editor.hidden=false;setLater(chosen>today());if(chosen>today())day.value=chosen;editor.scrollIntoView({block:"nearest"});input.focus({preventScroll:true})}
   };
-  const current2 = () => area.isConnected && session.read().teacherId === teacherId && currentTeacherClass(teacherId)?.id === classId;
-  const prefKey = JSON.stringify(["quick-favorites", teacherId, classId]);
-  const promptList = el("[data-tb-prompts]"), promptForm = el("[data-tb-prompt]");
-  promptForm.onsubmit = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    void run(async () => {
-      const words2 = promptForm.elements.promptText.value.trim();
-      if (!words2) throw Error("Enter a writing prompt.");
-      const task = quickInput("Writing prompt", promptForm.elements.promptTitle.value.trim() || "Writing prompt", words2 + " Respond in Evidence Vault using Reflection.", true);
-      await assign(task, true, true);
-      promptForm.reset();
-      promptForm.closest("details").open = false;
+  const copyBox=el("[data-copy-classes]");
+  const copies=teacherClassOptions(teacherId).filter(c=>c.id!==classId&&c.status!=="inactive");
+  for(const c of copies){const label=document.createElement("label"),box=document.createElement("input");box.type="checkbox";box.value=c.id;label.append(box," "+teacherClassLabel(c));copyBox.append(label)}
+  if(!copies.length)copyBox.textContent="No other active classes.";
+  async function copySelected(card){
+    const targets=[...copyBox.querySelectorAll("input:checked")].map(c=>c.value);
+    let successes=0;
+    for(const id of targets){if(!current()||!teacherClassOptions(teacherId).some(c=>c.id===id&&c.status!=="inactive"))continue;try{if(await shareLessonStep(id,card))successes++}catch{}}
+    if(targets.length)status(card.title+" saved for this class. "+successes+" of "+targets.length+" other classes copied."+(successes!==targets.length?" Retry unconfirmed copies using Copy on the card.":""),successes!==targets.length);
+  }
+  function calendar(saved,boards){
+    const lane=area.dataset.tbLane||"core",now=chosen===today(),past=chosen<today();
+    const matches=(c,date,key)=>(date===today()||quickEnd(c.id)!==null)&&(key==="write")===isWriting(c)&&(
+      date===today()?quickVisible(c)||dateOf(c)===date&&!!scheduledQuickInfo(c.id)&&c.status==="draft":dateOf(c)===date);
+    const extra=activeClassroomTools(classId).extras?(missionSettings(classId).tools??STUDENT_WORKSHOP_TOOLS.map(x=>x.theme)).length+(missionSettings(classId).sidePaths??[]).length:0;
+    const count=(key,date)=>key==="extra"?(date===today()?extra:0):saved.filter(c=>matches(c,date,key)).length+(key==="core"&&date===today()?boards.filter(b=>!b.status||b.status==="active").length:0);
+    for(const k of ["core","extra","write"])el('[data-total="'+k+'"]').textContent=String(count(k,chosen));
+    el("[data-pl-title]").textContent=({core:"Your Thinkerings Schedule",extra:"Your Tinkerings Schedule",write:"Your Writing Schedule"})[lane]+(now?"":" · "+pretty(chosen));
+    el("[data-pl-add]").textContent=lane==="write"?"＋ Add new writing prompt":lane==="extra"?"Manage Tinkerings":"＋ Add new activity";
+    el("[data-pl-add]").hidden=past||lane==="extra"&&!now;
+    plDate.value=chosen;el("[data-pl-note]").textContent=now?"Numbers show daily totals":past?"Saved assignment records":lane==="extra"?"Tinkering access is managed for the current class.":"Scheduled activities stay private until you open this class on that day.";
+    const week=el("[data-week-row]");week.replaceChildren();
+    const wd=new Date(chosen+"T12:00:00").getDay(),monday=thinkeryShift(chosen,-((wd+6)%7));
+    for(let i=0;i<7;i++){const d=thinkeryShift(monday,i),b=document.createElement("button"),label=document.createElement("span"),number=document.createElement("small");b.type="button";b.setAttribute("aria-label",pretty(d)+", "+count(lane,d)+" activities");b.setAttribute("aria-pressed",String(d===chosen));label.textContent=pretty(d);number.textContent=String(count(lane,d));b.append(label,number);b.onclick=()=>selectDate(d);week.append(b)}
+    el("[data-today-core]").hidden=!now;el("[data-extra-today]").hidden=!now;el("[data-today-writing]").hidden=!now;
+    el("[data-library-panel]").hidden=past;el("[data-prompt-editor]").hidden=past;
+    if(past)editor.hidden=true;
+    const other=el("[data-other-days]");other.replaceChildren();
+    const rows=lane==="extra"?[]:saved.filter(c=>matches(c,chosen,lane)&&(!now||c.status==="draft"&&scheduledQuickInfo(c.id)));
+    other.hidden=now&&!rows.length;
+    if(!other.hidden){
+      const h=document.createElement("strong");h.textContent=now?"Scheduled for today":past?"Saved activities · "+pretty(chosen):"Scheduled · "+pretty(chosen);other.append(h);
+      if(!rows.length){const p=document.createElement("p");p.textContent=lane==="extra"?"No dated Tinkering records are stored by the classroom service.":"No saved activities for this date.";other.append(p)}
+      for(const c of rows){
+        const tile=document.createElement("article"),title=document.createElement("strong"),detail=document.createElement("small");tile.className="tb-day-card";title.textContent=c.title;detail.textContent=c.status==="draft"&&scheduledQuickInfo(c.id)?"Scheduled · teacher only":c.status==="released"?"Assigned":"Saved draft";tile.append(title,detail);
+        if(c.directions){const p=document.createElement("p");p.textContent=c.directions;tile.append(p)}
+        if(c.status==="draft"&&scheduledQuickInfo(c.id)){
+          const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Cancel schedule";cancel.disabled=busy;cancel.onclick=()=>run(async()=>{if(!await removeStep(classId,c.id))throw Error("Could not cancel this schedule.");status("Schedule cancelled.");});tile.append(cancel);
+          if(now){const release=document.createElement("button");release.type="button";release.textContent="Assign now";release.disabled=busy;release.onclick=()=>run(()=>assign(c,true,isWriting(c)));tile.append(release)}
+          if(copies.length){const copy=document.createElement("button");copy.type="button";copy.textContent="Copy to other classes";copy.onclick=()=>openClassPicker(classId,c.title,target=>shareLessonStep(target,c));tile.append(copy)}
+        }
+        other.append(tile);
+      }
+    }
+  }
+  promptForm.onsubmit=e=>{
+    e.preventDefault();e.stopPropagation();
+    void run(async()=>{
+      const words=promptForm.elements.promptText.value.trim();
+      if(!words)throw Error("Enter a writing prompt.");
+      const task=quickInput("Writing prompt",promptForm.elements.promptTitle.value.trim()||"Writing prompt",words+" Respond in Evidence Vault using Reflection.",true);
+      const date=promptForm.elements.promptDate.value;
+      if(!validThinkeryDate(date)||date<today())throw Error("Choose today or a future date.");
+      if(date>today())await scheduleTask(task,date,true);else await assign(task,true,true);
+      promptForm.reset();promptForm.elements.promptDate.value=chosen;promptForm.closest("details").open=false;
     });
   };
-  teacherThinkeryMount(area, classId, draw);
-  let favorites = /* @__PURE__ */ new Set(), busy = false;
-  try {
-    favorites = new Set(JSON.parse(localStorage.getItem(prefKey) || "[]"));
-  } catch {
-  }
+  teacherThinkeryMount(area,classId,draw);
+  promptForm.elements.promptDate.min=today();promptForm.elements.promptDate.value=chosen;
+  let favorites = new Set(), busy = false;
+  try { favorites = new Set(JSON.parse(localStorage.getItem(prefKey) || "[]")); } catch {}
   let expiryTimer;
   const clock = () => {
-    const occurrence = classTimerSchedule.activeOccurrence();
-    const seconds = duration2.value === "class" ? occurrence.active ? occurrence.remainingSeconds : classTimerSchedule.readEffective().durationMinutes * 60 : Number(duration2.value) * 60;
-    el("[data-duration]").textContent = seconds ? Math.ceil(seconds / 60) + " min" : "Until removed";
-    return seconds ? Date.now() + seconds * 1e3 : 0;
+    const occurrence=classTimerSchedule.activeOccurrence();
+    const seconds=duration.value==="class" ? (occurrence.active ? occurrence.remainingSeconds : classTimerSchedule.readEffective().durationMinutes*60) : Number(duration.value)*60;
+    el("[data-duration]").textContent=seconds ? Math.ceil(seconds/60)+" min" : "Until removed";
+    return seconds ? Date.now()+seconds*1000 : 0;
   };
-  duration2.onchange = clock;
+  duration.onchange=clock;
   const catalog = [
-    ...STUDENT_WORKSHOP_TOOLS.map((tool) => ({ ...quickInput(tool.url, tool.name, tool.description), group: "Bob apps" })),
-    ...SIDE_PATH_CATALOG.flatMap((path) => path.activities.map(([, title2, slide, directions2, url]) => ({
-      title: title2,
-      directions: directions2,
-      group: "Side Paths",
-      resources: [
-        { title: "Directions \xB7 slide " + slide, mediaType: "webpage", url: "https://drive.google.com/file/d/" + path.deck + "/view", launchMode: "external" },
-        ...url && /^https:\/\//.test(url) ? [{ title: title2, url, mediaType: "webpage", launchMode: "external" }] : []
-      ]
+    ...STUDENT_WORKSHOP_TOOLS.map(tool=>({...quickInput(tool.url,tool.name,tool.description),group:"Bob apps"})),
+    ...SIDE_PATH_CATALOG.flatMap(path=>path.activities.map(([,title,slide,directions,url])=>({
+      title, directions, group:"Side Paths", resources:[{title:"Directions · slide "+slide,mediaType:"webpage",url:"https://drive.google.com/file/d/"+path.deck+"/view",launchMode:"external"},
+      ...(url && /^https:\/\//.test(url)?[{title,url,mediaType:"webpage",launchMode:"external"}]:[])]
     })))
   ];
   function draw() {
     clock();
-    const saved = corePriorityOrder(activityDirections.read(classId).cards.sort((a, b) => b.updatedAt - a.updatedAt), missionSettings(classId).lessonOrder ?? []);
-    const core = saved.filter((card) => quickVisible(card) && !String(card.id).startsWith("quick-0-write-"));
-    const order = missionSettings(classId).lessonOrder ?? [];
-    const priority = core.some((card) => order.includes(card.id));
-    const orderStatus = el("[data-core-order-status]");
-    for (const button of area.querySelectorAll("[data-core-choice]")) {
-      button.setAttribute("aria-pressed", String(button.dataset.coreChoice === "priority" ? priority : !priority && missionSettings(classId).thinkeryPriority?.order !== "must-do"));
-      button.disabled = busy || !core.length;
-      button.onclick = () => run(async () => {
-        const next = replaceCorePriority(missionSettings(classId).lessonOrder ?? [], core, button.dataset.coreChoice === "priority" ? core.map((c) => c.id) : []);
-        const patch = { lessonOrder: next };
-        if (classroomControlsAvailable(classId)) patch.thinkeryPriority = { ...normalizeThinkeryPriority(missionSettings(classId).thinkeryPriority), order: button.dataset.coreChoice === "priority" ? "teacher-order" : "any" };
-        if (!await saveMissionSettings(classId, patch)) throw Error("Could not save work order.");
-        const orderSelect = el('[data-form="thinkery-priority"] select[name="order"]');
-        if (orderSelect && patch.thinkeryPriority) orderSelect.value = patch.thinkeryPriority.order;
-        status2("Work order saved.");
+    const saved=corePriorityOrder(activityDirections.read(classId).cards.sort((a,b)=>b.updatedAt-a.updatedAt),missionSettings(classId).lessonOrder??[]);
+    const core=saved.filter(card=>quickVisible(card)&&!String(card.id).startsWith("quick-0-write-"));
+    const order=missionSettings(classId).lessonOrder??[];
+    const priority=core.some(card=>order.includes(card.id));
+    const orderStatus=el("[data-core-order-status]");
+    for(const button of area.querySelectorAll("[data-core-choice]")){
+      button.setAttribute("aria-pressed",String(button.dataset.coreChoice==="priority"?priority:!priority&&missionSettings(classId).thinkeryPriority?.order!=="must-do"));
+      button.disabled=busy||!core.length;
+      button.onclick=()=>run(async()=>{
+        const next=replaceCorePriority(missionSettings(classId).lessonOrder??[],core,button.dataset.coreChoice==="priority"?core.map(c=>c.id):[]);
+        const patch={lessonOrder:next};
+        if(classroomControlsAvailable(classId))patch.thinkeryPriority={...normalizeThinkeryPriority(missionSettings(classId).thinkeryPriority),order:button.dataset.coreChoice==="priority"?"teacher-order":"any"};
+        if(!await saveMissionSettings(classId,patch))throw Error("Could not save work order.");
+        const orderSelect=el('[data-form="thinkery-priority"] select[name="order"]');
+        if(orderSelect&&patch.thinkeryPriority)orderSelect.value=patch.thinkeryPriority.order;
+        status("Work order saved.");
       });
     }
-    const assignmentSelect = el('[data-form="catch-up-work"] select[name="activityId"]');
-    if (assignmentSelect) {
-      const available = lessonCardsInPlanOrder(classId, saved.filter(quickVisible));
-      const selected = assignmentSelect.value;
-      if (JSON.stringify(Array.from(assignmentSelect.options).slice(1).map((o) => [o.value, o.text])) !== JSON.stringify(available.map((c) => [c.id, c.title]))) {
-        assignmentSelect.replaceChildren(new Option("Choose a released lesson step", ""), ...available.map((c) => new Option(c.title, c.id)));
-        if (available.some((c) => c.id === selected)) assignmentSelect.value = selected;
-        const submit = assignmentSelect.form.querySelector('button[type="submit"]');
-        submit.disabled = busy || !available.length || assignmentSelect.form.elements.studentId.options.length <= 1;
+    const assignmentSelect=el('[data-form="catch-up-work"] select[name="activityId"]');
+    if(assignmentSelect){
+      const available=lessonCardsInPlanOrder(classId,saved.filter(quickVisible));
+      const selected=assignmentSelect.value;
+      if(JSON.stringify(Array.from(assignmentSelect.options).slice(1).map(o=>[o.value,o.text]))!==JSON.stringify(available.map(c=>[c.id,c.title]))){
+        assignmentSelect.replaceChildren(new Option("Choose a released lesson step",""),...available.map(c=>new Option(c.title,c.id)));
+        if(available.some(c=>c.id===selected))assignmentSelect.value=selected;
+        const submit=assignmentSelect.form.querySelector('button[type="submit"]');
+        submit.disabled=busy||!available.length||assignmentSelect.form.elements.studentId.options.length<=1;
       }
     }
-    orderStatus.textContent = priority ? "Choose a priority number on each activity. Students may still choose another activity. Whiteboards remain separate." : missionSettings(classId).thinkeryPriority?.order === "must-do" ? "Complete starred Must Do activities first." : "Students may choose the order of their core activities.";
+    orderStatus.textContent=priority?"Choose a priority number on each activity. Students may still choose another activity. Whiteboards remain separate." : missionSettings(classId).thinkeryPriority?.order==="must-do"?"Complete starred Must Do activities first.":"Students may choose the order of their core activities.";
     clearTimeout(expiryTimer);
-    const earliest = Math.min(...saved.filter(quickVisible).map((c) => quickEnd(c.id)).filter(Boolean));
-    if (Number.isFinite(earliest)) expiryTimer = setTimeout(() => {
-      if (current2()) {
-        draw();
-        updateCurrentClassPlanSummary(classId);
+    const earliest=Math.min(...saved.filter(quickVisible).map(quickCardEnd).filter(Boolean));
+    if(Number.isFinite(earliest))expiryTimer=setTimeout(()=>{if(current()){draw();updateCurrentClassPlanSummary(classId);}}, Math.max(50,earliest-Date.now()+50));
+    const boards=(classroomPlanAssignments.get(classId)?.whiteboards||[]).filter(b=>b.status!=="archived").map(b=>({...b,board:true,group:"Files",resources:[]}));
+    const live=el("[data-live]"), library=el("[data-library]");
+    live.replaceChildren();promptList.replaceChildren(); library.replaceChildren();
+    const seen=new Set();
+    const rows=[...saved.filter(c=>!scheduledQuickInfo(c.id)||quickVisible(c)),...boards,...catalog];
+    const groups=new Map(catalog.map(c=>[quickKey(c),c.group]));
+    for(const card of saved)card.group=groups.get(quickKey(card));
+    const keyOf=c=>c.board?"board-"+c.id:quickKey(c);
+    const active=c=>c.board?(!c.status||c.status==="active"):quickVisible(c);
+    const activeKeys=new Set(rows.filter(active).map(keyOf));
+    const query=search.value.trim().toLowerCase();
+    for(const c of rows){
+      const key=keyOf(c),on=active(c),star=favorites.has(key);
+      if(!on){
+        if(seen.has(key)||activeKeys.has(key))continue;
+        seen.add(key);
+        const group=filter.value;
+        if(group==="Favorites"?!star:group==="Hands-on"?c.board||c.resources.length:group==="Recent"||group==="My Activities"?!c.id:group!=="All activities"&&group!==c.group)continue;
+        if(!c.title.toLowerCase().includes(query))continue;
       }
-    }, Math.max(50, earliest - Date.now() + 50));
-    const boards = (classroomPlanAssignments.get(classId)?.whiteboards || []).filter((b) => b.status !== "archived").map((b) => ({ ...b, board: true, group: "Files", resources: [] }));
-    const live = el("[data-live]"), library = el("[data-library]");
-    live.replaceChildren();
-    promptList.replaceChildren();
-    library.replaceChildren();
-    const seen = /* @__PURE__ */ new Set();
-    const rows = [...saved, ...boards, ...catalog];
-    const groups2 = new Map(catalog.map((c) => [quickKey(c), c.group]));
-    for (const card of saved) card.group = groups2.get(quickKey(card));
-    const keyOf = (c) => c.board ? "board-" + c.id : quickKey(c);
-    const active = (c) => c.board ? !c.status || c.status === "active" : quickVisible(c);
-    const activeKeys = new Set(rows.filter(active).map(keyOf));
-    const query = search.value.trim().toLowerCase();
-    for (const c of rows) {
-      const key3 = keyOf(c), on = active(c), star = favorites.has(key3);
-      if (!on) {
-        if (seen.has(key3) || activeKeys.has(key3)) continue;
-        seen.add(key3);
-        const group = filter.value;
-        if (group === "Favorites" ? !star : group === "Hands-on" ? c.board || c.resources.length : group === "Recent" || group === "My Activities" ? !c.id : group !== "All activities" && group !== c.group) continue;
-        if (!c.title.toLowerCase().includes(query)) continue;
-      }
-      const tile = document.createElement("div");
-      tile.className = "qa-tile";
-      const title2 = document.createElement("strong");
-      title2.textContent = c.title;
-      const end = quickEnd(c.id);
-      const detail = document.createElement("small");
-      detail.style.display = "block";
-      detail.textContent = on && end ? "Until " + new Date(end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : c.group || (c.resources.length ? "Activity" : "Hands-on");
-      title2.append(detail);
-      tile.append(title2);
-      const button = (label, action2, accessible) => {
-        const b2 = document.createElement("button");
-        b2.type = "button";
-        b2.textContent = label;
-        b2.disabled = busy;
-        b2.setAttribute("aria-label", accessible + " " + c.title);
-        b2.onclick = action2;
-        tile.append(b2);
-        return b2;
+      const tile=document.createElement("div");tile.className="qa-tile";
+      const title=document.createElement("strong");title.textContent=c.title;
+      const end=quickCardEnd(c);
+      const detail=document.createElement("small");detail.style.display="block";
+      detail.textContent=on&&end?"Until "+new Date(end).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):c.group||(c.resources.length?"Activity":"Hands-on");
+      title.append(detail); tile.append(title);
+      const button=(label,action,accessible)=>{
+        const b=document.createElement("button");b.type="button";b.textContent=label;b.disabled=busy;
+        b.setAttribute("aria-label",accessible+" "+c.title);b.onclick=action;tile.append(b);return b;
       };
-      const favorite = button(star ? "\u2605" : "\u2606", () => {
-        if (star) favorites.delete(key3);
-        else favorites.add(key3);
-        try {
-          localStorage.setItem(prefKey, JSON.stringify([...favorites]));
-        } catch {
-          status2("Favorites will last for this visit only.", true);
-        }
+      const favorite=button(star?"★":"☆",()=>{
+        if(star) favorites.delete(key);else favorites.add(key);
+        try{localStorage.setItem(prefKey,JSON.stringify([...favorites]));}catch{status("Favorites will last for this visit only.",true);}
         draw();
-      }, star ? "Unfavorite" : "Favorite");
-      favorite.setAttribute("aria-pressed", String(star));
-      const action = on ? c.board ? "Pause" : "Remove" : c.board ? "Resume" : "Assign";
-      const b = button(action, () => run(() => assign(c, !on)), action);
-      if (!on) b.className = "qa-primary";
-      if (on) {
-        thinkeryTeacherCard(tile, c, title2, favorite, b, button, classId, teacherId);
-        if (priority && core.some((card) => card.id === c.id)) {
-          const label = document.createElement("label"), select = document.createElement("select");
-          label.textContent = "Priority ";
-          select.setAttribute("aria-label", "Priority for " + c.title);
-          select.disabled = busy;
-          core.forEach((card, index) => select.add(new Option(index === 0 ? "1 \xB7 Start first" : String(index + 1), String(index), false, card.id === c.id)));
-          select.onchange = () => run(async () => {
-            const next = moveCorePriority(missionSettings(classId).lessonOrder ?? [], core, c.id, Number(select.value));
-            if (!await saveMissionSettings(classId, { lessonOrder: next })) throw Error("Could not save priority.");
-            status2("Priority saved.");
+      },star?"Unfavorite":"Favorite");
+      favorite.setAttribute("aria-pressed",String(star));
+      const future=chosen>today();
+      const action=on?(c.board?"Pause":"Remove"):(c.board?"Resume":future?"Schedule":"Assign");
+      const b=button(action,()=>run(()=>!on&&future&&!c.board?scheduleTask(c,chosen,isWriting(c)):assign(c,!on)),action);
+      if(future&&c.board)b.disabled=true;
+      if(!on)b.className="qa-primary";
+      if(on){
+        thinkeryTeacherCard(tile,c,title,favorite,b,button,classId,teacherId);
+        if(priority&&core.some(card=>card.id===c.id)){
+          const label=document.createElement("label"),select=document.createElement("select");
+          label.textContent="Priority ";select.setAttribute("aria-label","Priority for "+c.title);select.disabled=busy;
+          core.forEach((card,index)=>select.add(new Option(index===0?"1 · Start first":String(index+1),String(index),false,card.id===c.id)));
+          select.onchange=()=>run(async()=>{
+            const next=moveCorePriority(missionSettings(classId).lessonOrder??[],core,c.id,Number(select.value));
+            if(!await saveMissionSettings(classId,{lessonOrder:next}))throw Error("Could not save priority.");
+            status("Priority saved.");
           });
-          label.append(select);
-          tile.querySelector(".tb-info")?.append(label);
-        }
-      } else {
-        const tool = STUDENT_WORKSHOP_TOOLS.find((t) => c.resources.some((r) => r.url === t.url));
-        if (tool) {
-          const art = document.createElement("div");
-          art.style.cssText = "width:92px;max-width:30%";
-          art.innerHTML = thinkeryTitle(tool);
-          art.firstElementChild.style.width = "100%";
-          tile.prepend(art);
+          label.append(select);tile.querySelector(".tb-info")?.append(label);
         }
       }
-      (on ? String(c.id).startsWith("quick-0-write-") ? promptList : live : library).append(tile);
-    }
-    if (!promptList.childElementCount) promptList.textContent = "No writing prompts assigned yet.";
-    el("[data-count]").textContent = "Today\u2019s Thinkerings \xB7 " + live.childElementCount + " Core Activities";
-    el("[data-writing-count]").textContent = "Today\u2019s Writing Prompts \xB7 " + promptList.childElementCount + " " + (promptList.childElementCount === 1 ? "Prompt" : "Prompts");
-    if (!live.childElementCount) live.textContent = "No activities assigned yet.";
-    if (!library.childElementCount) library.textContent = "No matching activities. Use \u2606 to save favorites.";
-    if (filter.value === "All activities" && !query) {
-      for (const b of [...library.querySelectorAll('[aria-pressed="true"]')].reverse()) library.prepend(b.parentElement);
-    }
-  }
-  async function run(task) {
-    if (busy || !current2()) return;
-    busy = true;
-    area.querySelectorAll("button,input,select,textarea").forEach((b) => b.disabled = true);
-    status2("Saving\u2026");
-    try {
-      await task();
-    } catch (error) {
-      status2(error.message || "Could not confirm the assignment. Try again.", true);
-    } finally {
-      busy = false;
-      if (current2()) {
-        area.querySelectorAll("button,input,select,textarea").forEach((b) => b.disabled = false);
-        draw();
+      else{
+        const tool=STUDENT_WORKSHOP_TOOLS.find(t=>c.resources.some(r=>r.url===t.url));
+        if(tool){const art=document.createElement("div");art.style.cssText="width:92px;max-width:30%";art.innerHTML=thinkeryTitle(tool);art.firstElementChild.style.width="100%";tile.prepend(art)}
       }
+      (on?(String(c.id).startsWith("quick-0-write-")?promptList:live):library).append(tile);
+    }
+    if(!promptList.childElementCount)promptList.textContent="No writing prompts assigned yet.";
+    el("[data-count]").textContent="Today’s Thinkerings · "+live.childElementCount+" Core Activities";
+    el("[data-writing-count]").textContent="Today’s Writing Prompts · "+promptList.childElementCount+" "+(promptList.childElementCount===1?"Prompt":"Prompts");
+    if(!live.childElementCount)live.textContent="No activities assigned yet.";
+    if(!library.childElementCount)library.textContent="No matching activities. Use ☆ to save favorites.";
+    calendar(saved,boards);day.disabled=!scheduling;
+    if(filter.value==="All activities"&&!query) {
+      for(const b of [...library.querySelectorAll('[aria-pressed="true"]')].reverse())library.prepend(b.parentElement);
     }
   }
-  async function assign(c, on, writing = false) {
-    if (c.board) {
-      const next = on ? "active" : "paused";
-      const reply = await classroomLesson.saveWorkspace({ kind: "whiteboard-assignment-status", classId, assignmentId: c.id, status: next });
-      if (!reply.ok) throw Error("Could not change this whiteboard. Try again.");
-      const board = classroomPlanAssignments.get(classId)?.whiteboards?.find((b) => b.id === c.id);
-      if (board) board.status = next;
+  async function run(task){
+    if(busy||!current())return;
+    busy=true;area.querySelectorAll("button,input,select,textarea").forEach(b=>b.disabled=true);
+    status("Saving…");
+    try{await task();}catch(error){status(error.message||"Could not confirm the assignment. Try again.",true);}
+    finally{busy=false;if(current()){area.querySelectorAll("button,input,select,textarea").forEach(b=>b.disabled=false);draw();}}
+  }
+  async function assign(c,on,writing=false){
+    if(c.board){
+      const next=on?"active":"paused";
+      const reply=await classroomLesson.saveWorkspace({kind:"whiteboard-assignment-status",classId,assignmentId:c.id,status:next});
+      if(!reply.ok)throw Error("Could not change this whiteboard. Try again.");
+      const board=classroomPlanAssignments.get(classId)?.whiteboards?.find(b=>b.id===c.id);
+      if(board)board.status=next;
       updateCurrentClassPlanSummary(classId);
-      status2(c.title + (on ? " resumed." : " paused."));
-      return;
+      status(c.title+(on?" resumed.":" paused."));return;
     }
-    const cards = activityDirections.read(classId).cards;
-    if (on && cards.some((x) => quickVisible(x) && quickKey(x) === quickKey(c))) throw Error("Already assigned to this class.");
-    const original = cards.find((x) => x.id === c.id);
-    const planned = original && quickEnd(original.id) === null;
-    const card = { ...c, status: on ? "released" : "draft", updatedAt: Date.now(), releasedAt: on ? Date.now() : null };
-    if (on && !planned) {
-      writing = writing || String(c.id).startsWith("quick-0-write-");
-      const end = writing ? 0 : clock();
-      if (!original || quickEnd(original.id) !== end) card.id = "quick-" + end + "-" + (writing ? "write-" : "") + crypto.randomUUID();
+    const cards=activityDirections.read(classId).cards;
+    const scheduled=scheduledQuickInfo(c.id);
+    if(scheduled&&!on){
+      // Remove scheduled releases rather than changing them back into auto-release drafts.
+      if(!await removeStep(classId,c.id))throw Error("Could not remove this assignment.");
+      updateCurrentClassPlanSummary(classId);status(c.title+" removed.");return c;
     }
-    if (!current2()) return;
-    if (onlineClass()) {
-      const order = cards.findIndex((x) => x.id === card.id);
-      const reply = await classroomLesson.saveStep({ classId, step: lessonStepForService(card, order < 0 ? cards.length : order) });
-      if (!reply.ok) throw Error("Could not confirm this change. Check your connection and try again.");
+    if(scheduled&&on&&scheduled.day!==today())throw Error("Open this class on the scheduled date to assign it.");
+    if(on&&cards.some(x=>x.id!==c.id&&quickVisible(x)&&quickKey(x)===quickKey(c)))throw Error("Already assigned to this class.");
+    const original=cards.find(x=>x.id===c.id);
+    const planned=original && quickEnd(original.id)===null;
+    const card={...c,status:on?"released":"draft",updatedAt:Date.now(),releasedAt:on?Date.now():null};
+    if(on&&!planned&&!scheduled){
+      writing=writing||String(c.id).startsWith("quick-0-write-");const end=writing?0:clock();
+      if(!original || quickEnd(original.id)!==end)card.id="quick-"+end+"-"+(writing?"write-":"")+crypto.randomUUID();
     }
-    if (!current2()) return;
-    const fresh = activityDirections.read(classId).cards;
-    const index = fresh.findIndex((x) => x.id === card.id);
-    if (index < 0) fresh.push(card);
-    else fresh[index] = card;
-    activityDirections.replaceCards(classId, fresh);
-    const list = root.querySelector("[data-activity-directions-teacher] .platform-direction-list");
-    if (list) list.innerHTML = new DOMParser().parseFromString(activityDirectionsTeacherMarkup(classId), "text/html").querySelector(".platform-direction-list").innerHTML;
+    if(!current())return;
+    if(onlineClass()){
+      const order=cards.findIndex(x=>x.id===card.id);
+      const reply=await classroomLesson.saveStep({classId,step:lessonStepForService(card,order<0?cards.length:order)});
+      if(!reply.ok)throw Error("Could not confirm this change. Check your connection and try again.");
+    }
+    if(!current())return;
+    const fresh=activityDirections.read(classId).cards;
+    const index=fresh.findIndex(x=>x.id===card.id);
+    if(index<0)fresh.push(card);else fresh[index]=card;
+    activityDirections.replaceCards(classId,fresh);
+    const list=root.querySelector("[data-activity-directions-teacher] .platform-direction-list");
+    if(list)list.innerHTML=new DOMParser().parseFromString(activityDirectionsTeacherMarkup(classId),"text/html").querySelector(".platform-direction-list").innerHTML;
     updateCurrentClassPlanSummary(classId);
-    status2(card.title + (on ? " assigned" : " removed") + (onlineClass() ? "." : " in preview only."));
-    if (!on) {
-      const undo = document.createElement("button");
-      undo.type = "button";
-      undo.textContent = "Undo";
-      undo.onclick = () => run(() => assign(card, true));
-      el("output").append(" ", undo);
+    status(card.title+(on?" assigned":" removed")+(onlineClass()?".":" in preview only."));
+    if(!on){
+      const undo=document.createElement("button");undo.type="button";undo.textContent="Undo";
+      undo.onclick=()=>run(()=>assign(card,true));el("output").append(" ",undo);
     }
+    return card;
   }
-  form.onsubmit = (event) => {
+  async function scheduleTask(c,date,writing=false){
+    if(!validThinkeryDate(date)||date<=today())throw Error("Choose a future assignment day.");
+    if(c.board)throw Error("Schedule a link or written activity; file whiteboards are assigned immediately.");
+    if(!current())throw Error("The selected class changed.");
+    const mins=writing?0:minutes();
+    const card={...c,id:"quick-0-"+(writing?"write-":"")+"schedule-"+date.replaceAll("-","")+"-"+mins+"-"+crypto.randomUUID(),status:"draft",createdAt:Date.now(),updatedAt:Date.now(),releasedAt:null};
+    const records=activityDirections.read(classId).cards;
+    if(records.some(x=>scheduledQuickInfo(x.id)?.day===date&&quickKey(x)===quickKey(card)))throw Error("This activity is already scheduled for that date.");
+    if(onlineClass()){
+      const response=await classroomLesson.saveStep({classId,step:lessonStepForService(card,records.length)});
+      if(!response.ok)throw Error("Could not confirm the scheduled assignment.");
+    }
+    if(!current())throw Error("The selected class changed.");
+    activityDirections.replaceCards(classId,[...activityDirections.read(classId).cards,card]);
+    status(card.title+" scheduled for "+pretty(date)+". Open this class that day to release it.");
+    return card;
+  }
+  form.onsubmit=event=>{
     event.preventDefault();
-    void run(async () => {
-      const card = quickInput(input.value, form.elements.label.value, form.elements.notes.value, form.elements.proof.checked);
-      await assign(card, true);
-      form.reset();
-      search.value = "";
-      filter.selectedIndex = 0;
-      requestAnimationFrame(() => input.focus({ preventScroll: true }));
+    void run(async()=>{
+      const card=quickInput(input.value,form.elements.label.value,form.elements.notes.value,form.elements.proof.checked);
+      const saved=scheduling?await scheduleTask(card,day.value):await assign(card,true);
+      if(saved)await copySelected(saved);
+      if(scheduling&&validThinkeryDate(day.value))chosen=day.value;
+      form.reset();setLater(false);editor.hidden=true;search.value="";filter.selectedIndex=0;
+      requestAnimationFrame(()=>el("[data-pl-add]").focus({preventScroll:true}));
     });
   };
-  const upload = (files) => run(async () => {
-    if (files.length !== 1) throw Error("Drop one PDF or image at a time.");
-    if (!onlineClass()) throw Error("File assignments need a signed-in class. Try a title or link in preview.");
-    const src = files[0], title2 = src.name.replace(/\.[^.]+$/, "").slice(0, 60) || "Class activity";
-    const pages = await quickFilePages(src);
-    if (!current2()) return;
-    const result = await saveWhiteboardAssignmentForClass(classId, title2, pages);
-    if (!result.ok) throw Error("The file assignment could not be confirmed.");
-    status2(title2 + " assigned as a whiteboard.");
-    if (current2()) await loadClassroomPlanAssignments(classId, session.read(), { refresh: true });
+  const upload=files=>run(async()=>{
+    if(scheduling||chosen!==today())throw Error("File whiteboards can only be assigned for today. Choose Today first.");
+    if(files.length!==1)throw Error("Drop one PDF or image at a time.");
+    if(!onlineClass())throw Error("File assignments need a signed-in class. Try a title or link in preview.");
+    const src=files[0],title=src.name.replace(/\.[^.]+$/,"").slice(0,60)||"Class activity";
+    const pages=await quickFilePages(src);
+    if(!current())return;
+    const result=await saveWhiteboardAssignmentForClass(classId,title,pages);
+    if(!result.ok)throw Error("The file assignment could not be confirmed.");
+    status(title+" assigned as a whiteboard.");
+    if(current())await loadClassroomPlanAssignments(classId,session.read(),{refresh:true});
   });
-  el("[data-upload]").onclick = () => file.click();
-  file.onchange = () => {
-    if (file.files.length) void upload([...file.files]);
-    file.value = "";
-  };
-  area.ondragover = (e) => {
-    if (e.dataTransfer.types.includes("Files")) {
-      e.preventDefault();
-      area.classList.add("qa-over");
-    }
-  };
-  area.ondragleave = () => area.classList.remove("qa-over");
-  area.ondrop = (e) => {
-    area.classList.remove("qa-over");
-    if (e.dataTransfer.files.length) {
-      e.preventDefault();
-      e.stopPropagation();
-      void upload([...e.dataTransfer.files]);
-    }
-  };
-  search.oninput = draw;
-  filter.onchange = draw;
-  area.addEventListener("quick-refresh", draw);
-  const observer = new MutationObserver(draw);
-  observer.observe(root.querySelector("#teacher-mission-workshop"), { subtree: true, childList: true });
+  el("[data-upload]").onclick=()=>file.click();
+  file.onchange=()=>{if(file.files.length)void upload([...file.files]);file.value="";};
+  area.ondragover=e=>{if(e.dataTransfer.types.includes("Files")){e.preventDefault();area.classList.add("qa-over");}};
+  area.ondragleave=()=>area.classList.remove("qa-over");
+  area.ondrop=e=>{area.classList.remove("qa-over");if(e.dataTransfer.files.length){e.preventDefault();e.stopPropagation();void upload([...e.dataTransfer.files]);}};
+  search.oninput=draw;filter.onchange=draw;
+  area.addEventListener("quick-refresh",draw);
+  const observer=new MutationObserver(draw);
+  observer.observe(root.querySelector("#teacher-mission-workshop"),{subtree:true,childList:true});
   draw();
+  const due=activityDirections.read(classId).cards.filter(c=>c.status==="draft"&&scheduledQuickInfo(c.id)?.day===today());
+  if(due.length)void run(async()=>{
+    const failed=[];
+    for(const c of due){if(!current())break;try{await assign(c,true,isWriting(c))}catch{failed.push(c.title)}}
+    if(failed.length)status("Could not release: "+failed.join(", ")+". Use Assign now on the scheduled card to retry.",true);
+  });
 }
+
 var quickPoll;
 function watchQuickAssignments(state) {
   clearInterval(quickPoll);
