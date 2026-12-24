@@ -36,7 +36,7 @@ export function mountDashboard(root, teacherId, classId, selectWork, target) {
   };
   const extras = [".platform-workshop-start-settings", '[data-lesson-builder="research"]', '[data-lesson-builder="backup"]'];
   const controls = {
-    students: [["Allowed websites", "[data-website-access-manager]"], ["Tinkerings", extras[0]], ["Approved research", extras[1]], ["Backup activity", extras[2]]],
+    students: [["Allowed websites", "[data-website-access-manager]"], ["WhirliBOBs", extras[0]], ["Approved research", extras[1]], ["Backup activity", extras[2]]],
     share: [["Open classroom display", "open-classroom-presentation-window"], ["Class message", "open-message-board-quick"], ["Whiteboard", "open-whiteboard"], ["Timer settings", "#teacher-timer-card"], ["Share resources", "#teacher-todays-resources"]],
     data: []
   };
@@ -80,7 +80,7 @@ export function mountDashboard(root, teacherId, classId, selectWork, target) {
   }
   for (const [key, label, targetId] of [
     ["spark", "Today’s Spark", "teacher-mission-briefing"],
-    ["think", "The Thinkery", "quick-assign"],
+    ["think", "ThinkTank", "quick-assign"],
     ["vault", "Evidence Vault", "teacher-mission-data"],
     ["look", "Looksee", "teacher-mission-captains-log"]
   ]) {

@@ -133,14 +133,14 @@ export function directions(work,extras,options,gated,completed){
      work.length>1?'Then you can choose any blue activity.':'Then you can revisit your work.';
    const opening=options.filter(o=>o.unlocks);
    const extra=opening.length===1?' You’ll also unlock '+opening[0].label+' in green.':
-     opening.length?' You’ll also unlock green Tinkerings.':green.length?' You can also choose a green Tinkering.':'';
+     opening.length?' You’ll also unlock green WhirliBOBs.':green.length?' You can also choose a green WhirliBOB.':'';
    return {lights,title,prop:activityProp(first.title,task),detail:instruction+' When you’re done, select “I finished step '+number+'.” '+after+extra};
  }
- if(!lights.size)return {lights,title:praise+'No activities are open yet.',detail:options.some(o=>o.status==='Ask my teacher')?'You can ask your teacher for Thinkery Time.':'Check with your teacher for the next step.'};
+ if(!lights.size)return {lights,title:praise+'No activities are open yet.',detail:options.some(o=>o.status==='Ask my teacher')?'You can ask your teacher for ThinkTank Time.':'Check with your teacher for the next step.'};
  const both=blue.length&&green.length;
  const title=praise+(lights.size>1?'You choose!':'Start with '+(blue[0]?.title||options[extras.indexOf(green[0])].label)+'.');
- const detail=both?'Pick any glowing blue Thinkering or try a green Tinkering for fun.':
-   blue.length?'Choose a glowing blue Thinkering.':'Choose a glowing green Tinkering.';
+ const detail=both?'Pick any glowing blue ThinkerBOB or try a green WhirliBOB for fun.':
+   blue.length?'Choose a glowing blue ThinkerBOB.':'Choose a glowing green WhirliBOB.';
  return {lights,title,detail:detail+(options.some(o=>o.status==='Ask my teacher')?' Ask your teacher first for cards marked “Ask My Teacher.”':'')};
 }
 

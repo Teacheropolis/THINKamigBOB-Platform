@@ -8,7 +8,7 @@ import {showNotebook} from './notebook-looksee.mjs';
 
 const castle='https://bobiscool.thinkamigbob.com';
 const steps=[
- ['home','Bobiscool'],['mission-briefing','Today’s Spark'],['inventors-workshop','The Thinkery'],
+ ['home','Bobiscool'],['mission-briefing','Today’s Spark'],['inventors-workshop','ThinkTank'],
  ['evidence-vault','Evidence Vault'],['captains-log','Looksee'],['lookbook','My Lookbook'],
  ['more','More tools'],['entry','Practice sign-in']
 ];

@@ -37,7 +37,7 @@ export function setWebsiteReminderEnabled(storage,teacherId,enabled) {
   try{storage.setItem("thinkamigbob.website-reminders."+teacherId,enabled?"on":"off");return true;}catch{return false;}
 }
 export const APP_RULES = Object.freeze({
-  inherit:"Follow class Tinkering rule",
+  inherit:"Follow class WhirliBOB rule",
   open:"Open when assigned or selected",
   locked:"Locked until teacher releases it",
   confirmed:"After teacher confirms required work",

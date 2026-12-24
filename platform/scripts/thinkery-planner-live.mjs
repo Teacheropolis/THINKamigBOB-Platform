@@ -1,4 +1,4 @@
-import {MODES,LANES,emptyPlan,dateKey,validDay,normalizePlan,activatePlan,studentView,completeTask,teacherRows,orderFor,taskActive,makeGroups,safeLink} from "./thinkery-planner-core.mjs";
+import {MODES,LANES,emptyPlan,dateKey,validDay,normalizePlan,activatePlan,studentView,completeTask,teacherRows,orderFor,taskActive,makeGroups,safeLink} from "./thinkery-planner-core.mjs?v=thinktank-activities-2";
 
 const make=(tag,attrs={},...children)=>{
   const element=document.createElement(tag);
@@ -170,7 +170,7 @@ export async function mountThinkeryPlannerTeacher(ctx){
   function groups(){
     const details=make("details",{open:groupsOpen},make("summary",{},"Groups & different assignments"));
     details.ontoggle=()=>groupsOpen=details.open;
-    details.append(make("p",{},"A student with an active group Thinkering sees that group's core assignments in place of the main assignment. Writing and optional activities may also be assigned to the whole class."));
+    details.append(make("p",{},"A student with an active group ThinkerBOB sees that group's core assignments in place of the main assignment. Writing and optional activities may also be assigned to the whole class."));
     for(const g of current.plan.groups){
       const names=g.members.map(id=>current.students.find(s=>s.id===id)?.label).filter(Boolean);
       details.append(make("div",{class:"tp-card"},row(make("strong",{},g.label+" · "+names.length),btn("Edit group",()=>{editGroup=g.id;groupsOpen=true;render()},{title:"Edit "+g.label}),btn("Select",()=>setScope(g.id)),btn("Remove group",()=>{if(current.plan.tasks.some(t=>t.scope===g.id&&!t.withdrawn)){msg("Remove or reassign this group's activities before deleting it.",true);return}save(plan=>{plan.groups=plan.groups.filter(x=>x.id!==g.id);plan.tasks=plan.tasks.filter(t=>t.scope!==g.id);plan.orders=plan.orders.filter(o=>o.scope!==g.id)},"Group removed.",()=>{scope="all"})})),make("small",{},names.join(", "))));
@@ -194,7 +194,7 @@ export async function mountThinkeryPlannerTeacher(ctx){
     }
     if(!copyChecks.length)copyChoices.append(make("small",{},"No other active classes."));
     function syncCopy(){copyChoices.hidden=audience.value!=="all"||!!task}audience.onchange=syncCopy;syncCopy();
-    const form=make("form",{class:"tp-composer"},row(make("strong",{},task?"Edit activity":"New "+(k==="extra"?"Tinkering":k==="write"?"writing prompt":"Thinkering")),btn("Cancel",()=>{compose=null;render()})),label("For",audience),label(k==="write"?"Prompt title":"Activity title",title),label("Link (optional)",url),label(k==="write"?"Prompt":"Directions",notes),row(label("Assignment day",day),label("Show activity for",length)),row(make("label",{class:"tp-check"},proof," Ask for evidence"),make("label",{class:"tp-check"},dayOnly," Only on this day")),make("small",{},"Future activities are private until the teacher opens the class on the scheduled day. Group assignments use text and links; files remain whole-class whiteboards."),row(btn("Schedule for Later",()=>{if(day.value<=today())day.value=tomorrow();form.querySelector('button[type="submit"]').textContent="Schedule";day.focus()},{style:"background:#cef1d9"}),make("button",{type:"submit",class:"qa-primary"},task?"Save changes":date>today()?"Schedule":"Assign Now")),copyChoices);
+    const form=make("form",{class:"tp-composer"},row(make("strong",{},task?"Edit activity":"New "+(k==="extra"?"WhirliBOB":k==="write"?"writing prompt":"ThinkerBOB")),btn("Cancel",()=>{compose=null;render()})),label("For",audience),label(k==="write"?"Prompt title":"Activity title",title),label("Link (optional)",url),label(k==="write"?"Prompt":"Directions",notes),row(label("Assignment day",day),label("Show activity for",length)),row(make("label",{class:"tp-check"},proof," Ask for evidence"),make("label",{class:"tp-check"},dayOnly," Only on this day")),make("small",{},"Future activities are private until the teacher opens the class on the scheduled day. Group assignments use text and links; files remain whole-class whiteboards."),row(btn("Schedule for Later",()=>{if(day.value<=today())day.value=tomorrow();form.querySelector('button[type="submit"]').textContent="Schedule";day.focus()},{style:"background:#cef1d9"}),make("button",{type:"submit",class:"qa-primary"},task?"Save changes":date>today()?"Schedule":"Assign Now")),copyChoices);
     day.onchange=()=>{form.querySelector('button[type="submit"]').textContent=task?"Save changes":day.value>today()?"Schedule":"Assign Now"};
     form.onsubmit=e=>{
       e.preventDefault();if(!title.value.trim()||!validDay(day.value)||(!task&&day.value<today()))return msg("Enter an activity title and choose today or a future day.",true);
@@ -219,7 +219,7 @@ export async function mountThinkeryPlannerTeacher(ctx){
         if(!item.locked&&!item.complete)card.append(btn("Mark complete",()=>{try{done=completeTask(current.plan,student.value,legacy(),done,item.id);draw()}catch(e){msg(e.message,true)}}));
         content.append(card)
       }
-      content.append(make("h4",{},"Tinkerings"),make("p",{},v.extraLocked?"Finish unfinished core work first.":v.extras.map(t=>t.title).join(", ")||"No scheduled custom Tinkerings."),make("h4",{},"Writing prompts"),make("p",{},[...v.writing,...v.legacyWriting].map(t=>t.title).join(", ")||"None assigned"));
+      content.append(make("h4",{},"WhirliBOBs"),make("p",{},v.extraLocked?"Finish unfinished core work first.":v.extras.map(t=>t.title).join(", ")||"No scheduled custom WhirliBOBs."),make("h4",{},"Writing prompts"),make("p",{},[...v.writing,...v.legacyWriting].map(t=>t.title).join(", ")||"None assigned"));
     };
     student.onchange=()=>{done=[];draw()};dialog.append(row(make("h3",{},"Preview Student Assignments"),btn("Back to teacher",()=>dialog.close())),label("Choose student",student),content);dialog.onclose=()=>dialog.remove();document.body.append(dialog);draw();dialog.showModal();
   }
@@ -230,9 +230,9 @@ export async function mountThinkeryPlannerTeacher(ctx){
     area.classList.add("tp-ready");area.classList.toggle("tp-targeted",scope!=="all");
     updateCounts();
     const add=area.querySelector("[data-pl-add]");
-    if(add&&k==="extra"){add.hidden=day<today();add.textContent="＋ Add new Tinkering";}
+    if(add&&k==="extra"){add.hidden=day<today();add.textContent="＋ Add new WhirliBOB";}
     const other=area.querySelector("[data-other-days]");other?.classList.toggle("tp-superseded",k==="extra");
-    if(k==="extra")area.querySelector("[data-pl-note]").textContent=day===today()?"Numbers show daily totals":"Scheduled Tinkerings stay private until you open the class on that day.";
+    if(k==="extra")area.querySelector("[data-pl-note]").textContent=day===today()?"Numbers show daily totals":"Scheduled WhirliBOBs stay private until you open the class on that day.";
     const order=effective(day,scope),rows=teacherRows({...current.plan,orders:[...current.plan.orders.filter(o=>o.day!==day||o.scope!==scope),order]},legacy(),day,scope,k);
     surface.replaceChildren();
     const picker=select([["all","Main assignment · Whole class"],...current.plan.groups.map(g=>[g.id,g.label+" · "+g.members.length+(g.members.length===1?" student":" students")])],scope,{"aria-label":"Showing assignments for"});picker.onchange=()=>setScope(picker.value);
@@ -257,7 +257,7 @@ export async function mountThinkeryPlannerTeacher(ctx){
       }
     }
     if(compose)surface.append(composer());
-    if(k==="extra"&&day===today())surface.append(make("small",{},"Student access also follows this class’s existing Tinkerings settings."));
+    if(k==="extra"&&day===today())surface.append(make("small",{},"Student access also follows this class’s existing WhirliBOBs settings."));
     const websites=[...new Set(current.plan.tasks.filter(t=>t.url&&!t.withdrawn&&(t.day===day||day===today()&&taskActive(t))).map(t=>t.url))];
     if(websites.length){const list=make("details",{},make("summary",{},"Websites for this day · "+websites.length),make("small",{},"Review these links in your school’s website filter if needed."));for(const url of websites)list.append(make("p",{},make("a",{href:url,target:"_blank",rel:"noopener noreferrer"},url)));surface.append(list)}
     const latest=k==="write"&&[...current.plan.tasks].filter(t=>t.lane==="write"&&t.scope===scope&&!t.withdrawn&&t.day<=today()).sort((a,b)=>b.day.localeCompare(a.day)||b.createdAt-a.createdAt)[0];
@@ -275,7 +275,7 @@ export async function mountThinkeryPlannerTeacher(ctx){
     current=await load();if(!active())return;
     if(current.plan.tasks.some(t=>!t.withdrawn&&!t.startedAt&&t.day===today()))current=await change(ctx.classId,current,current.plan,true);
     if(active()){render();msg(ctx.preview?"Fictional classroom only.":"Classroom plan saved securely.")}
-  }catch(e){if(active()){surface.append(make("p",{},"Advanced planner unavailable. The existing Thinkery controls are still available."),btn("Retry",()=>{host.remove();mountThinkeryPlannerTeacher(ctx)}));msg(e.message,true)}}
+  }catch(e){if(active()){surface.append(make("p",{},"Advanced planner unavailable. The existing ThinkTank controls are still available."),btn("Retry",()=>{host.remove();mountThinkeryPlannerTeacher(ctx)}));msg(e.message,true)}}
 }
 
 function toCard(activity){
@@ -324,7 +324,7 @@ export function mountThinkeryPlannerStudent(ctx){
     if(signature===last){ctx.refreshChoices?.();return}last=signature;
     note.hidden=!view.managed;core.hidden=!view.managed;core.replaceChildren();writing.replaceChildren();extra.replaceChildren();
     if(view.managed){
-      if(!view.items.length)core.append(make("p",{},"No Thinkerings assigned right now."));
+      if(!view.items.length)core.append(make("p",{},"No ThinkerBOBs assigned right now."));
       note.textContent=(view.group?view.group+" · ":"")+({choice:"Choose any assigned activity.",priority:"Try the numbered activities first.",required:"Finish each activity to unlock the next.",catchup:"Finish your unfinished activities first."})[view.mode];
       for(const item of view.items){
         if(item.locked){core.append(make("article",{class:"iw-card tp-locked"},make("strong",{},"🔒 "+(item.priority?"Step "+item.priority+" · ":"")+item.title),make("p",{},item.complete?"Finish your remaining work to play again.":"Complete the earlier activity to unlock this one.")));continue}
@@ -340,7 +340,7 @@ export function mountThinkeryPlannerStudent(ctx){
     if(writingRows.length){writing.append(make("h3",{},"Writing Prompts"));for(const item of writingRows){const html=activityMarkup(ctx,item);if(html)writing.append(wrapMarkup(html))}}
     const showExtras=ctx.extrasAllowed()&&!view.extraLocked&&view.extras.length>0;
     extra.hidden=!showExtras;
-    if(showExtras){const unlocked=ctx.extraUnlocked?.()!==false;extra.append(make("h3",{},"Teacher’s Tinkerings"));if(!unlocked)extra.append(make("p",{},"🔒 Finish the required work or ask your teacher to open Tinkerings."));else for(const t of view.extras){const holder=wrapMarkup(ctx.renderCard(toCard(t)));const a=holder.querySelector("[data-ask-activity]");if(a){const item=JSON.parse(a.dataset.askActivity);item.optional=true;a.dataset.askActivity=JSON.stringify(item)}extra.append(holder)}}
+    if(showExtras){const unlocked=ctx.extraUnlocked?.()!==false;extra.append(make("h3",{},"Teacher’s WhirliBOBs"));if(!unlocked)extra.append(make("p",{},"🔒 Finish the required work or ask your teacher to open WhirliBOBs."));else for(const t of view.extras){const holder=wrapMarkup(ctx.renderCard(toCard(t)));const a=holder.querySelector("[data-ask-activity]");if(a){const item=JSON.parse(a.dataset.askActivity);item.optional=true;a.dataset.askActivity=JSON.stringify(item)}extra.append(holder)}}
     // Keep the existing app/tool access, Looksee gate and evidence requirements in place.
     ctx.refreshChoices?.();
     if(choices&&view.extraLocked){choices.hidden=true;choices.inert=true}
@@ -373,11 +373,11 @@ export function plannerGuidance(view){
 }
 export function plannerAnswer(view,question,activities,selected){
   if(!view?.managed)return "";
-  if(question==="free-choice"&&view.extraLocked)return "Finish your unfinished Thinkerings before free choice.";
+  if(question==="free-choice"&&view.extraLocked)return "Finish your unfinished ThinkerBOBs before free choice.";
   if(question!=="start")return "";
   const next=view.items.find(item=>item.id===view.nextId);
-  if(!next)return "Your assigned Thinkerings are complete or none are available. Check your teacher’s directions.";
-  if(view.mode==="choice")return "Choose any of your assigned Thinkerings that you haven’t finished.";
+  if(!next)return "Your assigned ThinkerBOBs are complete or none are available. Check your teacher’s directions.";
+  if(view.mode==="choice")return "Choose any of your assigned ThinkerBOBs that you haven’t finished.";
   return (view.mode==="required"?"Your next required activity is ":view.mode==="catchup"?"Start with your unfinished activity: ":"Your teacher suggests starting with ")+next.title+".";
 }
 

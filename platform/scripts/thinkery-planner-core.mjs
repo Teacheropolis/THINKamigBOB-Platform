@@ -1,6 +1,6 @@
 // Shared planning rules used on the server and in the fictional rehearsal.
 export const MODES=Object.freeze({choice:"Student Choice",priority:"Priority Order",required:"Required Order",catchup:"Catch-Up Day"});
-export const LANES=Object.freeze({core:"Thinkerings",extra:"Tinkerings",write:"Writing Prompts"});
+export const LANES=Object.freeze({core:"ThinkerBOBs",extra:"WhirliBOBs",write:"Writing Prompts"});
 export const emptyPlan=()=>({groups:[],tasks:[],orders:[]});
 export const idOk=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{1,100}$/.test(x)&&!["__proto__","constructor","prototype"].includes(x);
 export function dateKey(now=Date.now()){

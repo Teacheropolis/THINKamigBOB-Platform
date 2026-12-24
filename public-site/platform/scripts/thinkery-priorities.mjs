@@ -60,7 +60,7 @@ export function askBobAnswer(question, plan, activities, selected) {
   }
   if (question === "free-choice") {
     if (plan.choiceLocked) return "Complete your assigned catch-up work and have your teacher mark it complete before free choice. If you are finished, let your teacher know.";
-    return activities.some(a => a.optional) ? "Your available Tinkerings are listed below. Follow your teacher’s directions before choosing one." : "Free choice is not available right now. Check your teacher’s current directions.";
+    return activities.some(a => a.optional) ? "Your available WhirliBOBs are listed below. Follow your teacher’s directions before choosing one." : "Free choice is not available right now. Check your teacher’s current directions.";
   }
   if (plan.firstCatchUp && !plan.catchUp.length) return "Your catch-up work is listed but unavailable. Ask your teacher which activity to open.";
   if (plan.first.length) {
