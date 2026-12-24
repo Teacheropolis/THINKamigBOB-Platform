@@ -1,3 +1,4 @@
+import { mountBrainery, reviewBraineryMarkup, savedBraineryMarkup, showBraineryInline } from "./brainery-live.mjs";
 // platform/scripts/core-priority-order.mjs
 function corePriorityOrder(cards, order = []) {
   const ids = new Set(cards.map((card) => card.id));
@@ -12476,7 +12477,7 @@ function captainsLogStudentWeekMarkup(classId, studentId) {
     const isDone = completedIds.has(item.promptId);
     return `<li class="${isDone ? "is-complete" : ""}"><strong>Choice ${String.fromCharCode(65 + index)}${isDone ? " \xB7 Used" : ""}</strong><p>${escapeHtml2(item.prompt)}</p></li>`;
   }).join("")}</ul></div></li>` : "";
-  return `<section class="platform-captains-log-week-map" aria-labelledby="captains-log-week-map-title"><div><h3 id="captains-log-week-map-title">Your Week</h3><p><strong>${done} of ${required} done</strong> \xB7 ${remaining} left</p></div><p class="platform-captains-log-week-instruction">Complete the assigned prompts and ${choiceRequired ? `choose ${choiceRequired} more` : "follow the assigned days"}.</p><ol>${assignedPrompts}${choiceGroup}</ol><div class="platform-captains-log-student-timeline"><strong>Suggested plan</strong>${timeline.map((item) => `<p>${escapeHtml2(item)}</p>`).join("")}</div></section>`;
+  return `<section class="platform-captains-log-week-map" aria-labelledby="captains-log-week-map-title"><div><h3 id="captains-log-week-map-title">Your Week</h3><p><strong>${done} of ${required} done</strong> \xB7 ${remaining} left</p></div><p class="platform-captains-log-week-instruction">Complete the assigned prompts and ${choiceRequired ? `choose ${choiceRequired} more` : "follow the assigned days"}.</p><ol>${assignedPrompts}${choiceGroup}</ol>${completed.length?`<details><summary>Review my submitted writing</summary>${completed.slice(-7).reverse().map(item=>savedBraineryMarkup([item.explanation,...(item.followUps||[]).map(f=>f.answer)].filter(Boolean).join("\\n"),item.activity||"My reflection")).join("")}</details>`:""}<div class="platform-captains-log-student-timeline"><strong>Suggested plan</strong>${timeline.map((item) => `<p>${escapeHtml2(item)}</p>`).join("")}</div></section>`;
 }
 function speechControls() {
   return `<div data-writing-speech><button class="platform-reflection-speech-button" type="button" data-action="reflection-dictate" aria-pressed="false">Speak Answer</button><button class="platform-reflection-speech-stop" type="button" data-action="reflection-dictate-stop" hidden>Stop Speaking</button><p class="platform-reflection-speech-status" data-reflection-speech-status role="status">Type or speak.</p></div>`;
@@ -12599,6 +12600,7 @@ function evidenceLogEntries(state, preview, expanded, demoItems) {
           ${item.demoMediaUrl ? item.type === EVIDENCE_TYPES.VIDEO ? `<video class="platform-evidence-log-thumbnail" src="${escapeHtml2(item.demoMediaUrl)}" controls playsinline></video>` : `<img class="platform-evidence-log-thumbnail" src="${escapeHtml2(item.demoMediaUrl)}" alt="Demo evidence">` : ""}
           ${thumb ? `<img class="platform-evidence-log-thumbnail" src="${thumb}" loading="lazy" alt="">` : ""}
           ${evidenceProjectLinkMarkup(item) || `<small>${escapeHtml2(item.detail || "")}</small>`}
+          ${item.type===EVIDENCE_TYPES.REFLECTION?savedBraineryMarkup(item.detail,item.activity||"My evidence"):""}
           ${editable ? `<details><summary>Edit label</summary>
             <form data-form="rename-evidence" data-evidence-id="${escapeHtml2(item.id)}" data-evidence-class="${escapeHtml2(item.classId || "")}">
               <label>Label<input name="label" maxlength="150" required value="${title2}"></label>
@@ -13941,7 +13943,7 @@ function missionWorkDetailMarkup(entry) {
     ${preview}${projectLink}
     ${entry.type && !preview && !projectLink && !entry.detail ? `<p>${escapeHtml2(entry.type)} \xB7 no preview available</p>` : ""}
     ${entry.detail || entry.explanation ? `<p>${escapeHtml2(entry.detail || entry.explanation)}</p>` : ""}
-    ${entry.followUps?.length ? `<dl>${entry.followUps.map(({ question, answer }) => `<dt>${escapeHtml2(question)}</dt><dd>${escapeHtml2(answer)}</dd>`).join("")}</dl>` : ""}`;
+    ${entry.followUps?.length ? `<dl>${entry.followUps.map(({ question, answer }) => `<dt>${escapeHtml2(question)}</dt><dd>${escapeHtml2(answer)}</dd>`).join("")}</dl>` : ""}${reviewBraineryMarkup(entry)}`;
 }
 function classroomToolsDate() {
   const date = /* @__PURE__ */ new Date();
@@ -16428,7 +16430,7 @@ async function handleSubmit(event) {
       const region = form.querySelector("[data-bob-coaching]");
       const list = form.querySelector("[data-bob-coaching-questions]");
       if (list) list.innerHTML = questions.map((item, index) => `<label data-coaching-question data-dok="${item.dok}" data-question="${escapeHtml2(item.question)}"><strong>${index + 1}. ${escapeHtml2(item.question)}</strong><textarea name="followUp" minlength="5" maxlength="300" required></textarea></label>`).join("");
-      if (region) region.hidden = false;
+      if (region) { region.hidden = false; void showBraineryInline(region,String(data.get("explanation")||"")); }
       form.dataset.coachingReady = "true";
       const submitButton2 = form.querySelector("[data-weekly-reflection-submit]");
       if (submitButton2) submitButton2.textContent = "Submit Looksee";
@@ -25565,6 +25567,7 @@ function render() {
     },
     stage: stageScreenshot
   });
+  mountBrainery({root,state:allowedRoute===ROUTES.STUDENT_DASHBOARD||allowedRoute===ROUTES.TEACHER_DASHBOARD?state:null,classId:state.role===PLATFORM_ROLES.STUDENT?state.classId:state.role===PLATFORM_ROLES.TEACHER?currentTeacherClass(state.teacherId)?.id:null,preview:!productionIdentityConfig.enabled||Boolean(state.teacherId?.startsWith("teacher-preview")||state.studentId?.startsWith("student-preview"))});
   if (allowedRoute === ROUTES.STUDENT_ENTRY && productionIdentityConfig.studentEnabled) showEntry(root);
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
     mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, setTeacherStudentWorkView, pendingScrollTarget);
