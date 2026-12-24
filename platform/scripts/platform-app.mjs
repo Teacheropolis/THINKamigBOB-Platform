@@ -1,3 +1,4 @@
+import { mountThinkeryPlannerTeacher, mountThinkeryPlannerStudent, plannerGuidance, plannerAnswer } from "./thinkery-planner-live.mjs";
 import { mountBrainery, reviewBraineryMarkup, savedBraineryMarkup, showBraineryInline } from "./brainery-live.mjs";
 import {corePriorityOrder,replaceCorePriority,moveCorePriority} from "./core-priority-order.mjs";
 import {cameraSave,savedCapture} from './step-capture.mjs';
@@ -2330,7 +2331,7 @@ function teacherThinkeryMount(area,classId,draw){
   const core=get("[data-tb-core]"), extra=get("[data-tb-extra]"), write=get("[data-tb-write]");
   const optional=root.querySelector(".platform-workshop-start-settings");
 
-  if(!optional)for(const b of area.querySelectorAll("[data-tb-go=extra]"))b.hidden=true;
+  for(const b of area.querySelectorAll("[data-tb-go=extra]"))b.hidden=false;
   const goto=(node)=>{
     if(!node)return;
     for(let p=node;p&&p!==root;p=p.parentElement)if(p.tagName==="DETAILS")p.open=true;
@@ -2339,7 +2340,7 @@ function teacherThinkeryMount(area,classId,draw){
   const choose=(key,move=true)=>{
     area.dataset.tbLane=key;
     for(const b of area.querySelectorAll("[data-tb-go]")){
-      if(b.closest(".tb-next"))b.hidden=b.dataset.tbGo===key||(!optional&&b.dataset.tbGo==="extra");
+      if(b.closest(".tb-next"))b.hidden=b.dataset.tbGo===key;
       else b.setAttribute("aria-pressed",String(b.dataset.tbGo===key));
     }
     core.hidden=key!=="core";extra.hidden=key!=="extra";write.hidden=key!=="write";
@@ -2562,14 +2563,14 @@ function mountQuick(classId, teacherId) {
       date===today()?quickVisible(c)||dateOf(c)===date&&!!scheduledQuickInfo(c.id)&&c.status==="draft":dateOf(c)===date);
     const extra=activeClassroomTools(classId).extras?(missionSettings(classId).tools??STUDENT_WORKSHOP_TOOLS.map(x=>x.theme)).length+(missionSettings(classId).sidePaths??[]).length:0;
     const count=(key,date)=>key==="extra"?(date===today()?extra:0):saved.filter(c=>matches(c,date,key)).length+(key==="core"&&date===today()?boards.filter(b=>!b.status||b.status==="active").length:0);
-    for(const k of ["core","extra","write"])el('[data-total="'+k+'"]').textContent=String(count(k,chosen));
+    for(const k of ["core","extra","write"]){const total=el('[data-total="'+k+'"]');total.dataset.legacyCount=String(count(k,chosen));total.textContent=total.dataset.legacyCount;}
     el("[data-pl-title]").textContent=({core:"Your Thinkerings Schedule",extra:"Your Tinkerings Schedule",write:"Your Writing Schedule"})[lane]+(now?"":" · "+pretty(chosen));
     el("[data-pl-add]").textContent=lane==="write"?"＋ Add new writing prompt":lane==="extra"?"Manage Tinkerings":"＋ Add new activity";
     el("[data-pl-add]").hidden=past||lane==="extra"&&!now;
     plDate.value=chosen;el("[data-pl-note]").textContent=now?"Numbers show daily totals":past?"Saved assignment records":lane==="extra"?"Tinkering access is managed for the current class.":"Scheduled activities stay private until you open this class on that day.";
     const week=el("[data-week-row]");week.replaceChildren();
     const wd=new Date(chosen+"T12:00:00").getDay(),monday=thinkeryShift(chosen,-((wd+6)%7));
-    for(let i=0;i<7;i++){const d=thinkeryShift(monday,i),b=document.createElement("button"),label=document.createElement("span"),number=document.createElement("small");b.type="button";b.setAttribute("aria-label",pretty(d)+", "+count(lane,d)+" activities");b.setAttribute("aria-pressed",String(d===chosen));label.textContent=pretty(d);number.textContent=String(count(lane,d));b.append(label,number);b.onclick=()=>selectDate(d);week.append(b)}
+    for(let i=0;i<7;i++){const d=thinkeryShift(monday,i),b=document.createElement("button"),label=document.createElement("span"),number=document.createElement("small");b.type="button";b.dataset.day=d;b.dataset.legacyCount=String(count(lane,d));b.setAttribute("aria-label",pretty(d)+", "+count(lane,d)+" activities");b.setAttribute("aria-pressed",String(d===chosen));label.textContent=pretty(d);number.textContent=String(count(lane,d));b.append(label,number);b.onclick=()=>selectDate(d);week.append(b)}
     el("[data-today-core]").hidden=!now;el("[data-extra-today]").hidden=!now;el("[data-today-writing]").hidden=!now;
     el("[data-library-panel]").hidden=past;el("[data-prompt-editor]").hidden=past;
     if(past)editor.hidden=true;
@@ -2723,7 +2724,7 @@ function mountQuick(classId, teacherId) {
     el("[data-writing-count]").textContent="Today’s Writing Prompts · "+promptList.childElementCount+" "+(promptList.childElementCount===1?"Prompt":"Prompts");
     if(!live.childElementCount)live.textContent="No activities assigned yet.";
     if(!library.childElementCount)library.textContent="No matching activities. Use ☆ to save favorites.";
-    calendar(saved,boards);day.disabled=!scheduling;
+    calendar(saved,boards);day.disabled=!scheduling;area.dispatchEvent(new Event("planner-refresh"));
     if(filter.value==="All activities"&&!query) {
       for(const b of [...library.querySelectorAll('[aria-pressed="true"]')].reverse())library.prepend(b.parentElement);
     }
@@ -2855,6 +2856,7 @@ function watchQuickAssignments(state) {
     last=next;
     target.innerHTML=quickStudentMarkup(quick,state.classId);
     syncWorkshopChoices(target.closest(".iw"));
+    target.closest(".iw")?.refreshPlanner?.();
     installStudentReadAloudControls();
   }
   async function refresh(){
@@ -3076,7 +3078,7 @@ function mountThinkeryPriorities(panel,state){
     currentPlan=plan();
     const {mode,pending,catchUp,missing,required}=currentPlan;
     const instruction=panel.querySelector("[data-priority-instruction]");
-    if(instruction)instruction.textContent=currentPlan.firstCatchUp?"Start with your catch-up work above.":currentPlan.order==="teacher-order"?"Follow your teacher’s lesson order.":currentPlan.order==="must-do"?"Complete starred Must Do activities first.":"Choose any assigned activity.";
+    if(instruction)instruction.textContent=plannerGuidance(panel.plannerView) || currentPlan.firstCatchUp?"Start with your catch-up work above.":currentPlan.order==="teacher-order"?"Follow your teacher’s lesson order.":currentPlan.order==="must-do"?"Complete starred Must Do activities first.":"Choose any assigned activity.";
     banner.hidden=mode==="off"||(!pending.length&&mode!=="day");
     banner.querySelector("[data-catch-up-title]").textContent=mode==="day"?"Catch-Up Day":"My catch-up work";
     banner.querySelector("[data-catch-up-guidance]").textContent=!pending.length?"You're caught up! Follow today's directions.":mode==="first"||mode==="day"?"Start here. Your teacher will mark this work complete.":required?"Finish these before free choice.":"Work on these if you have time.";
@@ -3093,12 +3095,12 @@ function mountThinkeryPriorities(panel,state){
     ask.querySelector("[data-ask-activity-label]").hidden=question.value!=="directions";
     // Keep a previously answered question current when teacher settings change.
     const result=ask.querySelector("[data-ask-response]");
-    if(result.textContent)result.textContent=askBobAnswer(question.value,currentPlan,available,selection.value);
+    if(result.textContent)result.textContent=plannerAnswer(panel.plannerView, question.value, available, selection.value) || askBobAnswer(question.value,currentPlan,available,selection.value);
   }
   question.addEventListener("change",()=>{ask.querySelector("[data-ask-response]").textContent="";update();});
   selection.addEventListener("change",()=>{ask.querySelector("[data-ask-response]").textContent="";});
   ask.querySelector("[data-ask-answer-button]").addEventListener("click",()=>{
-    update();ask.querySelector("[data-ask-response]").textContent=askBobAnswer(question.value,currentPlan,available,selection.value);
+    update();ask.querySelector("[data-ask-response]").textContent=plannerAnswer(panel.plannerView, question.value, available, selection.value) || askBobAnswer(question.value,currentPlan,available,selection.value);
   });
   panel.refreshPriorityGuidance=update;
   return plan;
@@ -3124,7 +3126,7 @@ function mountTinkerings(panel,state=null,managed=false){
       group.hidden=!group.querySelector("[data-choice-url]:not([hidden]),[data-student-side-paths]");
       if(group.hidden)continue;
       const perApp=state&&missionSettings(state.classId).appRules&&group.querySelector("[data-tk-label]").textContent==="Apps";
-      const reason=priorityPlan.choiceLocked?"Complete your catch-up work before free choice.":perApp?"":tinkeringLock(rule,panel.planDone?(rule==="after-starred"?panel.planDone.all:panel.planDone.any):finished,evidence);
+      const reason=(priorityPlan.choiceLocked||panel.plannerCatchupLocked)?"Complete your catch-up work before free choice.":perApp?"":tinkeringLock(rule,panel.planDone?(rule==="after-starred"?panel.planDone.all:panel.planDone.any):finished,evidence);
       const notice=group.querySelector(".tk-lock");
       notice.hidden=!reason;
       notice.textContent=reason?"🔒 "+group.querySelector("[data-tk-label]").textContent+" · "+reason:"";
@@ -3191,7 +3193,7 @@ function syncWorkshopChoices(workshop){
   for(const card of workshop.querySelectorAll("[data-choice-url]"))card.hidden=assigned.has(card.dataset.choiceUrl);
   const choices=workshop.querySelector(".iw-choices");
   workshop.refreshTinkerings?.();
-  if(choices)choices.hidden=!choices.querySelector("[data-choice-url]:not([hidden]),[data-student-side-paths]");
+  if(choices)choices.hidden=!!workshop.plannerCatchupLocked||!choices.querySelector("[data-choice-url]:not([hidden]),[data-student-side-paths]:not([hidden])");
   workshop.refreshPriorityGuidance?.();
 }
 function workshopPanel({assignmentContent,choices,paths="",locked=false,step="",rule="anytime",pathRule="anytime"}){
@@ -14553,6 +14555,12 @@ function render() {
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
     mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, setTeacherStudentWorkView, pendingScrollTarget);
     mountQuick(currentTeacherClass(state.teacherId)?.id,state.teacherId);
+    const plannerClass=currentTeacherClass(state.teacherId)?.id;
+    void mountThinkeryPlannerTeacher({root,classId:plannerClass,preview:!productionIdentityConfig.enabled||state.teacherId==="teacher-preview-1",
+      isCurrent:()=>session.read().teacherId===state.teacherId&&currentTeacherClass(state.teacherId)?.id===plannerClass,
+      legacy:(room=plannerClass)=>activityDirections.read(room).cards,legacyOrder:()=>missionSettings(plannerClass).lessonOrder??[],
+      roster:room=>getRosterForClass(room),classMinutes:()=>classTimerSchedule.readEffective().durationMinutes,
+      classes:()=>teacherClassOptions(state.teacherId).map(c=>({...c,label:teacherClassLabel(c)}))});
   }
   if(allowedRoute===ROUTES.TEACHER_DASHBOARD&&productionIdentityConfig.enabled&&state.teacherId!=="teacher-preview-1"){
     const host=root.querySelector("[data-thinkery-time]"),room=currentTeacherClass(state.teacherId)?.id;
@@ -14562,6 +14570,14 @@ function render() {
     const panel=root.querySelector(".iw");
     const managed=productionIdentityConfig.enabled&&state.studentId!=="student-preview-1"&&!!root.querySelector("student-bob-studio");
     mountTinkerings(panel,state,managed);
+    mountThinkeryPlannerStudent({panel:panel,classId:state.classId,studentId:state.studentId,preview:!productionIdentityConfig.enabled||state.studentId==="student-preview-1",
+      isCurrent:()=>session.read().studentId===state.studentId&&session.read().classId===state.classId,
+      legacy:()=>activityDirections.read(state.classId).cards,renderCard:workshopCard,
+      refreshChoices:()=>syncWorkshopChoices(panel),readAloud:()=>installStudentReadAloudControls(),
+      extrasAllowed:()=>activeClassroomTools(state.classId).extras,
+      extraUnlocked:()=>{const rule=missionSettings(state.classId).sidePathsStart||"anytime";
+        let finished=false;try{finished=sessionStorage.getItem(JSON.stringify(["thinkery-finished",state.classId,state.studentId]))===classroomToolsDate()}catch{}
+        return !tinkeringLock(rule,panel.planDone?(rule==="after-starred"?panel.planDone.all:panel.planDone.any):finished,savedEvidenceToday(state));}});
     if(managed&&panel)stopThinkeryTime=studentTime(panel,state,activityPlayer,()=>{
       if(!panel.isConnected||panel.closest(".is-captains-log-locked"))return;
       openHubTask("inventors-workshop");
