@@ -306,6 +306,8 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
   }
   function cardResources(card){
     try{return JSON.parse(card?.dataset.helpResources||"[]").flatMap(r=>{
+      if (/^(?:Thinkery|ThinkTank) (?:card image|display period|image)$/i.test(r.title||"")) return [];
+      try { const meta=new URL(r.url,location.href); if(meta.origin===location.origin&&(meta.searchParams.has("thinkery-art")||meta.searchParams.has("thinkery-time"))) return []; } catch { return []; }
       const safe=activityUrl(r.url,location.href,"external");
       return safe&&typeof r.title==="string"?[{title:r.title,url:safe}]:[];
     });}catch{return [];}
@@ -326,7 +328,7 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
     modal.append(close,host);document.body.append(modal);modal.showModal();
     const valid=()=>getContext()?.key===active.key&&card.isConnected&&isAvailableActivity(button)&&!button.closest("[inert], [aria-disabled=true]")&&modal.open;
     cardHelpValid=valid;
-    cardHelpClose=bobToolbox({host,root,active,valid,timer:()=>"",capture:()=>{},stage:()=>false,navigate:()=>{},
+    cardHelpClose=bobToolbox({host,root,active,valid,art,timer:()=>"",capture:()=>{},stage:()=>false,navigate:()=>{},
       returnActivity:()=>modal.close(),onClose:()=>{if(modal.open)modal.close();modal.remove();if(cardHelpDialog===modal){cardHelpClose=null;cardHelpDialog=null;cardHelpValid=null;}},helpOnly:true});
     close.onclick=()=>modal.close();modal.onclose=()=>{if(cardHelpDialog===modal)cardHelpClose?.();};
   }
