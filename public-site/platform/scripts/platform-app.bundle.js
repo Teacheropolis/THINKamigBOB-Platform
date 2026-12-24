@@ -1,3 +1,22 @@
+// platform/scripts/core-priority-order.mjs
+function corePriorityOrder(cards, order = []) {
+  const ids = new Set(cards.map((card) => card.id));
+  const positions = new Map(order.filter((id) => ids.has(id)).map((id, index) => [id, index]));
+  return [...cards].sort((a, b) => (positions.get(a.id) ?? Infinity) - (positions.get(b.id) ?? Infinity));
+}
+function replaceCorePriority(order, cards, orderedIds) {
+  const ids = new Set(cards.map((card) => card.id));
+  const next = [...new Set(orderedIds)].filter((id) => ids.has(id));
+  return [.../* @__PURE__ */ new Set([...next, ...order.filter((id) => !ids.has(id))])].slice(0, 100);
+}
+function moveCorePriority(order, cards, id, index) {
+  const arranged = corePriorityOrder(cards, order).map((card) => card.id);
+  if (!arranged.includes(id) || !Number.isInteger(index) || index < 0 || index >= arranged.length) return order;
+  arranged.splice(arranged.indexOf(id), 1);
+  arranged.splice(index, 0, id);
+  return replaceCorePriority(order, cards, arranged);
+}
+
 // platform/scripts/program-tutorials.mjs
 var guides = {
   pixilart: [
@@ -10609,6 +10628,7 @@ function activityDirectionsStudentMarkup(classId) {
     ${cards.some((card) => starred.has(card.id)) ? "<p><strong>Do starred activities first.</strong></p>" : ""}
     <div class="iw-grid">${cards.map((card) => workshopCard({
     ...card,
+    priority: priorityNumber(classId, card.id),
     must: starred.has(card.id),
     planTitle: card.title,
     title: (starred.has(card.id) ? "\u2605 " : "") + card.title,
@@ -10765,7 +10785,7 @@ function thinkeryTeacherCard(tile, card, title2, favorite, remove, button, class
     const modal = document.createElement("dialog"), x = window.scrollX, y = window.scrollY;
     modal.className = "tb-preview";
     modal.setAttribute("aria-label", "Student preview of " + card.title);
-    modal.innerHTML = '<header><button type="button" autofocus>\u2190 Back to teacher</button><strong>Student Preview</strong></header>' + workshopStyles().replaceAll("#student-todays-activities", ".tb-student") + '<div class="tb-student">' + workshopCard(card) + "</div>";
+    modal.innerHTML = '<header><button type="button" autofocus>\u2190 Back to teacher</button><strong>Student Preview</strong></header>' + workshopStyles().replaceAll("#student-todays-activities", ".tb-student") + '<div class="tb-student">' + workshopCard({ ...card, priority: priorityNumber(classId, card.id) }) + "</div>";
     modal.querySelector("header button").onclick = () => modal.close();
     modal.onclose = () => {
       modal.remove();
@@ -10932,6 +10952,7 @@ function quickMarkup(className, classId) {
   <div class="qa-line"><strong class="qa-fill" style="font-size:1.2rem">The Thinkery \xB7 ${escapeHtml2(className)}</strong><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div>
   <nav class="tb-tabs" aria-label="The Thinkery"><button type="button" data-tb-go="core">Thinkerings (Core)</button><button type="button" data-tb-go="extra">Tinkerings (Enrichment)</button><button type="button" data-tb-go="write">Writing Prompts</button></nav>
   <div data-tb-core>
+  <h3>Your Thinkerings Schedule</h3>
   <form><div class="qa-line"><input class="qa-fill" name="activity" aria-label="Activity name or website" placeholder="Type an activity or paste a link" autocomplete="off" maxlength="1500"><button type="submit" class="qa-primary">Assign Now</button></div>
   <details><summary>Options \xB7 Whole class \xB7 <span data-duration></span></summary>
     <div class="qa-line"><input name="label" class="qa-fill" maxlength="100" placeholder="Optional display title" aria-label="Display title">
@@ -10941,17 +10962,22 @@ function quickMarkup(className, classId) {
   </details></form>
   <div class="qa-line"><button type="button" data-upload>Drop files here or choose a file</button><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden><small class="qa-fill">Or drop a PDF or image here to assign a class whiteboard until paused.</small></div>
 
-  <strong data-count>Today\u2019s Thinkerings</strong><div class="qa-list" data-live></div>
+  <strong data-count>Today\u2019s Thinkerings \xB7 0 Core Activities</strong>
+  <section data-core-order style="background:#e5f3f4;border:1px solid #83b5ba;border-left:5px solid #126d78;border-radius:12px;padding:12px;display:grid;gap:8px" aria-label="Work order">
+    <strong>Work order</strong>
+    <div class="qa-line" role="group" aria-label="Choose work order"><button type="button" data-core-choice="any">Student Choice</button><button type="button" data-core-choice="priority">Priority Order</button></div>
+    <small data-core-order-status aria-live="polite"></small>
+  </section><div class="qa-list" data-live></div>
   <strong>Activity Library <span aria-hidden="true">\u2606</span></strong><small>Choose \u2606 on a card to save it to Favorites in the Activity Library.</small>
   <div class="qa-line"><input type="search" class="qa-fill" placeholder="Search activities" aria-label="Search activities">
   <select aria-label="Activity library" data-filter>${["All activities", "My Activities", "Favorites", "Recent", "Hands-on", "Bob apps", "Side Paths", "Files"].map((x) => `<option>${x}</option>`).join("")}</select></div>
   <div class="qa-list" data-library></div></div>
-  <div data-tb-extra hidden></div>
-  <div data-tb-write hidden><details><summary>\uFF0B Add new writing prompt</summary>
+  <div data-tb-extra hidden><h3>Your Tinkerings Schedule</h3></div>
+  <div data-tb-write hidden><h3>Your Writing Schedule</h3><details><summary>\uFF0B Add new writing prompt</summary>
   <form data-tb-prompt><input name="promptTitle" maxlength="100" aria-label="Prompt title" placeholder="Optional title">
   <textarea name="promptText" required maxlength="1500" rows="4" aria-label="Writing prompt" placeholder="What would you like students to write about?"></textarea>
   <small>Whole class \xB7 Until removed. Students can respond in Evidence Vault using Reflection.</small>
-  <button type="submit">Assign now</button></form></details><div data-tb-prompts></div></div>
+  <button type="submit">Assign now</button></form></details><strong data-writing-count>Today\u2019s Writing Prompts \xB7 0 Prompts</strong><div data-tb-prompts></div></div>
   <output role="status" aria-live="polite"></output>
   ${teacherThinkeryNav(classId)}
   </section>`;
@@ -11029,7 +11055,21 @@ function mountQuick(classId, teacherId) {
   ];
   function draw() {
     clock();
-    const saved = activityDirections.read(classId).cards.sort((a, b) => b.updatedAt - a.updatedAt);
+    const saved = corePriorityOrder(activityDirections.read(classId).cards.sort((a, b) => b.updatedAt - a.updatedAt), missionSettings(classId).lessonOrder ?? []);
+    const core = saved.filter((card) => quickVisible(card) && !String(card.id).startsWith("quick-0-write-"));
+    const order = missionSettings(classId).lessonOrder ?? [];
+    const priority = core.some((card) => order.includes(card.id));
+    const orderStatus = el("[data-core-order-status]");
+    for (const button of area.querySelectorAll("[data-core-choice]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.coreChoice === "priority" === priority));
+      button.disabled = busy || !core.length;
+      button.onclick = () => run(async () => {
+        const next = replaceCorePriority(missionSettings(classId).lessonOrder ?? [], core, button.dataset.coreChoice === "priority" ? core.map((c) => c.id) : []);
+        if (!await saveMissionSettings(classId, { lessonOrder: next })) throw Error("Could not save work order.");
+        status2("Work order saved.");
+      });
+    }
+    orderStatus.textContent = priority ? "Choose a priority number on each activity. Students may still choose another activity. Whiteboards remain separate." : "Students may choose the order of their core activities.";
     clearTimeout(expiryTimer);
     const earliest = Math.min(...saved.filter(quickVisible).map((c) => quickEnd(c.id)).filter(Boolean));
     if (Number.isFinite(earliest)) expiryTimer = setTimeout(() => {
@@ -11094,8 +11134,23 @@ function mountQuick(classId, teacherId) {
       const action = on ? c.board ? "Pause" : "Remove" : c.board ? "Resume" : "Assign";
       const b = button(action, () => run(() => assign(c, !on)), action);
       if (!on) b.className = "qa-primary";
-      if (on) thinkeryTeacherCard(tile, c, title2, favorite, b, button, classId, teacherId);
-      else {
+      if (on) {
+        thinkeryTeacherCard(tile, c, title2, favorite, b, button, classId, teacherId);
+        if (priority && core.some((card) => card.id === c.id)) {
+          const label = document.createElement("label"), select = document.createElement("select");
+          label.textContent = "Priority ";
+          select.setAttribute("aria-label", "Priority for " + c.title);
+          select.disabled = busy;
+          core.forEach((card, index) => select.add(new Option(index === 0 ? "1 \xB7 Start first" : String(index + 1), String(index), false, card.id === c.id)));
+          select.onchange = () => run(async () => {
+            const next = moveCorePriority(missionSettings(classId).lessonOrder ?? [], core, c.id, Number(select.value));
+            if (!await saveMissionSettings(classId, { lessonOrder: next })) throw Error("Could not save priority.");
+            status2("Priority saved.");
+          });
+          label.append(select);
+          tile.querySelector(".tb-info")?.append(label);
+        }
+      } else {
         const tool = STUDENT_WORKSHOP_TOOLS.find((t) => c.resources.some((r) => r.url === t.url));
         if (tool) {
           const art = document.createElement("div");
@@ -11108,7 +11163,8 @@ function mountQuick(classId, teacherId) {
       (on ? String(c.id).startsWith("quick-0-write-") ? promptList : live : library).append(tile);
     }
     if (!promptList.childElementCount) promptList.textContent = "No writing prompts assigned yet.";
-    el("[data-count]").textContent = "Today\u2019s Thinkerings \xB7 " + live.childElementCount;
+    el("[data-count]").textContent = "Today\u2019s Thinkerings \xB7 " + live.childElementCount + " Core Activities";
+    el("[data-writing-count]").textContent = "Today\u2019s Writing Prompts \xB7 " + promptList.childElementCount + " " + (promptList.childElementCount === 1 ? "Prompt" : "Prompts");
     if (!live.childElementCount) live.textContent = "No activities assigned yet.";
     if (!library.childElementCount) library.textContent = "No matching activities. Use \u2606 to save favorites.";
     if (filter.value === "All activities" && !query) {
@@ -11236,10 +11292,10 @@ function watchQuickAssignments(state) {
   function draw() {
     if (!active()) return;
     const quick = cards.filter((c) => quickEnd(c.id) !== null && quickVisible(c));
-    const next = JSON.stringify(quick.map((c) => [c.id, c.title, c.directions, c.resources]));
+    const next = JSON.stringify([quick.map((c) => [c.id, c.title, c.directions, c.resources]), missionSettings(state.classId).lessonOrder]);
     if (next === last) return;
     last = next;
-    target.innerHTML = quickStudentMarkup(quick);
+    target.innerHTML = quickStudentMarkup(quick, state.classId);
     syncWorkshopChoices(target.closest(".iw"));
     installStudentReadAloudControls();
   }
@@ -11251,6 +11307,7 @@ function watchQuickAssignments(state) {
       const result = await classroomLesson.studentSteps();
       if (!active() || !result.ok || !Array.isArray(result.steps)) return;
       cards = result.steps.map(lessonStepFromService);
+      activityDirections.replaceCards(state.classId, cards.filter((c) => c.id !== backupAssignmentId(state.classId)));
       draw();
       const panel2 = target.closest(".iw");
       if (!panel2) return;
@@ -11258,15 +11315,20 @@ function watchQuickAssignments(state) {
       if (!active() || !response.ok || !response.settings || !panel2) return;
       const snapshot = missionWorkspaceByClass.get(state.classId);
       if (!snapshot?.settings) return;
-      const keys = ["tools", "sidePaths", "machinesStart", "sidePathsStart", "classroomTools"];
+      const keys = ["tools", "sidePaths", "machinesStart", "sidePathsStart", "classroomTools", "lessonOrder"];
       const next = { ...snapshot.settings };
       for (const key3 of keys) next[key3] = response.settings[key3];
-      const fingerprint = (x) => JSON.stringify([x.tools, x.sidePaths, x.machinesStart, x.sidePathsStart, x.classroomTools?.defaults?.extras, x.classroomTools?.today?.tools?.extras, x.classroomTools?.today?.date]);
+      const fingerprint = (x) => JSON.stringify([x.tools, x.sidePaths, x.machinesStart, x.sidePathsStart, x.classroomTools?.defaults?.extras, x.classroomTools?.today?.tools?.extras, x.classroomTools?.today?.date, x.lessonOrder]);
       if (fingerprint(next) === fingerprint(snapshot.settings)) return;
       missionWorkspaceByClass.set(state.classId, { ...snapshot, settings: next });
+      draw();
       const temp = document.createElement("template");
       temp.innerHTML = todaysLessonStudentMarkup(state.classId, state.studentId, readTeacherAssignedResearch(state.classId), false, activeClassroomTools(state.classId), 1, false);
       panel2.querySelector(".iw-choices").replaceWith(temp.content.querySelector(".iw-choices"));
+      if (JSON.stringify(snapshot.settings.lessonOrder) !== JSON.stringify(next.lessonOrder)) {
+        const previous = panel2.querySelector(".platform-activity-directions-student"), replacement = temp.content.querySelector(".platform-activity-directions-student");
+        if (previous && replacement) previous.replaceWith(replacement);
+      }
       syncWorkshopChoices(panel2);
       installStudentReadAloudControls();
     } catch {
@@ -11392,10 +11454,17 @@ function workshopCard(card, tool = null, choice = false) {
   const action = String(card.id).startsWith("quick-0-write-") ? '<a class="iw-go" href="#evidence-connections-title">Go to Evidence Vault</a>' : first ? resources.map((r) => launch(r, resources.length === 1 ? "Start \u2192" : r.title || "Start")).join("") : `<details><summary class="iw-go"><span>Start \u2192</span><b>Close directions</b></summary><p>${directions2}</p></details>`;
   return `<article class="iw-card" data-help-id="${escapeHtml2(card.id || card.planTitle || card.title)}" data-help-directions="${directions2}" data-help-resources="${escapeHtml2(JSON.stringify(resources.filter((r) => r.url && /tutorial|how to|walkthrough|guide|example|sample|reference/i.test(r.title || "")).map((r) => ({ title: r.title || "Resource", url: r.url }))))}" data-plan-title="${escapeHtml2(card.planTitle || card.title)}"${card.must ? ` data-must="${escapeHtml2(card.id)}"` : ""} data-art="${art}"${choice ? ` data-tt-app="${escapeHtml2(app2.theme)}" data-choice-url="${escapeHtml2(workshopUrl(first.url))}"` : ""}>
     <div class="iw-art">${image}<span>${String(card.id).startsWith("quick-0-write-") ? "Writing Prompt" : type}</span></div>
-    <div class="iw-body"><h4>${title2}</h4>${choice ? "" : thinkeryFlags(card)}<p>${first || String(card.id).startsWith("quick-0-write-") ? directions2 : "Get your supplies and open the directions."}</p><div class="iw-foot">${action}<button type="button" class="iw-go iw-help" data-card-help>Help</button></div></div></article>`;
+    <div class="iw-body"><h4>${title2}</h4>${card.priority ? '<span class="tb-priority" style="display:inline-block;background:#ffe4a0;color:#36260d;border-radius:8px;padding:5px 8px;font-weight:700">Priority #' + card.priority + "</span>" : ""}${choice ? "" : thinkeryFlags(card)}<p>${first || String(card.id).startsWith("quick-0-write-") ? directions2 : "Get your supplies and open the directions."}</p><div class="iw-foot">${action}<button type="button" class="iw-go iw-help" data-card-help>Help</button></div></div></article>`;
 }
-function quickStudentMarkup(cards) {
-  return cards.map((card) => workshopCard(card)).join("");
+function priorityNumber(classId, id) {
+  if (!classId) return null;
+  const order = classId ? missionSettings(classId).lessonOrder ?? [] : [];
+  const active = activityDirections.read(classId).cards.filter((c) => quickVisible(c) && !String(c.id).startsWith("quick-0-write-")).sort((a, b) => b.updatedAt - a.updatedAt);
+  const index = active.some((c) => order.includes(c.id)) ? corePriorityOrder(active, order).findIndex((c) => c.id === id) : -1;
+  return index < 0 ? null : index + 1;
+}
+function quickStudentMarkup(cards, classId) {
+  return corePriorityOrder([...cards].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)), classId ? missionSettings(classId).lessonOrder ?? [] : []).map((card) => workshopCard({ ...card, priority: priorityNumber(classId, card.id) })).join("");
 }
 function tinkeringLock(rule, finished, evidence) {
   switch (rule) {
@@ -11551,7 +11620,7 @@ function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, 
             <div class="platform-actions"><button type="button" data-action="save-class-readiness" aria-label="Save Today\u2019s Plan Setting">Save Plan</button></div>
             <div class="platform-todays-mission-confirmation" data-readiness-no-mission-confirmation hidden role="dialog" aria-modal="true" aria-labelledby="readiness-no-mission-title"><div class="platform-todays-mission-confirmation-panel"><h4 id="readiness-no-mission-title">Remove today\u2019s mission?</h4><p>The selected mission is <strong data-readiness-current-mission>${escapeHtml2(missionState.title || "No mission selected")}</strong>. Are you sure you want no mission for this class today?</p><div class="platform-todays-mission-confirmation-actions"><button type="button" data-action="keep-readiness-mission">Keep Selected Mission</button><button type="button" data-action="confirm-readiness-no-mission">Use No Mission Today</button></div></div></div>
           </form><section hidden class="platform-workshop-start-settings" aria-labelledby="workshop-start-title">
-      <h3 id="workshop-start-title">Tinkerings \xB7 Optional side quests</h3>
+      <h3 id="workshop-start-title">Today\u2019s Tinkerings \xB7 ${(missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map((t) => t.theme)).length + selectedSidePathActivities(missionSettings(classId).sidePaths).reduce((n, path) => n + path.activities.length, 0)} Enrichment Activities</h3>
       ${tinkeringSettings(classId)}
       <div data-thinkery-time></div>
       ${teacherAuxiliaryMachinesMarkup(classId)}
@@ -11700,7 +11769,7 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked,
     ${tools.extras && catalogSidePaths ? `<div data-student-side-paths>${catalogSidePaths}</div>` : ""}
     ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : ""}</div>` : "";
   const { machinesStart: rule, sidePathsStart: pathRule } = missionSettings(classId);
-  const assignmentContent = `<div data-quick-student class="iw-grid" aria-live="polite">${quickStudentMarkup(quick)}</div>
+  const assignmentContent = `<div data-quick-student class="iw-grid" aria-live="polite">${quickStudentMarkup(quick, classId)}</div>
     ${planned ? activityDirectionsStudentMarkup(classId) : ""}
     ${classResourceSharing.resourcesForStudent(classId, studentId).some((r) => r.type !== "Side Path") ? classResourceStudentMarkup(classId, studentId) : ""}
     ${liveStudent ? studentGoogleAssignmentsMarkup({ classId, studentId }) : ""}
