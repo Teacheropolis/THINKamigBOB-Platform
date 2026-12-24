@@ -75,16 +75,68 @@ const assignments=[
  ['Whiteboard','Explain your sketch','Describe the parts of your sketch.',5,0],
  ['Outside work','Project link or description','What did you create in another program?',5,0]
 ];
-const make=([area,title,prompt,g,m])=>({...wcPreset('3–4',genres[g]),area,title,prompt,m,rules:'',optional:area==='Notebook'&&title==='My engineering notes',...(area==='Media labels'?{min:1,on:['caps','words']}: {})});
-const coach=(text,c,prior)=>{
+// Original coaching prompts. Ohio science content and NGSS engineering are separate sources.
+const science={
+3:[
+ ['Earth resources','3.ESS.1–3','soil|rock|sand|water|resource','Which resource did you use? Label it and tell how its properties helped.','What could you reuse so you need less of this resource?'],
+ ['Inherited traits','3.LS.1–2','trait|offspring|parent|fur|beak','Point to one trait shared by a parent and its young.','How might a difference help one animal survive?'],
+ ['Matter and states','3.PS.1–2','solid|liquid|gas|shape|volume','What is a solid or a liquid in your picture? How do you know?','What would happen to its shape in a different container?'],
+ ['Forms of energy','3.PS.3','light|heat|sound|magnet|electric','Where did you notice light, sound, heat or another kind of energy?','Which observation helped you identify that kind of energy?']],
+4:[
+ ['Weathering and erosion','4.ESS.1–3','weather|erosion|erod|sediment|flow|deposit','Show where rock broke down or where water moved soil.','Which part changed in place, and which material moved?'],
+ ['Habitats and fossils','4.LS.1–2','fossil|habitat|surviv|shelter|food','What clue tells you about the environment this organism lived in?','How could a change in that environment affect survival?'],
+ ['Conservation of matter','4.PS.1','mass|weigh|gram|matter|scale','Where is all the material after it changed?','How could you compare the total mass before and after the change?'],
+ ['Energy transfer','4.PS.2','electric|circuit|heat|light|sound|transfer|battery','Where did the energy start? Draw an arrow to show where it went.','What changed that helps you trace the energy?']],
+5:[
+ ['Sun, Earth and patterns','5.ESS.1–3','sun|orbit|shadow|rotat|axis|planet','Label Earth and the Sun. What pattern did you observe?','How could your model explain a change in shadows during one day?'],
+ ['Food webs','5.LS.1–2','producer|consumer|decompos|food|energy|sun','Show one path that energy takes from sunlight through a food web.','What does the direction of each arrow tell us about energy?'],
+ ['Forces and motion','5.PS.1','force|push|pull|mass|heavier|lighter','Show the direction of the push or pull. What happened to the motion?','How would you test a different mass while keeping the push the same?'],
+ ['Light and sound','5.PS.2','light|reflect|refract|vibrat|pitch|sound','Trace the light path or mark the part making the vibration.','What changed when you adjusted just one part of your setup?']],
+6:[
+ ['Rocks, minerals and soil','6.ESS.1–5','mineral|soil|rock|grain|texture|hardness','Which property could you measure to identify this sample?','How does your evidence support that identification or use?'],
+ ['Cells and living systems','6.LS.1–4','cell|tissue|organ|membrane|nucleus','Label a structure and explain its job in a living system.','How does that structure help the whole system function?'],
+ ['Particles and changes of state','6.PS.1–2','particle|atom|motion|temperature|molecule','Draw particles before and after heating. Use arrows to show motion.','What changed about particle motion or spacing? What stayed the same?'],
+ ['Kinetic and potential energy','6.PS.3','kinetic|potential|height|speed|motion','Mark two positions. Where is the object moving fastest?','How do position and motion relate to the energy at each point?'],
+ ['Speed and direction','6.PS.4','speed|direction|time|distance|second|meter','Label the distance, elapsed time and direction.','How do the measurements support your comparison of speeds?']]
+};
+function bank(g){
+ const ms=g===6,code=ms?'MS-ETS1-':'3–5-ETS1-';
+ return [['Writing only','','','',''],
+ ['Design goals and limits',code+'1','goal|limit|must|material|cost|time','What must your design do? Name one limit you had to work with.',ms?'Which constraint affected your design most? What did you trade off?':'Which part helps you meet that goal?'],
+ ['Compare designs',code+'2','both|more|less|better|instead|compared|than','Show two ideas. How did each meet the goal?',ms?'Which criteria did you use to compare both designs systematically?':'What result makes you choose one idea over the other?'],
+ ['Fair tests and redesign',code+'3','\\d|measur|held|weigh|count|record|second|trial',ms?'What did the test data show about each design?':'What did you measure or count in each test?',ms?'Which parts of the two designs would you combine based on those results?':'What did you keep the same to make the test fair?'],
+ ...(ms?[['Model and improve',code+'4','model|trial|version|data','Which part of your model could you change and test again?','How did the data guide your next version?']]:[]),
+ ...(science[g]||[])]
+}
+function contentTip(c,t){
+ const row=bank(c.level)[c.topic];
+ if(!row?.[1])return '';
+ const clue=new RegExp(row[2],'i').test(t);
+ return row[clue?4:3]
+}
+function activeTopic(c){const x=bank(c.level)[c.topic];return x?.[1]?x[1]+' · '+x[0]:''}
+function topicPicker(c,opts){
+ const options=bank(c.level);
+ return '<div class="note teacher"><h3>Science & engineering</h3><label>Content grade<select id="level">'+opts(['Grade 3','Grade 4','Grade 5','Grade 6'],c.level-3)+'</select></label><label>Focus for this assignment<select id="topic">'+opts(options.map(row=>row[0]+(row[1]?' · '+row[1]:'')),c.topic)+'</select></label>'+
+ (c.topic?'<p>'+esc(options[c.topic][3])+'</p><p>Follow-up · '+esc(options[c.topic][4])+'</p>':'')+
+ '<small>BOB uses clues in the writing to choose a question. You decide whether the science is correct.</small><details><summary>Sources</summary><p><a href="https://education.ohio.gov/Topics/Learning-in-Ohio/Science/Ohios-Learning-Standards-and-MC" target="_blank" rel="noopener">Ohio science standards</a></p><p>Additional engineering guidance from NGSS · <a href="https://www.nextgenscience.org/dci-arrangement/3-5-ets1-engineering-design" target="_blank" rel="noopener">Grades 3–5</a> and <a href="https://www.nextgenscience.org/dci-arrangement/ms-ets1-engineering-design" target="_blank" rel="noopener">Middle school</a>.</p></details></div>'
+}
+
+const make=([area,title,prompt,g,m])=>({...wcPreset('3–4',genres[g]),area,title,prompt,m,level:4,topic:title==='Bridge Challenge'||title==='Explain your results'?3:0,rules:'',optional:area==='Notebook'&&title==='My engineering notes',...(area==='Media labels'?{min:1,on:['caps','words']}: {})});
+const coach=(text,c,prior,extra="")=>{
  const a=wcEvaluate(text,c,prior),hits=a.results.filter(x=>x.yes),tips=a.results.filter(x=>!x.yes);
  for(const line of c.rules.split('\n').reverse()){
  const [phrase,tip]=line.split('=>').map(x=>x.trim());
  if(phrase&&tip&&!(' '+wcTokens(text)+' ').includes(' '+wcTokens(phrase)+' '))tips.unshift({text:tip})}
  const praise=hits.find(x=>['proof','reason','focus','details','words','revision'].includes(x.key))||hits[0];
- return [praise?.text||'You have '+a.words+' words so far.',tips[0]?.text||wcGenres[c.genre][1],tips[1]?.text].filter(Boolean)
+ return [contentTip(c,text+' '+extra),praise?.text||'You have '+a.words+' words so far.',tips[0]?.text||wcGenres[c.genre][1],tips[1]?.text].filter(Boolean)
 };
 const css=`
+.sketch{padding:14px;background:#eff6f6;border:1px solid #98bcb8;border-radius:14px}
+.sheet{display:block;width:100%;background:white;outline:1px solid #9ab0ba;border-radius:8px;aspect-ratio:720/350}
+#pad{touch-action:none;cursor:crosshair;user-select:none;background:radial-gradient(#dee8ea 1px,transparent 1.5px) 0 0/18px 18px,white}
+#arttools .tools{gap:5px}#arttools button{padding:8px}
+
 *{box-sizing:border-box} :host{display:block;font:16px/1.48 system-ui;color:#13344b;background:#f5f2e9;min-height:100dvh;overflow-wrap:anywhere}
 header{background:linear-gradient(105deg,#0c283d,#124861);color:white;border-bottom:4px solid #d5a749}
 .wrap,main{max-width:1150px;margin:auto;padding:18px clamp(14px,3vw,34px)}
@@ -133,7 +185,7 @@ export function feedbackPractice({tour,form,read,save,teacher,show,vaultDemo}){
   const c=tasks[i], prior=records.find(x=>x.n===n&&x.i===i);
   const r={key:records.length,n,i,text,m:c.m,title:label(i),prompt:c.prompt,day,at:now(),log:[],...extra};
   if(![8,9].includes(i)&&[0,1,3].includes(c.m)&&(!c.optional||extra.asked)){
-   r.tips=coach(text,c,prior?.text);if(c.m!==3)r.log.push({kind:'bob',text:r.tips.slice(0,2).join(' '),at:now()})
+   r.focus=activeTopic(c);r.tips=coach(text,c,prior?.text,[extra.more,extra.art?.caption].filter(Boolean).join(' '));if(c.m!==3)r.log.push({kind:'bob',text:r.tips.slice(0,2).join(' '),at:now()})
   }
   records.unshift(r);return r
  }
@@ -191,16 +243,108 @@ export function feedbackPractice({tour,form,read,save,teacher,show,vaultDemo}){
   return rows.map(r=>'<button class="'+(selected===r.key?'active':'')+'" data-a="pick" data-v="'+r.key+'"><small>'+esc(role()?names[r.n]:'Day '+r.day+' · '+r.at)+'</small>'+esc(r.title)+'<small>'+esc(help(r)?'Help requested':pending(r)?'Student reply':r.new&&!role()?'New teacher feedback':r.done?'Teacher responded':r.m===3?'Waiting for approval':r.note?'Saved page':r.m===4?'Completed':'Submitted')+'</small></button>').join('')||'<p>No work in this view.</p>'
  }
 
+const art={},palette=['#14324b','#1769ae','#a63039','#187655','#873ba7','#bd5609'];
+let drag=null;
+const fresh=()=>({shapes:[],redo:[],ink:0,tool:'pen',caption:'',hand:false,label:'',open:true});
+const hasInk=s=>s?.shapes.some(p=>p.points);
+const labels=s=>s.shapes.filter(p=>p.name).map(p=>p.name);
+function artChecks(s,text){
+ if(!hasInk(s))return [];
+ const names=labels(s),tips=[];
+ if(!names.length&&!s.hand)tips.push('Label the important parts. Choose Label, type a name, then tap the drawing where it belongs.');
+ const ref=/\b(drawing|drew|diagram|sketch|picture|illustration|arrow[s]?|label[s]?|model|image|figure)\b/i;
+ const words=t=>wcTokens(t).split(' ').filter(Boolean);
+ const linked=text.split(/[.!?\n]/).some(t=>words(t).length>=4&&
+ ((ref.test(t)&&!/\b(i drew (a |my )?(picture|drawing)|this is my (drawing|picture)|i made a drawing)\s*$/i.test(t))||
+ (names.some(n=>wcTokens(n).length>=3&&(' '+wcTokens(t)+' ').includes(' '+wcTokens(n)+' '))&&/\b(show\w*|because|helps?|holds?|held|keeps?|moves?|stops?|supports?|connects?|changes?|makes?|lets?|used|works?|goes|points?|did|represents?)\b/i.test(t))));
+ if(!linked&&words(s.caption).length<3)tips.push('Tell what your drawing shows. Try “My drawing shows how '+(names[0]?'the '+names[0]:'___')+' helps ___.”');
+ return tips
+}
+function graphic(p,i){
+ if(p.name){
+ const w=p.width;
+ return '<g data-index="'+i+'" transform="translate('+p.x+' '+p.y+')" style="cursor:move"><rect width="'+w+'" height="34" rx="7" fill="#fff3c9" stroke="#845508" stroke-width="1.6"/><text x="9" y="24" font-family="system-ui" font-size="21" font-weight="bold" fill="#122f49" '+(w>260?'textLength="'+(w-18)+'" lengthAdjust="spacingAndGlyphs"':'')+'>'+esc(p.name)+'</text></g>'
+ }
+ return '<polyline stroke="'+p.color+'" points="'+p.points.join(' ')+'" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>'
+}
+function artImage(s,editing=false){
+ return '<svg '+(editing?'id="pad" tabindex="0" aria-label="Drawing area"':'role="img" aria-label="'+esc(s.caption||'Student drawing')+'"')+' class="sheet" viewBox="0 0 720 350" xmlns="http://www.w3.org/2000/svg">'+s.shapes.map(graphic).join('')+'</svg>'
+}
+function savedDrawing(r){
+ const s=r.art;if(!hasInk(s))return '';
+ return '<section class="stack"><h3>'+ (role()?'Student drawing':'My drawing')+'</h3>'+artImage(s)+(labels(s).length?'<small>Labels · '+esc(labels(s).join(', '))+'</small>':s.hand?'<small>Student marked labels as handwritten</small>':'')+(s.caption?box('muted','What my drawing shows',s.caption):'')+
+ (role()&&r.artTips.length?box('warn','Check the drawing',r.artTips.join('\n')):'')+'</section>'
+}
+function artTools(s){
+ return '<div class="tools">'+btn('pen','✎ Pen',s.tool==='pen'?'nav':'')+btn('label','＋ Label',s.tool==='label'?'gold':'')+btn('undo','Undo','','',s.shapes.length?'':'disabled')+btn('redo','Redo','','',s.redo.length?'':'disabled')+btn('hideart','Hide drawing')+'</div>'+
+ (s.tool==='label'?'<div class="flex"><label>Label name<input id="tagtext" maxlength="26" placeholder="e.g. folded support" value="'+esc(s.label)+'"></label>'+btn('place','Place in center','gold')+'<small>Tap where the label goes or place it in the center. Drag it to move it.</small></div>':
+ '<div class="tools">'+palette.map((color,i)=>'<button data-a="ink" data-v="'+i+'" aria-label="'+['Navy','Blue','Red','Green','Purple','Orange'][i]+'" aria-pressed="'+(i===s.ink)+'" style="border-radius:50%;width:36px;min-height:36px;padding:0;background:'+color+';color:white">'+(s.ink===i?'✓':'')+'</button>').join('')+'</div>')
+}
+function sketch(){
+ const s=art[id];
+ if(!s?.open)return btn('openart',hasInk(s)?'Edit drawing':'✎ Add a drawing','nav')+(hasInk(s)?'<div id="artstatus" role="status"></div>':'');
+ return '<section class="stack sketch"><h3>Draw your idea</h3><p>Add labels and tell what your drawing shows.</p><div class="stack" id="arttools">'+artTools(s)+'</div>'+artImage(s,true)+
+ '<label><input id="hand" type="checkbox" '+(s.hand?'checked':'')+'> I wrote labels by hand</label><label>What my drawing shows<textarea id="caption" rows="2" maxlength="450" placeholder="My drawing shows how…">'+esc(s.caption)+'</textarea></label><div id="artstatus" aria-live="polite"></div></section>'
+}
+function remind(){
+ const s=art[id],area=q('#artstatus');if(!area||!s)return;
+ const tips=artChecks(s,(drafts[id]||'')+'\n'+(versions[id]||''));
+ area.innerHTML=hasInk(s)?(tips.length?box('warn','Drawing check',tips.join('\n')):box('','✓ Drawing check','Check that your reader can find each part you described.')):''
+}
+function refreshPad(){
+ const s=art[id];q('#pad').innerHTML=s.shapes.map(graphic).join('');q('#arttools').innerHTML=artTools(s);remind()
+}
+const clip=(v,max)=>Math.max(0,Math.min(v,max));
+function place(x,y){
+ const s=art[id],name=s.label.trim();
+ if(!name){q('#tagtext').focus();q('#tagtext').placeholder='Type the part’s name first';return}
+ const ctx=document.createElement('canvas').getContext('2d');ctx.font='bold 21px system-ui';
+ const width=Math.min(380,Math.ceil(ctx.measureText(name).width)+24);
+ s.shapes.push({name,width,x:clip(x-width/2,720-width),y:clip(y-17,316)});s.label='';s.redo=[];refreshPad()
+}
+function bindArt(){
+ drag=null;if(tab!=='write'||!art[id])return;
+ const s=art[id],pad=q('#pad');remind();if(!pad)return;
+ const pos=e=>{const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(pad.getScreenCTM().inverse());return [clip(Math.round(p.x),720),clip(Math.round(p.y),350)]};
+ pad.onpointerdown=e=>{
+  if(drag||e.button!==0)return;e.preventDefault();
+  const [x,y]=pos(e),hit=e.target.closest('[data-index]');
+  if(!hit&&s.tool==='label'){place(x,y);return}
+  pad.setPointerCapture(e.pointerId);
+  if(hit){const p=s.shapes[+hit.dataset.index];drag={p,hit,dx:x-p.x,dy:y-p.y,pid:e.pointerId};return}
+  const p={color:palette[s.ink],points:[x+','+y,(x+.1)+','+y]};
+  s.shapes.push(p);s.redo=[];pad.insertAdjacentHTML('beforeend',graphic(p));drag={p,hit:pad.lastElementChild,pid:e.pointerId}
+ };
+ pad.onpointermove=e=>{
+  if(!drag||drag.pid!==e.pointerId)return;
+  const [x,y]=pos(e),{p,hit}=drag;
+  if(p.name){p.x=clip(x-drag.dx,720-p.width);p.y=clip(y-drag.dy,316);hit.setAttribute('transform','translate('+p.x+' '+p.y+')')}
+  else{p.points.push(x+','+y);hit.setAttribute('points',p.points.join(' '))}
+ };
+ pad.onpointerup=pad.onpointercancel=pad.onlostpointercapture=e=>{if(drag?.pid===e.pointerId){drag=null;refreshPad()}}
+}
+function artAction(a,v){
+ const s=art[id]??=fresh();
+ if(a==='openart'||a==='hideart'){s.open=a==='openart';draw();q(s.open?'.sketch':'[data-a="openart"]').scrollIntoView({block:'nearest'});return}
+ if(a==='place')return place(360,175);
+ if(a==='undo'&&s.shapes.length)s.redo.push(s.shapes.pop());
+ if(a==='redo'&&s.redo.length)s.shapes.push(s.redo.pop());
+ if(a==='ink')s.ink=+v;
+ if(a==='pen'||a==='label')s.tool=a;
+ refreshPad();if(a==='label')q('#tagtext').focus()
+}
+
 const quick=['I like how you explained your thinking.','What evidence supports your answer?','Can you tell me more about your improvement?','What would you try differently?','Let’s talk about this next class.','You’re ready for your next challenge!'];
 const examples=['my bridge was stronger','The folded paper held eight coins.','I changed my design.','I tested it.','Folded paper bridge after eight coins','I got six.','The robot crossed the bridge.','I think paper is best.','How do I make the supports stand up?','Can we talk after class?','I added paper supports.','I drew the base.','I made a pixel bridge.'];
 const examplesFor=i=>i===0?'Continue with BOB':'Check my writing';
 const canCoach=c=>[0,1].includes(c.m);
 const privateTask=i=>[8,9].includes(i);
 function write(){
- const c=tasks[id],d=drafts[id]??'',last=records.find(r=>!r.n&&r.i===id),advice=review&&(!c.optional||asked)&&canCoach(c)&&d.trim()?coach(d,c,last?.text):[];
+ const c=tasks[id],d=drafts[id]??'',last=records.find(r=>!r.n&&r.i===id),advice=review&&(!c.optional||asked)&&canCoach(c)&&d.trim()?coach(d,c,last?.text,art[id]?.caption||''):[];
  return '<div class="grid"><aside>'+tasks.map((t,i)=>'<button data-a="task" data-v="'+i+'" class="'+(i===id?'active':'')+'"><small>'+esc(t.area)+'</small>'+esc(t.title)+'</button>').join('')+'</aside><article><div class="flex spread"><span class="tag">'+esc(c.area)+'</span><small>'+esc(privateTask(id)?'Teacher only':c.optional?'Optional coaching':modes[c.m])+'</small></div><h2>'+esc(c.title)+'</h2><p>'+esc(c.prompt)+'</p>'+
  (id===10?btn('copy','Use my latest Notebook page'):'')+
  '<label>My '+(privateTask(id)?'message':'writing')+'<textarea class="paper" id="draft" rows="4" maxlength="2500" placeholder="Start here…">'+esc(d)+'</textarea></label><div class="tools">'+btn('example','Try a sample')+btn('speak','Read aloud')+btn('stop','Stop')+btn('dictate','Speak my answer')+'</div><small id="voice" role="status"></small>'+
+ (privateTask(id)?'':sketch())+
  (privateTask(id)?box('teacher','For your teacher','BOB won’t evaluate this message. In practice, only the sample teacher receives it.'):id===2?'<p>Your teacher can see saved pages. Turn in a page separately to add it to your evidence.</p>':'')+
  (advice.length?box('','BOB’s coaching',advice.slice(0,3).join('\n'))+(id===0?'<label>What detail from your test supports your answer?<textarea id="more" rows="2" maxlength="500">'+esc(versions[id]||'')+'</textarea></label>':''):'')+
  '<div class="tools">'+(review?btn('edit','Go back and improve')+btn('submit',id===2?'Save page':privateTask(id)?'Send to teacher':'Yes, I’m ready to turn it in','go'):
@@ -212,7 +356,7 @@ function detail(r){
  if(!r)return '<article>Select a submission to read it.</article>';
  const teacherView=role(),draft=r.tips?.slice(0,2).join(' ')||'';
  return '<article><div class="flex spread"><span class="tag">'+esc(teacherView?names[r.n]:'My work')+' · Day '+r.day+' · '+r.at+'</span><small>'+esc(modes[r.m])+'</small></div><h2>'+esc(r.title)+'</h2><p>'+esc(r.prompt)+'</p>'+box('muted',teacherView?'Student work':'What I wrote',r.text)+
- (r.more?box('muted','Supporting detail',r.more):'')+thread(r)+
+ savedDrawing(r)+(teacherView&&r.focus?'<small>'+esc(r.focus)+'</small>':'')+(r.more?box('muted','Supporting detail',r.more):'')+thread(r)+
  (teacherView?
  ((r.tips&&r.m===3&&!r.done)?box('warn','BOB’s draft · Only you can see this',draft):'')+
  (needs(r)?'<small>Short response · Check whether this student needs support.</small>':'')+
@@ -234,15 +378,15 @@ function settings(){
  return '<div class="grid"><div class="stack"><article><h3>Daily teacher rotation</h3><label>Students per class<select id="goal">'+opts(['2','3','5','Everyone','Custom'],[2,3,5,8].includes(goal)?[2,3,5,8].indexOf(goal):4)+'</select></label><label>Daily goal<input id="count" type="number" min="1" max="8" value="'+goal+'"></label><p>Day '+day+' · '+rotation.filter(x=>x.day===day).length+' reviewed</p><p>Students waiting longest go first. Help requests and replies have their own queues.</p>'+btn('day','Try the next day')+'</article>'+btn('new','Add assignment','nav')+'</div><article><h2>Feedback settings</h2><label>Assignment<select id="setting">'+opts(tasks.map((_,i)=>label(i)),setting)+'</select></label>'+
  (privateTask(setting)?box('teacher','Teacher only','Help and personal messages always go directly to the teacher.'):
  '<label>Who gives feedback?<select id="mode">'+opts(modes,c.m)+'</select></label><p>'+['BOB coaches immediately. Include this in the teacher rotation.','BOB coaches automatically. No routine teacher review.','Only the teacher responds.','Only the teacher sees the suggestion until they approve it.','Confirm submission without coaching.'][c.m]+'</p>'+
- '<label>Assignment title<input id="title" value="'+esc(c.title)+'" maxlength="90"></label><label>Directions<textarea id="prompt">'+esc(c.prompt)+'</textarea></label><div class="flex"><label>Grade<select id="grade">'+opts(Object.keys(wcGrades),Object.keys(wcGrades).indexOf(c.grade))+'</select></label><label>Writing type<select id="genre">'+opts(genres,genres.indexOf(c.genre))+'</select></label></div>'+
- '<label>Suggested sentences<input type="number" id="min" min="1" max="12" value="'+c.min+'"></label><label>Vocabulary · separate with commas<input id="terms" value="'+esc(c.terms)+'"></label><label>Rubric rules · one per line<textarea id="rules" placeholder="because => Explain why the result changed.">'+esc(c.rules)+'</textarea></label><small>Use a phrase, then => and a tip to show if that phrase is missing. These checks cannot verify accuracy.</small><details><summary>Writing checks</summary>'+Object.entries(wcChecks).map(([k,v])=>'<label><input type="checkbox" data-check="'+k+'" '+(c.on.includes(k)?'checked':'')+'> '+esc(v)+'</label>').join('')+'</details><small>Changes apply immediately to new work in this tab. Grade and writing type reset the suggested checks.</small>')+'</article></div>'
+ '<label>Assignment title<input id="title" value="'+esc(c.title)+'" maxlength="90"></label><label>Directions<textarea id="prompt">'+esc(c.prompt)+'</textarea></label><div class="flex"><label>Writing level<select id="grade">'+opts(Object.keys(wcGrades),Object.keys(wcGrades).indexOf(c.grade))+'</select></label><label>Writing type<select id="genre">'+opts(genres,genres.indexOf(c.genre))+'</select></label></div>'+
+ topicPicker(c,opts)+'<label>Suggested sentences<input type="number" id="min" min="1" max="12" value="'+c.min+'"></label><label>Vocabulary · separate with commas<input id="terms" value="'+esc(c.terms)+'"></label><label>Rubric rules · one per line<textarea id="rules" placeholder="because => Explain why the result changed.">'+esc(c.rules)+'</textarea></label><small>Use a phrase, then => and a tip to show if that phrase is missing. These checks cannot verify accuracy.</small><details><summary>Writing checks</summary>'+Object.entries(wcChecks).map(([k,v])=>'<label><input type="checkbox" data-check="'+k+'" '+(c.on.includes(k)?'checked':'')+'> '+esc(v)+'</label>').join('')+'</details><small>Changes apply immediately to new work in this tab. Grade and writing type reset the suggested checks.</small>')+'</article></div>'
 }
 function draw(message=''){
  const teach=role(),mine=records.filter(r=>!r.n);
  if(tab==='history'&&!mine.some(x=>x.key===selected))selected=mine[0]?.key;
- ui.innerHTML='<style>'+css+'</style><header><div class="wrap"><div class="flex spread"><div class="flex"><img alt="" src="./assets/images/thinkery-bob.svg#idle"><div><small>BOBISCOOL · '+(teach?'TEACHER':'SAMPLE BOB')+'</small><h1>'+(teach?'BOB’s Feedback Assistant':'My writing & feedback')+'</h1></div></div><div class="tools">'+btn('switch',teach?'View as student':'View as teacher','gold')+btn('close',teach?'Teacher dashboard':'Student dashboard')+'</div></div><nav>'+ (teach?[['queue','Today’s feedback'],['settings','Feedback settings']]:[['write','Write'],['history','My feedback'+(unread().length?' ('+unread().length+')':'')]]).map(([v,t])=>btn('tab',t,'',v,'aria-pressed="'+(tab===v)+'"')).join('')+'</nav></div></header><main><div class="flex spread"><small>Practice only · Use sample work. Reload to reset.</small><small>'+(teach?'Bridge Class · Day '+day+' · Counts show students':'Bridge Class · Grade 4')+'</small></div><div role="status" id="status" style="margin:10px 0">'+(message?box('warn','',message):'')+'</div>'+
+ ui.innerHTML='<style>'+css+'</style><header><div class="wrap"><div class="flex spread"><div class="flex"><img alt="" src="./assets/images/thinkery-bob.svg#idle"><div><small>BOBISCOOL · '+(teach?'TEACHER':'SAMPLE BOB')+'</small><h1>'+(teach?'BOB’s Feedback Assistant':'My writing & feedback')+'</h1></div></div><div class="tools">'+btn('switch',teach?'View as student':'View as teacher','gold')+btn('close',teach?'Teacher dashboard':'Student dashboard')+'</div></div><nav>'+ (teach?[['queue','Today’s feedback'],['settings','Feedback settings']]:[['write','Write'],['history','My feedback'+(unread().length?' ('+unread().length+')':'')]]).map(([v,t])=>btn('tab',t,'',v,'aria-pressed="'+(tab===v)+'"')).join('')+'</nav></div></header><main><div class="flex spread"><small>Practice only · Use sample work. Reload to reset.</small><small>'+(teach?'Bridge Class · Day '+day+' · Counts show students':'Bridge Class · Practice')+'</small></div><div role="status" id="status" style="margin:10px 0">'+(message?box('warn','',message):'')+'</div>'+
  (tab==='write'?write():tab==='settings'?settings():tab==='queue'?queue():'<div class="grid"><aside>'+list(mine)+'</aside>'+detail(byKey(selected))+'</div>')+'</main>';
- badge()
+ badge();bindArt()
 }
 
 function quiet(){window.speechSynthesis?.cancel();dictation?.abort();dictation=null}
@@ -271,7 +415,10 @@ const busy=()=>rec||requesting||stopping;
 ui.addEventListener("input",e=>{
  const {id:k,value:v}=e.target;
  if(k==='draft')drafts[id]=v;
- if(k==='more')versions[id]=v;
+ if(k==='caption')art[id].caption=v;
+ if(k==='tagtext')art[id].label=v;
+ if(k==='hand')art[id].hand=e.target.checked;
+ if(k==='more')versions[id]=v;if(['draft','caption','more','hand'].includes(k))remind();
  if(k==='comment')comments[selected]=v;
  if(k==='reply')replies[selected]=v;
  if(['title','prompt','terms','rules'].includes(k))tasks[setting][k]=v;
@@ -288,7 +435,12 @@ ui.addEventListener("change",e=>{
  else if(k==='grade'||k==='genre'){
   const g=wcPreset(k==='grade'?Object.keys(wcGrades)[v]:c.grade,k==='genre'?genres[v]:c.genre);
   Object.assign(c,{grade:g.grade,genre:g.genre,min:g.min,on:g.on})
- }else if(k==='mode')c.m=v;
+ } else if(k==='level'){
+  c.level=v+3;if(c.topic>3)c.topic=0;
+  const g=wcPreset(c.level<5?'3–4':'5–6',c.genre);Object.assign(c,{grade:g.grade,min:g.min,on:g.on})
+ }
+ else if(k==='topic')c.topic=v;
+ else if(k==='mode')c.m=v;
  else if(e.target.dataset.check){const x=e.target.dataset.check;c.on=e.target.checked?[...c.on,x]:c.on.filter(y=>y!==x);return}
  else return;
  draw()
@@ -312,9 +464,10 @@ ui.addEventListener("click",async e=>{
  const a=b.dataset.a,v=b.dataset.v,r=byKey(selected),c=tasks[id],d=(drafts[id]||'').trim();
  if(busy()&&a!=='record'){warn('Finish recording first.');return}
  quiet();let msg='',focus='',top=false;
+ if(['pen','label','undo','redo','ink','place','openart','hideart'].includes(a))return artAction(a,v);
  switch(a){
  case 'switch':
-  if(role())openStudent();else openTeacher(tab==='history'?selected:undefined);top=true;break;
+  if(role()){if(r&&!r.n){tab='history';selected=r.key}else openStudent()}else openTeacher(tab==='history'?selected:undefined);top=true;break;
  case 'close':{const teach=role();close();if(teach)teacher();else show('inventors-workshop');return}
  case 'tab':tab=v;if(tab==='history')openStudent();if(tab==='queue')openTeacher();break;
  case 'task':id=+v;review=false;focus='#draft';break;
@@ -323,7 +476,7 @@ ui.addEventListener("click",async e=>{
  case 'new':tasks.push(make(['Writing Prompts','New writing task','Describe your work.',5,0]));setting=tasks.length-1;focus='#title';break;
  case 'day':day++;openTeacher();filter='Today’s turn';msg='Day '+day+' · New review list';break;
  case 'example':drafts[id]=examples[id]||'I tested my design.';review=false;break;
- case 'copy':drafts[id]=records.find(x=>!x.n&&x.i===2)?.text||'';break;
+ case 'copy':{const page=records.find(x=>!x.n&&x.i===2);drafts[id]=page?.text||'';art[id]=structuredClone(page?.art);break}
  case 'speak':{
   if(!window.speechSynthesis){warn('Read aloud is unavailable in this browser.');return}
   const u=new SpeechSynthesisUtterance(d||c.prompt);u.rate=.9;
@@ -333,23 +486,26 @@ ui.addEventListener("click",async e=>{
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR){warn('Dictation is unavailable. Try Chromebook dictation.');return}
   const field=q('#draft'),s=dictation=new SR();s.lang='en-US';
-  s.onresult=e=>{if(s!==dictation)return;field.value=(field.value+' '+e.results[0][0].transcript).trim().slice(0,2500);drafts[id]=field.value;warn('Check the words before turning in.')};
+  s.onresult=e=>{if(s!==dictation)return;field.value=(field.value+' '+e.results[0][0].transcript).trim().slice(0,2500);drafts[id]=field.value;remind();warn('Check the words before turning in.')};
   s.onerror=()=>{if(s===dictation)warn('Dictation stopped. You can type instead.')};
   try{s.start();warn('Listening…')}catch{warn('Dictation is unavailable.')}return}
  case 'review':case 'ready':
+  if(artChecks(art[id],d+'\n'+(versions[id]||'')).length&&d){asked=a==='review';review=true;draw();q('#artstatus').scrollIntoView({block:'center'});return}
   if(!d){warn('Write something first.');return}
   asked=a==='review';review=true;focus='.tools:last-of-type';break;
  case 'edit':review=false;focus='#draft';break;
  case 'submit':{
   if(!d){warn('Write something first.');return}
   const more=(versions[id]||'').trim();
-  const entry=add(0,id,d,{more,asked:asked&&canCoach(c),note:id===2,help:privateTask(id)});
+  const image=hasInk(art[id])?structuredClone(art[id]):null;
+  if(image){image.redo=[];image.label='';image.tool='pen';image.open=true}
+  const entry=add(0,id,d,{more,art:image,artTips:artChecks(image,d+'\n'+more),asked:asked&&canCoach(c),note:id===2,help:privateTask(id)});
   if(id===0)save(d+(more?'\n'+more:''));
-  if(id===10||id===3||id===4){entry.evidence=true;vaultDemo.addWriting(c.title,d)}
+  if(id===10||id===3||id===4){entry.evidence=true;vaultDemo.addWriting(c.title,d+(image?.caption?'\n'+image.caption:''),image?URL.createObjectURL(new Blob([artImage(image).replace('<svg ','<svg width="720" height="350" ')],{type:'image/svg+xml'})):'')}
   if(privateTask(id)){
    entry.source={text:d,at:Date.now(),activity:c.title,replies:[]};seen.add(entry.source);read().notes.unshift(entry.source)
   }
-  selected=entry.key;tab='history';drafts[id]='';versions[id]='';review=false;top=true;
+  delete art[id];selected=entry.key;tab='history';drafts[id]='';versions[id]='';review=false;top=true;
   msg=id===2?'Page saved. Your teacher can see it.':entry.evidence?'Submitted to the practice evidence list.':privateTask(id)?'Sent to your sample teacher.':'Turned in. Your sample teacher can see your work.';break}
  case 'history':tab='history';selected=+v;break;
  case 'read':r.new=false;msg='Feedback marked as read.';break;
@@ -357,7 +513,7 @@ ui.addEventListener("click",async e=>{
  case 'reply':
   if(!replies[r.key]?.trim()){warn('Write your response first.');return}
   r.new=false;r.log.push({kind:'reply',text:replies[r.key].trim(),at:now()});replies[r.key]='';msg='Your teacher received your response.';break;
- case 'turnpage':case 'revise':id=a==='turnpage'?10:r.i;drafts[id]=r.text;versions[id]=r.more||'';review=false;tab='write';focus='#draft';break;
+ case 'turnpage':case 'revise':id=a==='turnpage'?10:r.i;art[id]=structuredClone(r.art);drafts[id]=r.text;versions[id]=r.more||'';review=false;tab='write';focus='#draft';break;
  case 'quick':case 'blank':case 'suggest':{
   const field=q('#comment');field.value=comments[r.key]=a==='quick'?quick[+v]:a==='suggest'?r.tips.slice(0,2).join(' '):'';field.focus();return}
  case 'record':return record(r,b);
