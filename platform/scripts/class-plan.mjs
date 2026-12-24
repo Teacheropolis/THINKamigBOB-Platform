@@ -1,12 +1,14 @@
+import {connectMessages} from './message-actions.mjs';
 import {pageGuide} from './page-directions.mjs';
 import {stepCapture} from './step-capture.mjs';
 import {thinkeryGuide} from './thinkery-guide.mjs';
 // Keep launch controls in the platform. The castle only receives labels and row numbers.
 export function classPlan(root,send,show,signal,studentKey){
+  const api=connectMessages(root,show,signal);
   const capture=stepCapture(root,show,signal);
   let returning;
-  const guide=thinkeryGuide(signal);
-  const showDirections=pageGuide(root,thinkeryGuide(signal),signal);
+  const guide=thinkeryGuide(signal,api);
+  const showDirections=pageGuide(root,thinkeryGuide(signal,api),signal);
   const memory=new Set();
   let last='',rows=[],active=false,revision=0;
   function complete(key){
@@ -15,6 +17,7 @@ export function classPlan(root,send,show,signal,studentKey){
   function refresh(force=false,event){
     if(!active||signal.aborted)return;
     const panel=root.querySelector('.iw');
+    if(panel)panel.bobActions=api;
     const gated=!!panel?.classList.contains('is-captains-log-locked');
     const assigned=[...panel?.querySelectorAll('.iw-assigned :is(.iw-card,[data-student-google-assignments] li,[data-student-whiteboard-launch],.platform-assigned-research)')||[]]
       .filter(el=>!el.closest('.iw-assigned [hidden],.iw-assigned[hidden]'))

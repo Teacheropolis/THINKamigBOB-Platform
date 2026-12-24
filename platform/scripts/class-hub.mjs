@@ -111,7 +111,7 @@ export function mountHub(root,state,identity,leave,launchActivity,notebook){
  root.addEventListener('bob-toolbox-open',event=>{
    event.preventDefault();
    const id=event.detail;
-   if(!['captains-log','inventors-workshop'].includes(id))return;
+   if(!['captains-log','inventors-workshop','mission-briefing','evidence-vault'].includes(id))return;
    const task=tasks().get(id);
    if(task&&!task.locked)show(id);
  },{signal});
@@ -176,7 +176,7 @@ export function mountStudentCastlePreview(dialog, demoFrame, page, isActive, lau
  const control=new AbortController(), {signal}=control;
  let ready=false,home=true,failed=false,timeout;
  const send=data=>previewFrame.contentWindow?.postMessage(data,castle);
- const plan=classPlan(dashboard,()=>{},showTool,signal);
+ const plan=classPlan(dashboard,()=>{},id=>id==='home'?showHome():showTool(id),signal);
  const tasks=new Map();
  for(const el of dashboard.querySelectorAll('.platform-student-quest-map a[data-mission-stop]')){
   const id=el.dataset.missionStop;

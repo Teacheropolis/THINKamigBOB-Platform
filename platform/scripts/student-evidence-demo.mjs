@@ -1,9 +1,9 @@
 import {cameraSave,savedCapture} from './step-capture.mjs';
 import {countdown} from './recording-countdown.mjs';
-export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, isActive }) {
+export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, isActive, initialItems=[] }) {
   const region = page.querySelector("[data-evidence-foundation]");
   const events = new AbortController();
-  const demo = { draft: null, items: [], logOpen: false, notice: "" };
+  const demo = { draft: null, items: [...initialItems], logOpen: false, notice: "" };
   let stream;
   let recorder, cancelCountdown, limit;
 
@@ -219,6 +219,11 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
     }
   }, { signal: events.signal });
 
+  cleanup.addWriting=(title,detail,demoMediaUrl)=>{
+   const item={id:String(demo.items.length+1),activity:'Bridge Challenge',type:types.REFLECTION,title,detail,savedAt:Date.now(),fromFeedback:true,demoMediaUrl};
+   demo.items.unshift(item);demo.logOpen=true;
+   if(!demo.draft)render();
+  };
   cleanup.canStageScreenshot = () => checkTime() && region.isConnected &&
     !region.matches('[aria-disabled="true"]') && !demo.draft;
   cleanup.stageScreenshot = file => {

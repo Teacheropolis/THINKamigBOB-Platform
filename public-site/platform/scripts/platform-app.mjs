@@ -1,3 +1,4 @@
+import {answerButtons} from './message-actions.mjs';
 import {corePriorityOrder,replaceCorePriority,moveCorePriority} from "./core-priority-order.mjs";
 import {cameraSave,savedCapture} from './step-capture.mjs';
 import {startTour} from './student-tour.mjs';
@@ -2909,6 +2910,11 @@ function mountThinkeryPriorities(panel,state){
   const activities=(allowChoices=true)=>[...panel.querySelectorAll("[data-ask-activity]")].filter(el=>
     !el.closest("[hidden]")&&(allowChoices||!el.closest(".iw-choices"))&&(!el.querySelector("[data-class-app-locked]")||el.querySelector("[data-activity-launch]:not([data-class-app-locked])"))
   ).map(el=>JSON.parse(el.dataset.askActivity));
+  function answer(){
+    const out=ask.querySelector('[data-ask-response]');
+    out.textContent=askBobAnswer(question.value,currentPlan,available,selection.value);
+    answerButtons(out,panel,question.value,currentPlan,selection.value);
+  }
   function plan(){return activityPlan({...read(),date:classroomToolsDate(),activities:activities(false)})}
   function update(){
     currentPlan=plan();
@@ -2931,12 +2937,12 @@ function mountThinkeryPriorities(panel,state){
     ask.querySelector("[data-ask-activity-label]").hidden=question.value!=="directions";
     // Keep a previously answered question current when teacher settings change.
     const result=ask.querySelector("[data-ask-response]");
-    if(result.textContent)result.textContent=askBobAnswer(question.value,currentPlan,available,selection.value);
+    if(result.textContent)answer();
   }
   question.addEventListener("change",()=>{ask.querySelector("[data-ask-response]").textContent="";update();});
   selection.addEventListener("change",()=>{ask.querySelector("[data-ask-response]").textContent="";});
   ask.querySelector("[data-ask-answer-button]").addEventListener("click",()=>{
-    update();ask.querySelector("[data-ask-response]").textContent=askBobAnswer(question.value,currentPlan,available,selection.value);
+    update();answer();
   });
   panel.refreshPriorityGuidance=update;
   return plan;
@@ -16041,7 +16047,7 @@ function renderStudentTour(){
   const builder=STUDENT_WORKSHOP_TOOLS.find(tool=>tool.theme==="builder");
   const model={id:"model",must:true,title:"Model your bridge",directions:"Build a digital version of your bridge in STEM Builder. Take a screenshot of your design.",resources:[{title:builder.name,url:builder.url,launchMode:"embedded"}]};
   startTour({root,roster,signIn:{recoveryAnswers,validRecoveryAnswers,randomNameBobChoices},
-    goals:optionalHeading(1)+'<div class="op-card"><h3>Bridge Challenge</h3>'+missionGoalsMarkup(["Build a paper bridge between two books.","Test how many coins it holds. Change one thing and test again.","Save a photo or write down your results in the Evidence Vault."])+'</div>',
+    goals:optionalHeading(1)+'<div class="op-card"><h3>Bridge Challenge</h3>'+missionGoalsMarkup(["Build a paper bridge between two books.","Test how many coins it holds. Change one thing and test again.","Open Evidence Vault to save a photo or write down your results."])+'</div>',
     workshop:workshopPanel({step:2,rule:"after-starred",assignmentContent:'<div class="iw-grid" data-quick-student>'+(location.hash==="#toolbox" ? workshopCard({id:"outside-drawing",must:true,title:"Draw your bridge in Pixilart",directions:"Sketch a bridge between two books. Take a screenshot of the design you want to test.",resources:[{url:"https://www.pixilart.com/draw",title:"Pixilart",launchMode:"external"}]}) : workshopCard(bridge))+workshopCard(model)+workshopCard({title:"Try a longer bridge",directions:"Move the books farther apart. Can you span the gap with the same paper?"})+'</div>',choices:workshopApps(["dance","studio","zap"])}),
     mountApps:mountTinkerings,
     vault:vaultHeading(3)+renderEvidence({items:[],draft:null,logOpen:false}),renderEvidence,types:EVIDENCE_TYPES,projectUrl:evidenceProjectUrl,

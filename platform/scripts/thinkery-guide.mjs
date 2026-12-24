@@ -1,3 +1,4 @@
+import {messageTargets,actionButtons,cardButtons} from './message-actions.mjs';
 import {audioControls,bobMuted} from './bob-audio.mjs';
 // Chrom Voice 4 always means the fourth US English entry in device order.
 export function chromVoice4(voices){
@@ -155,7 +156,7 @@ export function walkBob(bob,prop){
  };
  bob.src='./assets/images/thinkery-bob.svg?visit='+Date.now()+'#'+prop;
 }
-export function thinkeryGuide(signal){
+export function thinkeryGuide(signal,api){
  let panel,box,bob,sync,replay,utterance,timer,visible=false,latest,previous='',praise=false;
  function stop(){
    clearTimeout(timer);
@@ -225,7 +226,11 @@ export function thinkeryGuide(signal){
      if(!announce&&utterance&&latest.title!==box.querySelector('strong').textContent)stop();
      previous=text;
      const actions=box.querySelector('.bob-actions');
-     actions.querySelectorAll('[data-find]').forEach(b=>b.remove());
+     actions.querySelectorAll('[data-find],[data-bob-open]').forEach(b=>b.remove());
+     const ids=messageTargets(title+' '+detail);
+     if(gated||title==='Start with Looksee.')ids.push('captains-log');
+     if(panel.querySelector('details.platform-student-reflection-form'))ids.push('captains-log');
+     actionButtons(actions,api,ids,replay);
      for(const color of ['work','extra']){
        const count=Array.from(lights.values()).filter(value=>value===color).length;
        if(!count)continue;
@@ -233,6 +238,11 @@ export function thinkeryGuide(signal){
        jump.type='button';jump.dataset.find=color;
        const target=Array.from(lights.keys()).find(el=>lights.get(el)===color);
        const name=color==='work'?work.find(row=>row.el===target)?.title:options[extras.indexOf(target)]?.label;
+       if(count===1&&name){
+         const before=actions.childElementCount;
+         cardButtons(actions,target,name,api,replay);
+         if(actions.childElementCount>before)continue
+       }
        jump.textContent='Find '+(count===1&&name&&name.length<=36?name:color==='work'?'blue activities':'green activities');
        jump.onclick=()=>{
          const first=panel.querySelector('[data-bob-glow='+color+']');

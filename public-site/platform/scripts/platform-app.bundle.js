@@ -1,3 +1,158 @@
+// platform/scripts/message-actions.mjs
+var destinations = {
+  "captains-log": "Looksee",
+  "inventors-workshop": "The Thinkery",
+  "evidence-vault": "Evidence Vault",
+  "mission-briefing": "Today\u2019s Spark",
+  choices: "Tinkerings",
+  lookbook: "My Lookbook",
+  home: "Castle",
+  notebook: "Notebook",
+  feedback: "My feedback",
+  writing: "Writing Prompts",
+  messages: "Messages",
+  tutorial: "Tutorial",
+  directions: "Directions"
+};
+var names = [
+  ["captains-log", /\blooksee\b/i],
+  ["evidence-vault", /\b(?:evidence\s+)?vault\b/i],
+  ["inventors-workshop", /\bthinker(?:y|ings?)\b/i],
+  ["choices", /\btinkerings?\b/i],
+  ["mission-briefing", /\bspark\b/i],
+  ["lookbook", /\blookbook\b/i],
+  ["home", /\b(?:castle|bobiscool)\b/i],
+  ["notebook", /\bnotebook\b/i],
+  ["feedback", /\bfeedback\b/i],
+  ["writing", /\bwriting prompts?\b/i],
+  ["messages", /\bmessages\b/i],
+  ["tutorial", /\btutorial\b/i],
+  ["directions", /\bdirections\b/i]
+];
+function messageTargets(text) {
+  const out = /* @__PURE__ */ new Set();
+  for (const line of String(text).split(/[.!?\n;]/)) {
+    const go = line.match(/\b(?:open|go to|head to|return to|start with|finish|complete|check|visit|switch to|find|review|see)\s+(.+)/i);
+    if (!go || /\b(?:not|never|don’t|don't|cannot|can't|can’t)\s+$/i.test(line.slice(0, go.index))) continue;
+    for (const [id, re] of names) if (re.test(go[1])) out.add(id);
+  }
+  return [...out];
+}
+function shortcut(host, title2, run, before = null) {
+  const b = host.ownerDocument.createElement("button");
+  b.type = "button";
+  b.setAttribute("data-bob-open", "");
+  b.textContent = "Open " + title2;
+  b.setAttribute("style", "display:block;grid-column:1/-1;max-width:100%;margin:6px 0;padding:9px 14px;border-radius:12px;border:2px solid #075444;background:#086751!important;color:white!important;font:750 16px/1.25 system-ui;cursor:pointer;overflow-wrap:anywhere");
+  b.onclick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (b.isConnected) run(b);
+  };
+  if (before) host.insertBefore(b, before);
+  else host.append(b);
+  return b;
+}
+var blocked = "[hidden],[inert],[aria-disabled=true],[data-class-app-locked],.is-captains-log-locked";
+function free(el) {
+  return !!el?.isConnected && !el.disabled && !el.closest(blocked);
+}
+function reveal(el) {
+  if (!el) return;
+  for (let p = el; p; p = p.parentElement) if (p.tagName === "DETAILS") p.open = true;
+  if (!el.matches("button,a,input,textarea,select,summary")) el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+  el.scrollIntoView({ block: "center" });
+}
+function connectMessages(root2, show, signal) {
+  const route = (id) => id === "choices" ? "inventors-workshop" : id;
+  function available(id) {
+    if (!Object.hasOwn(destinations, id)) return false;
+    const key3 = route(id);
+    if (key3 === "home") return true;
+    if (root2.feedbackOpen && ["notebook", "feedback", "writing", "messages"].includes(id)) return true;
+    if (key3 === "lookbook" && root2.querySelector(".platform-student-later")) return true;
+    const link = root2.querySelector('.platform-student-quest-map [data-mission-stop="' + key3 + '"]');
+    if (link) return link.dataset.promptLocked !== "true" && link.getAttribute("aria-disabled") !== "true" && !link.hidden;
+    return !!root2.querySelector('[data-screen="' + key3 + '"]');
+  }
+  function open(id) {
+    if (signal.aborted || !available(id)) return false;
+    if (root2.feedbackOpen && ["notebook", "feedback", "writing", "messages"].includes(id)) {
+      root2.feedbackOpen(id);
+      return true;
+    }
+    show(route(id));
+    if (id === "captains-log") reveal(root2.querySelector("details.platform-student-reflection-form, .op-log form"));
+    if (id === "choices") reveal(root2.querySelector(".iw-choices:not([hidden])"));
+    return true;
+  }
+  const api = { available, open };
+  root2.bobActions = api;
+  signal.addEventListener("abort", () => {
+    if (root2.bobActions === api) delete root2.bobActions;
+  }, { once: true });
+  return api;
+}
+function actionButtons(host, api, ids, before) {
+  if (!api) return;
+  for (const id of new Set(ids)) {
+    if (!api.available(id)) continue;
+    shortcut(host, destinations[id], (b) => {
+      if (!api.open(id)) {
+        b.disabled = true;
+        b.textContent = "Check your class plan";
+      }
+    }, before);
+  }
+}
+function cardButtons(host, card, title2, api, before) {
+  if (!free(card) || card.querySelector(".iw-foot[inert]")) return;
+  const controls = [...card.querySelectorAll("[data-activity-launch], [data-open-google-assignment], a.iw-go, summary.iw-go, .iw-foot a[href], [data-student-side-path-activity] > summary, [data-side-path-activity] > summary, [data-student-whiteboard-launch]")].filter(free);
+  if (card.matches("[data-student-whiteboard-launch]")) controls.push(card);
+  for (const el of controls) {
+    const vault = el.getAttribute("href") === "#evidence-connections-title";
+    if (vault && (!api?.available("evidence-vault") || [...host.querySelectorAll("[data-bob-open]")].some((b) => b.textContent === "Open Evidence Vault"))) continue;
+    const name = vault ? "Evidence Vault" : controls.length > 1 ? el.dataset.activityTitle || el.textContent.trim() : title2.replace(/^★\s*/, "");
+    shortcut(host, name, (b) => {
+      if (!free(el) || !free(card) || !card.contains(el) || card.querySelector(".iw-foot[inert]")) {
+        b.disabled = true;
+        b.textContent = "Check your class plan";
+        return;
+      }
+      if (vault) {
+        api.open("evidence-vault");
+        return;
+      }
+      if (el.matches("summary")) {
+        reveal(el.parentElement);
+        return;
+      }
+      el.click();
+    }, before);
+  }
+  if (!controls.length && !card.querySelector("[disabled],[data-class-app-locked],[aria-disabled=true],.tt-ask")) shortcut(host, title2 + " directions", () => {
+    if (free(card)) reveal(card.querySelector("details") || card);
+  }, before);
+}
+function answerButtons(out, panel2, question, plan, selected) {
+  const api = panel2.bobActions || panel2.closest("[data-demo-student-dashboard],.platform-student-home")?.bobActions;
+  const ids = messageTargets(out.textContent);
+  if (question === "free-choice" && !plan.choiceLocked && panel2.querySelector(".iw-choices:not([hidden])")) ids.push("choices");
+  actionButtons(out, api, ids);
+  if (question === "free-choice") return;
+  const key3 = question === "directions" ? selected : plan.first[0]?.id;
+  if (!key3) return;
+  const el = [...panel2.querySelectorAll("[data-ask-activity]")].find((item) => JSON.parse(item.dataset.askActivity).id === key3 && free(item));
+  if (el) {
+    cardButtons(out, el, JSON.parse(el.dataset.askActivity).title, api);
+    return;
+  }
+  for (const summary of panel2.querySelectorAll("[data-side-path-activity]>summary")) if ("side-path:" + summary.textContent.trim() === key3 && free(summary)) shortcut(out, summary.textContent.trim(), () => {
+    if (free(summary)) reveal(summary.parentElement);
+  });
+}
+
 // platform/scripts/core-priority-order.mjs
 function corePriorityOrder(cards, order = []) {
   const ids = new Set(cards.map((card) => card.id));
@@ -510,7 +665,24 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
   };
   const life = new AbortController();
   const alive = () => !life.signal.aborted && valid();
-  const tell = (text) => q("[role=status]").textContent = text;
+  function message(node, text) {
+    node.textContent = text;
+    if (!node.ownerDocument || helpOnly) return;
+    for (const id of messageTargets(text)) {
+      const local = { messages: "messages", tutorial: "tutorial", directions: "steps" }[id];
+      if (local && node.id === "instructions" && id === "directions") continue;
+      if (!local && !["inventors-workshop", "captains-log", "mission-briefing", "evidence-vault"].includes(id)) continue;
+      const target = root2.querySelector?.('[data-mission-stop="' + id + '"],[data-screen="' + id + '"]');
+      if (!local && (!target || target.dataset.promptLocked === "true" || target.getAttribute("aria-disabled") === "true")) continue;
+      shortcut(node, destinations[id], () => {
+        if (alive()) {
+          if (local) q("#" + local).click();
+          else navigate2(id);
+        }
+      });
+    }
+  }
+  const tell = (text) => message(q("[role=status]"), text);
   const floating = win !== window;
   const source = floating ? "Window" : "Chrome Tab";
   const hint = floating ? "Choose Window, select the window showing your work, then click Share." : "Choose Chrome Tab, select your work, then click Share.";
@@ -576,8 +748,9 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
     }
   }
   q("#directions h2").textContent = active.title;
-  q("#instructions").textContent = active.directions || "Open The Thinkery for your class assignment.";
-  const reply = (text) => q("#reply").textContent = text;
+  const instructions = active.directions || "Open The Thinkery for your class assignment.";
+  message(q("#instructions"), instructions);
+  const reply = (text) => message(q("#reply"), text);
   button("coach", () => {
     tell("");
     panel2(mode === "guide" ? "" : "guide");
@@ -612,7 +785,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
     speech.speak(utterance);
   }
   button("listen", () => {
-    const text = q("#instructions").textContent;
+    const text = instructions;
     reply(text);
     readAloud(text, "#listen");
   });
@@ -672,7 +845,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
     stopVoice();
     const goals = root2.querySelector(".platform-student-goal:not([hidden]) .op-card, [data-screen='mission-briefing'] .op-card");
     const items = Array.from(goals?.querySelectorAll("li") || [], (li) => li.textContent.trim()).filter(Boolean);
-    reply(items.join("\n") || goals?.querySelector("p")?.textContent.trim() || "Your activity is " + active.title + ". " + q("#instructions").textContent);
+    reply(items.join("\n") || goals?.querySelector("p")?.textContent.trim() || "Your activity is " + active.title + ". " + instructions);
   });
   button("three", () => {
     stopVoice();
@@ -1462,6 +1635,17 @@ function installActivityPlayer({ root: root2, getContext, onPracticeNavigate, on
     if (!current2.preview && !closeTools && !opening && (current2.restoreTools || outside && automatic())) void openTools();
     if (outside) returnToWindow();
   }
+  function evidenceMessage(text) {
+    const status2 = el("status");
+    const locked = root2.querySelector('.platform-student-quest-map [data-mission-stop="evidence-vault"][data-prompt-locked=true]');
+    status2.textContent = locked ? "Finish Looksee before adding evidence." : text;
+    if (status2.ownerDocument) shortcut(status2, locked ? "Looksee" : "Evidence Vault", () => {
+      if (!locked) return el("evidence").click();
+      back();
+      if (practice && onPracticeNavigate) onPracticeNavigate("captains-log");
+      else root2.bobActions?.open("captains-log");
+    });
+  }
   function captureAllowed(active) {
     if (!active || active.preview || !onScreenshot) {
       el("status").textContent = "Use Preview Student View to practice saving evidence.";
@@ -1470,7 +1654,7 @@ function installActivityPlayer({ root: root2, getContext, onPracticeNavigate, on
     validate();
     if (current2 !== active) return false;
     if (!canCaptureEvidence?.()) {
-      el("status").textContent = "Open Evidence Vault to finish unsaved work or complete the required Looksee first.";
+      evidenceMessage("Open Evidence Vault to finish unsaved work.");
       return false;
     }
     return true;
@@ -1478,7 +1662,7 @@ function installActivityPlayer({ root: root2, getContext, onPracticeNavigate, on
   function reviewScreenshot(file, active, confirmed = false) {
     if (!captureAllowed(active)) return;
     if (!onScreenshot(file)) {
-      el("status").textContent = "Couldn\u2019t prepare evidence. Open Evidence Vault or ask your teacher.";
+      evidenceMessage("Couldn\u2019t prepare evidence. Open Evidence Vault or ask your teacher.");
       return;
     }
     back();
@@ -1851,171 +2035,6 @@ function savedCapture(region, type) {
   region?.dispatchEvent(new CustomEvent("capture-saved", { bubbles: true, detail: type }));
 }
 
-// platform/scripts/notebook-captures.mjs
-function notebookCaptures(read, signal) {
-  if (document.querySelector("[data-notebook-captures]")) return;
-  const dialog = document.createElement("dialog");
-  dialog.dataset.notebookCaptures = "";
-  dialog.setAttribute("aria-label", "Engineering Notebook \xB7 My captures");
-  dialog.innerHTML = `<style>
-  [data-notebook-captures]{width:min(920px,89vw);max-height:85dvh;padding:0;color:#133451;border:3px solid #daa43f;border-radius:18px;background:#fffaf0;font:600 16px/1.4 system-ui}
-  [data-notebook-captures]::backdrop{background:#031c38ba}
-  [data-notebook-captures] header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px;background:#0c3656;color:white;position:sticky;top:0;z-index:1}
-  [data-notebook-captures] header b{display:block;font:700 24px Georgia;color:#ffe5a3}
-  [data-notebook-captures] button{padding:9px 14px;background:#ffda78;color:#102e4c;font:700 16px system-ui;border-radius:12px;border:1px solid #945f10}
-  [data-notebook-captures] p{margin:14px}
-  [data-notebook-captures] section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px;padding:14px}
-  [data-notebook-captures] article{display:grid;gap:6px;min-width:0;padding:10px;background:white;border:1px solid #dfc691;border-radius:12px;overflow-wrap:anywhere}
-  [data-notebook-captures] :is(video,img){width:100%;max-height:46vh;object-fit:contain;background:#edf5fa;border-radius:9px}
-  </style><header><div>Bob\u2019s Engineering Notebook<b>My captures</b></div><button type="button">Back to book</button></header>
-  <p>Photos, videos and screenshots from your Evidence Vault. These stay in the Vault when you download your book.</p>
-  <section></section><p role="status">Finding your captures\u2026</p><button hidden type="button" style="margin:14px">Load earlier work</button>`;
-  const [back, more] = dialog.querySelectorAll("button");
-  const status2 = dialog.querySelector("[role=status]"), list = dialog.querySelector("section");
-  const close = () => dialog.remove();
-  signal.addEventListener("abort", close, { once: true });
-  dialog.onclose = () => {
-    signal.removeEventListener("abort", close);
-    close();
-  };
-  back.onclick = () => dialog.close();
-  document.body.append(dialog);
-  dialog.showModal();
-  async function load(earlier) {
-    more.disabled = true;
-    try {
-      const result = await read(earlier);
-      if (!dialog.isConnected) return;
-      const items = result.items.filter((item) => item.src && ["Photo", "Screenshot", "Video"].includes(item.type));
-      list.replaceChildren();
-      for (const item of items) {
-        const card = document.createElement("article"), title2 = document.createElement("strong"), date = document.createElement("small");
-        title2.textContent = item.title || item.activity || item.type;
-        date.textContent = item.type + " \xB7 " + new Date(item.savedAt).toLocaleDateString();
-        const media = document.createElement(item.type === "Video" ? "video" : "img");
-        if (item.type === "Video") {
-          media.controls = true;
-          media.preload = "metadata";
-          media.playsInline = true;
-        } else {
-          media.alt = title2.textContent;
-          media.loading = "lazy";
-        }
-        media.onerror = () => media.replaceWith(document.createTextNode("Preview unavailable. Check your Evidence Vault."));
-        media.src = item.src;
-        card.append(title2, date, media);
-        list.append(card);
-      }
-      status2.textContent = result.error ? "Couldn\u2019t refresh your Vault. Close and try again." : items.length ? "" : "No captures here yet. Save a photo, video or screenshot to add it here.";
-      more.hidden = !result.next;
-    } catch {
-      status2.textContent = "Couldn\u2019t open your captures. Please try again.";
-    } finally {
-      more.disabled = false;
-    }
-  }
-  more.onclick = () => load(true);
-  load(false);
-}
-
-// platform/scripts/page-directions.mjs
-var selectors = {
-  "mission-briefing": ".op-panel:not(.op-log)",
-  "evidence-vault": "[data-evidence-foundation]",
-  "captains-log": ".op-panel.op-log"
-};
-function pageDirections(panel2, id) {
-  const find = (q) => panel2.querySelector(q);
-  const text = (q) => find(q)?.textContent.trim();
-  if (id === "mission-briefing") {
-    const goals = Array.from(panel2.querySelectorAll(".op-card ul li"), (el) => el.textContent.trim()).filter(Boolean);
-    const due = find('[data-captains-log-obligation="due"]');
-    const first = goals[0] || text("[data-pb002j-current-goal] p");
-    const title3 = goals.length ? "Here\u2019s today\u2019s challenge." : "Let\u2019s check today\u2019s goals.";
-    const detail = first ? goals.length > 1 ? goals.map((goal) => /[.!?]$/.test(goal) ? goal : goal + ".").join(" ") : first : "Your teacher hasn\u2019t posted a goal yet. Check with your teacher before starting.";
-    const next = due ? " Finish Looksee before starting your activities." : goals.length && panel2.parentElement?.querySelector(".iw") ? " Open Thinkerings when you\u2019re ready to begin." : "";
-    return { title: title3, detail: detail + next, prop: "test" };
-  }
-  if (id === "captains-log") {
-    const picker = find("select[name=promptId]");
-    const prompt = picker?.value ? picker.selectedOptions[0]?.textContent.trim() : text(".platform-captains-log-prompt");
-    const form = find("form");
-    const question = prompt || (picker ? "Choose a question to answer." : "Think about your work today.");
-    const submit = text("[data-weekly-reflection-submit],form button[type=submit],form button.tour-btn");
-    return {
-      prop: "sketch",
-      title: form ? "Let\u2019s reflect." : "You\u2019re all caught up.",
-      detail: form ? [
-        find("details.platform-student-reflection-form") ? "Select Open Looksee." : "",
-        question,
-        find("#weekly-reflection-activity") ? "Choose your activity and progress." : "",
-        find("[data-action=reflection-dictate]") ? "Type your answer or use Speak Answer." : "Write your answer.",
-        submit ? "Then select \u201C" + submit + ".\u201D" : ""
-      ].filter(Boolean).join(" ") : "There\u2019s no Looksee question to answer right now."
-    };
-  }
-  const type = find("[data-evidence-type][aria-pressed=true]")?.dataset.evidenceType;
-  const step2 = panel2.dataset.stepTitle;
-  const prop = "capture";
-  if (panel2.getAttribute("aria-disabled") === "true") return { title: "Start with Looksee.", detail: "Finish your reflection before adding evidence.", prop: "sketch" };
-  const title2 = step2 ? "Show your work \xB7 " + step2 : "Let\u2019s save your work.";
-  if (find("[data-evidence-preview] :is(img,video)")) {
-    return { title: "Check your capture.", detail: "Make sure it shows just the work you want to share. " + (step2 ? "Select Save to both and finish, or Retake to try again." : "Select Save Evidence to keep it, or Retake to try again."), prop };
-  }
-  const save = step2 ? " I\u2019ll add it to your Evidence Vault and notebook." : " Review it and select Save Evidence.";
-  switch (type) {
-    case "Photo":
-      return { title: title2, prop, detail: "Point the camera at your work. " + (step2 ? "Select Take photo and save." : "Select Take Photo.") + save + " Choose Video to show moving parts or explain your design." };
-    case "Video":
-      return { title: title2, prop, detail: "Show the parts, movement or explanation. Select Start Recording and wait for the countdown. You have up to 30 seconds. " + (step2 ? "Select Stop and save video when you\u2019re done." : "Stop when you\u2019re done, then review and save.") };
-    case "Screenshot":
-      return { title: title2, prop, detail: "Remember your screenshot! " + (find("[data-capture-banner] button") ? "Choose the Chrome tab showing your work, or paste an image." : "Paste your screenshot or choose an image file.") + " Check the image before saving." };
-    case "Reflection":
-      return { title: "Tell me what you noticed.", prop: "sketch", detail: "Write about something you tried or changed. Then select Save Evidence." };
-    case "More Evidence":
-      return { title: "Choose your file.", prop: "reflect", detail: "Check that it\u2019s the right file, then select Save Evidence." };
-    default:
-      if (find("[data-evidence-project-url]")) return { title: "Share your project.", prop: "reflect", detail: "Name your project, paste its link, and select Save Evidence." };
-      return { title: title2, prop, detail: "Choose Photo for a still picture, Video for movement or speech, or Screenshot for work on your screen. Saved captures also appear in My captures in your notebook." };
-  }
-}
-function pageGuide(root2, guide, signal) {
-  let current2, observed, previous;
-  function update() {
-    if (!current2 || signal.aborted) return;
-    const panel2 = root2.querySelector(selectors[current2]);
-    if (!panel2 || panel2.hidden) return;
-    const message = pageDirections(panel2, current2);
-    const signature = JSON.stringify(message);
-    if (panel2 === observed && signature === previous && panel2.querySelector(".bob-guide")) return;
-    previous = signature;
-    observed = panel2;
-    guide.visit(true);
-    guide.update(panel2, [], [], [], false, "page", message);
-  }
-  const observer = new MutationObserver(update);
-  const stop = (event) => {
-    if (current2 && event.target.closest('[data-action="reflection-dictate"],[data-action="evidence-camera-capture"],[data-action="evidence-save"],[data-capture-banner] button')) guide.stop();
-  };
-  root2.addEventListener("click", stop, { capture: true, signal });
-  root2.addEventListener("change", (event) => {
-    if (event.target.matches("select[name=promptId]")) update();
-  }, { signal });
-  signal.addEventListener("abort", () => observer.disconnect(), { once: true });
-  return (id) => {
-    const next = Object.hasOwn(selectors, id) ? id : null;
-    if (current2 !== next) {
-      observer.disconnect();
-      guide.visit(false);
-      observed = null;
-      previous = null;
-      current2 = next;
-      if (current2) observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-pressed", "data-step-title"] });
-    }
-    if (current2) queueMicrotask(update);
-  };
-}
-
 // platform/scripts/bob-audio.mjs
 var key = "thinkamigbob.screenshotVoice";
 var off = false;
@@ -2210,7 +2229,7 @@ function walkBob(bob2, prop) {
   };
   bob2.src = "./assets/images/thinkery-bob.svg?visit=" + Date.now() + "#" + prop;
 }
-function thinkeryGuide(signal) {
+function thinkeryGuide(signal, api) {
   let panel2, box, bob2, sync, replay, utterance, timer, visible = false, latest, previous = "", praise = false;
   function stop() {
     clearTimeout(timer);
@@ -2307,7 +2326,11 @@ function thinkeryGuide(signal) {
       if (!announce && utterance && latest.title !== box.querySelector("strong").textContent) stop();
       previous = text;
       const actions = box.querySelector(".bob-actions");
-      actions.querySelectorAll("[data-find]").forEach((b) => b.remove());
+      actions.querySelectorAll("[data-find],[data-bob-open]").forEach((b) => b.remove());
+      const ids = messageTargets(title2 + " " + detail);
+      if (gated || title2 === "Start with Looksee.") ids.push("captains-log");
+      if (panel2.querySelector("details.platform-student-reflection-form")) ids.push("captains-log");
+      actionButtons(actions, api, ids, replay);
       for (const color2 of ["work", "extra"]) {
         const count = Array.from(lights.values()).filter((value) => value === color2).length;
         if (!count) continue;
@@ -2316,6 +2339,11 @@ function thinkeryGuide(signal) {
         jump.dataset.find = color2;
         const target2 = Array.from(lights.keys()).find((el) => lights.get(el) === color2);
         const name = color2 === "work" ? work.find((row) => row.el === target2)?.title : options2[extras.indexOf(target2)]?.label;
+        if (count === 1 && name) {
+          const before = actions.childElementCount;
+          cardButtons(actions, target2, name, api, replay);
+          if (actions.childElementCount > before) continue;
+        }
         jump.textContent = "Find " + (count === 1 && name && name.length <= 36 ? name : color2 === "work" ? "blue activities" : "green activities");
         jump.onclick = () => {
           const first = panel2.querySelector("[data-bob-glow=" + color2 + "]");
@@ -2348,12 +2376,1406 @@ function thinkeryGuide(signal) {
   };
 }
 
+// platform/scripts/feedback.mjs
+var wcGrades = { "K\u20132": 1, "3\u20134": 2, "5\u20136": 3, "7\u20138": 4, "High school": 5, "Custom": 1 };
+var wcGenres = {
+  "Reflection": ["What did you try? What did you learn? What would you change?", "What would you try next?", "i learned, next time, i noticed, i changed, i would, i will, i tried"],
+  "Scientific explanation": ["Explain what happened. Use a result from your test to explain why.", "What did you observe or measure?", "observed, measured, test, results, evidence, noticed"],
+  "Math reasoning": ["Show your solution and explain how you know it works.", "How could you check your answer?", "equals, added, divided, multiplied, subtracted, total, sum, difference"],
+  "Narrative": ["Tell a story with a beginning, a middle and an ending.", "How did the character feel or change?", "felt, thought, said, saw, heard, wanted"],
+  "Persuasive writing": ["State your opinion. Give a reason and a supporting example.", "What example would help convince your reader?", "i think, i believe, should, must, in my opinion, i propose"],
+  "Custom": ["Write about your activity.", "What detail could help your reader?", ""]
+};
+var wcChecks = { caps: "Capital letters", end: "End punctuation", words: "Word list", details: "Supporting details", reason: "Reason words", order: "Transitions", proof: "Observations or numbers", focus: "Writing type clues", revision: "Revision" };
+function wcPreset(grade, genre) {
+  const on = ["caps", "end", "words", "focus", "revision"];
+  if (grade !== "K\u20132") on.push("details");
+  if (["Scientific explanation", "Math reasoning", "Persuasive writing"].includes(genre)) on.push("proof", "reason");
+  if (genre === "Narrative" || ["5\u20136", "7\u20138", "High school"].includes(grade)) on.push("order");
+  return { grade, genre, on, min: wcGrades[grade], prompt: wcGenres[genre][0], terms: "", examples: "", spelling: "", misconceptions: "", extra: "", enabled: true };
+}
+function wcTokens(t) {
+  return (t.toLowerCase().match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)*/gu) || []).join(" ");
+}
+function wcPairs(text) {
+  return text.split("\n").map((line) => line.split("=>").map((v) => v.trim())).filter((p) => p.length === 2 && p[0] && p[1]);
+}
+function wcEvaluate(text, cfg, prior = "") {
+  const t = text.trim(), tokens = " " + wcTokens(t) + " ", results = [];
+  const sentences = t.split(/(?<!\d)[.!?]+|[.!?]+(?!\d)|\n+/u).filter((s) => wcTokens(s));
+  const words2 = wcTokens(t).split(" ").filter(Boolean).length;
+  const has = (p) => !!wcTokens(p) && tokens.includes(" " + wcTokens(p) + " ");
+  const match = (list) => list.split(/[,\n]/).map((s) => s.trim()).find(has);
+  const check = (key3, yes, ok, tip) => {
+    if (cfg.on.includes(key3)) results.push({ key: key3, yes: !!yes, text: yes ? ok : tip });
+  };
+  if (!words2) return { words: 0, count: 0, results: [{ yes: false, text: "Write a few words to get started." }] };
+  check("caps", sentences.every((s) => !/^\P{L}*\p{Ll}/u.test(s)), "I see capital letters at sentence starts.", "Check the first letter of each sentence.");
+  check("end", /[.!?][”’"')]*$/.test(t), "I see punctuation at the end.", "Add a period, question mark or exclamation point at the end.");
+  if (cfg.terms.trim()) {
+    const hit = match(cfg.terms);
+    check("words", hit, "I found \u201C" + hit + "\u201D.", "Could you use one of these words? " + cfg.terms);
+  }
+  const feature = (key3, list, tip) => {
+    const hit = match(list);
+    check(key3, hit, "I spotted \u201C" + hit + "\u201D.", tip);
+  };
+  feature("details", "for example, for instance, such as, including, one example, like, specifically", "What is one specific example or detail?");
+  feature("reason", "because, since, so that, therefore, this means, as a result, that is why", "Why did that happen? Try explaining your reason.");
+  feature("order", "first, next, then, later, finally, after, before, at last, also, however", "Would a word like \u201Cfirst\u201D or \u201Cthen\u201D help the reader follow along?");
+  check("proof", /\d/.test(t) || match("i saw, i measured, i noticed, observed, results, data, weighed, held, counted"), "I found a number or observation clue.", "What did you see, count or measure?");
+  const genre = wcGenres[cfg.genre];
+  if (genre[2] || cfg.extra) feature("focus", genre[2] + "," + cfg.extra, genre[1]);
+  if (prior) check("revision", prior.trim() !== t, "This draft is different from your last saved version.", "What could you explain more clearly this time?");
+  for (const [a, b] of wcPairs(cfg.spelling)) if (has(a)) results.push({ yes: false, text: "Check \u201C" + a + "\u201D. Did you mean \u201C" + b + "\u201D?" });
+  for (const [a, b] of wcPairs(cfg.misconceptions)) if (has(a)) results.push({ yes: false, text: b });
+  if (sentences.length < cfg.min) results.push({ yes: false, text: "Your teacher suggests " + cfg.min + " sentences. What else can you tell your reader?" });
+  if (cfg.on.includes("details") && /\bbridge\b/i.test(t) && /\b(stronger|improved|changed|fixed)\b/i.test(t) && !match("folded, added, glued, taped, bent, moved")) {
+    results.push({ yes: false, text: "What did you change on your bridge? Why did that help?" });
+    if (!/\d/.test(t)) results.push({ yes: false, text: "How much weight did your bridge hold after the change?" });
+  }
+  return { words: words2, count: sentences.length, results };
+}
+var esc2 = (s) => String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+var modes = ["BOB + Teacher", "BOB only", "Teacher only", "BOB drafts, teacher approves", "Completion only"];
+var genres = Object.keys(wcGenres);
+var assignments = [
+  ["Looksee", "Bridge Challenge", "What did you change after your first test? How did it help your bridge?", 0, 0],
+  ["Writing Prompts", "Explain your results", "Why did the folded bridge hold more coins? Use an observation.", 1, 0],
+  ["Notebook", "My engineering notes", "What did you try today? What will you try next?", 0, 0],
+  ["Evidence Vault", "Project reflection", "What does your evidence show?", 0, 1],
+  ["Media labels", "Photo, video or screenshot", "Write a short label explaining what the picture shows.", 5, 1],
+  ["Thinkerings", "Bridge math", "Your bridge held 8 coins instead of 2. How many more did it hold? Explain.", 2, 0],
+  ["Tinkerings", "Pixilart story", "Tell a story about a robot crossing your pixel bridge.", 3, 1],
+  ["Writing Prompts", "Make a case", "Should we build with paper or straws? Give a reason and an example.", 4, 0],
+  ["Help", "Ask for help", "What do you need help with?", 5, 2],
+  ["Messages", "Private message", "What would you like your teacher to know?", 5, 2],
+  ["Notebook", "Turn in a page", "Choose a page to share as evidence or explain your design.", 0, 0],
+  ["Whiteboard", "Explain your sketch", "Describe the parts of your sketch.", 5, 0],
+  ["Outside work", "Project link or description", "What did you create in another program?", 5, 0]
+];
+var science = {
+  3: [
+    ["Earth resources", "3.ESS.1\u20133", "soil|rock|sand|water|resource", "Which resource did you use? Label it and tell how its properties helped.", "What could you reuse so you need less of this resource?"],
+    ["Inherited traits", "3.LS.1\u20132", "trait|offspring|parent|fur|beak", "Point to one trait shared by a parent and its young.", "How might a difference help one animal survive?"],
+    ["Matter and states", "3.PS.1\u20132", "solid|liquid|gas|shape|volume", "What is a solid or a liquid in your picture? How do you know?", "What would happen to its shape in a different container?"],
+    ["Forms of energy", "3.PS.3", "light|heat|sound|magnet|electric", "Where did you notice light, sound, heat or another kind of energy?", "Which observation helped you identify that kind of energy?"]
+  ],
+  4: [
+    ["Weathering and erosion", "4.ESS.1\u20133", "weather|erosion|erod|sediment|flow|deposit", "Show where rock broke down or where water moved soil.", "Which part changed in place, and which material moved?"],
+    ["Habitats and fossils", "4.LS.1\u20132", "fossil|habitat|surviv|shelter|food", "What clue tells you about the environment this organism lived in?", "How could a change in that environment affect survival?"],
+    ["Conservation of matter", "4.PS.1", "mass|weigh|gram|matter|scale", "Where is all the material after it changed?", "How could you compare the total mass before and after the change?"],
+    ["Energy transfer", "4.PS.2", "electric|circuit|heat|light|sound|transfer|battery", "Where did the energy start? Draw an arrow to show where it went.", "What changed that helps you trace the energy?"]
+  ],
+  5: [
+    ["Sun, Earth and patterns", "5.ESS.1\u20133", "sun|orbit|shadow|rotat|axis|planet", "Label Earth and the Sun. What pattern did you observe?", "How could your model explain a change in shadows during one day?"],
+    ["Food webs", "5.LS.1\u20132", "producer|consumer|decompos|food|energy|sun", "Show one path that energy takes from sunlight through a food web.", "What does the direction of each arrow tell us about energy?"],
+    ["Forces and motion", "5.PS.1", "force|push|pull|mass|heavier|lighter", "Show the direction of the push or pull. What happened to the motion?", "How would you test a different mass while keeping the push the same?"],
+    ["Light and sound", "5.PS.2", "light|reflect|refract|vibrat|pitch|sound", "Trace the light path or mark the part making the vibration.", "What changed when you adjusted just one part of your setup?"]
+  ],
+  6: [
+    ["Rocks, minerals and soil", "6.ESS.1\u20135", "mineral|soil|rock|grain|texture|hardness", "Which property could you measure to identify this sample?", "How does your evidence support that identification or use?"],
+    ["Cells and living systems", "6.LS.1\u20134", "cell|tissue|organ|membrane|nucleus", "Label a structure and explain its job in a living system.", "How does that structure help the whole system function?"],
+    ["Particles and changes of state", "6.PS.1\u20132", "particle|atom|motion|temperature|molecule", "Draw particles before and after heating. Use arrows to show motion.", "What changed about particle motion or spacing? What stayed the same?"],
+    ["Kinetic and potential energy", "6.PS.3", "kinetic|potential|height|speed|motion", "Mark two positions. Where is the object moving fastest?", "How do position and motion relate to the energy at each point?"],
+    ["Speed and direction", "6.PS.4", "speed|direction|time|distance|second|meter", "Label the distance, elapsed time and direction.", "How do the measurements support your comparison of speeds?"]
+  ]
+};
+function bank(g) {
+  const ms = g === 6, code = ms ? "MS-ETS1-" : "3\u20135-ETS1-";
+  return [
+    ["Writing only", "", "", "", ""],
+    ["Design goals and limits", code + "1", "goal|limit|must|material|cost|time", "What must your design do? Name one limit you had to work with.", ms ? "Which constraint affected your design most? What did you trade off?" : "Which part helps you meet that goal?"],
+    ["Compare designs", code + "2", "both|more|less|better|instead|compared|than", "Show two ideas. How did each meet the goal?", ms ? "Which criteria did you use to compare both designs systematically?" : "What result makes you choose one idea over the other?"],
+    ["Fair tests and redesign", code + "3", "\\d|measur|held|weigh|count|record|second|trial", ms ? "What did the test data show about each design?" : "What did you measure or count in each test?", ms ? "Which parts of the two designs would you combine based on those results?" : "What did you keep the same to make the test fair?"],
+    ...ms ? [["Model and improve", code + "4", "model|trial|version|data", "Which part of your model could you change and test again?", "How did the data guide your next version?"]] : [],
+    ...science[g] || []
+  ];
+}
+function contentTip(c, t) {
+  const row = bank(c.level)[c.topic];
+  if (!row?.[1]) return "";
+  const clue = new RegExp(row[2], "i").test(t);
+  return row[clue ? 4 : 3];
+}
+function activeTopic(c) {
+  const x = bank(c.level)[c.topic];
+  return x?.[1] ? x[1] + " \xB7 " + x[0] : "";
+}
+function topicPicker(c, opts) {
+  const options2 = bank(c.level);
+  return '<div class="note teacher"><h3>Science & engineering</h3><label>Content grade<select id="level">' + opts(["Grade 3", "Grade 4", "Grade 5", "Grade 6"], c.level - 3) + '</select></label><label>Focus for this assignment<select id="topic">' + opts(options2.map((row) => row[0] + (row[1] ? " \xB7 " + row[1] : "")), c.topic) + "</select></label>" + (c.topic ? "<p>" + esc2(options2[c.topic][3]) + "</p><p>Follow-up \xB7 " + esc2(options2[c.topic][4]) + "</p>" : "") + '<small>BOB uses clues in the writing to choose a question. You decide whether the science is correct.</small><details><summary>Sources</summary><p><a href="https://education.ohio.gov/Topics/Learning-in-Ohio/Science/Ohios-Learning-Standards-and-MC" target="_blank" rel="noopener">Ohio science standards</a></p><p>Additional engineering guidance from NGSS \xB7 <a href="https://www.nextgenscience.org/dci-arrangement/3-5-ets1-engineering-design" target="_blank" rel="noopener">Grades 3\u20135</a> and <a href="https://www.nextgenscience.org/dci-arrangement/ms-ets1-engineering-design" target="_blank" rel="noopener">Middle school</a>.</p></details></div>';
+}
+var make = ([area, title2, prompt, g, m]) => ({ ...wcPreset("3\u20134", genres[g]), area, title: title2, prompt, m, level: 4, topic: title2 === "Bridge Challenge" || title2 === "Explain your results" ? 3 : 0, rules: "", optional: area === "Notebook" && title2 === "My engineering notes", ...area === "Media labels" ? { min: 1, on: ["caps", "words"] } : {} });
+var coach = (text, c, prior, extra = "") => {
+  const a = wcEvaluate(text, c, prior), hits = a.results.filter((x) => x.yes), tips = a.results.filter((x) => !x.yes);
+  for (const line of c.rules.split("\n").reverse()) {
+    const [phrase, tip] = line.split("=>").map((x) => x.trim());
+    if (phrase && tip && !(" " + wcTokens(text) + " ").includes(" " + wcTokens(phrase) + " ")) tips.unshift({ text: tip });
+  }
+  const authored = wcPairs(c.misconceptions || "").find(([phrase]) => wcTokens(phrase) && (" " + wcTokens(text + " " + extra) + " ").includes(" " + wcTokens(phrase) + " "))?.[1];
+  const praise = hits.find((x) => ["proof", "reason", "focus", "details", "words", "revision"].includes(x.key)) || hits[0];
+  return [...new Set([authored, contentTip(c, text + " " + extra), praise?.text || "You have " + a.words + " words so far.", tips[0]?.text || wcGenres[c.genre][1], tips[1]?.text].filter(Boolean))];
+};
+function readSections(r) {
+  const parts = [];
+  const put = (key3, label, body) => {
+    if (body?.trim()) parts.push({ key: key3, label, body: body.trim() });
+  };
+  put("title", "", r.activityTitle);
+  put("work", "What I wrote", r.text);
+  put("caption", "What my drawing shows", r.art?.caption);
+  put("detail", "Supporting detail", r.more);
+  for (const [i, x] of r.log.entries()) {
+    if (x.kind === "bob" || x.kind === "teacher") put("note" + i, x.kind === "bob" ? "BOB\u2019s coaching" : "Teacher feedback", x.text);
+  }
+  return parts;
+}
+function professor() {
+  return `<svg class="professor" viewBox="0 0 200 191" role="img" aria-label="Professor BOB in a scholar\u2019s cap and bow tie">
+ <defs><clipPath id="bust"><circle cx="100" cy="107" r="82"/></clipPath>
+ <linearGradient id="cap" x2="0" y2="1"><stop stop-color="#33577a"/><stop offset="1" stop-color="#071d36"/></linearGradient></defs>
+ <circle cx="100" cy="107" r="82" fill="#fcf2ca" stroke="#e4b453" stroke-width="4"/>
+ <g clip-path="url(#bust)">
+ <image x="-41" y="18" width="266" height="258" href="./assets/images/whiteboard-bob.webp"/>
+ <g stroke="#621c2b" stroke-width="2" fill="#b33443"><path d="M100 108L82 100Q77 110 82 119L100 112 118 119Q122 110 118 100Z"/><rect x="95" y="104" width="10" height="12" rx="3" fill="#e05450"/></g>
+ <path d="M25 149Q61 135 100 154Q139 135 175 149L168 197H32Z" fill="#763b23" stroke="#552617" stroke-width="3"/>
+ <path d="M29 145Q63 134 100 151Q137 134 171 145L164 182Q130 172 100 189Q70 172 36 182Z" fill="#fffdf1" stroke="#b9813e" stroke-width="3"/>
+ <path d="M100 151V188M43 155Q67 149 91 161M46 164Q67 159 91 170M157 155Q133 149 109 161M154 164Q133 159 109 170" fill="none" stroke="#ad884f" stroke-width="2"/>
+ </g>
+ <g fill="url(#cap)" stroke="#061e31" stroke-width="2"><path d="M63 26L65 53Q100 40 135 53L137 26Z"/><path d="M19 24L100 3L181 24L100 45Z"/></g>
+ <path d="M100 24L166 33V72" fill="none" stroke="#da972a" stroke-width="4"/><g fill="#ffcc52" stroke="#8e5f16"><ellipse cx="100" cy="23" rx="7" ry="4"/><path d="M165 68L158 91Q166 95 174 91L167 68Z"/><circle cx="166" cy="69" r="5"/></g>
+ </svg>`;
+}
+var profCss = `
+.reader{background:#113954;color:#fff;border:2px solid #1f5369;display:flex;align-items:center;gap:14px;padding:12px;border-radius:16px;position:sticky;top:4px;z-index:2;box-shadow:0 3px 9px #10304326}
+.professor{width:114px;flex:none}
+.reader h3{color:#ffdd93;font:700 21px Georgia,serif}
+.reader small{color:#e5f6ff;display:block;margin:5px 0}
+.reader .tools{gap:6px}.reader button{color:#102c44;padding:8px 11px}
+.reader .tools button:disabled{opacity:.7}
+.track{scroll-margin:195px 0 25px}
+.track.now{outline:3px solid #e5a327;outline-offset:3px;border-radius:9px}
+@media(max-width:620px){.reader{padding:8px;gap:8px}.professor{width:68px}.reader h3{font-size:17px}.reader button{font-size:13px;min-height:35px;padding:6px}.reader small{font-size:12px}.track{scroll-margin-top:224px}}
+@media(max-height:480px){.reader{position:static}.track{scroll-margin-top:12px}}
+`;
+var css = `
+.sketch{padding:14px;background:#eff6f6;border:1px solid #98bcb8;border-radius:14px}
+.sheet{display:block;width:100%;background:white;outline:1px solid #9ab0ba;border-radius:8px;aspect-ratio:720/350}
+#pad{touch-action:none;cursor:crosshair;user-select:none;background:radial-gradient(#dee8ea 1px,transparent 1.5px) 0 0/18px 18px,white}
+#arttools .tools{gap:5px}#arttools button{padding:8px}
+
+*{box-sizing:border-box} :host{display:block;font:16px/1.48 system-ui;color:#13344b;background:#f5f2e9;min-height:100dvh;overflow-wrap:anywhere}
+header{background:linear-gradient(105deg,#0c283d,#124861);color:white;border-bottom:4px solid #d5a749}
+.wrap,main{max-width:1150px;margin:auto;padding:18px clamp(14px,3vw,34px)}
+.flex,nav,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.spread{justify-content:space-between}
+header img{height:76px;width:74px;object-fit:contain}h1,h2,h3,p{margin:0}h1,h2{font-family:Georgia,serif;line-height:1.16}h1{font-size:clamp(25px,3vw,36px)}h2{font-size:27px}h3{font-size:17px}
+small,.tag{font-weight:700;color:#486070;font-size:13px}header small{color:#ffdc8b;letter-spacing:1px}
+button,textarea,input,select{font:inherit;color:inherit;border-radius:10px;border:1px solid #98afb6;background:white;padding:10px 13px;max-width:100%;min-width:0}
+button{cursor:pointer;font-size:15px;font-weight:700;line-height:1.3;min-height:42px}
+button:hover{filter:brightness(.94)}button:focus-visible,:focus-visible{outline:3px solid #d28a15;outline-offset:2px}
+button:disabled{opacity:.6;cursor:default}
+header button{color:#113049;background:#e7eff3}button.gold,[aria-pressed=true]{color:#182733;background:linear-gradient(#ffe4a0,#f3bd54);border-color:#c89b42}
+.go{color:white;background:#08675b;border-color:#065448}.purple{background:#604291;color:white}.nav{background:#103c58;color:white}
+nav{margin-top:14px;gap:6px}nav button{background:transparent;color:white;border-color:#90b4c2}
+.grid{display:grid;grid-template-columns:minmax(245px,30%) minmax(0,1fr);gap:18px;margin-top:16px;align-items:start}
+article,aside,.stats{padding:22px;border:1px solid #d4dcd8;border-radius:17px;background:white;box-shadow:0 3px 8px #1837500a}
+article>*+*,.stack>*+*,.note>*+*{margin-top:13px}
+aside{padding:10px;max-height:68vh;overflow:auto}
+aside button{width:100%;text-align:left;display:block;padding:13px;border:1px solid transparent;border-bottom-color:#dbe3e5;border-radius:8px}
+aside button.active{background:#e0f4ee;border-color:#82c2ac;box-shadow:inset 4px 0 #087469}
+aside small,label,textarea,select,input:not([type=checkbox]){display:block;width:100%}
+label{font-size:14px;font-weight:700}textarea,select,input{margin-top:5px;font-size:16px;font-weight:450}textarea{resize:vertical;min-height:80px;line-height:1.5;background:#fffdf7}
+textarea.paper{font-size:18px;background:repeating-linear-gradient(#fffdf6 0 30px,#dce6ea 30px 31px);line-height:31px;padding:0 13px}
+.note{border-radius:12px;padding:15px;background:#e4f5ed;color:#164f3d;border-left:5px solid #128155;white-space:pre-line}
+.teacher{background:#e6f2ff;color:#124467;border-color:#2276aa}.reply{background:#f0eafa;color:#553683;border-color:#7652ad}
+.muted{background:#f4f6f6;border-color:#b3c4cd;color:#2f4a5d}.warn{background:#fff1cb;border-color:#cb871c;color:#684408}
+.tag{color:#126458;letter-spacing:.6px;text-transform:uppercase}.stats{padding:8px;display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.stats button{border:none;background:#edf4f5}.stats button[aria-pressed=true]{background:#fff0c9;box-shadow:inset 0 0 0 2px #e6ac42}
+.stats b{display:block;font:700 26px Georgia;margin-bottom:4px}
+audio,video,img{max-width:100%;max-height:300px}summary{font-weight:700;cursor:pointer}details{padding:12px;background:#f5f8f8;border-radius:10px}
+input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:#08675b}
+@media(max-width:730px){.grid{grid-template-columns:1fr;gap:10px}aside{max-height:174px}article{padding:15px}header img{height:52px;width:50px}.stats{grid-template-columns:repeat(3,1fr)}button{font-size:14px;padding:8px}.wrap,main{padding:12px}nav{margin-top:10px}.stats button{font-size:12px}}
+`;
+function feedbackPractice({ tour, form, read, save, teacher, show, vaultDemo }) {
+  let reading = null, previewParts = [];
+  function readerBar() {
+    return '<section class="reader">' + professor() + '<div><h3>Professor BOB</h3><small id="reading-status" role="status">Listen to your work and feedback.</small><div class="tools">' + btn("readwork", "\u25B6 Read to me", "gold") + btn("readpause", "Pause", "", "", "disabled") + btn("readend", "Stop", "", "", "disabled") + "</div></div></section>";
+  }
+  function controls(message) {
+    const info = q("#reading-status");
+    if (!info) return;
+    info.textContent = message;
+    const pa = q('[data-a="readpause"]');
+    pa.disabled = !reading;
+    pa.textContent = reading?.paused ? "Resume" : "Pause";
+    q('[data-a="readend"]').disabled = !reading;
+    q('[data-a="readwork"]').textContent = reading ? "\u21BB Restart" : "\u25B6 Read to me";
+  }
+  function clearReader(message) {
+    reading = null;
+    q(".track.now")?.classList?.remove("now");
+    if (message) controls(message);
+  }
+  function playPart(s) {
+    if (reading !== s || s.paused) return;
+    if (s.index === s.queue.length) {
+      clearReader("Finished reading.");
+      return;
+    }
+    const part = s.queue[s.index], synth = window.speechSynthesis;
+    const u = new SpeechSynthesisUtterance(part.speech);
+    u.lang = "en-US";
+    u.rate = 0.9;
+    const voice = chromVoice4(synth.getVoices());
+    if (voice) u.voice = voice;
+    s.current = u;
+    u.onstart = () => {
+      if (reading !== s || s.current !== u) return;
+      q(".track.now")?.classList.remove("now");
+      const block = q('[data-track="' + part.key + '"]');
+      if (block) {
+        block.classList.add("now");
+        const rect = block.getBoundingClientRect();
+        if (rect.top < q(".reader").getBoundingClientRect().bottom || rect.bottom > innerHeight - 20) block.scrollIntoView({ block: "start" });
+      }
+      controls("Reading \xB7 " + (part.label || "Title"));
+    };
+    u.onend = () => {
+      if (reading === s && s.current === u) {
+        s.index++;
+        playPart(s);
+      }
+    };
+    u.onerror = () => {
+      if (reading === s && s.current === u) clearReader("Unable to read aloud. Check the voice settings and try again.");
+    };
+    synth.speak(u);
+  }
+  function startReader(parts) {
+    quiet();
+    ui.querySelectorAll?.("audio,video").forEach((m) => m.pause());
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+      controls("Read aloud isn\u2019t available here. Try Chrome.");
+      return;
+    }
+    const queue2 = [];
+    for (const p of parts) {
+      const words2 = ((p.label ? p.label + ". " : "") + p.body).replace(/\bBOB\b/g, "Bob").trim().split(/\s+/);
+      let line = "";
+      for (const word of words2) {
+        if (line && (line.length + word.length > 148 || line.length > 78 && /[.?!]$/.test(line))) {
+          queue2.push({ ...p, speech: line });
+          line = "";
+        }
+        line += (line ? " " : "") + word;
+      }
+      if (line) queue2.push({ ...p, speech: line });
+    }
+    reading = { queue: queue2, index: 0, paused: false };
+    controls("Getting ready to read\u2026");
+    playPart(reading);
+  }
+  function toggleReader() {
+    const s = reading;
+    if (!s) return;
+    s.paused = !s.paused;
+    if (s.paused) {
+      s.current = null;
+      window.speechSynthesis.cancel();
+      controls("Paused.");
+    } else {
+      controls("Resuming\u2026");
+      playPart(s);
+    }
+  }
+  const tasks = assignments.map(make), names2 = ["Sample Bob", "Copper Fox", "Nova Gear", "Pixel Pine", "Rocket Reed", "Maple Star", "Lunar Loop", "Sunny Cog"];
+  const records = [], drafts = {}, replies = {}, comments = {}, rotation = [], seen = /* @__PURE__ */ new WeakSet(), clips = {}, versions = {};
+  let asked = false;
+  let tab = "write", id = 0, setting = 0, selected = 0, filter = "All work", goal = 2, day = 1, notice = "", review = false, focusName = 0, rec = null, stream, stopping = false, dictation, requesting = false;
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("aria-label", "BOB\u2019s Feedback Assistant");
+  dialog.style.cssText = "inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:auto;background:#f5f2e9";
+  const host = document.createElement("div");
+  dialog.append(host);
+  tour.append(dialog);
+  const ui = host.attachShadow({ mode: "open" }), q = (s) => ui.querySelector(s);
+  const btn = (a, t, cl = "", val = "", extra = "") => '<button class="' + cl + '" data-a="' + a + '" data-v="' + esc2(val) + '" ' + extra + ">" + esc2(t) + "</button>";
+  const opts = (list2, v) => list2.map((x, i) => '<option value="' + i + '" ' + (i === v ? "selected" : "") + ">" + esc2(x) + "</option>").join("");
+  const label = (i) => tasks[i].area + " \xB7 " + tasks[i].title;
+  const now = () => (/* @__PURE__ */ new Date()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  function add(n, i, text, extra = {}) {
+    const c = tasks[i], prior = records.find((x) => x.n === n && x.i === i);
+    const r = { key: records.length, n, i, text, m: c.m, title: label(i), activityTitle: c.title, prompt: c.prompt, day, at: now(), log: [], ...extra };
+    if (![8, 9].includes(i) && [0, 1, 3].includes(c.m) && (!c.optional || extra.asked)) {
+      r.focus = activeTopic(c);
+      r.tips = coach(text, c, prior?.text, [extra.more, extra.art?.caption].filter(Boolean).join(" "));
+      if (c.m !== 3) r.log.push({ kind: "bob", text: r.tips.slice(0, 2).join(" "), at: now() });
+    }
+    records.unshift(r);
+    return r;
+  }
+  const help2 = (r) => r.help || [8, 9].includes(r.i) && !r.done;
+  const pending = (r) => r.log.at(-1)?.kind === "reply";
+  const normal = (r) => !r.done && (r.m === 0 || r.m === 3) && !r.note;
+  const needs = (r) => normal(r) && r.tips && wcTokens(r.text).split(" ").length < 6;
+  const byKey = (k) => records.find((x) => x.key === k);
+  const latest = (n) => records.find((r) => r.n === n);
+  const studentLink = document.createElement("button");
+  studentLink.className = "tour-btn";
+  studentLink.type = "button";
+  tour.querySelector("[data-teacher-view]").before(studentLink);
+  const unread = () => records.filter((r) => !r.n && r.new);
+  function badge() {
+    studentLink.textContent = unread().length ? "New teacher feedback (" + unread().length + ")" : "Writing & feedback";
+  }
+  function seed() {
+    add(0, 2, "I tried a zigzag fold. I wonder if taller folds would help.", { note: true, asked: true });
+    const r = add(0, 0, "I folded the paper. It held 8 coins instead of 2.", { done: true, new: true });
+    r.log.push({ kind: "teacher", text: "Open your Notebook and compare both tests. What did you keep the same?", at: now() });
+    add(1, 1, "it worked");
+    add(2, 5, "Eight minus two equals six. My bridge held six more coins.");
+    add(3, 8, "Can you help me measure the gap between the books?", { help: true });
+    add(4, 3, "I noticed that the flat paper sagged after two coins.");
+    add(5, 7, "I think paper is best because you can fold it.");
+    const f = add(6, 0, "My bridge fell.", { done: true });
+    f.log.push({ kind: "teacher", text: "What did you try next?", at: now() }, { kind: "reply", text: "I taped the two sides together.", at: now() });
+    add(7, 0, "I changed the supports because one end kept slipping.");
+    badge();
+  }
+  seed();
+  function sync() {
+    const { items, notes } = read();
+    for (const x of [...items].reverse()) if (!seen.has(x)) {
+      seen.add(x);
+      if (!x.example && !x.fromFeedback) add(0, x.type === "Reflection" ? 3 : x.projectUrl ? 12 : 4, x.type === "Reflection" ? x.detail : x.title, { media: x.demoMediaUrl, video: x.type === "Video" });
+    }
+    for (const x of [...notes].reverse()) if (!seen.has(x)) {
+      seen.add(x);
+      if (!x.activity?.startsWith("Example")) add(0, x.attempts || x.activity ? 8 : 9, x.text || x.mood || "Check-in", { source: x, help: true });
+    }
+    for (const r of records) if (r.source) {
+      for (const x of r.source.replies) if (!seen.has(x)) {
+        seen.add(x);
+        r.log.push({ kind: "teacher", text: x.text, at: now() });
+        r.done = true;
+        r.help = false;
+        r.new = true;
+      }
+    }
+    badge();
+  }
+  function target() {
+    const prior = (n) => rotation.findLast((x) => x.n === n)?.day || 0;
+    const eligible = names2.map((_, n) => n).filter((n) => records.some((r) => r.n === n && normal(r)) && !rotation.some((x) => x.n === n && x.day === day));
+    const left = Math.max(0, goal - rotation.filter((x) => x.day === day).length);
+    return eligible.sort((a, b) => prior(a) - prior(b) || a - b).slice(0, left).map((n) => records.find((r) => r.n === n && normal(r)));
+  }
+  const filters = () => ({ "All work": records, "Today\u2019s turn": target(), "Help first": records.filter(help2), "Student replies": records.filter(pending), "Check in": records.filter(needs), "BOB coached": records.filter((r) => r.log.some((x) => x.kind === "bob")), "Awaiting approval": records.filter((r) => r.m === 3 && !r.done), "Teacher only": records.filter((r) => r.m === 2 && !r.done), "Notebook": records.filter((r) => r.i === 2 || r.i === 10), "Reviewed": records.filter((r) => r.done) });
+  const role = () => ["queue", "settings"].includes(tab);
+  const box = (kind, title2, t, key3 = "") => "<div " + (key3 ? 'data-track="' + key3 + '" ' : "") + 'class="' + (key3 ? "track " : "") + "note " + kind + '"><h3>' + esc2(title2) + "</h3><p>" + esc2(t) + "</p></div>";
+  function thread(r) {
+    return (r.media ? r.video ? '<video controls src="' + esc2(r.media) + '"></video>' : '<img alt="Student evidence" src="' + esc2(r.media) + '">' : "") + r.log.map((x, i) => '<div data-track="note' + i + '" class="track note ' + x.kind + '"><h3>' + { bob: "BOB\u2019s coaching", teacher: "Teacher feedback", reply: role() ? "Student reply" : "My response" }[x.kind] + " \xB7 " + x.at + "</h3>" + (x.text ? "<p>" + esc2(x.text) + "</p>" : "") + (x.audio ? '<audio controls src="' + x.audio + '"></audio>' : "") + "</div>").join("");
+  }
+  function list(rows) {
+    return rows.map((r) => '<button class="' + (selected === r.key ? "active" : "") + '" data-a="pick" data-v="' + r.key + '"><small>' + esc2(role() ? names2[r.n] : "Day " + r.day + " \xB7 " + r.at) + "</small>" + esc2(r.title) + "<small>" + esc2(help2(r) ? "Help requested" : pending(r) ? "Student reply" : r.new && !role() ? "New teacher feedback" : r.done ? "Teacher responded" : r.m === 3 ? "Waiting for approval" : r.note ? "Saved page" : r.m === 4 ? "Completed" : "Submitted") + "</small></button>").join("") || "<p>No work in this view.</p>";
+  }
+  const art = {}, palette = ["#14324b", "#1769ae", "#a63039", "#187655", "#873ba7", "#bd5609"];
+  let drag = null;
+  const fresh = () => ({ shapes: [], redo: [], ink: 0, tool: "pen", caption: "", hand: false, label: "", open: true });
+  const hasInk = (s) => s?.shapes.some((p) => p.points);
+  const labels = (s) => s.shapes.filter((p) => p.name).map((p) => p.name);
+  function artChecks(s, text) {
+    if (!hasInk(s)) return [];
+    const names3 = labels(s), tips = [];
+    if (!names3.length && !s.hand) tips.push("Label the important parts. Choose Label, type a name, then tap the drawing where it belongs.");
+    const ref = /\b(drawing|drew|diagram|sketch|picture|illustration|arrow[s]?|label[s]?|model|image|figure)\b/i;
+    const words2 = (t) => wcTokens(t).split(" ").filter(Boolean);
+    const linked = text.split(/[.!?\n]/).some((t) => words2(t).length >= 4 && (ref.test(t) && !/\b(i drew (a |my )?(picture|drawing)|this is my (drawing|picture)|i made a drawing)\s*$/i.test(t) || names3.some((n) => wcTokens(n).length >= 3 && (" " + wcTokens(t) + " ").includes(" " + wcTokens(n) + " ")) && /\b(show\w*|because|helps?|holds?|held|keeps?|moves?|stops?|supports?|connects?|changes?|makes?|lets?|used|works?|goes|points?|did|represents?)\b/i.test(t)));
+    if (!linked && words2(s.caption).length < 3) tips.push("Tell what your drawing shows. Try \u201CMy drawing shows how " + (names3[0] ? "the " + names3[0] : "___") + " helps ___.\u201D");
+    return tips;
+  }
+  function graphic(p, i) {
+    if (p.name) {
+      const w = p.width;
+      return '<g data-index="' + i + '" transform="translate(' + p.x + " " + p.y + ')" style="cursor:move"><rect width="' + w + '" height="34" rx="7" fill="#fff3c9" stroke="#845508" stroke-width="1.6"/><text x="9" y="24" font-family="system-ui" font-size="21" font-weight="bold" fill="#122f49" ' + (w > 260 ? 'textLength="' + (w - 18) + '" lengthAdjust="spacingAndGlyphs"' : "") + ">" + esc2(p.name) + "</text></g>";
+    }
+    return '<polyline stroke="' + p.color + '" points="' + p.points.join(" ") + '" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>';
+  }
+  function artImage(s, editing = false) {
+    return "<svg " + (editing ? 'id="pad" tabindex="0" aria-label="Drawing area"' : 'role="img" aria-label="' + esc2(s.caption || "Student drawing") + '"') + ' class="sheet" viewBox="0 0 720 350" xmlns="http://www.w3.org/2000/svg">' + s.shapes.map(graphic).join("") + "</svg>";
+  }
+  function savedDrawing(r) {
+    const s = r.art;
+    if (!hasInk(s)) return "";
+    return '<section class="stack"><h3>' + (role() ? "Student drawing" : "My drawing") + "</h3>" + artImage(s) + (labels(s).length ? "<small>Labels \xB7 " + esc2(labels(s).join(", ")) + "</small>" : s.hand ? "<small>Student marked labels as handwritten</small>" : "") + (s.caption ? box("muted", "What my drawing shows", s.caption, "caption") : "") + (role() && r.artTips.length ? box("warn", "Check the drawing", r.artTips.join("\n")) : "") + "</section>";
+  }
+  function artTools(s) {
+    return '<div class="tools">' + btn("pen", "\u270E Pen", s.tool === "pen" ? "nav" : "") + btn("label", "\uFF0B Label", s.tool === "label" ? "gold" : "") + btn("undo", "Undo", "", "", s.shapes.length ? "" : "disabled") + btn("redo", "Redo", "", "", s.redo.length ? "" : "disabled") + btn("hideart", "Hide drawing") + "</div>" + (s.tool === "label" ? '<div class="flex"><label>Label name<input id="tagtext" maxlength="26" placeholder="e.g. folded support" value="' + esc2(s.label) + '"></label>' + btn("place", "Place in center", "gold") + "<small>Tap where the label goes or place it in the center. Drag it to move it.</small></div>" : '<div class="tools">' + palette.map((color2, i) => '<button data-a="ink" data-v="' + i + '" aria-label="' + ["Navy", "Blue", "Red", "Green", "Purple", "Orange"][i] + '" aria-pressed="' + (i === s.ink) + '" style="border-radius:50%;width:36px;min-height:36px;padding:0;background:' + color2 + ';color:white">' + (s.ink === i ? "\u2713" : "") + "</button>").join("") + "</div>");
+  }
+  function sketch() {
+    const s = art[id];
+    if (!s?.open) return btn("openart", hasInk(s) ? "Edit drawing" : "\u270E Add a drawing", "nav") + (hasInk(s) ? '<div id="artstatus" role="status"></div>' : "");
+    return '<section class="stack sketch"><h3>Draw your idea</h3><p>Add labels and tell what your drawing shows.</p><div class="stack" id="arttools">' + artTools(s) + "</div>" + artImage(s, true) + '<label><input id="hand" type="checkbox" ' + (s.hand ? "checked" : "") + '> I wrote labels by hand</label><label>What my drawing shows<textarea class="track" data-track="caption" id="caption" rows="2" maxlength="450" placeholder="My drawing shows how\u2026">' + esc2(s.caption) + '</textarea></label><div id="artstatus" aria-live="polite"></div></section>';
+  }
+  function remind() {
+    const s = art[id], area = q("#artstatus");
+    if (!area || !s) return;
+    const tips = artChecks(s, (drafts[id] || "") + "\n" + (versions[id] || ""));
+    area.innerHTML = hasInk(s) ? tips.length ? box("warn", "Drawing check", tips.join("\n")) : box("", "\u2713 Drawing check", "Check that your reader can find each part you described.") : "";
+  }
+  function refreshPad() {
+    const s = art[id];
+    q("#pad").innerHTML = s.shapes.map(graphic).join("");
+    q("#arttools").innerHTML = artTools(s);
+    remind();
+  }
+  const clip = (v, max) => Math.max(0, Math.min(v, max));
+  function place(x, y) {
+    const s = art[id], name = s.label.trim();
+    if (!name) {
+      q("#tagtext").focus();
+      q("#tagtext").placeholder = "Type the part\u2019s name first";
+      return;
+    }
+    const ctx = document.createElement("canvas").getContext("2d");
+    ctx.font = "bold 21px system-ui";
+    const width = Math.min(380, Math.ceil(ctx.measureText(name).width) + 24);
+    s.shapes.push({ name, width, x: clip(x - width / 2, 720 - width), y: clip(y - 17, 316) });
+    s.label = "";
+    s.redo = [];
+    refreshPad();
+  }
+  function bindArt() {
+    drag = null;
+    if (tab !== "write" || !art[id]) return;
+    const s = art[id], pad = q("#pad");
+    remind();
+    if (!pad) return;
+    const pos = (e) => {
+      const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(pad.getScreenCTM().inverse());
+      return [clip(Math.round(p.x), 720), clip(Math.round(p.y), 350)];
+    };
+    pad.onpointerdown = (e) => {
+      if (drag || e.button !== 0) return;
+      e.preventDefault();
+      const [x, y] = pos(e), hit = e.target.closest("[data-index]");
+      if (!hit && s.tool === "label") {
+        place(x, y);
+        return;
+      }
+      pad.setPointerCapture(e.pointerId);
+      if (hit) {
+        const p2 = s.shapes[+hit.dataset.index];
+        drag = { p: p2, hit, dx: x - p2.x, dy: y - p2.y, pid: e.pointerId };
+        return;
+      }
+      const p = { color: palette[s.ink], points: [x + "," + y, x + 0.1 + "," + y] };
+      s.shapes.push(p);
+      s.redo = [];
+      pad.insertAdjacentHTML("beforeend", graphic(p));
+      drag = { p, hit: pad.lastElementChild, pid: e.pointerId };
+    };
+    pad.onpointermove = (e) => {
+      if (!drag || drag.pid !== e.pointerId) return;
+      const [x, y] = pos(e), { p, hit } = drag;
+      if (p.name) {
+        p.x = clip(x - drag.dx, 720 - p.width);
+        p.y = clip(y - drag.dy, 316);
+        hit.setAttribute("transform", "translate(" + p.x + " " + p.y + ")");
+      } else {
+        p.points.push(x + "," + y);
+        hit.setAttribute("points", p.points.join(" "));
+      }
+    };
+    pad.onpointerup = pad.onpointercancel = pad.onlostpointercapture = (e) => {
+      if (drag?.pid === e.pointerId) {
+        drag = null;
+        refreshPad();
+      }
+    };
+  }
+  function artAction(a, v) {
+    const s = art[id] ??= fresh();
+    if (a === "openart" || a === "hideart") {
+      s.open = a === "openart";
+      draw();
+      q(s.open ? ".sketch" : '[data-a="openart"]').scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if (a === "place") return place(360, 175);
+    if (a === "undo" && s.shapes.length) s.redo.push(s.shapes.pop());
+    if (a === "redo" && s.redo.length) s.shapes.push(s.redo.pop());
+    if (a === "ink") s.ink = +v;
+    if (a === "pen" || a === "label") s.tool = a;
+    refreshPad();
+    if (a === "label") q("#tagtext").focus();
+  }
+  const quick = ["I like how you explained your thinking.", "What evidence supports your answer?", "Can you tell me more about your improvement?", "What would you try differently?", "Let\u2019s talk about this next class.", "You\u2019re ready for your next challenge!"];
+  const examples = ["my bridge was stronger", "The folded paper held eight coins.", "I changed my design.", "I tested it.", "Folded paper bridge after eight coins", "I got six.", "The robot crossed the bridge.", "I think paper is best.", "How do I make the supports stand up?", "Can we talk after class?", "I added paper supports.", "I drew the base.", "I made a pixel bridge."];
+  const examplesFor = (i) => i === 0 ? "Continue with BOB" : "Check my writing";
+  const canCoach = (c) => [0, 1].includes(c.m);
+  const privateTask = (i) => [8, 9].includes(i);
+  function reviewAdvice() {
+    const c = tasks[id], d = drafts[id] || "", last = records.find((r) => !r.n && r.i === id);
+    return canCoach(c) && d.trim() ? coach(d, c, last?.text, [art[id]?.caption, versions[id]].filter(Boolean).join(" ")).slice(0, 3) : [];
+  }
+  function write() {
+    const c = tasks[id], d = drafts[id] ?? "", last = records.find((r) => !r.n && r.i === id), advice = review && (!c.optional || asked) ? reviewAdvice() : [];
+    previewParts = advice;
+    return '<div class="grid"><aside>' + tasks.map((t, i) => '<button data-a="task" data-v="' + i + '" class="' + (i === id ? "active" : "") + '"><small>' + esc2(t.area) + "</small>" + esc2(t.title) + "</button>").join("") + '</aside><article><div class="flex spread"><span class="tag">' + esc2(c.area) + "</span><small>" + esc2(privateTask(id) ? "Teacher only" : c.optional ? "Optional coaching" : modes[c.m]) + "</small></div>" + (advice.length ? readerBar() : "") + '<h2 class="track" data-track="title">' + esc2(c.title) + "</h2><p>" + esc2(c.prompt) + "</p>" + (id === 10 ? btn("copy", "Use my latest Notebook page") : "") + "<label>My " + (privateTask(id) ? "message" : "writing") + '<textarea class="paper track" data-track="work" id="draft" rows="4" maxlength="2500" placeholder="Start here\u2026">' + esc2(d) + '</textarea></label><div class="tools">' + btn("example", "Try a sample") + btn("speak", "Read aloud") + btn("stop", "Stop") + btn("dictate", "Speak my answer") + '</div><small id="voice" role="status"></small>' + (privateTask(id) ? "" : sketch()) + (privateTask(id) ? box("teacher", "For your teacher", "BOB won\u2019t evaluate this message. In practice, only the sample teacher receives it.") : id === 2 ? "<p>Your teacher can see saved pages. Turn in a page separately to add it to your evidence.</p>" : "") + (advice.length ? box("", "BOB\u2019s coaching", advice.slice(0, 3).join("\n"), "note0") + (id === 0 ? '<label>What detail from your test supports your answer?<textarea class="track" data-track="detail" id="more" rows="2" maxlength="500">' + esc2(versions[id] || "") + "</textarea></label>" : "") : "") + '<div class="tools">' + (review ? btn("edit", "Go back and improve") + btn("submit", id === 2 ? "Save page" : privateTask(id) ? "Send to teacher" : "Yes, I\u2019m ready to turn it in", "go") : (canCoach(c) ? btn("review", examplesFor(id), "go") : "") + btn("ready", id === 2 ? "Save page" : privateTask(id) ? "Send to teacher" : "Turn in", canCoach(c) ? "" : "go")) + "</div>" + (review ? "<small>Check your work before you confirm. You can still make changes.</small>" : "") + (last ? '<div class="flex spread"><small>Previous work \xB7 ' + esc2(last.at) + "</small>" + btn("history", "See feedback", "", last.key) + "</div>" : "") + "</article></div>";
+  }
+  function detail(r) {
+    if (!r) return "<article>Select a submission to read it.</article>";
+    const teacherView = role(), draft = r.tips?.slice(0, 2).join(" ") || "";
+    return '<article><div class="flex spread"><span class="tag">' + esc2(teacherView ? names2[r.n] : "My work") + " \xB7 Day " + r.day + " \xB7 " + r.at + "</span><small>" + esc2(modes[r.m]) + "</small></div>" + (teacherView ? "" : readerBar()) + '<h2 class="track" data-track="title">' + esc2(teacherView ? r.title : r.activityTitle) + "</h2><p>" + esc2(r.prompt) + "</p>" + box("muted", teacherView ? "Student work" : "What I wrote", r.text, "work") + savedDrawing(r) + (teacherView && r.focus ? "<small>" + esc2(r.focus) + "</small>" : "") + (r.more ? box("muted", "Supporting detail", r.more, "detail") : "") + thread(r) + (teacherView ? (r.tips && r.m === 3 && !r.done ? box("warn", "BOB\u2019s draft \xB7 Only you can see this", draft) : "") + (needs(r) ? "<small>Short response \xB7 Check whether this student needs support.</small>" : "") + '<h3>Teacher feedback</h3><div class="tools">' + (draft ? btn("suggest", "Use BOB\u2019s draft", "gold") : "") + btn("blank", "Write my own") + '</div><details><summary>Quick comments</summary><div class="tools">' + quick.map((t, i) => btn("quick", t, "", i)).join("") + '</div></details><label>Edit before sending<textarea rows="3" id="comment" maxlength="1500">' + esc2(comments[r.key] ?? (r.m === 3 && !r.done ? draft : "")) + "</textarea></label>" + (clips[r.key] ? '<audio controls src="' + clips[r.key] + '"></audio>' + btn("discard", "Remove recording") : "") + '<div class="tools">' + btn("record", "Record voice reply") + btn("send", r.m === 3 && !r.done ? "Approve & send" : "Send feedback", "go") + '</div><p id="voice" role="status"></p>' + (r.log.some((x) => x.kind === "teacher") ? "<small>" + (r.new ? "Waiting for student to open" : "Opened by student") + "</small>" : "") : '<div class="tools">' + (r.new ? btn("read", "Mark feedback read", "nav") : "") + (!privateTask(r.i) ? btn("revise", "Revise my work") : "") + (r.i === 2 ? btn("turnpage", "Turn in this page", "go") : "") + (!help2(r) ? btn("help", "Ask my teacher for help") : "") + "</div>" + (r.log.some((x) => x.kind === "teacher") ? '<label>My response<textarea rows="2" id="reply" maxlength="900">' + esc2(replies[r.key] || "") + "</textarea></label>" + btn("reply", "Reply to teacher", "purple") : "<p>Saved. Teacher comments will appear here.</p>")) + "</article>";
+  }
+  function queue() {
+    const fs = filters(), rows = fs[filter].filter((r) => !focusName || r.n === focusName - 1);
+    if (!rows.some((r) => r.key === selected)) selected = rows[0]?.key ?? -1;
+    return '<div class="stats">' + Object.keys(fs).slice(1, 6).map((x) => '<button data-a="filter" data-v="' + esc2(x) + '" aria-pressed="' + (x === filter) + '"><b>' + new Set(fs[x].map((r) => r.n)).size + "</b>" + x + "</button>").join("") + '</div><div class="grid"><div class="stack"><label>Review queue<select id="filter">' + opts(Object.keys(fs), Object.keys(fs).indexOf(filter)) + '</select></label><label>Student<select id="who">' + opts(["All students", ...names2], focusName) + "</select></label><aside>" + list(rows) + "</aside></div>" + detail(byKey(selected)) + "</div>";
+  }
+  function settings() {
+    const c = tasks[setting];
+    return '<div class="grid"><div class="stack"><article><h3>Daily teacher rotation</h3><label>Students per class<select id="goal">' + opts(["2", "3", "5", "Everyone", "Custom"], [2, 3, 5, 8].includes(goal) ? [2, 3, 5, 8].indexOf(goal) : 4) + '</select></label><label>Daily goal<input id="count" type="number" min="1" max="8" value="' + goal + '"></label><p>Day ' + day + " \xB7 " + rotation.filter((x) => x.day === day).length + " reviewed</p><p>Students waiting longest go first. Help requests and replies have their own queues.</p>" + btn("day", "Try the next day") + "</article>" + btn("new", "Add assignment", "nav") + '</div><article><h2>Feedback settings</h2><label>Assignment<select id="setting">' + opts(tasks.map((_, i) => label(i)), setting) + "</select></label>" + (privateTask(setting) ? box("teacher", "Teacher only", "Help and personal messages always go directly to the teacher.") : '<label>Who gives feedback?<select id="mode">' + opts(modes, c.m) + "</select></label><p>" + ["BOB coaches immediately. Include this in the teacher rotation.", "BOB coaches automatically. No routine teacher review.", "Only the teacher responds.", "Only the teacher sees the suggestion until they approve it.", "Confirm submission without coaching."][c.m] + '</p><label>Assignment title<input id="title" value="' + esc2(c.title) + '" maxlength="90"></label><label>Directions<textarea id="prompt">' + esc2(c.prompt) + '</textarea></label><div class="flex"><label>Writing level<select id="grade">' + opts(Object.keys(wcGrades), Object.keys(wcGrades).indexOf(c.grade)) + '</select></label><label>Writing type<select id="genre">' + opts(genres, genres.indexOf(c.genre)) + "</select></label></div>" + topicPicker(c, opts) + '<details><summary>Teach BOB a follow-up question</summary><p>When BOB finds a phrase in this assignment, he asks your question first. Use one phrase and question per line. The first match wins.</p><label>Phrase => question<textarea id="misconceptions" maxlength="2400" placeholder="stronger => How many coins did each bridge hold?">' + esc2(c.misconceptions) + '</textarea></label><small>Applies to future coaching in this practice tab. Use a question that works even if a student disagrees with the phrase.</small></details><label>Suggested sentences<input type="number" id="min" min="1" max="12" value="' + c.min + '"></label><label>Vocabulary \xB7 separate with commas<input id="terms" value="' + esc2(c.terms) + '"></label><label>Rubric rules \xB7 one per line<textarea id="rules" placeholder="because => Explain why the result changed.">' + esc2(c.rules) + "</textarea></label><small>Use a phrase, then => and a tip to show if that phrase is missing. These checks cannot verify accuracy.</small><details><summary>Writing checks</summary>" + Object.entries(wcChecks).map(([k, v]) => '<label><input type="checkbox" data-check="' + k + '" ' + (c.on.includes(k) ? "checked" : "") + "> " + esc2(v) + "</label>").join("") + "</details><small>Changes apply immediately to new work in this tab. Grade and writing type reset the suggested checks.</small>") + "</article></div>";
+  }
+  function draw(message = "") {
+    if (reading) quiet();
+    const teach = role(), mine = records.filter((r) => !r.n);
+    if (tab === "history" && !mine.some((x) => x.key === selected)) selected = mine[0]?.key;
+    ui.innerHTML = "<style>" + css + profCss + '</style><header><div class="wrap"><div class="flex spread"><div class="flex">' + (teach || tab === "write" && !review ? '<img alt="" src="./assets/images/thinkery-bob.svg#idle">' : "") + "<div><small>BOBISCOOL \xB7 " + (teach ? "TEACHER" : "SAMPLE BOB") + "</small><h1>" + (teach ? "BOB\u2019s Feedback Assistant" : "My writing & feedback") + '</h1></div></div><div class="tools">' + btn("switch", teach ? "View as student" : "View as teacher", "gold") + btn("close", teach ? "Teacher dashboard" : "Student dashboard") + "</div></div><nav>" + (teach ? [["queue", "Today\u2019s feedback"], ["settings", "Feedback settings"]] : [["write", "Write"], ["history", "My feedback" + (unread().length ? " (" + unread().length + ")" : "")]]).map(([v, t]) => btn("tab", t, "", v, 'aria-pressed="' + (tab === v) + '"')).join("") + '</nav></div></header><main><div class="flex spread"><small>Practice only \xB7 Use sample work. Reload to reset.</small><small>' + (teach ? "Bridge Class \xB7 Day " + day + " \xB7 Counts show students" : "Bridge Class \xB7 Practice") + '</small></div><div role="status" id="status" style="margin:10px 0">' + (message ? box("warn", "", message) : "") + "</div>" + (tab === "write" ? write() : tab === "settings" ? settings() : tab === "queue" ? queue() : '<div class="grid"><aside>' + list(mine) + "</aside>" + detail(byKey(selected)) + "</div>") + "</main>";
+    badge();
+    bindArt();
+    if (!teach) {
+      const api = tour.querySelector("[data-demo-student-dashboard]")?.bobActions;
+      if (api) for (const note of ui.querySelectorAll?.('.note[data-track^="note"]:not(.reply)') || []) {
+        const ids = messageTargets(note.querySelector("p")?.textContent || "").filter((x) => x !== "feedback" || tab !== "history");
+        actionButtons(note, { available: api.available, open: (key3) => {
+          if (!api.available(key3)) return false;
+          quiet();
+          if (!["notebook", "feedback", "writing", "messages"].includes(key3)) close();
+          return api.open(key3);
+        } }, ids);
+      }
+    }
+  }
+  function quiet() {
+    if (reading) clearReader("Stopped.");
+    window.speechSynthesis?.cancel();
+    dictation?.abort();
+    dictation = null;
+  }
+  function warn(t) {
+    const el = q("#voice") || q("#status");
+    el.textContent = t;
+    el.scrollIntoView({ block: "nearest" });
+  }
+  function audioEnd() {
+    stream?.getTracks().forEach((t) => t.stop());
+    stream = null;
+    rec = null;
+    stopping = false;
+    requesting = false;
+  }
+  async function record(r, b) {
+    if (rec) {
+      if (rec.state === "recording") {
+        stopping = true;
+        rec.stop();
+      }
+      return;
+    }
+    if (requesting) return;
+    requesting = true;
+    try {
+      warn("Allow microphone access to record. Stops after 60 seconds.");
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!dialog.open) {
+        stream?.getTracks().forEach((t) => t.stop());
+        audioEnd();
+        return;
+      }
+      const recorder = rec = new MediaRecorder(stream), parts = [];
+      rec.ondataavailable = (e) => {
+        if (e.data.size) parts.push(e.data);
+      };
+      rec.onstop = () => {
+        if (parts.length) {
+          if (clips[r.key]) URL.revokeObjectURL(clips[r.key]);
+          clips[r.key] = URL.createObjectURL(new Blob(parts, { type: recorder.mimeType }));
+        }
+        audioEnd();
+        draw(parts.length ? "Play the recording before sending." : "No audio captured. Please try again.");
+      };
+      rec.onerror = () => {
+        audioEnd();
+        warn("Could not record. You can type a reply.");
+      };
+      rec.start();
+      b.textContent = "Stop recording";
+      warn("Recording \xB7 Stop before switching views.");
+      setTimeout(() => {
+        if (rec === recorder && rec.state === "recording") rec.stop();
+      }, 6e4);
+    } catch {
+      audioEnd();
+      warn("Microphone unavailable. You can type a reply.");
+    }
+  }
+  const busy = () => rec || requesting || stopping;
+  ui.addEventListener("input", (e) => {
+    const { id: k, value: v } = e.target;
+    if (reading) quiet();
+    if (k === "draft") drafts[id] = v;
+    if (k === "caption") art[id].caption = v;
+    if (k === "tagtext") art[id].label = v;
+    if (k === "hand") art[id].hand = e.target.checked;
+    if (k === "more") versions[id] = v;
+    if (["draft", "caption", "more", "hand"].includes(k)) remind();
+    if (k === "comment") comments[selected] = v;
+    if (k === "reply") replies[selected] = v;
+    if (["title", "prompt", "terms", "rules", "misconceptions"].includes(k)) tasks[setting][k] = v;
+    if (k === "min") tasks[setting].min = Math.min(12, Math.max(1, +v || 1));
+    if (k === "count") goal = Math.min(8, Math.max(1, Math.round(+v) || 1));
+  });
+  ui.addEventListener("change", (e) => {
+    const k = e.target.id, v = +e.target.value, c = tasks[setting];
+    if (busy()) {
+      warn("Stop recording first.");
+      return;
+    }
+    if (k === "filter") filter = Object.keys(filters())[v];
+    else if (k === "who") focusName = v;
+    else if (k === "setting") setting = v;
+    else if (k === "goal") {
+      if (v === 4) {
+        q("#count").focus();
+        q("#count").select();
+        return;
+      }
+      goal = [2, 3, 5, 8][v];
+    } else if (k === "grade" || k === "genre") {
+      const g = wcPreset(k === "grade" ? Object.keys(wcGrades)[v] : c.grade, k === "genre" ? genres[v] : c.genre);
+      Object.assign(c, { grade: g.grade, genre: g.genre, min: g.min, on: g.on });
+    } else if (k === "level") {
+      c.level = v + 3;
+      if (c.topic > 3) c.topic = 0;
+      const g = wcPreset(c.level < 5 ? "3\u20134" : "5\u20136", c.genre);
+      Object.assign(c, { grade: g.grade, min: g.min, on: g.on });
+    } else if (k === "topic") c.topic = v;
+    else if (k === "mode") c.m = v;
+    else if (e.target.dataset.check) {
+      const x = e.target.dataset.check;
+      c.on = e.target.checked ? [...c.on, x] : c.on.filter((y) => y !== x);
+      return;
+    } else return;
+    draw();
+  });
+  function openTeacher(key3) {
+    tab = "queue";
+    filter = "All work";
+    focusName = 0;
+    selected = key3 ?? records[0].key;
+  }
+  function openStudent() {
+    const r = unread()[0] || records.find((x) => !x.n);
+    tab = "history";
+    selected = r.key;
+  }
+  function close() {
+    quiet();
+    dialog.close();
+  }
+  function open(t) {
+    if (["notebook", "writing", "messages"].includes(t)) {
+      id = { notebook: 2, writing: 1, messages: 9 }[t];
+      review = false;
+    }
+    sync();
+    if (t === "teacher") openTeacher();
+    else if (t === "history" || t === "feedback") openStudent();
+    else tab = "write";
+    draw();
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+  ui.addEventListener("play", () => {
+    if (reading) quiet();
+  }, true);
+  dialog.oncancel = (e) => {
+    if (busy()) e.preventDefault();
+    else quiet();
+  };
+  dialog.onclose = quiet;
+  ui.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-a]");
+    if (!b) return;
+    const a = b.dataset.a, v = b.dataset.v, r = byKey(selected), c = tasks[id], d = (drafts[id] || "").trim();
+    if (busy() && a !== "record") {
+      warn("Finish recording first.");
+      return;
+    }
+    if (a === "readwork" && !role()) {
+      if (tab === "history" && r && !r.n) startReader(readSections(r));
+      else if (tab === "write" && previewParts.length) {
+        const revised = reviewAdvice();
+        const note = q('[data-track="note0"] p');
+        if (note) note.textContent = revised.join("\n");
+        startReader(readSections({ activityTitle: c.title, text: d, art: art[id], more: versions[id], log: [{ kind: "bob", text: revised.join(" ") }] }));
+      }
+      return;
+    }
+    if (a === "readpause") {
+      toggleReader();
+      return;
+    }
+    if (a === "readend") {
+      quiet();
+      return;
+    }
+    quiet();
+    let msg = "", focus = "", top = false;
+    if (["pen", "label", "undo", "redo", "ink", "place", "openart", "hideart"].includes(a)) return artAction(a, v);
+    switch (a) {
+      case "switch":
+        if (role()) {
+          if (r && !r.n) {
+            tab = "history";
+            selected = r.key;
+          } else openStudent();
+        } else openTeacher(tab === "history" ? selected : void 0);
+        top = true;
+        break;
+      case "close": {
+        const teach = role();
+        close();
+        if (teach) teacher();
+        else show("inventors-workshop");
+        return;
+      }
+      case "tab":
+        tab = v;
+        if (tab === "history") openStudent();
+        if (tab === "queue") openTeacher();
+        break;
+      case "task":
+        id = +v;
+        review = false;
+        focus = "#draft";
+        break;
+      case "pick":
+        selected = +v;
+        focus = "article";
+        break;
+      case "filter":
+        filter = v;
+        focusName = 0;
+        selected = -1;
+        break;
+      case "new":
+        tasks.push(make(["Writing Prompts", "New writing task", "Describe your work.", 5, 0]));
+        setting = tasks.length - 1;
+        focus = "#title";
+        break;
+      case "day":
+        day++;
+        openTeacher();
+        filter = "Today\u2019s turn";
+        msg = "Day " + day + " \xB7 New review list";
+        break;
+      case "example":
+        drafts[id] = examples[id] || "I tested my design.";
+        review = false;
+        break;
+      case "copy": {
+        const page = records.find((x) => !x.n && x.i === 2);
+        drafts[id] = page?.text || "";
+        art[id] = structuredClone(page?.art);
+        break;
+      }
+      case "speak": {
+        if (!window.speechSynthesis) {
+          warn("Read aloud is unavailable in this browser.");
+          return;
+        }
+        const u = new SpeechSynthesisUtterance(d || c.prompt);
+        u.rate = 0.9;
+        window.speechSynthesis.speak(u);
+        return;
+      }
+      case "stop":
+        return;
+      case "dictate": {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          warn("Dictation is unavailable. Try Chromebook dictation.");
+          return;
+        }
+        const field = q("#draft"), s = dictation = new SR();
+        s.lang = "en-US";
+        s.onresult = (e2) => {
+          if (s !== dictation) return;
+          field.value = (field.value + " " + e2.results[0][0].transcript).trim().slice(0, 2500);
+          drafts[id] = field.value;
+          remind();
+          warn("Check the words before turning in.");
+        };
+        s.onerror = () => {
+          if (s === dictation) warn("Dictation stopped. You can type instead.");
+        };
+        try {
+          s.start();
+          warn("Listening\u2026");
+        } catch {
+          warn("Dictation is unavailable.");
+        }
+        return;
+      }
+      case "review":
+      case "ready":
+        if (artChecks(art[id], d + "\n" + (versions[id] || "")).length && d) {
+          asked = a === "review";
+          review = true;
+          draw();
+          q("#artstatus").scrollIntoView({ block: "center" });
+          return;
+        }
+        if (!d) {
+          warn("Write something first.");
+          return;
+        }
+        asked = a === "review";
+        review = true;
+        focus = ".tools:last-of-type";
+        break;
+      case "edit":
+        review = false;
+        focus = "#draft";
+        break;
+      case "submit": {
+        if (!d) {
+          warn("Write something first.");
+          return;
+        }
+        const more = (versions[id] || "").trim();
+        const image = hasInk(art[id]) ? structuredClone(art[id]) : null;
+        if (image) {
+          image.redo = [];
+          image.label = "";
+          image.tool = "pen";
+          image.open = true;
+        }
+        const entry = add(0, id, d, { more, art: image, artTips: artChecks(image, d + "\n" + more), asked: asked && canCoach(c), note: id === 2, help: privateTask(id) });
+        if (id === 0) save(d + (more ? "\n" + more : ""));
+        if (id === 10 || id === 3 || id === 4) {
+          entry.evidence = true;
+          vaultDemo.addWriting(c.title, d + (image?.caption ? "\n" + image.caption : ""), image ? URL.createObjectURL(new Blob([artImage(image).replace("<svg ", '<svg width="720" height="350" ')], { type: "image/svg+xml" })) : "");
+        }
+        if (privateTask(id)) {
+          entry.source = { text: d, at: Date.now(), activity: c.title, replies: [] };
+          seen.add(entry.source);
+          read().notes.unshift(entry.source);
+        }
+        delete art[id];
+        selected = entry.key;
+        tab = "history";
+        drafts[id] = "";
+        versions[id] = "";
+        review = false;
+        top = true;
+        msg = id === 2 ? "Page saved. Your teacher can see it." : entry.evidence ? "Submitted to the practice evidence list." : privateTask(id) ? "Sent to your sample teacher." : "Turned in. Your sample teacher can see your work.";
+        break;
+      }
+      case "history":
+        tab = "history";
+        selected = +v;
+        break;
+      case "read":
+        r.new = false;
+        msg = "Feedback marked as read.";
+        break;
+      case "help":
+        r.help = true;
+        msg = "Added to your teacher\u2019s help list.";
+        break;
+      case "reply":
+        if (!replies[r.key]?.trim()) {
+          warn("Write your response first.");
+          return;
+        }
+        r.new = false;
+        r.log.push({ kind: "reply", text: replies[r.key].trim(), at: now() });
+        replies[r.key] = "";
+        msg = "Your teacher received your response.";
+        break;
+      case "turnpage":
+      case "revise":
+        id = a === "turnpage" ? 10 : r.i;
+        art[id] = structuredClone(r.art);
+        drafts[id] = r.text;
+        versions[id] = r.more || "";
+        review = false;
+        tab = "write";
+        focus = "#draft";
+        break;
+      case "quick":
+      case "blank":
+      case "suggest": {
+        const field = q("#comment");
+        field.value = comments[r.key] = a === "quick" ? quick[+v] : a === "suggest" ? r.tips.slice(0, 2).join(" ") : "";
+        field.focus();
+        return;
+      }
+      case "record":
+        return record(r, b);
+      case "discard":
+        URL.revokeObjectURL(clips[r.key]);
+        delete clips[r.key];
+        break;
+      case "send": {
+        const text = q("#comment").value.trim(), audio = clips[r.key];
+        if (!text && !audio) {
+          warn("Write or record a comment first.");
+          return;
+        }
+        if (normal(r) && !rotation.some((x) => x.n === r.n && x.day === day)) rotation.push({ day, n: r.n });
+        r.log.push({ kind: "teacher", text, audio, at: now() });
+        if (r.source && text) {
+          const reply = { at: Date.now(), text };
+          seen.add(reply);
+          r.source.replies.push(reply);
+        }
+        r.new = true;
+        r.done = true;
+        r.help = false;
+        delete comments[r.key];
+        delete clips[r.key];
+        msg = "Feedback sent to " + names2[r.n] + ". " + (!r.n ? "Choose View as student to read it." : "Switching to student shows Sample Bob only.");
+        break;
+      }
+      default:
+        return;
+    }
+    draw(msg);
+    if (top) dialog.scrollTop = 0;
+    if (focus) {
+      const el = q(focus);
+      if (el) {
+        if (el.tagName === "ARTICLE") el.tabIndex = -1;
+        el.focus({ preventScroll: true });
+        el.scrollIntoView({ block: "nearest" });
+      }
+    }
+  });
+  studentLink.onclick = () => open(unread().length ? "history" : "student");
+  form.querySelector("button.tour-btn:last-of-type").textContent = "Continue with BOB";
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    id = 0;
+    drafts[0] = form.querySelector("#weekly-reflection-response").value;
+    review = true;
+    open("student");
+  };
+  const go = document.createElement("button");
+  go.type = "button";
+  go.className = "tour-btn";
+  go.textContent = "Write in my Notebook";
+  go.onclick = () => {
+    id = 2;
+    review = false;
+    open("student");
+  };
+  tour.querySelector('[data-screen="lookbook"] .tour-box').append(go);
+  return { open, sync, records, seen };
+}
+
+// platform/scripts/practice-teacher.mjs
+function practiceTeacher({ tour, panel: panel2, board, session: session2, read, show, code }) {
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("aria-label", "Practice teacher dashboard");
+  dialog.style.cssText = "padding:0;border:0;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;background:#f2f5f4;color:#133650;overflow:auto";
+  tour.append(dialog);
+  const host = document.createElement("div");
+  dialog.append(host);
+  const ui = host.attachShadow({ mode: "open" });
+  ui.innerHTML = `<style>
+ *{box-sizing:border-box} [hidden]{display:none!important}
+ :host{display:block;font:500 16px/1.5 system-ui;color:#133650}
+ header{background:linear-gradient(120deg,#0d2940,#184862);color:white;border-bottom:5px solid #cca154}
+ .wrap{max-width:1170px;margin:auto;padding:22px 4%}
+ .row,nav{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+ .brand{display:flex;align-items:center;gap:14px}
+ .brand img{width:70px}h1,h2,h3,p{margin:0}h1,h2{font-family:Georgia,serif}h1{font-size:clamp(24px,4vw,34px)}
+ small{display:block;font-weight:650;font-size:14px;color:#456274}
+ header small{color:#ffde91;letter-spacing:1px}nav{margin-top:20px}
+ button,select,input,textarea{font:inherit;color:inherit;border-radius:10px;padding:10px 14px;border:1px solid #89a3ae;background:white}
+ button{font-weight:750;cursor:pointer;background:#096963;color:white;border-color:#08514e}
+ button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #258fe7;outline-offset:3px}
+ nav button,.gold{color:#102b43;background:linear-gradient(#fdfefe,#bbcbd5 44%,#90a9b9 49%,#dbe7ec 87%,#aec4d0);border:2px solid #d7e3e9;box-shadow:inset 0 1px #fff,0 3px 0 #617b8c,0 5px 7px #00182b77}
+ nav button{flex:1;min-height:54px;font-size:17px}
+ nav button[aria-pressed=true],.gold{background:linear-gradient(#fff2c5,#f4ce74 44%,#eab752 51%,#ffe599 88%,#ffc852);border-color:#f9df9c;box-shadow:inset 0 1px white,0 3px 0 #936526,0 5px 7px #00182b55;color:#132432}
+ button:hover{filter:brightness(1.06)}
+ .sub{background:white;color:#155754;border:1px solid #73a49f}
+ .grid{display:grid;grid-template-columns:1.35fr 1fr;gap:20px;margin:18px 0}
+ article{padding:22px;background:white;border:1px solid #c3d2d6;border-radius:17px;box-shadow:0 4px 12px #2646560c}
+ h2{font-size:25px}h3{font-size:18px}
+ .line{display:block;padding:15px 0;border-bottom:1px solid #dce5e8;overflow-wrap:anywhere}
+ .line:last-child{border:0;padding-bottom:0}
+ .line p{margin:6px 0;color:#335165;white-space:pre-wrap}
+ .pill{background:#e0f2ef;border:1px solid #9ac9c3;color:#12524c;padding:5px 11px;border-radius:10px;font-weight:700;font-size:14px}
+ label{display:block;margin:15px 0;font-weight:700}select,textarea{display:block;width:100%;margin-top:6px}
+ input[type=checkbox]{width:23px;height:23px;vertical-align:middle;accent-color:#086c60}
+ .board{padding:clamp(22px,5vw,60px);background:#123c50;color:#fff9df;border-radius:20px;margin-top:20px;font-size:clamp(22px,3vw,38px)}
+ .board h2{color:#ffdc83;font-size:1.35em}.board p{white-space:pre-wrap;overflow-wrap:anywhere;margin:20px 0}
+ #data img,video{max-width:100%;max-height:285px}a{color:#075e85}
+ #request{margin:14px 0;background:#fff2cb;border:1px solid #d5a554;border-radius:12px;padding:13px}
+ @media(max-width:740px){.grid{grid-template-columns:1fr}nav{gap:6px}nav button{font-size:14px;padding:7px 3px;min-height:68px}.brand img{width:50px}article{padding:16px}}
+ </style>
+ <header><div class="wrap"><div class="row"><div class="brand"><img src="./assets/images/thinkery-bob.svg?v=travel1#idle" alt=""><div><small>BOBISCOOL \xB7 PRACTICE</small><h1>Teacher Dashboard</h1></div></div><button class="gold" id="student">View as student \u2192</button></div>
+ <nav aria-label="Teacher sections"><button data-tab="settings">Student Platform</button><button data-tab="share">Smartboard &amp; Sharing</button><button data-tab="data">Teacher Data</button></nav></div></header>
+ <div class="wrap">
+ <div class="row"><div><h3>Sample STEM Class \xB7 Bridge Challenge</h3><small id="name"></small></div><span class="pill">Practice only \xB7 Resets on reload</span></div>
+ <div id="request" hidden></div>
+ <section id="settings" class="grid"><article><div class="row"><h2>Today\u2019s Thinkerings</h2><span class="pill" id="count"></span></div><div id="cards"></div></article>
+ <article><h2>Student settings</h2><label><input id="auto" type="checkbox" checked> Float BOB on outside links</label>
+ <label>Open Tinkerings<select id="rule"><option value="after-starred">After all Must Do steps</option><option value="after-thinkering">After one Thinkering</option><option value="after-evidence">After saving evidence</option><option value="anytime">Anytime</option><option value="teacher-signal">Keep locked</option></select></label>
+ <div id="apps"></div><small role="status" id="saved">Changes apply immediately to this practice student.</small></article></section>
+ <section id="share" hidden><div class="grid"><article><h2>Class display</h2><label>Message for the class<textarea rows="3" maxlength="320" id="message">Sketch your bridge. Test one change. Save evidence of what you learned.</textarea></label><button id="present">Show class display</button></article>
+ <article><h2>Student screens</h2><p class="line">Show this message above the student\u2019s Thinkery cards.</p><button id="post">Show message</button> <button id="hide" class="sub">Remove</button><p id="posted" role="status"></p></article></div></section>
+ <section id="data" hidden><div class="grid"><article><h2>Evidence Vault</h2><div id="work"></div></article><article><h2>Looksee</h2><div class="line"><strong>What did you change after your first test? How did it help your bridge?</strong><p id="reflection"></p></div><h2>Messages &amp; help</h2><div id="messages"></div></article></div></section>
+ <small>Use View as student and Teacher Dashboard in this tab to keep the same work. No real class records change.</small>
+ </div>`;
+  const q = (id) => ui.getElementById(id);
+  const append = (target, tag, text, cls = "") => {
+    const el = document.createElement(tag);
+    el.className = cls;
+    el.textContent = text;
+    target.append(el);
+    return el;
+  };
+  const announce = () => q("saved").textContent = "Updated for this practice student.";
+  const banner = document.createElement("div");
+  banner.className = "tour-entry-tip";
+  banner.hidden = true;
+  banner.style.whiteSpace = "pre-wrap";
+  panel2.before(banner);
+  q("auto").onchange = () => {
+    board.dataset.autoFloatBob = String(q("auto").checked);
+    announce();
+  };
+  q("rule").onchange = () => {
+    for (const group of panel2.querySelectorAll("[data-tk-rule]")) group.dataset.tkRule = q("rule").value;
+    panel2.refreshTinkerings?.();
+    announce();
+  };
+  for (const card of panel2.querySelectorAll("[data-tt-app]")) {
+    const id = card.dataset.ttApp;
+    const label = append(q("apps"), "label", card.querySelector("h4").textContent);
+    const select2 = append(label, "select", "");
+    for (const [key3, title2] of [["rule", "Use Tinkerings rule"], ["ask", "Ask my teacher"], ["soon", "Coming soon"]]) select2.add(new Option(title2, key3));
+    select2.value = session2.modes[id] || "rule";
+    select2.onchange = () => {
+      session2.modes[id] = select2.value;
+      session2.refresh?.(id);
+      announce();
+    };
+  }
+  q("post").onclick = () => {
+    banner.textContent = q("message").value.trim();
+    banner.hidden = !banner.textContent;
+    q("posted").textContent = banner.hidden ? "Enter a message first." : "Showing in The Thinkery.";
+  };
+  q("hide").onclick = () => {
+    banner.hidden = true;
+    q("posted").textContent = "Message removed.";
+  };
+  q("present").onclick = () => {
+    const stage = document.createElement("dialog");
+    stage.style.cssText = dialog.style.cssText;
+    stage.style.background = "#123c50";
+    const box = append(stage, "div", "", "board");
+    append(box, "h2", "Bridge Challenge");
+    append(box, "p", q("message").value);
+    append(box, "button", "Back to dashboard", "gold").onclick = () => stage.close();
+    stage.onclose = () => stage.remove();
+    ui.append(stage);
+    stage.showModal();
+  };
+  function render2() {
+    const { items, notes, reflection } = read();
+    const alias = tour.querySelector("#student-orientation-title").textContent;
+    q("name").textContent = "Sample Student \xB7 " + (alias === "Sample Student" ? "Sample Bob" : alias) + " \xB7 Class code " + code;
+    q("cards").replaceChildren();
+    let done = 0, must = 0;
+    for (const card of panel2.querySelectorAll(".iw-assigned .iw-card")) {
+      const row = append(q("cards"), "div", "", "line");
+      const state = card.querySelector("[data-plan-step]")?.textContent;
+      if (card.hasAttribute("data-must")) {
+        must++;
+        if (card.querySelector("[data-plan-done]")?.textContent === "Undo completion") done++;
+      }
+      append(row, "small", state || "Optional");
+      append(row, "h3", card.querySelector("h4")?.textContent);
+      append(row, "p", card.dataset.helpDirections || card.querySelector(".iw-body p")?.textContent || "");
+    }
+    q("count").textContent = done + " of " + must + " complete";
+    q("work").replaceChildren();
+    if (!items.length) append(q("work"), "p", "No evidence saved yet.", "line");
+    for (const item of items) {
+      const row = append(q("work"), "div", "", "line");
+      append(row, "small", item.example ? "Example work" : item.type + " \xB7 " + new Date(item.savedAt).toLocaleTimeString());
+      append(row, "h3", item.title);
+      append(row, "p", item.detail);
+      if (item.demoMediaUrl) {
+        const media = append(row, item.type === "Video" ? "video" : "img", "");
+        media.src = item.demoMediaUrl;
+        media.controls = true;
+        media.alt = item.title;
+      }
+      if (item.projectUrl || item.demoFileUrl) {
+        const a = append(row, "a", "Open work");
+        a.href = item.projectUrl || item.demoFileUrl;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        if (item.demoFileUrl) a.download = item.fileName;
+      }
+    }
+    q("reflection").textContent = reflection || "No Looksee saved yet.";
+    q("messages").replaceChildren();
+    if (!notes.length) append(q("messages"), "p", "No messages yet.", "line");
+    for (const note of notes) {
+      const row = append(q("messages"), "div", "", "line");
+      append(row, "small", note.activity || note.mood || "Message");
+      append(row, "p", note.text || "");
+      for (const r of note.replies) append(row, "p", "Teacher \xB7 " + r.text);
+      const field = append(row, "textarea", "");
+      field.placeholder = "Write a practice reply";
+      field.maxLength = 260;
+      field.setAttribute("aria-label", "Practice reply");
+      append(row, "button", "Reply").onclick = () => {
+        if (field.value.trim()) {
+          note.replies.push({ at: Date.now(), text: field.value.trim() });
+          render2();
+        }
+      };
+    }
+    const request = q("request");
+    request.replaceChildren();
+    request.hidden = !session2.pending;
+    if (session2.pending && session2.until > Date.now()) {
+      append(request, "strong", session2.pending + " ");
+      for (const button of session2.actions) append(request, "button", button.textContent).onclick = () => {
+        button.click();
+        render2();
+      };
+    }
+  }
+  const select = (id) => {
+    for (const b of ui.querySelectorAll("[data-tab]")) {
+      const on = b.dataset.tab === id;
+      b.setAttribute("aria-pressed", String(on));
+      q(b.dataset.tab).hidden = !on;
+    }
+  };
+  for (const b of ui.querySelectorAll("[data-tab]")) b.onclick = () => select(b.dataset.tab);
+  select("settings");
+  const open = () => {
+    if (tour.querySelector("[data-evidence-camera-preview]")?.srcObject) {
+      window.alert("Stop the camera before switching to the teacher dashboard.");
+      return;
+    }
+    session2.feedback?.sync();
+    render2();
+    dialog.showModal();
+    dialog.scrollTop = 0;
+    document.title = "Teacher Dashboard \xB7 Practice";
+  };
+  const feedbackButton = append(ui.querySelector("nav"), "button", "Feedback Assistant");
+  feedbackButton.onclick = () => {
+    dialog.close();
+    session2.feedback.open("teacher");
+  };
+  q("student").onclick = () => dialog.close();
+  dialog.onclose = () => {
+    document.title = "Sample Student \xB7 Bobiscool";
+    for (const v of ui.querySelectorAll("video")) v.pause();
+  };
+  tour.querySelector("[data-teacher-view]").onclick = open;
+  return open;
+}
+
+// platform/scripts/notebook-captures.mjs
+function notebookCaptures(read, signal) {
+  if (document.querySelector("[data-notebook-captures]")) return;
+  const dialog = document.createElement("dialog");
+  dialog.dataset.notebookCaptures = "";
+  dialog.setAttribute("aria-label", "Engineering Notebook \xB7 My captures");
+  dialog.innerHTML = `<style>
+  [data-notebook-captures]{width:min(920px,89vw);max-height:85dvh;padding:0;color:#133451;border:3px solid #daa43f;border-radius:18px;background:#fffaf0;font:600 16px/1.4 system-ui}
+  [data-notebook-captures]::backdrop{background:#031c38ba}
+  [data-notebook-captures] header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px;background:#0c3656;color:white;position:sticky;top:0;z-index:1}
+  [data-notebook-captures] header b{display:block;font:700 24px Georgia;color:#ffe5a3}
+  [data-notebook-captures] button{padding:9px 14px;background:#ffda78;color:#102e4c;font:700 16px system-ui;border-radius:12px;border:1px solid #945f10}
+  [data-notebook-captures] p{margin:14px}
+  [data-notebook-captures] section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px;padding:14px}
+  [data-notebook-captures] article{display:grid;gap:6px;min-width:0;padding:10px;background:white;border:1px solid #dfc691;border-radius:12px;overflow-wrap:anywhere}
+  [data-notebook-captures] :is(video,img){width:100%;max-height:46vh;object-fit:contain;background:#edf5fa;border-radius:9px}
+  </style><header><div>Bob\u2019s Engineering Notebook<b>My captures</b></div><button type="button">Back to book</button></header>
+  <p>Photos, videos and screenshots from your Evidence Vault. These stay in the Vault when you download your book.</p>
+  <section></section><p role="status">Finding your captures\u2026</p><button hidden type="button" style="margin:14px">Load earlier work</button>`;
+  const [back, more] = dialog.querySelectorAll("button");
+  const status2 = dialog.querySelector("[role=status]"), list = dialog.querySelector("section");
+  const close = () => dialog.remove();
+  signal.addEventListener("abort", close, { once: true });
+  dialog.onclose = () => {
+    signal.removeEventListener("abort", close);
+    close();
+  };
+  back.onclick = () => dialog.close();
+  document.body.append(dialog);
+  dialog.showModal();
+  async function load(earlier) {
+    more.disabled = true;
+    try {
+      const result = await read(earlier);
+      if (!dialog.isConnected) return;
+      const items = result.items.filter((item) => item.src && ["Photo", "Screenshot", "Video"].includes(item.type));
+      list.replaceChildren();
+      for (const item of items) {
+        const card = document.createElement("article"), title2 = document.createElement("strong"), date = document.createElement("small");
+        title2.textContent = item.title || item.activity || item.type;
+        date.textContent = item.type + " \xB7 " + new Date(item.savedAt).toLocaleDateString();
+        const media = document.createElement(item.type === "Video" ? "video" : "img");
+        if (item.type === "Video") {
+          media.controls = true;
+          media.preload = "metadata";
+          media.playsInline = true;
+        } else {
+          media.alt = title2.textContent;
+          media.loading = "lazy";
+        }
+        media.onerror = () => media.replaceWith(document.createTextNode("Preview unavailable. Check your Evidence Vault."));
+        media.src = item.src;
+        card.append(title2, date, media);
+        list.append(card);
+      }
+      status2.textContent = result.error ? "Couldn\u2019t refresh your Vault. Close and try again." : items.length ? "" : "No captures here yet. Save a photo, video or screenshot to add it here.";
+      more.hidden = !result.next;
+    } catch {
+      status2.textContent = "Couldn\u2019t open your captures. Please try again.";
+    } finally {
+      more.disabled = false;
+    }
+  }
+  more.onclick = () => load(true);
+  load(false);
+}
+
+// platform/scripts/page-directions.mjs
+var selectors = {
+  "mission-briefing": ".op-panel:not(.op-log)",
+  "evidence-vault": "[data-evidence-foundation]",
+  "captains-log": ".op-panel.op-log"
+};
+function pageDirections(panel2, id) {
+  const find = (q) => panel2.querySelector(q);
+  const text = (q) => find(q)?.textContent.trim();
+  if (id === "mission-briefing") {
+    const goals = Array.from(panel2.querySelectorAll(".op-card ul li"), (el) => el.textContent.trim()).filter(Boolean);
+    const due = find('[data-captains-log-obligation="due"]');
+    const first = goals[0] || text("[data-pb002j-current-goal] p");
+    const title3 = goals.length ? "Here\u2019s today\u2019s challenge." : "Let\u2019s check today\u2019s goals.";
+    const detail = first ? goals.length > 1 ? goals.map((goal) => /[.!?]$/.test(goal) ? goal : goal + ".").join(" ") : first : "Your teacher hasn\u2019t posted a goal yet. Check with your teacher before starting.";
+    const next = due ? " Finish Looksee before starting your activities." : goals.length && panel2.parentElement?.querySelector(".iw") ? " Open Thinkerings when you\u2019re ready to begin." : "";
+    return { title: title3, detail: detail + next, prop: "test" };
+  }
+  if (id === "captains-log") {
+    const picker = find("select[name=promptId]");
+    const prompt = picker?.value ? picker.selectedOptions[0]?.textContent.trim() : text(".platform-captains-log-prompt");
+    const form = find("form");
+    const question = prompt || (picker ? "Choose a question to answer." : "Think about your work today.");
+    const submit = text("[data-weekly-reflection-submit],form button[type=submit],form button.tour-btn");
+    return {
+      prop: "sketch",
+      title: form ? "Let\u2019s reflect." : "You\u2019re all caught up.",
+      detail: form ? [
+        find("details.platform-student-reflection-form") ? "Select Open Looksee." : "",
+        question,
+        find("#weekly-reflection-activity") ? "Choose your activity and progress." : "",
+        find("[data-action=reflection-dictate]") ? "Type your answer or use Speak Answer." : "Write your answer.",
+        submit ? "Then select \u201C" + submit + ".\u201D" : ""
+      ].filter(Boolean).join(" ") : "There\u2019s no Looksee question to answer right now."
+    };
+  }
+  const type = find("[data-evidence-type][aria-pressed=true]")?.dataset.evidenceType;
+  const step2 = panel2.dataset.stepTitle;
+  const prop = "capture";
+  if (panel2.getAttribute("aria-disabled") === "true") return { title: "Start with Looksee.", detail: "Finish your reflection before adding evidence.", prop: "sketch" };
+  const title2 = step2 ? "Show your work \xB7 " + step2 : "Let\u2019s save your work.";
+  if (find("[data-evidence-preview] :is(img,video)")) {
+    return { title: "Check your capture.", detail: "Make sure it shows just the work you want to share. " + (step2 ? "Select Save to both and finish, or Retake to try again." : "Select Save Evidence to keep it, or Retake to try again."), prop };
+  }
+  const save = step2 ? " I\u2019ll add it to your Evidence Vault and notebook." : " Review it and select Save Evidence.";
+  switch (type) {
+    case "Photo":
+      return { title: title2, prop, detail: "Point the camera at your work. " + (step2 ? "Select Take photo and save." : "Select Take Photo.") + save + " Choose Video to show moving parts or explain your design." };
+    case "Video":
+      return { title: title2, prop, detail: "Show the parts, movement or explanation. Select Start Recording and wait for the countdown. You have up to 30 seconds. " + (step2 ? "Select Stop and save video when you\u2019re done." : "Stop when you\u2019re done, then review and save.") };
+    case "Screenshot":
+      return { title: title2, prop, detail: "Remember your screenshot! " + (find("[data-capture-banner] button") ? "Choose the Chrome tab showing your work, or paste an image." : "Paste your screenshot or choose an image file.") + " Check the image before saving." };
+    case "Reflection":
+      return { title: "Tell me what you noticed.", prop: "sketch", detail: "Write about something you tried or changed. Then select Save Evidence." };
+    case "More Evidence":
+      return { title: "Choose your file.", prop: "reflect", detail: "Check that it\u2019s the right file, then select Save Evidence." };
+    default:
+      if (find("[data-evidence-project-url]")) return { title: "Share your project.", prop: "reflect", detail: "Name your project, paste its link, and select Save Evidence." };
+      return { title: title2, prop, detail: "Choose Photo for a still picture, Video for movement or speech, or Screenshot for work on your screen. Saved captures also appear in My captures in your notebook." };
+  }
+}
+function pageGuide(root2, guide, signal) {
+  let current2, observed, previous;
+  function update() {
+    if (!current2 || signal.aborted) return;
+    const panel2 = root2.querySelector(selectors[current2]);
+    if (!panel2 || panel2.hidden) return;
+    const message = pageDirections(panel2, current2);
+    const signature = JSON.stringify(message);
+    if (panel2 === observed && signature === previous && panel2.querySelector(".bob-guide")) return;
+    previous = signature;
+    observed = panel2;
+    guide.visit(true);
+    guide.update(panel2, [], [], [], false, "page", message);
+  }
+  const observer = new MutationObserver(update);
+  const stop = (event) => {
+    if (current2 && event.target.closest('[data-action="reflection-dictate"],[data-action="evidence-camera-capture"],[data-action="evidence-save"],[data-capture-banner] button')) guide.stop();
+  };
+  root2.addEventListener("click", stop, { capture: true, signal });
+  root2.addEventListener("change", (event) => {
+    if (event.target.matches("select[name=promptId]")) update();
+  }, { signal });
+  signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+  return (id) => {
+    const next = Object.hasOwn(selectors, id) ? id : null;
+    if (current2 !== next) {
+      observer.disconnect();
+      guide.visit(false);
+      observed = null;
+      previous = null;
+      current2 = next;
+      if (current2) observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-pressed", "data-step-title"] });
+    }
+    if (current2) queueMicrotask(update);
+  };
+}
+
 // platform/scripts/class-plan.mjs
 function classPlan(root2, send, show, signal, studentKey) {
+  const api = connectMessages(root2, show, signal);
   const capture = stepCapture(root2, show, signal);
   let returning;
-  const guide = thinkeryGuide(signal);
-  const showDirections = pageGuide(root2, thinkeryGuide(signal), signal);
+  const guide = thinkeryGuide(signal, api);
+  const showDirections = pageGuide(root2, thinkeryGuide(signal, api), signal);
   const memory = /* @__PURE__ */ new Set();
   let last = "", rows = [], active = false, revision = 0;
   function complete(key3) {
@@ -2366,6 +3788,7 @@ function classPlan(root2, send, show, signal, studentKey) {
   function refresh(force = false, event) {
     if (!active || signal.aborted) return;
     const panel2 = root2.querySelector(".iw");
+    if (panel2) panel2.bobActions = api;
     const gated = !!panel2?.classList.contains("is-captains-log-locked");
     const assigned = [...panel2?.querySelectorAll(".iw-assigned :is(.iw-card,[data-student-google-assignments] li,[data-student-whiteboard-launch],.platform-assigned-research)") || []].filter((el) => !el.closest(".iw-assigned [hidden],.iw-assigned[hidden]")).sort((a, b) => Number(b.hasAttribute("data-must")) - Number(a.hasAttribute("data-must")));
     const day = (/* @__PURE__ */ new Date()).toDateString();
@@ -2488,7 +3911,7 @@ function classPlan(root2, send, show, signal, studentKey) {
 
 // platform/scripts/thinkery-time.mjs
 var minutes = [5, 10, 15, 20];
-var esc2 = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+var esc3 = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 var options = minutes.map((n) => '<option value="' + n + '">' + n + " minutes</option>").join("");
 var duration = '<select aria-label="Thinkery Time duration">' + options + "</select>";
 var styles = `<style>
@@ -2558,11 +3981,11 @@ function connect(room, student, render2, fail) {
 function teacherTime(host, room, apps, tab) {
   host.innerHTML = styles + '<section class="tt-panel"><h3>Thinkery Time</h3><p>Choose access for the apps you share below. Timers start when you approve. Students get a two-minute warning.</p><p role="status"></p><div data-tt-body></div></section>';
   const body = host.querySelector("[data-tt-body]"), status2 = host.querySelector("[role=status]");
-  const title2 = (key3) => esc2(apps.find((a) => a.theme === key3)?.name || key3);
+  const title2 = (key3) => esc3(apps.find((a) => a.theme === key3)?.name || key3);
   let last = "", revision;
   const report = (text) => status2.textContent = text;
   const service = connect(room, null, (data, sent) => {
-    const { entries, roster, modes } = data;
+    const { entries, roster, modes: modes2 } = data;
     revision = data.revision;
     const waiting = entries.filter((e) => e.status === "waiting");
     if (tab) tab.textContent = "Tinkerings (Enrichment)" + (waiting.length ? " \xB7 " + waiting.length + " waiting" : "");
@@ -2574,18 +3997,18 @@ function teacherTime(host, room, apps, tab) {
     const selected = Array.from(body.querySelectorAll("[data-person]:checked"), (el) => el.value);
     const activity = body.querySelector("[data-reward]")?.value;
     const period = body.querySelector('[data-group] [aria-label="Thinkery Time duration"]')?.value;
-    const grants = apps.filter((a) => modes[a.theme] === "ask");
-    const rows = waiting.map((e) => `<div class="tt-line" data-token="${e.token}" data-app="${e.app}" data-id="${esc2(e.id)}">
-      <strong>${esc2(roster.find((s) => s.id === e.id)?.name)} \xB7 ${title2(e.app)} \xB7 ${e.reason}</strong>
+    const grants = apps.filter((a) => modes2[a.theme] === "ask");
+    const rows = waiting.map((e) => `<div class="tt-line" data-token="${e.token}" data-app="${e.app}" data-id="${esc3(e.id)}">
+      <strong>${esc3(roster.find((s) => s.id === e.id)?.name)} \xB7 ${title2(e.app)} \xB7 ${e.reason}</strong>
       ${duration}<button type="button" data-approve>Approve</button><button type="button" data-later>Not now</button></div>`).join("");
     body.innerHTML = `<h4>Requests (${waiting.length})</h4>${rows || "<p>No requests waiting.</p>"}
       <details open><summary>App access</summary>${apps.map((a) => `<label class="tt-line"><strong>${title2(a.theme)}</strong>
-        <select data-mode="${a.theme}">${[["rule", "Follow class rule"], ["ask", "Ask My Teacher"], ["soon", "Coming Soon"]].map(([v, label]) => `<option value="${v}" ${modes[a.theme] === v ? "selected" : ""}>${label}</option>`).join("")}</select></label>`).join("")}</details>
+        <select data-mode="${a.theme}">${[["rule", "Follow class rule"], ["ask", "Ask My Teacher"], ["soon", "Coming Soon"]].map(([v, label]) => `<option value="${v}" ${modes2[a.theme] === v ? "selected" : ""}>${label}</option>`).join("")}</select></label>`).join("")}</details>
       ${grants.length ? `<details data-group><summary>Give time to students or the whole class</summary>
         <div class="tt-line"><select aria-label="Activity" data-reward>${grants.map((a) => `<option value="${a.theme}">${title2(a.theme)}</option>`).join("")}</select>${duration}
         <label><input type="checkbox" data-all>Whole class</label><button type="button" data-grant>Give time</button></div>
-        <div class="tt-line">${roster.map((s) => `<label><input type="checkbox" data-person value="${esc2(s.id)}">${esc2(s.name)}</label>`).join("")}</div></details>` : "<p>Choose Ask My Teacher to offer timed access.</p>"}
-      ${entries.filter((e) => e.status === "playing").map((e) => `<p>${esc2(roster.find((s) => s.id === e.id).name)} \xB7 ${title2(e.app)} until ${new Date(e.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>`).join("")}`;
+        <div class="tt-line">${roster.map((s) => `<label><input type="checkbox" data-person value="${esc3(s.id)}">${esc3(s.name)}</label>`).join("")}</div></details>` : "<p>Choose Ask My Teacher to offer timed access.</p>"}
+      ${entries.filter((e) => e.status === "playing").map((e) => `<p>${esc3(roster.find((s) => s.id === e.id).name)} \xB7 ${title2(e.app)} until ${new Date(e.until).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</p>`).join("")}`;
     const group = body.querySelector("[data-group]");
     if (group && groupWasOpen && !sent) {
       group.open = true;
@@ -2720,7 +4143,7 @@ function studentTime(panel2, state, player, open, connection = connect) {
       const message = !snapshot ? "Checking access\u2026" : mode === "soon" ? "\u{1F512} Coming Soon" : mode === "rule" ? group.querySelector(".tk-lock").textContent : entry?.status === "later" ? "Not now \xB7 Ask again in a few minutes" : entry?.status === "waiting" ? entry.app === app2 ? "Request sent \u2713" : "Another request is waiting" : entry ? "Thinkery Time in progress" : "";
       if (ui.dataset.message === message) continue;
       ui.dataset.message = message;
-      if (message) ui.innerHTML = "<strong>" + esc2(message) + "</strong>";
+      if (message) ui.innerHTML = "<strong>" + esc3(message) + "</strong>";
       else {
         ui.innerHTML = '<select aria-label="Why would you like time?"><option>Brain break</option><option>Reward</option></select><button type="button" class="iw-go">Ask My Teacher</button>';
         ui.querySelector("button").onclick = () => service.send({ action: "ask", app: app2, reason: ui.querySelector("select").value });
@@ -2825,10 +4248,10 @@ function countdown(button, status2, ready, start, video = null) {
 }
 
 // platform/scripts/student-evidence-demo.mjs
-function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, isActive }) {
+function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, isActive, initialItems = [] }) {
   const region = page.querySelector("[data-evidence-foundation]");
   const events = new AbortController();
-  const demo = { draft: null, items: [], logOpen: false, notice: "" };
+  const demo = { draft: null, items: [...initialItems], logOpen: false, notice: "" };
   let stream;
   let recorder, cancelCountdown, limit;
   function stopCamera() {
@@ -3080,6 +4503,12 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
       stage(image, types.SCREENSHOT);
     }
   }, { signal: events.signal });
+  cleanup.addWriting = (title2, detail, demoMediaUrl) => {
+    const item = { id: String(demo.items.length + 1), activity: "Bridge Challenge", type: types.REFLECTION, title: title2, detail, savedAt: Date.now(), fromFeedback: true, demoMediaUrl };
+    demo.items.unshift(item);
+    demo.logOpen = true;
+    if (!demo.draft) render2();
+  };
   cleanup.canStageScreenshot = () => checkTime() && region.isConnected && !region.matches('[aria-disabled="true"]') && !demo.draft;
   cleanup.stageScreenshot = (file) => {
     if (!cleanup.canStageScreenshot() || !file?.type?.startsWith("image/")) return false;
@@ -3423,8 +4852,8 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
  #student-tour [data-library]{white-space:pre-wrap;overflow-wrap:anywhere}
  @media(max-width:620px){#student-tour .tour-bar{gap:5px;justify-content:space-between}.tour-bar strong{width:100%;font-size:14px}.tour-bar small{display:inline;margin-left:8px}#student-tour .tour-bar button,.tour-bar select{font-size:13px;padding:9px}}
  </style>
- <header class="tour-bar"><strong>Student preview <small>Practice only \xB7 Nothing is sent to a teacher</small></strong>
- <button type="button" class="tour-btn" data-go="home">Castle</button>
+ <header class="tour-bar"><strong>Student preview <small>Practice only \xB7 This tab only</small></strong>
+ <button type="button" class="tour-btn" data-teacher-view>Teacher Dashboard</button><button type="button" class="tour-btn" data-go="home">Castle</button>
  <select aria-label="Jump to a student screen">${steps.map(([id, name]) => `<option value="${id}">${name}</option>`).join("")}</select>
  <button type="button" class="tour-btn" data-next>Start here \u2192</button></header>
  <div data-demo-student-entry hidden>
@@ -3457,7 +4886,12 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
   const entry = get("[data-demo-student-entry]"), board = get("[data-demo-student-dashboard]");
   const form = get('[data-screen="captains-log"] form'), panel2 = get(".iw");
   const signal = new AbortController(), notes = [];
-  let screen2 = "", items = [], reflection = "", ready = false;
+  const paired = new URLSearchParams(location.search).get("view") === "teacher";
+  const session2 = { modes: { dance: "ask", studio: "soon" } };
+  board.practiceNotes = notes;
+  if (paired) notes.push({ activity: "Example \xB7 Pixilart", text: "How can I show the folds in my bridge?", at: Date.now(), replies: [] });
+  let screen2 = "", items = [], reflection = paired ? "Example \xB7 I folded the paper into a zigzag. It held eight coins instead of two." : "", ready = false;
+  if (paired) get("#weekly-reflection-response").value = reflection;
   const send = (data) => frame.contentWindow?.postMessage(data, castle);
   const plan = classPlan(board, send, (id) => show(id || "home"), signal.signal);
   function resize() {
@@ -3522,7 +4956,11 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
     if (btn) show(btn.dataset.go);
     writing(event);
   });
-  get("[data-reset]").onclick = () => location.reload();
+  get("[data-reset]").onclick = () => {
+    const url = new URL(location.href);
+    url.searchParams.delete("view");
+    location.replace(url.href);
+  };
   get('[data-form="production-student-entry"]').hidden = true;
   mountStudentSignInDemo(document, signIn);
   new MutationObserver(() => {
@@ -3539,9 +4977,11 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
     document,
     types,
     projectUrl,
-    isActive: () => screen2 === "evidence-vault" || screen2 === "home" || screen2 === "inventors-workshop",
+    initialItems: paired ? [{ example: true, id: "1", type: types.REFLECTION, savedAt: Date.now(), title: "Example \xB7 My first bridge test", activity: "Bridge Challenge", detail: "Flat paper held 2 coins. Folded paper held 8 coins." }] : [],
+    isActive: () => !tour.querySelector("dialog[open]") && (screen2 === "evidence-vault" || screen2 === "home" || screen2 === "inventors-workshop"),
     renderMarkup: (demo) => {
       items = demo.items;
+      session2.feedback?.sync();
       panel2.checkEvidence?.(!!items.length);
       return renderEvidence(demo);
     }
@@ -3559,7 +4999,7 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
       return vaultDemo.stageScreenshot(file);
     }
   });
-  const stop = studentTime(panel2, { classId: "tour", studentId: "sample" }, player, () => show("inventors-workshop"), practiceApprovals(panel2));
+  const stop = studentTime(panel2, { classId: "tour", studentId: "sample" }, player, () => show("inventors-workshop"), practiceApprovals(panel2, session2));
   window.addEventListener("message", (event) => {
     if (event.origin !== castle || event.source !== frame.contentWindow) return;
     const d = event.data || {};
@@ -3593,7 +5033,17 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
     frame.src = castle + "/?classroom=1";
     setTimeout(fallback, 1e4);
   } else fallback();
-  show(location.hash === "#toolbox" ? "inventors-workshop" : location.hash === "#signin" ? "entry" : "home");
+  show(paired || location.hash === "#toolbox" ? "inventors-workshop" : location.hash === "#signin" ? "entry" : "home");
+  const teacher = practiceTeacher({ tour, panel: panel2, board, session: session2, read: () => ({ items, reflection, notes }), show, code: demoClassCode });
+  session2.feedback = feedbackPractice({ tour, form, show, teacher, read: () => ({ items, notes }), save: (text) => {
+    reflection = text;
+    get("#weekly-reflection-response").value = text;
+  }, vaultDemo });
+  const fb = new URLSearchParams(location.search).get("feedback");
+  board.feedbackOpen = (id) => session2.feedback.open(id);
+  if (fb) session2.feedback.open(fb);
+  else if (location.hash === "#spark") show("mission-briefing");
+  else if (paired) teacher();
   window.addEventListener("pagehide", () => {
     stop();
     player.dispose();
@@ -3604,14 +5054,25 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
     if (e.persisted) location.reload();
   });
 }
-function practiceApprovals(panel2) {
+function practiceApprovals(panel2, session2) {
   return (_room, _student, render2) => {
-    const modes = { dance: "ask", studio: "soon" };
+    const modes2 = session2.modes;
     const sample = document.createElement("div");
     sample.className = "tour-entry-tip";
     sample.hidden = true;
     panel2.querySelector(".iw-choices").append(sample);
-    const update = (entry) => render2({ modes, entry, now: Date.now() });
+    let current2;
+    const update = (entry) => {
+      current2 = entry;
+      session2.pending = null;
+      render2({ modes: modes2, entry, now: Date.now() });
+    };
+    session2.refresh = (id) => {
+      if (current2?.app === id || current2?.until <= Date.now()) {
+        sample.hidden = true;
+        update(null);
+      } else render2({ modes: modes2, entry: current2, now: Date.now() });
+    };
     update(null);
     return { stop() {
     }, send({ app: app2, reason }) {
@@ -3621,6 +5082,9 @@ function practiceApprovals(panel2) {
       sample.innerHTML = "<b>Practice teacher \xB7 " + reason + '</b> &nbsp; <button class="tour-btn" type="button">Approve 5 minutes</button> <button class="tour-btn" type="button">Not now</button>';
       sample.scrollIntoView({ block: "nearest" });
       const [yes, no] = sample.querySelectorAll("button");
+      session2.pending = (panel2.querySelector('[data-tt-app="' + app2 + '"] h4')?.textContent || app2) + " \xB7 " + reason;
+      session2.actions = [yes, no];
+      session2.until = Date.now() + 9e5;
       yes.onclick = () => {
         const grant = { app: app2, token, status: "playing", minutes: 5, until: Date.now() + 3e5 };
         update(grant);
@@ -3692,15 +5156,15 @@ function catchUpMode(priority, date) {
   const { catchUpMode: mode, catchUpDate } = normalizeThinkeryPriority(priority);
   return mode === "day" && catchUpDate !== date ? "off" : mode;
 }
-function pendingCatchUp(assignments = {}) {
-  return Object.keys(assignments ?? {}).filter((id) => assignments[id] === "pending");
+function pendingCatchUp(assignments2 = {}) {
+  return Object.keys(assignments2 ?? {}).filter((id) => assignments2[id] === "pending");
 }
-function activityPlan({ priority, date, assignments, activities, starred = [], lessonOrder = [] }) {
+function activityPlan({ priority, date, assignments: assignments2, activities, starred = [], lessonOrder = [] }) {
   const mode = catchUpMode(priority, date);
   const order = normalizeThinkeryPriority(priority).order;
-  const pending = pendingCatchUp(assignments);
+  const pending = pendingCatchUp(assignments2);
   const required = ["first", "before-choice", "day"].includes(mode);
-  const available = activities.filter((a) => !a.optional && (mode === "off" || !pending.includes(a.id) && assignments?.[a.id] !== "complete"));
+  const available = activities.filter((a) => !a.optional && (mode === "off" || !pending.includes(a.id) && assignments2?.[a.id] !== "complete"));
   const ordered = [...available].sort((a, b) => {
     if (order === "must-do") return Number(starred.includes(b.id)) - Number(starred.includes(a.id));
     if (order === "teacher-order") {
@@ -4250,7 +5714,7 @@ function mountHub(root2, state, identity, leave, launchActivity, notebook) {
   root2.addEventListener("bob-toolbox-open", (event) => {
     event.preventDefault();
     const id = event.detail;
-    if (!["captains-log", "inventors-workshop"].includes(id)) return;
+    if (!["captains-log", "inventors-workshop", "mission-briefing", "evidence-vault"].includes(id)) return;
     const task = tasks().get(id);
     if (task && !task.locked) show(id);
   }, { signal });
@@ -4334,7 +5798,7 @@ function mountStudentCastlePreview(dialog, demoFrame, page, isActive, launchActi
   let ready = false, home2 = true, failed = false, timeout;
   const send = (data) => previewFrame.contentWindow?.postMessage(data, castle2);
   const plan = classPlan(dashboard, () => {
-  }, showTool, signal);
+  }, (id) => id === "home" ? showHome() : showTool(id), signal);
   const tasks = /* @__PURE__ */ new Map();
   for (const el of dashboard.querySelectorAll(".platform-student-quest-map a[data-mission-stop]")) {
     const id = el.dataset.missionStop;
@@ -5035,7 +6499,7 @@ function mountDashboard(root2, teacherId, classId, selectWork, target) {
     const panel2 = find(selector);
     if (panel2) overview.after(panel2);
   }
-  const reveal = (selector) => {
+  const reveal2 = (selector) => {
     for (const other of [...extras, "#teacher-mission-captains-log", "#teacher-timer-card", "#teacher-todays-resources"]) {
       if (other !== selector && find(other)) find(other).hidden = true;
     }
@@ -5053,12 +6517,12 @@ function mountDashboard(root2, teacherId, classId, selectWork, target) {
     } else if (key4 === "think") {
       const core = find('#quick-assign .tb-tabs [data-tb-go="core"]');
       if (core) core.click();
-      else reveal("#teacher-mission-workshop");
+      else reveal2("#teacher-mission-workshop");
     } else if (key4 === "vault") {
       show("data", "teacher-mission-data");
-      reveal("#teacher-mission-data");
+      reveal2("#teacher-mission-data");
     } else if (key4 === "look") {
-      reveal("#teacher-mission-captains-log");
+      reveal2("#teacher-mission-captains-log");
     }
   }
   for (const [key4, label, targetId] of [
@@ -5089,9 +6553,9 @@ function mountDashboard(root2, teacherId, classId, selectWork, target) {
       if (action === extras[0]) button.onclick = () => {
         const lane = find('#quick-assign .tb-tabs [data-tb-go="extra"]:not([hidden])');
         if (lane) lane.click();
-        else reveal(action);
+        else reveal2(action);
       };
-      else if (/^[.#\[]/.test(action)) button.onclick = () => reveal(action);
+      else if (/^[.#\[]/.test(action)) button.onclick = () => reveal2(action);
       else button.dataset.action = action;
       actions.append(button);
     }
@@ -6750,11 +8214,11 @@ function validPhases(value, durationMinutes) {
   const starts = value.phases.map((phase) => Number(phase.startMinute));
   return starts.every((start) => Number.isInteger(start) && start >= 0 && start < durationMinutes) && starts[0] === 0 && starts[0] < starts[1] && starts[1] < starts[2] && starts[2] < starts[3];
 }
-function recommendedTimerPhases(durationMinutes, names = DEFAULT_SCHEDULE.phases.map((phase) => phase.name)) {
+function recommendedTimerPhases(durationMinutes, names2 = DEFAULT_SCHEDULE.phases.map((phase) => phase.name)) {
   const duration2 = Math.max(16, Math.min(240, Number(durationMinutes) || DEFAULT_SCHEDULE.durationMinutes));
   return DEFAULT_SCHEDULE.phases.map((phase, index) => ({
     ...phase,
-    name: String(names[index] ?? phase.name),
+    name: String(names2[index] ?? phase.name),
     startMinute: [0, 5, duration2 - 10, duration2 - 5][index]
   }));
 }
@@ -7945,10 +9409,10 @@ function randomNameBobChoices(rosterName, { usedLabels = [], random = Math.rando
   }
   return Array.from({ length: 3 }, () => pool.splice(Math.floor(random() * pool.length), 1)[0]);
 }
-function joinedNames(names) {
-  if (names.length < 2) return names[0] || "the Bob crew";
-  if (names.length === 2) return `${names[0]} and ${names[1]}`;
-  return `${names.slice(0, -1).join(", ")}, and ${names.at(-1)}`;
+function joinedNames(names2) {
+  if (names2.length < 2) return names2[0] || "the Bob crew";
+  if (names2.length === 2) return `${names2[0]} and ${names2[1]}`;
+  return `${names2.slice(0, -1).join(", ")}, and ${names2.at(-1)}`;
 }
 function generateClassNameBobLimerick(currentLabels) {
   const labels = Array.from(currentLabels || [], (label) => boundedLabel(label)).filter(Boolean).slice(0, 40);
@@ -8056,8 +9520,8 @@ function sanitize2(value) {
     image: String(item.image ?? "").startsWith("data:image/") ? String(item.image) : ""
   })).filter((item) => item.id && item.title && item.text);
   const ids = new Set(messages.map((item) => item.id));
-  const assignments = Object.fromEntries(Object.entries(value.assignments ?? {}).filter(([key3, id]) => /^[A-Za-z0-9_-]+\|(Monday|Tuesday|Wednesday|Thursday|Friday)$/.test(key3) && ids.has(id)));
-  return { version: 1, messages, assignments };
+  const assignments2 = Object.fromEntries(Object.entries(value.assignments ?? {}).filter(([key3, id]) => /^[A-Za-z0-9_-]+\|(Monday|Tuesday|Wednesday|Thursday|Friday)$/.test(key3) && ids.has(id)));
+  return { version: 1, messages, assignments: assignments2 };
 }
 function createMessageLibrary({ storage, now = () => Date.now() } = {}) {
   const read = () => {
@@ -8089,10 +9553,10 @@ function createMessageLibrary({ storage, now = () => Date.now() } = {}) {
     assign(classId, weekday, messageId) {
       const state = read();
       const key3 = `${classId}|${weekday}`;
-      const assignments = { ...state.assignments };
-      if (messageId && state.messages.some((item) => item.id === messageId)) assignments[key3] = messageId;
-      else delete assignments[key3];
-      return write({ ...state, assignments });
+      const assignments2 = { ...state.assignments };
+      if (messageId && state.messages.some((item) => item.id === messageId)) assignments2[key3] = messageId;
+      else delete assignments2[key3];
+      return write({ ...state, assignments: assignments2 });
     },
     assigned(classId, weekday) {
       const state = read();
@@ -9209,10 +10673,10 @@ async function loadStudentGoogleAssignments(state) {
   }
 }
 function studentGoogleAssignmentsMarkup(state) {
-  const assignments = studentGoogleAssignments.get(JSON.stringify([state.classId, state.studentId])) ?? [];
-  return `<section class="platform-student-assigned-projects" data-student-google-assignments${assignments.length ? "" : " hidden"}>
+  const assignments2 = studentGoogleAssignments.get(JSON.stringify([state.classId, state.studentId])) ?? [];
+  return `<section class="platform-student-assigned-projects" data-student-google-assignments${assignments2.length ? "" : " hidden"}>
     <h3>My Assigned Google Files</h3>
-    <ul>${assignments.map(({ title: title2, url }) => `<li data-ask-activity="${escapeHtml2(JSON.stringify({ id: "google:" + title2, title: title2, directions: "Open your assigned Google file and follow your teacher\u2019s instructions.", optional: false }))}"><strong>${escapeHtml2(title2)}</strong> <a href="${escapeHtml2(googleAssignmentUrl(url))}" target="_blank" rel="noopener noreferrer" data-open-google-assignment>Open My Assignment</a></li>`).join("")}</ul>
+    <ul>${assignments2.map(({ title: title2, url }) => `<li data-ask-activity="${escapeHtml2(JSON.stringify({ id: "google:" + title2, title: title2, directions: "Open your assigned Google file and follow your teacher\u2019s instructions.", optional: false }))}"><strong>${escapeHtml2(title2)}</strong> <a href="${escapeHtml2(googleAssignmentUrl(url))}" target="_blank" rel="noopener noreferrer" data-open-google-assignment>Open My Assignment</a></li>`).join("")}</ul>
   </section>`;
 }
 async function loadMissionWorkspace(classId, state) {
@@ -9974,9 +11438,9 @@ function currentClassPlanSummary(classId) {
   const selectedTools = settings.tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
   const steps2 = lessonCardsInPlanOrder(classId, activityDirections.releasedForStudents(classId).filter((c) => quickEnd(c.id) === null || quickVisible(c)));
   const backup = backupAssignments.get(classId);
-  const assignments = classroomPlanAssignments.get(classId);
-  const google = assignments?.google ?? [];
-  const whiteboards = (assignments?.whiteboards ?? []).filter(({ status: status2 }) => !status2 || status2 === "active");
+  const assignments2 = classroomPlanAssignments.get(classId);
+  const google = assignments2?.google ?? [];
+  const whiteboards = (assignments2?.whiteboards ?? []).filter(({ status: status2 }) => !status2 || status2 === "active");
   const localBoards = readWhiteboardLibrary().filter((board) => board.classId === classId || board.classId === "all");
   const latestBoard = [...localBoards, ...whiteboards].sort((a, b) => (b.savedAt ?? b.assignedAt ?? 0) - (a.savedAt ?? a.assignedAt ?? 0))[0];
   const access = [
@@ -11989,12 +13453,17 @@ function mountThinkeryPriorities(panel2, state) {
   const read = () => {
     if (!state) return panel2.samplePriorities ?? {};
     const settings = missionSettings(state.classId);
-    const assignments = productionIdentityConfig.enabled && state.studentId !== "student-preview-1" ? settings.catchUpAssignments ?? {} : settings.catchUpWork?.[state.studentId] ?? {};
-    return { priority: settings.thinkeryPriority ?? { order: settings.lessonOrder?.length ? "teacher-order" : settings.starredLessonSteps?.length ? "must-do" : "any" }, assignments, starred: settings.starredLessonSteps, lessonOrder: settings.lessonOrder };
+    const assignments2 = productionIdentityConfig.enabled && state.studentId !== "student-preview-1" ? settings.catchUpAssignments ?? {} : settings.catchUpWork?.[state.studentId] ?? {};
+    return { priority: settings.thinkeryPriority ?? { order: settings.lessonOrder?.length ? "teacher-order" : settings.starredLessonSteps?.length ? "must-do" : "any" }, assignments: assignments2, starred: settings.starredLessonSteps, lessonOrder: settings.lessonOrder };
   };
   const activities = (allowChoices = true) => [...panel2.querySelectorAll("[data-ask-activity]")].filter(
     (el) => !el.closest("[hidden]") && (allowChoices || !el.closest(".iw-choices")) && (!el.querySelector("[data-class-app-locked]") || el.querySelector("[data-activity-launch]:not([data-class-app-locked])"))
   ).map((el) => JSON.parse(el.dataset.askActivity));
+  function answer() {
+    const out = ask.querySelector("[data-ask-response]");
+    out.textContent = askBobAnswer(question.value, currentPlan, available, selection.value);
+    answerButtons(out, panel2, question.value, currentPlan, selection.value);
+  }
   function plan() {
     return activityPlan({ ...read(), date: classroomToolsDate(), activities: activities(false) });
   }
@@ -12024,7 +13493,7 @@ function mountThinkeryPriorities(panel2, state) {
     if (available.some((a) => a.id === saved)) selection.value = saved;
     ask.querySelector("[data-ask-activity-label]").hidden = question.value !== "directions";
     const result = ask.querySelector("[data-ask-response]");
-    if (result.textContent) result.textContent = askBobAnswer(question.value, currentPlan, available, selection.value);
+    if (result.textContent) answer();
   }
   question.addEventListener("change", () => {
     ask.querySelector("[data-ask-response]").textContent = "";
@@ -12035,7 +13504,7 @@ function mountThinkeryPriorities(panel2, state) {
   });
   ask.querySelector("[data-ask-answer-button]").addEventListener("click", () => {
     update();
-    ask.querySelector("[data-ask-response]").textContent = askBobAnswer(question.value, currentPlan, available, selection.value);
+    answer();
   });
   panel2.refreshPriorityGuidance = update;
   return plan;
@@ -13188,7 +14657,7 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
   const active = roster.students.filter((student) => student.active);
   const removed = roster.students.filter((student) => !student.active);
   const pending = active.filter((student) => student.bobNameRequest).length;
-  const destinations = productionTeacherClasses.filter(({ id }) => id !== roster.classId);
+  const destinations2 = productionTeacherClasses.filter(({ id }) => id !== roster.classId);
   const printRows = active.map((student) => `<tr><td>${escapeHtml2(student.name)}</td><td>${escapeHtml2(student.bobName || "\u2014")}</td><td>${student.studentCode ? `<code>${escapeHtml2(student.studentCode)}</code>` : "Reset code to print"}</td><td>${teacherPictureMarkup(student)}</td></tr>`).join("");
   const activeForm = (student) => `<form data-form="class-roster-change" data-student-id="${escapeHtml2(student.id)}" aria-label="Settings for ${escapeHtml2(student.name)}">
     <h5>${escapeHtml2(student.name)}</h5>
@@ -13219,8 +14688,8 @@ function classRosterDetailsMarkup(roster, issued, message = "") {
       <button type="submit" name="operation" value="approve-bob-name">Approve Name Change</button>
       <button type="submit" name="operation" value="decline-bob-name">Decline Name Change</button>
     </div>` : ""}
-    ${destinations.length ? `<details><summary>Move to Another Class</summary>
-      <label>Destination class<select name="destinationClassId"><option value="">Choose a class</option>${destinations.map((item) => `<option value="${escapeHtml2(item.id)}">${escapeHtml2(teacherClassLabel(item))}</option>`).join("")}</select></label>
+    ${destinations2.length ? `<details><summary>Move to Another Class</summary>
+      <label>Destination class<select name="destinationClassId"><option value="">Choose a class</option>${destinations2.map((item) => `<option value="${escapeHtml2(item.id)}">${escapeHtml2(teacherClassLabel(item))}</option>`).join("")}</select></label>
       <label><input type="checkbox" name="moveCurrentYearWork" checked> Move this school year\u2019s Evidence Vault and Looksee records</label>
       <small>For a new school year, clear this checkbox so the work stays in the original class.</small>
       <button type="submit" name="operation" value="move-student">Move Student</button>
@@ -18809,16 +20278,16 @@ function updateWhiteboardCursiveCoach() {
     refreshPendingWhiteboardTextEntryStyle();
     return;
   }
-  const coach = document.createElement("aside");
-  coach.className = "platform-whiteboard-pencil-grip-photo";
-  coach.dataset.whiteboardCursiveCoachPreview = "true";
-  coach.innerHTML = `<button type="button" aria-label="Open the pencil grip tutorial"><img src="./assets/images/whiteboard/proper-pencil-grip.jpg" alt="A hand demonstrating a tripod pencil grip while writing"><small>Relaxed tripod pencil grip<br>Click for tutorial</small></button>`;
-  coach.querySelector("button")?.addEventListener("click", openPencilGripTutorial);
-  coach.style.left = "8px";
-  coach.style.top = "8px";
-  surface.append(coach);
-  window.setTimeout(() => coach.classList.add("is-fading"), 5800);
-  window.setTimeout(() => coach.remove(), 6600);
+  const coach2 = document.createElement("aside");
+  coach2.className = "platform-whiteboard-pencil-grip-photo";
+  coach2.dataset.whiteboardCursiveCoachPreview = "true";
+  coach2.innerHTML = `<button type="button" aria-label="Open the pencil grip tutorial"><img src="./assets/images/whiteboard/proper-pencil-grip.jpg" alt="A hand demonstrating a tripod pencil grip while writing"><small>Relaxed tripod pencil grip<br>Click for tutorial</small></button>`;
+  coach2.querySelector("button")?.addEventListener("click", openPencilGripTutorial);
+  coach2.style.left = "8px";
+  coach2.style.top = "8px";
+  surface.append(coach2);
+  window.setTimeout(() => coach2.classList.add("is-fading"), 5800);
+  window.setTimeout(() => coach2.remove(), 6600);
 }
 function showWhiteboardCursiveModel(text, object, canvas, onComplete) {
   const surface = canvas.parentElement;
@@ -21550,7 +23019,7 @@ function installCompactWhiteboardToolbar(display) {
     menus.push(menu);
   };
   const student = display.matches("[data-student-whiteboard]");
-  const assignments = one(".platform-whiteboard-controls [data-whiteboard-assignments]");
+  const assignments2 = one(".platform-whiteboard-controls [data-whiteboard-assignments]");
   const library = one(".platform-whiteboard-library");
   const imageTools = [field("image"), one(".platform-whiteboard-youtube-control")];
   const textStyle = children2("[data-whiteboard-text-panel]");
@@ -21608,7 +23077,7 @@ function installCompactWhiteboardToolbar(display) {
       [fileImportHelp, field("pdf"), field("pptx"), field("docx"), action("whiteboard-export")],
       true
     ),
-    assignments ? fileSection("Manage class assignments", "assignments", [assignments]) : null,
+    assignments2 ? fileSection("Manage class assignments", "assignments", [assignments2]) : null,
     fileSection("Schedule a presentation", "schedule", [field("schedule-type"), field("day"), field("date"), field("student-display")], true),
     fileSection("Delete a board", "delete", [action("whiteboard-delete")], true)
   ];
@@ -21697,14 +23166,14 @@ function installCompactWhiteboardToolbar(display) {
   editing.setAttribute("role", "group");
   editing.setAttribute("aria-label", "Whiteboard editing shortcuts");
   const editingButton = (label, command, symbol) => {
-    const shortcut = button(label, command);
+    const shortcut2 = button(label, command);
     const icon = document.createElement("span");
     icon.className = "platform-whiteboard-editing-symbol";
     icon.setAttribute("aria-hidden", "true");
     icon.textContent = symbol;
-    shortcut.prepend(icon);
-    editing.append(shortcut);
-    return shortcut;
+    shortcut2.prepend(icon);
+    editing.append(shortcut2);
+    return shortcut2;
   };
   const promotedOptions = /* @__PURE__ */ new Map();
   const restoreEditingOption = (menu) => {
@@ -21746,10 +23215,10 @@ function installCompactWhiteboardToolbar(display) {
     ["Pen", "whiteboard-quick-tool", "\u270E", "[data-whiteboard-size]"],
     ["Eraser", "whiteboard-quick-tool", "\u232B", "[data-whiteboard-eraser-size]"]
   ]) {
-    const shortcut = editingButton(label, command, symbol);
-    if (command === "whiteboard-quick-tool") shortcut.dataset.whiteboardQuickTool = label.toLowerCase();
-    if (command === "whiteboard-tool-select") shortcut.dataset.whiteboardQuickTool = "select";
-    if (options2) shortcut.addEventListener("click", () => openEditingOptions(options2));
+    const shortcut2 = editingButton(label, command, symbol);
+    if (command === "whiteboard-quick-tool") shortcut2.dataset.whiteboardQuickTool = label.toLowerCase();
+    if (command === "whiteboard-tool-select") shortcut2.dataset.whiteboardQuickTool = "select";
+    if (options2) shortcut2.addEventListener("click", () => openEditingOptions(options2));
   }
   for (const [label, selector, symbol] of [
     ["Image", "[data-whiteboard-image]", "\u25A7"],
@@ -21759,8 +23228,8 @@ function installCompactWhiteboardToolbar(display) {
     ["Background", "[data-whiteboard-background-type]", "\u25A4"],
     ["Zoom", "[data-whiteboard-zoom]", "\u2315"]
   ]) {
-    const shortcut = editingButton(label, "whiteboard-open-editing-options", symbol);
-    shortcut.addEventListener("click", () => openEditingOptions(selector, label === "Shapes" ? shapeTools : []));
+    const shortcut2 = editingButton(label, "whiteboard-open-editing-options", symbol);
+    shortcut2.addEventListener("click", () => openEditingOptions(selector, label === "Shapes" ? shapeTools : []));
   }
   top.after(editing);
   display.append(one("[data-whiteboard-tool]"));
@@ -23804,9 +25273,9 @@ async function handleClick(event) {
   }
   if (action.dataset.action === "student-open-lesson-google") {
     const active = session.read();
-    const assignments = studentGoogleAssignments.get(JSON.stringify([active.classId, active.studentId])) ?? [];
+    const assignments2 = studentGoogleAssignments.get(JSON.stringify([active.classId, active.studentId])) ?? [];
     const launch = action.closest("[data-lesson-assignment-launch]");
-    const files = assignments.filter(({ title: title2, url }) => title2 === action.dataset.assignmentId && googleAssignmentUrl(url));
+    const files = assignments2.filter(({ title: title2, url }) => title2 === action.dataset.assignmentId && googleAssignmentUrl(url));
     const status2 = launch.querySelector("[data-lesson-assignment-status]");
     status2.textContent = files.length ? "Choose your assigned file below." : "This assignment isn\u2019t available for your sign-in yet.";
     launch.querySelector("[data-lesson-google-files]")?.remove();
@@ -25379,9 +26848,9 @@ ${title2}`)) return;
     return;
   }
   if (action.dataset.action === "save-message-assignments") {
-    const assignments = [...document.querySelectorAll("[data-message-assignment]")].map((select) => [select.dataset.messageAssignment, select.value]);
+    const assignments2 = [...document.querySelectorAll("[data-message-assignment]")].map((select) => [select.dataset.messageAssignment, select.value]);
     const assign = (target) => {
-      for (const [day, value] of assignments) messageLibrary.assign(target, day, value);
+      for (const [day, value] of assignments2) messageLibrary.assign(target, day, value);
       return true;
     };
     assign(action.dataset.classId);
@@ -27424,7 +28893,7 @@ function renderStudentTour() {
     root,
     roster,
     signIn: { recoveryAnswers, validRecoveryAnswers, randomNameBobChoices },
-    goals: optionalHeading(1) + '<div class="op-card"><h3>Bridge Challenge</h3>' + missionGoalsMarkup(["Build a paper bridge between two books.", "Test how many coins it holds. Change one thing and test again.", "Save a photo or write down your results in the Evidence Vault."]) + "</div>",
+    goals: optionalHeading(1) + '<div class="op-card"><h3>Bridge Challenge</h3>' + missionGoalsMarkup(["Build a paper bridge between two books.", "Test how many coins it holds. Change one thing and test again.", "Open Evidence Vault to save a photo or write down your results."]) + "</div>",
     workshop: workshopPanel({ step: 2, rule: "after-starred", assignmentContent: '<div class="iw-grid" data-quick-student>' + (location.hash === "#toolbox" ? workshopCard({ id: "outside-drawing", must: true, title: "Draw your bridge in Pixilart", directions: "Sketch a bridge between two books. Take a screenshot of the design you want to test.", resources: [{ url: "https://www.pixilart.com/draw", title: "Pixilart", launchMode: "external" }] }) : workshopCard(bridge)) + workshopCard(model) + workshopCard({ title: "Try a longer bridge", directions: "Move the books farther apart. Can you span the gap with the same paper?" }) + "</div>", choices: workshopApps(["dance", "studio", "zap"]) }),
     mountApps: mountTinkerings,
     vault: vaultHeading(3) + renderEvidence({ items: [], draft: null, logOpen: false }),

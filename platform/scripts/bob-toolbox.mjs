@@ -1,3 +1,4 @@
+import {messageTargets,destinations,shortcut} from './message-actions.mjs';
 import {programTutorial} from "./program-tutorials.mjs";
 import {createHelpFlow} from "./bob-help-flow.mjs";
 // A single student-owned view. No third-party page or student IDs are embedded.
@@ -143,7 +144,19 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
   const button = (id,fn) => q("#"+id).onclick = () => { if (alive()) fn(); };
   const life = new AbortController();
   const alive = () => !life.signal.aborted && valid();
-  const tell = text => q("[role=status]").textContent = text;
+  function message(node,text){
+    node.textContent=text;
+    if(!node.ownerDocument||helpOnly)return;
+    for(const id of messageTargets(text)){
+      const local={messages:'messages',tutorial:'tutorial',directions:'steps'}[id];
+      if(local&&node.id==='instructions'&&id==='directions')continue;
+      if(!local&&!['inventors-workshop','captains-log','mission-briefing','evidence-vault'].includes(id))continue;
+      const target=root.querySelector?.('[data-mission-stop="'+id+'"],[data-screen="'+id+'"]');
+      if(!local&&(!target||target.dataset.promptLocked==='true'||target.getAttribute('aria-disabled')==='true'))continue;
+      shortcut(node,destinations[id],()=>{if(alive()){if(local)q('#'+local).click();else navigate(id)}})
+    }
+  }
+  const tell = text => message(q("[role=status]"),text);
   const floating = win !== window;
   const source = floating ? "Window" : "Chrome Tab";
   const hint = floating ? "Choose Window, select the window showing your work, then click Share." : "Choose Chrome Tab, select your work, then click Share.";
@@ -193,8 +206,9 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
     }
   }
   q("#directions h2").textContent = active.title;
-  q("#instructions").textContent = active.directions || "Open The Thinkery for your class assignment.";
-  const reply=text=>q("#reply").textContent=text;
+  const instructions=active.directions||"Open The Thinkery for your class assignment.";
+  message(q("#instructions"),instructions);
+  const reply=text=>message(q("#reply"),text);
   button("coach",()=>{tell("");panel(mode==="guide"?"":"guide");});
   button("return",()=>navigate("inventors-workshop"));
   function readAloud(text,control){
@@ -211,7 +225,7 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
     speech.speak(utterance);
   }
   button("listen",()=>{
-    const text=q("#instructions").textContent;
+    const text=instructions;
     reply(text);
     readAloud(text,"#listen");
   });
@@ -261,7 +275,7 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
     stopVoice();
     const goals=root.querySelector(".platform-student-goal:not([hidden]) .op-card, [data-screen='mission-briefing'] .op-card");
     const items=Array.from(goals?.querySelectorAll("li")||[],li=>li.textContent.trim()).filter(Boolean);
-    reply(items.join("\n")||goals?.querySelector("p")?.textContent.trim()||"Your activity is "+active.title+". "+q("#instructions").textContent);
+    reply(items.join("\n")||goals?.querySelector("p")?.textContent.trim()||"Your activity is "+active.title+". "+instructions);
   });
   button("three",()=>{
     stopVoice();

@@ -1,3 +1,4 @@
+import {shortcut} from './message-actions.mjs';
 import {bobToolbox} from "./bob-toolbox.mjs";
 /** Teacher-assigned websites only; never inject identity or proxy outside sites. */
 export function launchModeFor(resource = {}) {
@@ -566,6 +567,17 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
         (current.restoreTools || (outside && automatic()))) void openTools();
     if (outside) returnToWindow();
   }
+  function evidenceMessage(text){
+    const status=el('status');
+    const locked=root.querySelector('.platform-student-quest-map [data-mission-stop="evidence-vault"][data-prompt-locked=true]');
+    status.textContent=locked?'Finish Looksee before adding evidence.':text;
+    if(status.ownerDocument)shortcut(status,locked?'Looksee':'Evidence Vault',()=>{
+      if(!locked)return el('evidence').click();
+      back();
+      if(practice&&onPracticeNavigate)onPracticeNavigate('captains-log');
+      else root.bobActions?.open('captains-log')
+    });
+  }
   function captureAllowed(active) {
     if (!active || active.preview || !onScreenshot) {
       el("status").textContent = "Use Preview Student View to practice saving evidence.";
@@ -574,7 +586,7 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
     validate();
     if (current !== active) return false;
     if (!canCaptureEvidence?.()) {
-      el("status").textContent = "Open Evidence Vault to finish unsaved work or complete the required Looksee first.";
+      evidenceMessage("Open Evidence Vault to finish unsaved work.");
       return false;
     }
     return true;
@@ -582,7 +594,7 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
   function reviewScreenshot(file, active, confirmed = false) {
     if (!captureAllowed(active)) return;
     if (!onScreenshot(file)) {
-      el("status").textContent = "Couldn’t prepare evidence. Open Evidence Vault or ask your teacher.";
+      evidenceMessage("Couldn’t prepare evidence. Open Evidence Vault or ask your teacher.");
       return;
     }
     // Preserve the embedded frame or the existing outside window for
