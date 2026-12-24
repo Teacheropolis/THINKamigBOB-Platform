@@ -1,3 +1,4 @@
+import { mountBrainery, reviewBraineryMarkup, savedBraineryMarkup, showBraineryInline } from "./brainery-live.mjs";
 import {corePriorityOrder,replaceCorePriority,moveCorePriority} from "./core-priority-order.mjs";
 import {cameraSave,savedCapture} from './step-capture.mjs';
 import {startTour} from './student-tour.mjs';
@@ -3347,7 +3348,7 @@ function captainsLogStudentWeekMarkup(classId, studentId) {
   const choiceTaskNumbers = Array.from({ length: choiceRequired }, (_, index) => assignedEntries.length + index + 1);
   const choiceTaskLabel = choiceTaskNumbers.length === 1 ? `Prompt ${choiceTaskNumbers[0]}` : `Prompts ${choiceTaskNumbers.slice(0, -1).join(", ")}${choiceTaskNumbers.length > 2 ? "," : ""} and ${choiceTaskNumbers.at(-1)}`;
   const choiceGroup = choiceEntries.length && choiceRequired ? `<li class="platform-captains-log-choice-task${choiceRemaining === 0 ? " is-complete" : ""}"><span aria-hidden="true">${choiceRemaining === 0 ? "✓" : "◇"}</span><div><strong>${choiceTaskLabel} - choose ${choiceRequired} from these choices</strong>${choiceRemaining === 0 ? `<small>✓ Choice complete</small>` : choiceCompleted ? `<small>${choiceCompleted} chosen · ${choiceRemaining} left</small>` : ""}<ul>${choiceEntries.map((item, index) => { const isDone = completedIds.has(item.promptId); return `<li class="${isDone ? "is-complete" : ""}"><strong>Choice ${String.fromCharCode(65 + index)}${isDone ? " · Used" : ""}</strong><p>${escapeHtml(item.prompt)}</p></li>`; }).join("")}</ul></div></li>` : "";
-  return `<section class="platform-captains-log-week-map" aria-labelledby="captains-log-week-map-title"><div><h3 id="captains-log-week-map-title">Your Week</h3><p><strong>${done} of ${required} done</strong> · ${remaining} left</p></div><p class="platform-captains-log-week-instruction">Complete the assigned prompts and ${choiceRequired ? `choose ${choiceRequired} more` : "follow the assigned days"}.</p><ol>${assignedPrompts}${choiceGroup}</ol><div class="platform-captains-log-student-timeline"><strong>Suggested plan</strong>${timeline.map((item) => `<p>${escapeHtml(item)}</p>`).join("")}</div></section>`;
+  return `<section class="platform-captains-log-week-map" aria-labelledby="captains-log-week-map-title"><div><h3 id="captains-log-week-map-title">Your Week</h3><p><strong>${done} of ${required} done</strong> · ${remaining} left</p></div><p class="platform-captains-log-week-instruction">Complete the assigned prompts and ${choiceRequired ? `choose ${choiceRequired} more` : "follow the assigned days"}.</p><ol>${assignedPrompts}${choiceGroup}</ol>${completed.length?`<details><summary>Review my submitted writing</summary>${completed.slice(-7).reverse().map(item=>savedBraineryMarkup([item.explanation,...(item.followUps||[]).map(f=>f.answer)].filter(Boolean).join("\\n"),item.activity||"My reflection")).join("")}</details>`:""}<div class="platform-captains-log-student-timeline"><strong>Suggested plan</strong>${timeline.map((item) => `<p>${escapeHtml(item)}</p>`).join("")}</div></section>`;
 }
 
 function speechControls(){
@@ -3488,6 +3489,7 @@ function evidenceLogEntries(state, preview, expanded, demoItems) {
             : `<img class="platform-evidence-log-thumbnail" src="${escapeHtml(item.demoMediaUrl)}" alt="Demo evidence">` : ""}
           ${thumb ? `<img class="platform-evidence-log-thumbnail" src="${thumb}" loading="lazy" alt="">` : ""}
           ${evidenceProjectLinkMarkup(item) || `<small>${escapeHtml(item.detail || "")}</small>`}
+          ${item.type===EVIDENCE_TYPES.REFLECTION?savedBraineryMarkup(item.detail,item.activity||"My evidence"):""}
           ${editable ? `<details><summary>Edit label</summary>
             <form data-form="rename-evidence" data-evidence-id="${escapeHtml(item.id)}" data-evidence-class="${escapeHtml(item.classId || "")}">
               <label>Label<input name="label" maxlength="150" required value="${title}"></label>
@@ -4885,7 +4887,7 @@ function missionWorkDetailMarkup(entry) {
     ${preview}${projectLink}
     ${entry.type && !preview && !projectLink && !entry.detail ? `<p>${escapeHtml(entry.type)} · no preview available</p>` : ""}
     ${entry.detail || entry.explanation ? `<p>${escapeHtml(entry.detail || entry.explanation)}</p>` : ""}
-    ${entry.followUps?.length ? `<dl>${entry.followUps.map(({ question, answer }) => `<dt>${escapeHtml(question)}</dt><dd>${escapeHtml(answer)}</dd>`).join("")}</dl>` : ""}`;
+    ${entry.followUps?.length ? `<dl>${entry.followUps.map(({ question, answer }) => `<dt>${escapeHtml(question)}</dt><dd>${escapeHtml(answer)}</dd>`).join("")}</dl>` : ""}${reviewBraineryMarkup(entry)}`;
 }
 
 function classroomToolsDate() {
@@ -7293,7 +7295,7 @@ async function handleSubmit(event) {
       const region = form.querySelector("[data-bob-coaching]");
       const list = form.querySelector("[data-bob-coaching-questions]");
       if (list) list.innerHTML = questions.map((item, index) => `<label data-coaching-question data-dok="${item.dok}" data-question="${escapeHtml(item.question)}"><strong>${index + 1}. ${escapeHtml(item.question)}</strong><textarea name="followUp" minlength="5" maxlength="300" required></textarea></label>`).join("");
-      if (region) region.hidden = false;
+      if (region) { region.hidden = false; void showBraineryInline(region,String(data.get("explanation")||"")); }
       form.dataset.coachingReady = "true";
       const submitButton = form.querySelector("[data-weekly-reflection-submit]");
       if (submitButton) submitButton.textContent = "Submit Looksee";
@@ -14385,6 +14387,7 @@ function render() {
     },
     stage: stageScreenshot
   });
+  mountBrainery({root,state:allowedRoute===ROUTES.STUDENT_DASHBOARD||allowedRoute===ROUTES.TEACHER_DASHBOARD?state:null,classId:state.role===PLATFORM_ROLES.STUDENT?state.classId:state.role===PLATFORM_ROLES.TEACHER?currentTeacherClass(state.teacherId)?.id:null,preview:!productionIdentityConfig.enabled||Boolean(state.teacherId?.startsWith("teacher-preview")||state.studentId?.startsWith("student-preview"))});
   if (allowedRoute === ROUTES.STUDENT_ENTRY && productionIdentityConfig.studentEnabled) showEntry(root);
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD) {
     mountDashboard(root, state.teacherId, currentTeacherClass(state.teacherId)?.id, setTeacherStudentWorkView, pendingScrollTarget);
