@@ -1,3 +1,4 @@
+import {feedbackPractice} from './feedback.mjs';
 import {practiceTeacher} from './practice-teacher.mjs';
 import {notebookCaptures} from './notebook-captures.mjs';
 import {classPlan} from './class-plan.mjs';
@@ -141,7 +142,7 @@ export function startTour({root,roster,signIn,goals,workshop,vault,looksee,speec
  const vaultDemo=mountStudentEvidenceDemo({document,types,projectUrl,
   initialItems:paired?[{example:true,id:'1',type:types.REFLECTION,savedAt:Date.now(),title:'Example · My first bridge test',activity:'Bridge Challenge',detail:'Flat paper held 2 coins. Folded paper held 8 coins.'}]:[],
   isActive:()=>!tour.querySelector('dialog[open]')&&(screen==='evidence-vault'||screen==='home'||screen==='inventors-workshop'),
-  renderMarkup:demo=>{items=demo.items;panel.checkEvidence?.(!!items.length);return renderEvidence(demo)}});
+  renderMarkup:demo=>{items=demo.items;session.feedback?.sync();panel.checkEvidence?.(!!items.length);return renderEvidence(demo)}});
  const player=installActivityPlayer({root:board,practice:true,onPracticeNavigate:show,getContext:()=>({key:'sample',role:'student'}),
   onHelp:()=>show('home'),onEvidence:()=>show('evidence-vault'),canCaptureEvidence:vaultDemo.canStageScreenshot,
   onScreenshot:file=>{show('evidence-vault');return vaultDemo.stageScreenshot(file)}});
@@ -175,7 +176,10 @@ export function startTour({root,roster,signIn,goals,workshop,vault,looksee,speec
  if('credentialless' in frame){frame.src=castle+'/?classroom=1';setTimeout(fallback,10000)}else fallback();
  show(paired||location.hash==="#toolbox"?"inventors-workshop":location.hash==='#signin'?'entry':'home');
  const teacher=practiceTeacher({tour,panel,board,session,read:()=>({items,reflection,notes}),show,code:demoClassCode});
- if(paired)teacher();
+ session.feedback=feedbackPractice({tour,form,show,teacher,read:()=>({items,notes}),save:text=>{reflection=text;get('#weekly-reflection-response').value=text},vaultDemo});
+ const fb=new URLSearchParams(location.search).get('feedback');
+ if(fb)session.feedback.open(fb);
+ else if(paired)teacher();
  window.addEventListener('pagehide',()=>{stop();player.dispose();vaultDemo();signal.abort()},{once:true});
  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 }

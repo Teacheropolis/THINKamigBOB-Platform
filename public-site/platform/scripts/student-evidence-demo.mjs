@@ -219,6 +219,11 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
     }
   }, { signal: events.signal });
 
+  cleanup.addWriting=(title,detail)=>{
+   const item={id:String(demo.items.length+1),activity:'Bridge Challenge',type:types.REFLECTION,title,detail,savedAt:Date.now(),fromFeedback:true};
+   demo.items.unshift(item);demo.logOpen=true;
+   if(!demo.draft)render();
+  };
   cleanup.canStageScreenshot = () => checkTime() && region.isConnected &&
     !region.matches('[aria-disabled="true"]') && !demo.draft;
   cleanup.stageScreenshot = file => {

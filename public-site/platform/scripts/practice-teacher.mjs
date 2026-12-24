@@ -120,7 +120,9 @@ export function practiceTeacher({tour,panel,board,session,read,show,code}){
  select('settings');
  const open=()=>{
    if(tour.querySelector('[data-evidence-camera-preview]')?.srcObject){window.alert('Stop the camera before switching to the teacher dashboard.');return}
-   render();dialog.showModal();dialog.scrollTop=0;document.title='Teacher Dashboard · Practice'};
+   session.feedback?.sync();render();dialog.showModal();dialog.scrollTop=0;document.title='Teacher Dashboard · Practice'};
+ const feedbackButton=append(ui.querySelector('nav'),'button','Feedback Assistant');
+ feedbackButton.onclick=()=>{dialog.close();session.feedback.open('teacher')};
  q('student').onclick=()=>dialog.close();
  dialog.onclose=()=>{document.title='Sample Student · Bobiscool';for(const v of ui.querySelectorAll('video'))v.pause()};
  tour.querySelector('[data-teacher-view]').onclick=open;
