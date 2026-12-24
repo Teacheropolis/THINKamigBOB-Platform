@@ -1,3 +1,4 @@
+import {templateLink,templateError} from './slides-template.mjs';
 import {cameraSave,savedCapture} from './step-capture.mjs';
 import {countdown} from './recording-countdown.mjs';
 export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, projectUrl, isActive, initialItems=[] }) {
@@ -56,7 +57,7 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
     demo.draft = { type, googleProject };
     render();
     find("#evidence-capture-title")?.focus();
-    if (cameraType(type)) void openCamera();
+    if (cameraType(type)) find("[data-camera-example]")?.scrollIntoView({block:"center"});
   }
 
   function stage(file, type = demo.draft?.type) {
@@ -81,7 +82,10 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
   async function openCamera() {
     const draft = demo.draft;
     const output = find("[data-evidence-camera-status]");
-    if (!draft || !output || stream) return;
+    const open = find('[data-action="evidence-camera-open"]');
+    if (!draft || !output || stream || !open || open.disabled || !cameraType(draft.type)) return;
+    open.disabled = true;
+    output.textContent = "Opening camera…";
     try {
       const next = await navigator.mediaDevices.getUserMedia({ video: true, audio: draft.type === types.VIDEO });
       if (!checkTime() || draft !== demo.draft || stream) {
@@ -96,9 +100,15 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
       if (!checkTime() || stream !== next || draft !== demo.draft) return;
       find('[data-action="evidence-camera-capture"]').hidden = false;
       find('[data-action="evidence-camera-open"]').hidden = true;
+      find("[data-camera-example]").hidden=true;
       output.textContent = "Camera ready.";
     } catch {
-      if (output.isConnected) output.textContent = "Camera unavailable. You can still choose a file.";
+      if (draft===demo.draft && output.isConnected) {
+        stopCamera();
+        open.disabled=false;
+        find("[data-evidence-camera-preview]").hidden=true;
+        output.textContent = "Camera unavailable. Ask your teacher for help or choose a file.";
+      }
     }
   }
 
@@ -146,6 +156,7 @@ export function mountStudentEvidenceDemo({ document: page, renderMarkup, types, 
   function save() {
     const draft = demo.draft;
     if (!draft) return;
+    if(linkType(draft.type)&&templateLink(find("[data-evidence-project-url]")?.value)){error(templateError);return}
     const link = linkType(draft.type) ? projectUrl(find("[data-evidence-project-url]")?.value, draft.type) : "";
     const detail = linkType(draft.type) ? link : draft.type === types.REFLECTION
       ? find("[data-evidence-reflection]").value.trim() : draft.fileName;

@@ -1,3 +1,4 @@
+import {template} from './slides-template.mjs';
 const selectors={
   'mission-briefing':'.op-panel:not(.op-log)',
   'evidence-vault':'[data-evidence-foundation]',
@@ -38,6 +39,11 @@ export function pageDirections(panel,id){
     return {title:'Check your capture.',detail:'Make sure it shows just the work you want to share. '+(step?'Select Save to both and finish, or Retake to try again.':'Select Save Evidence to keep it, or Retake to try again.'),prop};
   }
   const save=step?' I’ll add it to your Evidence Vault and notebook.':' Review it and select Save Evidence.';
+  if(template&&type==='Google Slides')return {title:'Make your own slides.',prop:'reflect',detail:'Choose Make a copy. Share your copy with your teacher. Then paste your link here and save your evidence.'};
+  const example=find('[data-camera-example]');
+  if(example&&!example.hidden){
+    return {title:'Ready for the camera?',prop,detail:'Select Open Camera. If Chrome asks to use your camera, choose Allow while visiting the site. It’s the first choice.'};
+  }
   switch(type){
     case 'Photo':return {title,prop,detail:'Point the camera at your work. '+(step?'Select Take photo and save.':'Select Take Photo.')+save+' Choose Video to show moving parts or explain your design.'};
     case 'Video':return {title,prop,detail:'Show the parts, movement or explanation. Select Start Recording and wait for the countdown. You have up to 30 seconds. '+(step?'Select Stop and save video when you’re done.':'Stop when you’re done, then review and save.')};
@@ -74,7 +80,7 @@ export function pageGuide(root,guide,signal){
     const next=Object.hasOwn(selectors,id)?id:null;
     if(current!==next){
       observer.disconnect();guide.visit(false);observed=null;previous=null;current=next;
-      if(current)observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-pressed','data-step-title']});
+      if(current)observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-pressed','data-step-title','hidden']});
     }
     // Step completion opens the Vault and selects its capture type in the same click.
     if(current)queueMicrotask(update);

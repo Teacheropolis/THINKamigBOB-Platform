@@ -1,3 +1,4 @@
+import {template} from './slides-template.mjs';
 import {feedbackPractice} from './feedback.mjs';
 import {practiceTeacher} from './practice-teacher.mjs';
 import {notebookCaptures} from './notebook-captures.mjs';
@@ -180,6 +181,12 @@ export function startTour({root,roster,signIn,goals,workshop,vault,looksee,speec
  const fb=new URLSearchParams(location.search).get('feedback');
  board.feedbackOpen=id=>session.feedback.open(id);
  if(fb)session.feedback.open(fb);
+ else if(template){
+  show('evidence-vault');
+  const slides=get('[data-evidence-type="Google Slides"]');
+  slides?.click();
+  get('[data-slide-guide]')?.scrollIntoView({block:'center'})
+ }
  else if(location.hash==='#spark')show('mission-briefing');
  else if(paired)teacher();
  window.addEventListener('pagehide',()=>{stop();player.dispose();vaultDemo();signal.abort()},{once:true});

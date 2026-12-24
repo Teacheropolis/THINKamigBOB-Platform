@@ -1,3 +1,4 @@
+import {template,slidesCard,templateLink,templateError} from './slides-template.mjs';
 import {answerButtons} from './message-actions.mjs';
 import {corePriorityOrder,replaceCorePriority,moveCorePriority} from "./core-priority-order.mjs";
 import {cameraSave,savedCapture} from './step-capture.mjs';
@@ -3718,7 +3719,7 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
         <p class="platform-stem-work-label">Capture</p><h4 id="evidence-capture-title" tabindex="-1">Add ${draft.googleProject === "vids" ? "Google Vids" : escapeHtml(draft.type)}</h4>
         ${showGuide ? screenshotGuideMarkup() : ""}
         ${needsFile ? `<label class="platform-evidence-file">Choose ${draft.type.toLowerCase()}<input data-evidence-file type="file" accept="${inputAccept}"></label>` : [EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft.type) ? `<div>
-          ${(draft.type === EVIDENCE_TYPES.SLIDES || draft.googleProject === "vids") ? `<a href="${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].url}" target="_blank" rel="noopener noreferrer">Open ${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].title}</a>` : ""}
+          ${draft.type===EVIDENCE_TYPES.SLIDES&&template ? slidesCard() : (draft.type === EVIDENCE_TYPES.SLIDES || draft.googleProject === "vids") ? `<a href="${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].url}" target="_blank" rel="noopener noreferrer">Open ${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].title}</a>` : ""}
           <label>Project name<input data-evidence-project-title maxlength="150" placeholder="Example: My robot design" value="${draft.googleProject === "vids" ? "Google Vids project" : ""}"></label>
           <label>Link to your saved project<input data-evidence-project-url type="url" maxlength="2000" placeholder="https://…"></label>
           <p>${draft.type === EVIDENCE_TYPES.LINK ? "Use the link to your saved Docs, Sheets, Drawings, Canva, Pixilart, Piskel, or other project. " : ""}${demo ? "Files created in Google stay in Google Drive." : "Give your teacher access in the project’s sharing settings before saving the link."}</p>
@@ -3727,7 +3728,26 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
           <div style="position:relative"><video data-evidence-camera-preview autoplay muted playsinline hidden aria-label="Live camera preview"></video></div>
           <p data-evidence-camera-status role="status"></p>
           <button type="button" data-action="evidence-camera-capture" hidden>${draft.type === EVIDENCE_TYPES.PHOTO ? "Take Photo" : "Start Recording"}</button>
-          <button type="button" data-action="evidence-camera-open">Open Camera</button>
+          <section data-camera-example aria-label="BOB’s camera tip">
+            <style>
+              [data-camera-example]{background:#ecf7f3;border:2px solid #277568;border-radius:16px;padding:14px;margin:8px 0;display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;color:#10374d;text-align:left}
+              [data-camera-example][hidden]{display:none!important}
+              [data-camera-example] .cam-tip{flex:1 1 185px;max-width:320px;font:600 16px/1.45 system-ui}
+              [data-camera-example] .cam-tip b{display:block;color:#005637;font-size:18px}
+              [data-camera-example] .cam-tip img{height:76px;width:78px;object-fit:contain;background:transparent;margin:0}
+              [data-camera-example] figure{margin:0;flex:1 1 255px;max-width:365px;min-width:0}
+              [data-camera-example] figcaption{text-align:center;font:700 14px/1.5 system-ui;margin-bottom:5px;color:#214356}
+              [data-camera-example] figure img{display:block;width:100%;height:auto;max-height:none;border-radius:12px;border:1px solid #9db8bd;box-sizing:border-box}
+              [data-camera-example] button[data-action="evidence-camera-open"]{display:block;background:#006449;color:white;border:2px solid #044e37;border-radius:12px;font:800 17px system-ui;padding:12px 18px;margin:12px 0 0;cursor:pointer}
+              [data-camera-example] button:disabled{opacity:.65;cursor:wait}
+            </style>
+            <div class="cam-tip"><img src="./assets/images/whiteboard-bob.webp" alt="BOB">
+            <div>When Chrome asks to use your camera, choose</div><b>Allow while visiting the site</b>
+            <div>It’s the first choice in the pop-up.</div>
+            ${draft.type===EVIDENCE_TYPES.VIDEO?'<small>Video may also ask to use your microphone.</small>':''}
+            <button type="button" data-action="evidence-camera-open">Open Camera</button></div>
+
+          </section>
         </div>` : ""}
         <div class="platform-evidence-preview" data-evidence-preview${showGuide ? " hidden" : ""}>
           ${draft.previewUrl ? (draft.type === EVIDENCE_TYPES.VIDEO ? `<video src="${draft.previewUrl}" controls></video>` : draft.type === EVIDENCE_TYPES.MORE ? `<p><strong>${escapeHtml(draft.fileName)}</strong><br>${escapeHtml(draft.detail)}</p>` : `<img src="${draft.previewUrl}" alt="Preview of evidence ready to save">`) : `<p>${draft.detail ? escapeHtml(draft.detail) : "Your preview will appear here before anything is saved."}</p>`}
@@ -8074,6 +8094,7 @@ async function openEvidenceCamera() {
       : "Camera ready. Select Take Photo.";
     capture.hidden = false;
     retry.hidden = true;
+    panel.querySelector("[data-camera-example]").hidden=true;
     retry.disabled = false;
   } catch (error) {
     if (evidenceCamera !== camera) return;
@@ -8082,7 +8103,7 @@ async function openEvidenceCamera() {
     retry.hidden = false;
     retry.disabled = false;
     status.textContent = error.name === "NotAllowedError"
-      ? "Camera access is blocked. Allow the camera in your browser’s site settings, then try again or choose a file."
+      ? "Camera access is blocked. Ask your teacher for help or choose a file."
       : "The camera couldn’t start. Open it again or choose a file.";
   }
 }
@@ -8131,6 +8152,7 @@ function recordEvidenceVideo(camera) {
         capture.hidden = true;
         video.hidden = true;
         retry.hidden = false;
+        retry.closest("[data-camera-example]").hidden=false;
         status.textContent = "No video was captured. Open the camera again or choose a video file.";
       }
     }, { once: true });
@@ -8140,6 +8162,7 @@ function recordEvidenceVideo(camera) {
       capture.hidden = true;
       video.hidden = true;
       retry.hidden = false;
+      retry.closest("[data-camera-example]").hidden=false;
       status.textContent = "Recording stopped unexpectedly. Open the camera again or choose a video file.";
     }, { once: true });
     recorder.start();
@@ -8205,6 +8228,10 @@ async function saveEvidenceDraft() {
   const projectUrl = isLinked ? evidenceProjectUrl(document.querySelector("[data-evidence-project-url]")?.value, draft.type) : "";
   const projectTitle = document.querySelector("[data-evidence-project-title]")?.value.trim();
   const detail = isLinked ? projectUrl : draft?.type === EVIDENCE_TYPES.REFLECTION ? draft.detail : draft?.fileName;
+  if (isLinked && templateLink(document.querySelector("[data-evidence-project-url]")?.value)) {
+    if(error){error.hidden=false;error.textContent=templateError}
+    return
+  }
   if (isLinked && !projectUrl) {
     if (error) { error.hidden = false; error.textContent = "Paste a valid HTTPS link to your saved project."; }
     return;
@@ -13902,7 +13929,7 @@ async function handleClick(event) {
     const heading = document.querySelector("#evidence-capture-title");
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView({ block: "nearest" });
-    if (isCameraEvidence(evidenceDraft.type)) void openEvidenceCamera();
+    if (isCameraEvidence(evidenceDraft.type)) document.querySelector("[data-camera-example]")?.scrollIntoView({block:"center"});
     return;
   }
   if (action.dataset.action === "evidence-teacher-launch") {
@@ -13961,7 +13988,7 @@ async function handleClick(event) {
     resetEvidenceDraft(evidenceDraft.type);
     evidenceNotice = "Ready for another capture. Nothing was saved.";
     renderEvidenceFoundation();
-    if (isCameraEvidence(evidenceDraft.type)) void openEvidenceCamera();
+    if (isCameraEvidence(evidenceDraft.type)) document.querySelector("[data-camera-example]")?.scrollIntoView({block:"center"});
     return;
   }
   if (action.dataset.action === "evidence-cancel") {

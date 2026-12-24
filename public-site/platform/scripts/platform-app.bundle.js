@@ -1,3 +1,34 @@
+// platform/scripts/slides-template.mjs
+function slideTemplate(hash) {
+  const match = /^#slides=([A-Za-z0-9_-]{15,150})\.(h[\w-]{1,100})$/.exec(hash);
+  if (!match) return null;
+  const slide = "id." + match[2];
+  return { id: match[1], url: "https://docs.google.com/presentation/d/" + match[1] + "/copy?slide=" + slide + "#slide=" + slide };
+}
+var template = slideTemplate(globalThis.location?.hash || "");
+function templateLink(value, active = template) {
+  if (!active) return false;
+  try {
+    const u = new URL(value);
+    if (u.hostname !== "docs.google.com" && u.hostname !== "drive.google.com") return false;
+    const path = decodeURIComponent(u.pathname);
+    const file = path.match(/^\/presentation\/(?:u\/\d+\/)?d\/([\w-]+)(?:\/([^/]*))?/);
+    return file?.[1] === active.id || file?.[2] === "copy" || path.split("/").includes(active.id) || u.searchParams.get("id") === active.id;
+  } catch {
+    return false;
+  }
+}
+var templateError = "That link starts a copy or opens the blank template. In your own slides, choose Share, then Copy link. Paste that link here.";
+function slidesCard() {
+  return `<section data-slide-guide style="background:#f1f8f5;border-radius:16px;padding:16px;color:#13374b;border:1px solid #8bb7af">
+ <h4 style="font-size:1.18rem;margin:0 0 12px">My Google Slides</h4>
+ <a data-blank-deck href="${template.url}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#076650;color:white;font-weight:800;text-decoration:none;padding:12px 17px;border-radius:12px">Make a copy of Blank Google Slides \u2197</a>
+ <ol style="line-height:1.6;padding-left:22px"><li>Use your school account. Choose <strong>Make a copy</strong> and name your slides.</li>
+ <li>Choose <strong>Share</strong>. Add your teacher\u2019s school email. Choose <strong>Viewer</strong> and send. Keep general access <strong>Restricted</strong>.</li>
+ <li>Choose <strong>Copy link</strong> in your copy. Come back here, paste it below and select <strong>Save Evidence</strong>.</li></ol>
+ <small>Already have a copy? Use that one. If you see \u201CRequest access,\u201D ask your teacher for help.</small></section>`;
+}
+
 // platform/scripts/message-actions.mjs
 var destinations = {
   "captains-log": "Looksee",
@@ -2331,6 +2362,10 @@ function thinkeryGuide(signal, api) {
       if (gated || title2 === "Start with Looksee.") ids.push("captains-log");
       if (panel2.querySelector("details.platform-student-reflection-form")) ids.push("captains-log");
       actionButtons(actions, api, ids, replay);
+      if (message && panel2.querySelector("[data-camera-example]:not([hidden])")) shortcut(actions, "Camera", () => {
+        const control = panel2.querySelector('[data-camera-example]:not([hidden]) [data-action="evidence-camera-open"]');
+        if (control && !control.disabled) control.click();
+      }, replay);
       for (const color2 of ["work", "extra"]) {
         const count = Array.from(lights.values()).filter((value) => value === color2).length;
         if (!count) continue;
@@ -3716,6 +3751,11 @@ function pageDirections(panel2, id) {
     return { title: "Check your capture.", detail: "Make sure it shows just the work you want to share. " + (step2 ? "Select Save to both and finish, or Retake to try again." : "Select Save Evidence to keep it, or Retake to try again."), prop };
   }
   const save = step2 ? " I\u2019ll add it to your Evidence Vault and notebook." : " Review it and select Save Evidence.";
+  if (template && type === "Google Slides") return { title: "Make your own slides.", prop: "reflect", detail: "Choose Make a copy. Share your copy with your teacher. Then paste your link here and save your evidence." };
+  const example = find("[data-camera-example]");
+  if (example && !example.hidden) {
+    return { title: "Ready for the camera?", prop, detail: "Select Open Camera. If Chrome asks to use your camera, choose Allow while visiting the site. It\u2019s the first choice." };
+  }
   switch (type) {
     case "Photo":
       return { title: title2, prop, detail: "Point the camera at your work. " + (step2 ? "Select Take photo and save." : "Select Take Photo.") + save + " Choose Video to show moving parts or explain your design." };
@@ -3763,7 +3803,7 @@ function pageGuide(root2, guide, signal) {
       observed = null;
       previous = null;
       current2 = next;
-      if (current2) observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-pressed", "data-step-title"] });
+      if (current2) observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-pressed", "data-step-title", "hidden"] });
     }
     if (current2) queueMicrotask(update);
   };
@@ -4304,7 +4344,7 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
     demo.draft = { type, googleProject };
     render2();
     find("#evidence-capture-title")?.focus();
-    if (cameraType(type)) void openCamera();
+    if (cameraType(type)) find("[data-camera-example]")?.scrollIntoView({ block: "center" });
   }
   function stage(file, type = demo.draft?.type) {
     if (!file || !checkTime()) return;
@@ -4329,7 +4369,10 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
   async function openCamera() {
     const draft = demo.draft;
     const output = find("[data-evidence-camera-status]");
-    if (!draft || !output || stream) return;
+    const open = find('[data-action="evidence-camera-open"]');
+    if (!draft || !output || stream || !open || open.disabled || !cameraType(draft.type)) return;
+    open.disabled = true;
+    output.textContent = "Opening camera\u2026";
     try {
       const next = await navigator.mediaDevices.getUserMedia({ video: true, audio: draft.type === types.VIDEO });
       if (!checkTime() || draft !== demo.draft || stream) {
@@ -4344,9 +4387,15 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
       if (!checkTime() || stream !== next || draft !== demo.draft) return;
       find('[data-action="evidence-camera-capture"]').hidden = false;
       find('[data-action="evidence-camera-open"]').hidden = true;
+      find("[data-camera-example]").hidden = true;
       output.textContent = "Camera ready.";
     } catch {
-      if (output.isConnected) output.textContent = "Camera unavailable. You can still choose a file.";
+      if (draft === demo.draft && output.isConnected) {
+        stopCamera();
+        open.disabled = false;
+        find("[data-evidence-camera-preview]").hidden = true;
+        output.textContent = "Camera unavailable. Ask your teacher for help or choose a file.";
+      }
     }
   }
   function capture(button) {
@@ -4408,6 +4457,10 @@ function mountStudentEvidenceDemo({ document: page, renderMarkup, types, project
   function save() {
     const draft = demo.draft;
     if (!draft) return;
+    if (linkType(draft.type) && templateLink(find("[data-evidence-project-url]")?.value)) {
+      error(templateError);
+      return;
+    }
     const link = linkType(draft.type) ? projectUrl(find("[data-evidence-project-url]")?.value, draft.type) : "";
     const detail = linkType(draft.type) ? link : draft.type === types.REFLECTION ? find("[data-evidence-reflection]").value.trim() : draft.fileName;
     if (!detail) {
@@ -5042,7 +5095,12 @@ function startTour({ root: root2, roster, signIn, goals, workshop, vault, lookse
   const fb = new URLSearchParams(location.search).get("feedback");
   board.feedbackOpen = (id) => session2.feedback.open(id);
   if (fb) session2.feedback.open(fb);
-  else if (location.hash === "#spark") show("mission-briefing");
+  else if (template) {
+    show("evidence-vault");
+    const slides = get('[data-evidence-type="Google Slides"]');
+    slides?.click();
+    get("[data-slide-guide]")?.scrollIntoView({ block: "center" });
+  } else if (location.hash === "#spark") show("mission-briefing");
   else if (paired) teacher();
   window.addEventListener("pagehide", () => {
     stop();
@@ -9497,9 +9555,9 @@ function generateStudentNameBobLimerick(nameValue, variantIndex = null) {
   const label = boundedLabel(nameValue);
   if (!label || !/bob/i.test(label)) return Object.freeze({ ok: false, reason: "namebob-required", label: "", limerick: "" });
   const index = Number.isSafeInteger(variantIndex) && variantIndex >= 0 ? variantIndex : stableNumber(label);
-  const template = STUDENT_LIMERICKS[index % STUDENT_LIMERICKS.length];
+  const template2 = STUDENT_LIMERICKS[index % STUDENT_LIMERICKS.length];
   const detail = STUDENT_LIMERICK_DETAILS[Math.floor(index / STUDENT_LIMERICKS.length) % STUDENT_LIMERICK_DETAILS.length];
-  return Object.freeze({ ok: true, label, limerick: template(label, detail) });
+  return Object.freeze({ ok: true, label, limerick: template2(label, detail) });
 }
 
 // platform/scripts/message-library.mjs
@@ -12380,18 +12438,18 @@ function websiteAccessManagerMarkup(classId) {
 function refreshWebsiteAccessManager(classId) {
   const section = root.querySelector("[data-website-access-manager]");
   if (!section || section.dataset.classId !== classId || session.read().role !== PLATFORM_ROLES.TEACHER) return;
-  const template = document.createElement("template");
-  template.innerHTML = websiteAccessManagerMarkup(classId);
-  const next = template.content.firstElementChild;
+  const template2 = document.createElement("template");
+  template2.innerHTML = websiteAccessManagerMarkup(classId);
+  const next = template2.content.firstElementChild;
   if (next.dataset.listSignature !== section.dataset.listSignature) {
     next.open = next.open || section.open;
     section.replaceWith(next);
   }
   const banner = root.querySelector("[data-website-reminder-banner]");
   if (banner?.dataset.classId === classId) {
-    const template2 = document.createElement("template");
-    template2.innerHTML = websiteReminderMarkup(classId);
-    const replacement = template2.content.firstElementChild;
+    const template3 = document.createElement("template");
+    template3.innerHTML = websiteReminderMarkup(classId);
+    const replacement = template3.content.firstElementChild;
     if (banner.hidden !== replacement.hidden) banner.replaceWith(replacement);
   }
 }
@@ -14282,7 +14340,7 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
         <p class="platform-stem-work-label">Capture</p><h4 id="evidence-capture-title" tabindex="-1">Add ${draft.googleProject === "vids" ? "Google Vids" : escapeHtml2(draft.type)}</h4>
         ${showGuide ? screenshotGuideMarkup() : ""}
         ${needsFile ? `<label class="platform-evidence-file">Choose ${draft.type.toLowerCase()}<input data-evidence-file type="file" accept="${inputAccept}"></label>` : [EVIDENCE_TYPES.SLIDES, EVIDENCE_TYPES.LINK].includes(draft.type) ? `<div>
-          ${draft.type === EVIDENCE_TYPES.SLIDES || draft.googleProject === "vids" ? `<a href="${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].url}" target="_blank" rel="noopener noreferrer">Open ${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].title}</a>` : ""}
+          ${draft.type === EVIDENCE_TYPES.SLIDES && template ? slidesCard() : draft.type === EVIDENCE_TYPES.SLIDES || draft.googleProject === "vids" ? `<a href="${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].url}" target="_blank" rel="noopener noreferrer">Open ${BLANK_GOOGLE_PROJECTS[draft.googleProject || "slides"].title}</a>` : ""}
           <label>Project name<input data-evidence-project-title maxlength="150" placeholder="Example: My robot design" value="${draft.googleProject === "vids" ? "Google Vids project" : ""}"></label>
           <label>Link to your saved project<input data-evidence-project-url type="url" maxlength="2000" placeholder="https://\u2026"></label>
           <p>${draft.type === EVIDENCE_TYPES.LINK ? "Use the link to your saved Docs, Sheets, Drawings, Canva, Pixilart, Piskel, or other project. " : ""}${demo ? "Files created in Google stay in Google Drive." : "Give your teacher access in the project\u2019s sharing settings before saving the link."}</p>
@@ -14291,7 +14349,26 @@ function evidenceCaptureMarkup(state = session.read(), preview = false, demo) {
           <div style="position:relative"><video data-evidence-camera-preview autoplay muted playsinline hidden aria-label="Live camera preview"></video></div>
           <p data-evidence-camera-status role="status"></p>
           <button type="button" data-action="evidence-camera-capture" hidden>${draft.type === EVIDENCE_TYPES.PHOTO ? "Take Photo" : "Start Recording"}</button>
-          <button type="button" data-action="evidence-camera-open">Open Camera</button>
+          <section data-camera-example aria-label="BOB\u2019s camera tip">
+            <style>
+              [data-camera-example]{background:#ecf7f3;border:2px solid #277568;border-radius:16px;padding:14px;margin:8px 0;display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;color:#10374d;text-align:left}
+              [data-camera-example][hidden]{display:none!important}
+              [data-camera-example] .cam-tip{flex:1 1 185px;max-width:320px;font:600 16px/1.45 system-ui}
+              [data-camera-example] .cam-tip b{display:block;color:#005637;font-size:18px}
+              [data-camera-example] .cam-tip img{height:76px;width:78px;object-fit:contain;background:transparent;margin:0}
+              [data-camera-example] figure{margin:0;flex:1 1 255px;max-width:365px;min-width:0}
+              [data-camera-example] figcaption{text-align:center;font:700 14px/1.5 system-ui;margin-bottom:5px;color:#214356}
+              [data-camera-example] figure img{display:block;width:100%;height:auto;max-height:none;border-radius:12px;border:1px solid #9db8bd;box-sizing:border-box}
+              [data-camera-example] button[data-action="evidence-camera-open"]{display:block;background:#006449;color:white;border:2px solid #044e37;border-radius:12px;font:800 17px system-ui;padding:12px 18px;margin:12px 0 0;cursor:pointer}
+              [data-camera-example] button:disabled{opacity:.65;cursor:wait}
+            </style>
+            <div class="cam-tip"><img src="./assets/images/whiteboard-bob.webp" alt="BOB">
+            <div>When Chrome asks to use your camera, choose</div><b>Allow while visiting the site</b>
+            <div>It\u2019s the first choice in the pop-up.</div>
+            ${draft.type === EVIDENCE_TYPES.VIDEO ? "<small>Video may also ask to use your microphone.</small>" : ""}
+            <button type="button" data-action="evidence-camera-open">Open Camera</button></div>
+
+          </section>
         </div>` : ""}
         <div class="platform-evidence-preview" data-evidence-preview${showGuide ? " hidden" : ""}>
           ${draft.previewUrl ? draft.type === EVIDENCE_TYPES.VIDEO ? `<video src="${draft.previewUrl}" controls></video>` : draft.type === EVIDENCE_TYPES.MORE ? `<p><strong>${escapeHtml2(draft.fileName)}</strong><br>${escapeHtml2(draft.detail)}</p>` : `<img src="${draft.previewUrl}" alt="Preview of evidence ready to save">` : `<p>${draft.detail ? escapeHtml2(draft.detail) : "Your preview will appear here before anything is saved."}</p>`}
@@ -18673,6 +18750,7 @@ async function openEvidenceCamera() {
     status2.textContent = recording ? stream.getAudioTracks().length ? "Record up to 30 seconds." : "Microphone unavailable. You can record up to 30 seconds without sound." : "Camera ready. Select Take Photo.";
     capture.hidden = false;
     retry.hidden = true;
+    panel2.querySelector("[data-camera-example]").hidden = true;
     retry.disabled = false;
   } catch (error) {
     if (evidenceCamera !== camera) return;
@@ -18680,7 +18758,7 @@ async function openEvidenceCamera() {
     video.hidden = true;
     retry.hidden = false;
     retry.disabled = false;
-    status2.textContent = error.name === "NotAllowedError" ? "Camera access is blocked. Allow the camera in your browser\u2019s site settings, then try again or choose a file." : "The camera couldn\u2019t start. Open it again or choose a file.";
+    status2.textContent = error.name === "NotAllowedError" ? "Camera access is blocked. Ask your teacher for help or choose a file." : "The camera couldn\u2019t start. Open it again or choose a file.";
   }
 }
 function captureEvidenceMedia() {
@@ -18734,6 +18812,7 @@ function recordEvidenceVideo(camera) {
         capture.hidden = true;
         video.hidden = true;
         retry.hidden = false;
+        retry.closest("[data-camera-example]").hidden = false;
         status2.textContent = "No video was captured. Open the camera again or choose a video file.";
       }
     }, { once: true });
@@ -18743,6 +18822,7 @@ function recordEvidenceVideo(camera) {
       capture.hidden = true;
       video.hidden = true;
       retry.hidden = false;
+      retry.closest("[data-camera-example]").hidden = false;
       status2.textContent = "Recording stopped unexpectedly. Open the camera again or choose a video file.";
     }, { once: true });
     recorder.start();
@@ -18806,6 +18886,13 @@ async function saveEvidenceDraft() {
   const projectUrl = isLinked ? evidenceProjectUrl(document.querySelector("[data-evidence-project-url]")?.value, draft.type) : "";
   const projectTitle = document.querySelector("[data-evidence-project-title]")?.value.trim();
   const detail = isLinked ? projectUrl : draft?.type === EVIDENCE_TYPES.REFLECTION ? draft.detail : draft?.fileName;
+  if (isLinked && templateLink(document.querySelector("[data-evidence-project-url]")?.value)) {
+    if (error) {
+      error.hidden = false;
+      error.textContent = templateError;
+    }
+    return;
+  }
   if (isLinked && !projectUrl) {
     if (error) {
       error.hidden = false;
@@ -20658,8 +20745,8 @@ function cancelPendingWhiteboardTextEntry() {
 }
 function whiteboardRichTextRuns(html, fallbackText, fallbackSize = 36, fallbackColor = "#12384d", fallbackFont = "Arial") {
   if (!html) return [{ text: fallbackText ?? "", bold: true, italic: false, underline: false, size: fallbackSize, color: fallbackColor, fontFamily: fallbackFont }];
-  const template = document.createElement("template");
-  template.innerHTML = html;
+  const template2 = document.createElement("template");
+  template2.innerHTML = html;
   const runs = [];
   const visit = (node, style2) => {
     if (node.nodeType === Node.TEXT_NODE && node.textContent) {
@@ -20679,7 +20766,7 @@ function whiteboardRichTextRuns(html, fallbackText, fallbackSize = 36, fallbackC
     if (size) next.size = size;
     node.childNodes.forEach((child2) => visit(child2, next));
   };
-  template.content.childNodes.forEach((node) => visit(node, { bold: false, italic: false, underline: false, size: fallbackSize, color: fallbackColor, fontFamily: fallbackFont }));
+  template2.content.childNodes.forEach((node) => visit(node, { bold: false, italic: false, underline: false, size: fallbackSize, color: fallbackColor, fontFamily: fallbackFont }));
   return runs.length ? runs : [{ text: fallbackText ?? "", bold: true, italic: false, underline: false, size: fallbackSize, color: fallbackColor, fontFamily: fallbackFont }];
 }
 function openWhiteboardRichTextEditor(object, canvas) {
@@ -26360,8 +26447,8 @@ ${title2}`)) return;
     return;
   }
   if (action.dataset.action === "print-current-roster") {
-    const template = action.closest("[data-class-roster]")?.querySelector("[data-print-class-roster]");
-    if (!template) return;
+    const template2 = action.closest("[data-class-roster]")?.querySelector("[data-print-class-roster]");
+    if (!template2) return;
     const frame = document.createElement("iframe");
     frame.title = "Print class roster";
     frame.className = "platform-roster-print-frame";
@@ -26374,7 +26461,7 @@ ${title2}`)) return;
       .tile{width:6em}.tile span{display:block;width:3.6em;margin:auto;aspect-ratio:1;background-size:400% 400%;background-repeat:no-repeat;print-color-adjust:exact;-webkit-print-color-adjust:exact}
       .picture-bob{background-image:url(./assets/images/picture-login/bob-costumes.webp)}
       .picture-pet{background-image:url(./assets/images/picture-login/pets.webp)}
-      .picture-place{background-image:url(./assets/images/picture-login/places.webp)}</style></head><body>${template.innerHTML}</body></html>`;
+      .picture-place{background-image:url(./assets/images/picture-login/places.webp)}</style></head><body>${template2.innerHTML}</body></html>`;
     document.body.append(frame);
     return;
   }
@@ -26529,7 +26616,7 @@ ${title2}`)) return;
     const heading = document.querySelector("#evidence-capture-title");
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView({ block: "nearest" });
-    if (isCameraEvidence(evidenceDraft.type)) void openEvidenceCamera();
+    if (isCameraEvidence(evidenceDraft.type)) document.querySelector("[data-camera-example]")?.scrollIntoView({ block: "center" });
     return;
   }
   if (action.dataset.action === "evidence-teacher-launch") {
@@ -26588,7 +26675,7 @@ ${title2}`)) return;
     resetEvidenceDraft(evidenceDraft.type);
     evidenceNotice = "Ready for another capture. Nothing was saved.";
     renderEvidenceFoundation();
-    if (isCameraEvidence(evidenceDraft.type)) void openEvidenceCamera();
+    if (isCameraEvidence(evidenceDraft.type)) document.querySelector("[data-camera-example]")?.scrollIntoView({ block: "center" });
     return;
   }
   if (action.dataset.action === "evidence-cancel") {

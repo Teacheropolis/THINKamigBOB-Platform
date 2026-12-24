@@ -1,4 +1,4 @@
-import {messageTargets,actionButtons,cardButtons} from './message-actions.mjs';
+import {shortcut,messageTargets,actionButtons,cardButtons} from './message-actions.mjs';
 import {audioControls,bobMuted} from './bob-audio.mjs';
 // Chrom Voice 4 always means the fourth US English entry in device order.
 export function chromVoice4(voices){
@@ -231,6 +231,10 @@ export function thinkeryGuide(signal,api){
      if(gated||title==='Start with Looksee.')ids.push('captains-log');
      if(panel.querySelector('details.platform-student-reflection-form'))ids.push('captains-log');
      actionButtons(actions,api,ids,replay);
+     if(message&&panel.querySelector('[data-camera-example]:not([hidden])'))shortcut(actions,'Camera',()=>{
+       const control=panel.querySelector('[data-camera-example]:not([hidden]) [data-action="evidence-camera-open"]');
+       if(control&&!control.disabled)control.click()
+     },replay);
      for(const color of ['work','extra']){
        const count=Array.from(lights.values()).filter(value=>value===color).length;
        if(!count)continue;
