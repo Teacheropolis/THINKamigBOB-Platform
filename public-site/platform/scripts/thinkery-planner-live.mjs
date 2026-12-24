@@ -48,6 +48,9 @@ const STYLES=`
 .tp-planner .tp-roster label,.tp-planner .tp-check{display:flex;align-items:center;gap:5px}
 .tp-planner .tp-card small{color:#245668}
 .tp-planner .tp-card strong{overflow-wrap:anywhere}
+.tp-assignment-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,284px),1fr));align-items:start}
+#quick-assign .tp-assignment .tb-info p{margin:0}
+
 .tp-planner .tp-error{color:#9b2632;font-weight:700}
 .tp-planner .tp-order-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:7px;border:1px solid #cee0de;background:#fff;padding:5px 8px;border-radius:9px}
 .tp-planner .tp-order-row button{padding:4px 8px!important;min-height:34px!important}
@@ -178,15 +181,15 @@ export async function mountThinkeryPlannerTeacher(ctx){
     details.append(newGroupForm(),randomGroupForm());return details;
   }
   function composer(){
-    const task=compose?.task||null,k=compose?.lane||lane(),date=task?.day||selectedDay(),group=task?.scope||scope;
-    const title=input({value:task?.title||"",placeholder:"Activity title",maxlength:100,required:true,"aria-label":"Planner activity title"});
-    const url=input({value:task?.url||"",placeholder:"Paste a website link (optional)",maxlength:1500,type:"url","aria-label":"Planner activity link"});
-    const notes=make("textarea",{rows:3,maxlength:1900,placeholder:"Directions for students","aria-label":"Planner directions"},task?.directions||"");
+    const task=compose?.task||null,draft=task||compose?.copyFrom||null,k=compose?.lane||lane(),date=task?.day||(draft?.day>=today()?draft.day:selectedDay()<today()?today():selectedDay()),group=draft?.scope||scope;
+    const title=input({value:draft?.title||"",placeholder:"Activity title",maxlength:100,required:true,"aria-label":"Planner activity title"});
+    const url=input({value:draft?.url||"",placeholder:"Paste a website link (optional)",maxlength:1500,type:"url","aria-label":"Planner activity link"});
+    const notes=make("textarea",{rows:3,maxlength:1900,placeholder:"Directions for students","aria-label":"Planner directions"},draft?.directions||"");
     const day=input({type:"date",value:date,min:task?.day<today()?task.day:today(),required:true,"aria-label":"Planner assignment day"});
-    const length=select([[String(ctx.classMinutes?.()||40),"Class time"],["10","10 minutes"],["20","20 minutes"],["40","40 minutes"],["0","Until removed"]],String(task?.minutes??(k==="core"?(ctx.classMinutes?.()||40):0)),{"aria-label":"Planner activity duration"});
+    const length=select([[String(ctx.classMinutes?.()||40),"Class time"],["10","10 minutes"],["20","20 minutes"],["40","40 minutes"],["0","Until removed"]],String(draft?.minutes??(k==="core"?(ctx.classMinutes?.()||40):0)),{"aria-label":"Planner activity duration"});
     const audience=select([["all","Whole class"],...current.plan.groups.map(g=>[g.id,g.label])],group,{"aria-label":"Planner audience"});
-    const proof=input({type:"checkbox"});proof.checked=!!task?.proof;
-    const dayOnly=input({type:"checkbox"});dayOnly.checked=task?.dayOnly??k!=="core";
+    const proof=input({type:"checkbox"});proof.checked=!!draft?.proof;
+    const dayOnly=input({type:"checkbox"});dayOnly.checked=draft?.dayOnly??k!=="core";
     const copyChoices=make("details",{},make("summary",{},"Copy to other classes"));
     const targetClasses=ctx.classes?.()||[];const copyChecks=[];
     for(const c of targetClasses.filter(c=>c.id!==ctx.classId&&c.status!=="inactive")){
@@ -209,6 +212,30 @@ export async function mountThinkeryPlannerTeacher(ctx){
     return form;
   }
   function tomorrow(){const d=new Date(today()+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+1);return d.toISOString().slice(0,10)}
+  function previewActivity(t){
+    const dialog=make("dialog",{class:"tp-preview","aria-label":"Student preview of "+t.title});
+    const card=make("div",{class:"tb-student"});card.innerHTML=ctx.renderCard?.(toCard(t))||"";
+    if(!card.childElementCount)card.append(make("strong",{},t.title),make("p",{},t.directions||"Follow your teacher’s directions."));
+    const css=make("style",{text:ctx.previewStyles?.()||""});
+    card.querySelectorAll("a,button").forEach(e=>{if(e.tagName==="A"){e.removeAttribute("href");e.setAttribute("aria-disabled","true")}else e.disabled=true});
+    const back=btn("Back to teacher",()=>dialog.close());
+    dialog.append(css,row(make("h3",{},"Student Preview"),back),card);dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();
+  }
+  function teacherTaskCard(t,k){
+    const preview=make("div");preview.innerHTML=ctx.renderCard?.(toCard(t))||"";
+    const hero=preview.querySelector(".iw-art")||make("div",{},k==="write"?"Writing prompt":t.url?"Website":"Hands-on");
+    hero.className="tb-hero";
+    const type=hero.querySelector("span")||make("span",{},k==="write"?"Writing Prompt":t.url?"Website":"Hands-on");type.className="tb-type";if(!type.parentElement)hero.append(type);
+    const audience=t.scope==="all"?"Whole Class":current.plan.groups.find(g=>g.id===t.scope)?.label||"Assigned group";
+    const when=t.active?"Available now":t.day>today()?"Scheduled · teacher only":t.startedAt?"Timed activity ended":"Not released";
+    const flags=make("div",{class:"tb-flags"},make("span",{},when),make("span",{},t.minutes?t.minutes+" min":t.dayOnly?"Only this day":"Highlighted until removed"),t.proof?make("span",{class:"tb-proof"},"Evidence requested"):null,make("span",{class:"tb-class"},audience));
+    const body=make("div",{class:"tb-info"},make("div",{class:"tb-heading"},make("strong",{},t.title)),flags);
+    if(t.directions){const p=make("p",{},t.directions),expand=btn("Show more",()=>{const open=p.classList.toggle("tb-open");expand.textContent=open?"Show less":"Show more";expand.setAttribute("aria-expanded",String(open))},{class:"tb-expand","aria-expanded":"false",hidden:true});body.append(p,expand);if(typeof ResizeObserver==="function"){const observer=new ResizeObserver(()=>{if(!p.isConnected){observer.disconnect();return}expand.hidden=!p.classList.contains("tb-open")&&p.scrollHeight<=p.clientHeight+1});observer.observe(p)}else p.classList.add("tb-open")}
+    if(t.url)body.append(make("a",{class:"tb-resource",href:t.url,target:"_blank",rel:"noopener noreferrer",title:t.url},make("strong",{},"Open activity"),make("span",{},new URL(t.url).hostname.replace(/^www\./i,""))));
+    const more=make("details",{},make("summary",{"aria-label":"More actions for "+t.title},"•••"),btn(t.day>today()?"Cancel schedule":"Remove",()=>save(plan=>{const task=plan.tasks.find(x=>x.id===t.id);task.withdrawn=true},"Activity removed.")));
+    const actions=make("div",{class:"tb-actions"},btn("Edit",()=>{compose={task:t,lane:k};render()}),btn("Copy",()=>{compose={copyFrom:t,lane:k};render();surface.querySelector("[aria-label='Planner activity title']")?.focus()}),btn("Student Preview",()=>previewActivity(t)),more);
+    return make("article",{class:"qa-tile tb-compact tp-assignment"},hero,body,actions);
+  }
   function previewDialog(){
     const dialog=make("dialog",{class:"tp-preview","aria-label":"Preview student assignments"});const content=make("div"),student=select(current.students.map(s=>[s.id,s.label]),current.students[0]?.id,{"aria-label":"Preview student"});let done=[];
     const draw=()=>{
@@ -251,10 +278,9 @@ export async function mountThinkeryPlannerTeacher(ctx){
     if(tasks.length||k==="extra"||scope!=="all"){
       surface.append(make("strong",{},(day===today()?"Today’s ":formatDay(day)+" · ")+LANES[k]+" · "+tasks.filter(t=>!t.withdrawn).length));
       if(!tasks.length)surface.append(make("p",{},"No activities assigned to this group for this date."));
-      for(const t of tasks.filter(t=>!t.withdrawn)){
-        surface.append(make("article",{class:"tp-card"},make("strong",{},t.title),make("small",{},(t.active?"Available now":t.day>today()?"Scheduled · teacher only":t.startedAt?"Timed activity ended":"Not released")+" · "+(t.minutes?t.minutes+" min":t.dayOnly?"Only this day":"Until removed")+(t.proof?" · Evidence requested":"")),
-          t.directions?make("p",{},t.directions):null,t.url?make("a",{href:t.url,target:"_blank",rel:"noopener noreferrer"},t.url):null,row(btn("Edit",()=>{compose={task:t,lane:k};render()}),btn(t.day>today()?"Cancel schedule":"Remove",()=>save(plan=>{const task=plan.tasks.find(x=>x.id===t.id);task.withdrawn=true},"Activity removed.")))));
-      }
+      const grid=make("div",{class:"tp-assignment-grid"});
+      for(const t of tasks.filter(t=>!t.withdrawn))grid.append(teacherTaskCard(t,k));
+      if(grid.childElementCount)surface.append(grid);
     }
     if(compose)surface.append(composer());
     if(k==="extra"&&day===today())surface.append(make("small",{},"Student access also follows this class’s existing WhirliBOBs settings."));

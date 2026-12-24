@@ -1,4 +1,4 @@
-import { mountThinkeryPlannerTeacher, mountThinkeryPlannerStudent, mountThinkeryPlannerPractice, plannerGuidance, plannerAnswer } from "./thinkery-planner-live.mjs?v=thinktank-activities-2";
+import { mountThinkeryPlannerTeacher, mountThinkeryPlannerStudent, mountThinkeryPlannerPractice, plannerGuidance, plannerAnswer } from "./thinkery-planner-live.mjs?v=thinktank-activity-cards-3";
 import { mountBrainery, reviewBraineryMarkup, savedBraineryMarkup, showBraineryInline } from "./brainery-live.mjs";
 // platform/scripts/core-priority-order.mjs
 function corePriorityOrder(cards, order = []) {
@@ -11210,101 +11210,80 @@ function thinkeryTitle(tool) {
 }
 function thinkeryFlags(card,teacher=false){
   const end=quickCardEnd(card), proof=(card.directions||"").endsWith("Add your work to the Evidence Vault when you finish.");
-  const time=end===0?"Until removed":end?"Until "+new Date(end).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";
-  return '<div class="tb-flags">'+(time?'<span>'+escapeHtml(time)+'</span>':'')+(proof?'<span class="tb-proof">Evidence requested</span>':'')+(teacher?'<span class="tb-class">Whole class</span>':'')+'</div>';
+  const scheduled=teacher&&card.status==="draft"&&scheduledQuickInfo(card.id);
+  const time=scheduled?"Scheduled · "+scheduled.day+(scheduled.minutes?" · "+scheduled.minutes+" min":" · Until removed"):end===0?(teacher?"Highlighted until removed":"Until removed"):end?(teacher?"Highlighted until ":"Until ")+new Date(end).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}):"";
+  return '<div class="tb-flags">'+(time?'<span>'+escapeHtml(time)+'</span>':'')+(proof?'<span class="tb-proof">Evidence requested</span>':'')+(teacher?'<span class="tb-class">Whole Class</span>':'')+'</div>';
 }
-function thinkeryTeacherCard(tile, card, title2, favorite, remove, button, classId, teacherId) {
-  const body = document.createElement("div"), actions = document.createElement("div");
-  title2.querySelector("small")?.remove();
+function thinkeryTeacherCard(tile,card,title,favorite,remove,button,classId,teacherId,options={}){
+  const body=document.createElement("div"), actions=document.createElement("div");
+  title.querySelector("small")?.remove();
   tile.classList.add("tb-compact");
-  const hero = document.createElement("div");
-  hero.className = "tb-hero";
-  const app2 = STUDENT_WORKSHOP_TOOLS.find((t) => card.resources.some((r) => workshopUrl(r.url) === workshopUrl(t.url)));
-  hero.innerHTML = app2 ? thinkeryTitle(app2) : workshopIcon(card.resources.length ? "web" : "hands", card.title);
-  const heading = document.createElement("div");
-  heading.className = "tb-heading";
-  heading.append(title2, favorite);
-  body.className = "tb-info";
-  body.append(heading);
-  body.insertAdjacentHTML("beforeend", thinkeryFlags(card, true));
-  const notes = (card.directions || "").replace(/ Add your work to the Evidence Vault when you finish\.$/, "");
-  if (notes) {
-    const p = document.createElement("p"), expand = document.createElement("button");
-    p.textContent = notes;
-    expand.type = "button";
-    expand.className = "tb-expand";
-    expand.hidden = true;
-    expand.textContent = "Show more";
-    expand.setAttribute("aria-expanded", "false");
-    expand.onclick = () => {
-      const open = p.classList.toggle("tb-open");
-      expand.textContent = open ? "Show less" : "Show more";
-      expand.setAttribute("aria-expanded", String(open));
-    };
-    body.append(p, expand);
-    if (typeof ResizeObserver === "function") new ResizeObserver(() => {
-      expand.hidden = !p.classList.contains("tb-open") && p.scrollHeight <= p.clientHeight + 1;
-    }).observe(p);
+  const hero=document.createElement("div");
+  hero.className="tb-hero";
+  const app=STUDENT_WORKSHOP_TOOLS.find(t=>card.resources.some(r=>workshopUrl(r.url)===workshopUrl(t.url)));
+  const writing=String(card.id).startsWith("quick-0-write-"),first=card.resources.find(r=>!lessonAssignmentReference(r.url))||card.resources[0],reference=first&&lessonAssignmentReference(first.url);
+  const type=writing?"Writing Prompt":app?"Bob app":reference?.type==="whiteboard"?"Activity Sheet":reference?.type==="google"?"Google Classroom":!first?"Hands-on":/docs\.google\.com\/presentation/.test(first.url)?"Slides":first.mediaType==="pdf"?"PDF":first.mediaType==="image"?"Image":"Website";
+  hero.innerHTML=writing?'<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" fill="none" stroke="#68418a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="11" y="6" width="37" height="51" rx="5" fill="white"/><path d="M19 17h21M19 25h15M19 33h9M19 47h6"/><path d="M30 46l2-9 21-21 7 7-21 21z" fill="#ffcf67"/><path d="M49 20l7 7M32 37l7 7"/></svg>':app?thinkeryTitle(app):workshopIcon(card.resources.length?"web":"hands",card.title);
+  const kind=document.createElement("span");kind.className="tb-type";kind.textContent=type;hero.append(kind);
+  const heading=document.createElement("div");
+  heading.className="tb-heading";
+  heading.append(title);if(favorite)heading.append(favorite);
+  body.className="tb-info";body.append(heading);
+  body.insertAdjacentHTML("beforeend",thinkeryFlags(card,true));
+  const notes=(card.directions||"").replace(/ Add your work to the Evidence Vault when you finish\.$/,"");
+  if(notes){
+    const p=document.createElement("p"),expand=document.createElement("button");
+    p.textContent=notes;expand.type="button";expand.className="tb-expand";expand.hidden=true;
+    expand.textContent="Show more";expand.setAttribute("aria-expanded","false");
+    expand.onclick=()=>{const open=p.classList.toggle("tb-open");expand.textContent=open?"Show less":"Show more";expand.setAttribute("aria-expanded",String(open))};
+    body.append(p,expand);
+    if(typeof ResizeObserver==="function")new ResizeObserver(()=>{expand.hidden=!p.classList.contains("tb-open")&&p.scrollHeight<=p.clientHeight+1}).observe(p);
     else p.classList.add("tb-open");
   }
-  for (const r of card.resources) {
-    const url = activityUrl(r.url, location.href, "external");
-    if (!url || lessonAssignmentReference(r.url) || !/^https:\/\//i.test(url)) continue;
-    const link = document.createElement("a");
-    link.href = url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.textContent = "\u2197 " + url;
-    link.title = url;
-    body.append(link);
+  for(const r of card.resources){
+    const url=activityUrl(r.url,location.href,"external");
+    const ref=lessonAssignmentReference(r.url);
+    if(ref){
+      const file=document.createElement("div");file.className="tb-file";
+      const page=document.createElement("span");page.className="tb-file-type";page.textContent=ref.type==="whiteboard"?"SHEET":"GOOGLE";
+      const name=document.createElement("strong");name.textContent=r.title||"Attached activity";file.append(page,name);body.append(file);continue;
+    }
+    if(!url||!/^https:\/\//i.test(url))continue;
+    const link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";link.className="tb-resource";const label=document.createElement("strong"),host=document.createElement("span");
+    label.textContent=r.mediaType==="pdf"?"Open PDF":r.mediaType==="image"?"Open image":r.mediaType==="google-slides"?"Open slides":"Open activity";
+    host.textContent=new URL(url).hostname.replace(/^www\./i,"");link.title=url;link.append(label,host);body.append(link);
   }
-  actions.className = "tb-actions";
-  if (!card.board) {
-    const edit = button("Edit", () => {
-      const panel2 = root.querySelector("[data-activity-directions-teacher]");
-      for (let node = panel2; node && node !== root; node = node.parentElement) if (node.tagName === "DETAILS") node.open = true;
-    }, "Edit");
-    edit.dataset.action = "edit-direction-card";
-    edit.dataset.directionId = card.id;
+  actions.className="tb-actions";
+  if(!card.board&&!options.historical){
+    const edit=button("Edit",()=>{
+      const panel=root.querySelector('[data-activity-directions-teacher]');
+      for(let node=panel;node&&node!==root;node=node.parentElement)if(node.tagName==="DETAILS")node.open=true;
+    },"Edit");
+    edit.dataset.action="edit-direction-card";edit.dataset.directionId=card.id;
     actions.append(edit);
-    if (teacherClassOptions(teacherId).some((x) => x.id !== classId && x.status !== "inactive")) {
-      actions.append(button("Copy", () => openClassPicker(classId, card.title, (target) => shareLessonStep(target, card), { linkedAssignments: card.resources.some((r) => lessonAssignmentReference(r.url)) }), "Copy"));
+    if(teacherClassOptions(teacherId).some(x=>x.id!==classId&&x.status!=="inactive")){
+      actions.append(button("Copy",()=>openClassPicker(classId,card.title,target=>shareLessonStep(target,card),{linkedAssignments:card.resources.some(r=>lessonAssignmentReference(r.url))}),"Copy"));
     }
   }
-  const preview = button("Student Preview", () => {
-    if (card.board) {
-      showTodaysStudentPreview();
-      return;
-    }
-    const modal = document.createElement("dialog"), x = window.scrollX, y = window.scrollY;
-    modal.className = "tb-preview";
-    modal.setAttribute("aria-label", "Student preview of " + card.title);
-    modal.innerHTML = '<header><button type="button" autofocus>\u2190 Back to teacher</button><strong>Student Preview</strong></header>' + workshopStyles().replaceAll("#student-todays-activities", ".tb-student") + '<div class="tb-student">' + workshopCard({ ...card, priority: priorityNumber(classId, card.id) }) + "</div>";
-    modal.querySelector("header button").onclick = () => modal.close();
-    modal.onclose = () => {
-      modal.remove();
-      if (preview.isConnected) {
-        preview.focus({ preventScroll: true });
-        window.scrollTo({ left: x, top: y, behavior: "instant" });
-      }
-    };
-    modal.querySelectorAll(".iw-go:not(summary)").forEach((control) => {
-      if (control.tagName === "A") {
-        control.removeAttribute("href");
-        control.setAttribute("aria-disabled", "true");
-      } else control.disabled = true;
+  const preview=button("Student Preview",()=>{
+    if(card.board){showTodaysStudentPreview();return}
+    const modal=document.createElement("dialog"),x=window.scrollX,y=window.scrollY;
+    modal.className="tb-preview";modal.setAttribute("aria-label","Student preview of "+card.title);
+    modal.innerHTML='<header><button type="button" autofocus>← Back to teacher</button><strong>Student Preview</strong></header>'+workshopStyles().replaceAll("#student-todays-activities",".tb-student")+'<div class="tb-student">'+workshopCard({...card,priority:priorityNumber(classId,card.id)})+'</div>';
+    modal.querySelector("header button").onclick=()=>modal.close();
+    modal.onclose=()=>{modal.remove();if(preview.isConnected){preview.focus({preventScroll:true});window.scrollTo({left:x,top:y,behavior:"instant"})}};
+    modal.querySelectorAll(".iw-go:not(summary)").forEach(control=>{
+      if(control.tagName==="A"){control.removeAttribute("href");control.setAttribute("aria-disabled","true")}
+      else control.disabled=true;
     });
-    root.append(modal);
-    modal.showModal();
-  }, "Student preview for");
+    root.append(modal);modal.showModal();
+  },"Student preview for");
   actions.append(preview);
-  const more = document.createElement("details"), summary = document.createElement("summary");
-  summary.textContent = "\u2022\u2022\u2022";
-  summary.setAttribute("aria-label", "More actions for " + card.title);
-  more.append(summary, remove);
-  actions.append(more);
-  tile.replaceChildren(hero, body, actions);
+  const more=document.createElement("details"),summary=document.createElement("summary");
+  summary.textContent="•••";summary.setAttribute("aria-label","More actions for "+card.title);if(remove){more.append(summary,remove);actions.append(more)}
+  tile.replaceChildren(hero,body,actions);
 }
+
 function teacherThinkeryNav(classId) {
   const lanes = [["core", "ThinkerBOBs (Core)"], ["extra", "WhirliBOBs (Enrichment)"], ["write", "Writing Prompts"]];
   const jump = ([key3, label]) => '<button type="button" data-tb-go="' + key3 + '">' + label + "</button>";
@@ -11396,6 +11375,16 @@ function quickMarkup(className, classId) {
   #quick-assign .tb-actions details button{color:#8f2222}
   #quick-assign .tb-actions>button{flex:auto}
   #quick-assign .tb-actions>button:first-child,.tb-preview header button,.platform-todays-student-preview header form[method=dialog] button{background:#0e6974;color:white;border:0;border-radius:9px;padding:8px;font-weight:bold;cursor:pointer}
+
+  #quick-assign .tb-hero{position:relative;height:110px;background:#dff1f4}
+  #quick-assign .tb-hero svg,#quick-assign .tb-hero img{height:100%;max-height:110px;object-fit:contain}
+  #quick-assign .tb-type{position:absolute;bottom:7px;left:7px;padding:4px 8px;background:#12394ce8;color:white;font-weight:700;font-size:.77rem;border-radius:8px}
+  #quick-assign .tb-resource,#quick-assign .tb-file{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:8px;border:1px solid #c5dcdf;border-radius:9px;background:#f4faf9;white-space:normal;overflow-wrap:anywhere;text-decoration:none}
+  #quick-assign .tb-resource span{color:#35636c;font-size:.82rem;overflow-wrap:anywhere}
+  #quick-assign .tb-resource strong{font-size:.84rem;color:#07586a}
+  #quick-assign .tb-file-type{font-weight:700;background:#e5edf7;color:#21536c;font-size:.73rem;border-radius:6px;padding:9px 5px;flex-shrink:0}
+  #quick-assign .tb-heading button{color:#8b6100;font-size:1.35rem;padding:2px 7px;min-height:34px;border-color:#dbc585}
+  #quick-assign .tb-actions{align-items:stretch}
   .tb-flags:empty{display:none}
   .tb-flags span,#quick-assign .tb-flags span{background:#e3f1fa;color:#103f5b;font:700 .8rem/1.3 system-ui;padding:5px 7px;border-radius:8px}
   .tb-flags span.tb-proof,#quick-assign .tb-flags .tb-proof{background:#ffdc78;color:#241903}
@@ -11430,6 +11419,7 @@ function quickMarkup(className, classId) {
   #quick-assign .tb-send{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   #quick-assign button[data-later]{background:#cef1d9;border-color:#438460;color:#124c35}
   #quick-assign [data-copy-classes]{display:grid;gap:5px;padding:8px}
+  #quick-assign .tb-schedule-cards{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,284px),1fr));align-items:start}
   #quick-assign .tb-day-card{border:1px solid #c5dcdf;background:#f7fbfb;border-radius:10px;padding:10px;display:grid;gap:5px}
   #quick-assign .tb-total{margin-left:5px}
   @media(max-width:560px){#quick-assign .tb-week{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -11568,16 +11558,19 @@ function mountQuick(classId, teacherId) {
     if(!other.hidden){
       const h=document.createElement("strong");h.textContent=now?"Scheduled for today":past?"Saved activities · "+pretty(chosen):"Scheduled · "+pretty(chosen);other.append(h);
       if(!rows.length){const p=document.createElement("p");p.textContent=lane==="extra"?"No dated WhirliBOB records are stored by the classroom service.":"No saved activities for this date.";other.append(p)}
+      const grid=document.createElement("div");grid.className="tb-schedule-cards";
       for(const c of rows){
-        const tile=document.createElement("article"),title=document.createElement("strong"),detail=document.createElement("small");tile.className="tb-day-card";title.textContent=c.title;detail.textContent=c.status==="draft"&&scheduledQuickInfo(c.id)?"Scheduled · teacher only":c.status==="released"?"Assigned":"Saved draft";tile.append(title,detail);
-        if(c.directions){const p=document.createElement("p");p.textContent=c.directions;tile.append(p)}
-        if(c.status==="draft"&&scheduledQuickInfo(c.id)){
-          const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Cancel schedule";cancel.disabled=busy;cancel.onclick=()=>run(async()=>{if(!await removeStep(classId,c.id))throw Error("Could not cancel this schedule.");status("Schedule cancelled.");});tile.append(cancel);
-          if(now){const release=document.createElement("button");release.type="button";release.textContent="Assign now";release.disabled=busy;release.onclick=()=>run(()=>assign(c,true,isWriting(c)));tile.append(release)}
-          if(copies.length){const copy=document.createElement("button");copy.type="button";copy.textContent="Copy to other classes";copy.onclick=()=>openClassPicker(classId,c.title,target=>shareLessonStep(target,c));tile.append(copy)}
-        }
-        other.append(tile);
+        const tile=document.createElement("article"),title=document.createElement("strong");tile.className="qa-tile";title.textContent=c.title;
+        const button=(label,action,accessible)=>{const b=document.createElement("button");b.type="button";b.textContent=label;b.disabled=busy;b.setAttribute("aria-label",accessible+" "+c.title);b.onclick=action;return b};
+        const key=quickKey(c),star=favorites.has(key),favorite=button(star?"★":"☆",()=>{if(star)favorites.delete(key);else favorites.add(key);try{localStorage.setItem(prefKey,JSON.stringify([...favorites]))}catch{}draw()},star?"Unfavorite":"Favorite");
+        favorite.setAttribute("aria-pressed",String(star));
+        const pending=c.status==="draft"&&scheduledQuickInfo(c.id);
+        const cancel=pending?button("Cancel schedule",()=>run(async()=>{if(!await removeStep(classId,c.id))throw Error("Could not cancel this schedule.");status("Schedule cancelled.")}),"Cancel schedule for"):null;
+        thinkeryTeacherCard(tile,c,title,favorite,cancel,button,classId,teacherId,{historical:!pending});
+        if(pending&&now)tile.querySelector(".tb-actions")?.prepend(button("Assign now",()=>run(()=>assign(c,true,isWriting(c))),"Assign now"));
+        grid.append(tile);
       }
+      if(grid.childElementCount)other.append(grid);
     }
   }
   promptForm.onsubmit=e=>{
@@ -25654,6 +25647,7 @@ function render() {
       isCurrent:()=>session.read().teacherId===state.teacherId&&currentTeacherClass(state.teacherId)?.id===plannerClass,
       legacy:(room=plannerClass)=>activityDirections.read(room).cards,legacyOrder:()=>missionSettings(plannerClass).lessonOrder??[],
       roster:room=>getRosterForClass(room),classMinutes:()=>classTimerSchedule.readEffective().durationMinutes,
+      renderCard:card=>workshopCard(card),previewStyles:()=>workshopStyles().replaceAll("#student-todays-activities",".tb-student"),
       classes:()=>teacherClassOptions(state.teacherId).map(c=>({...c,label:teacherClassLabel(c)}))});
   }
   if (allowedRoute === ROUTES.TEACHER_DASHBOARD && productionIdentityConfig.enabled && state.teacherId !== "teacher-preview-1") {
