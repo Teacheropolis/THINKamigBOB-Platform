@@ -2275,10 +2275,10 @@ function classPlan(root2, send, show, signal, studentKey) {
     const extras = [...panel2?.querySelectorAll("[data-tt-app]:not([hidden]),[data-student-side-paths]") || []].filter((el) => !el.closest(".iw-choices[hidden],[data-tk-rule][hidden]"));
     const options2 = extras.map((el) => {
       const group = el.closest("[data-tk-rule]"), ask = el.querySelector(".tt-ask:not([hidden])");
-      const reason = group.querySelector(".tk-lock:not([hidden])")?.textContent;
+      const reason = group?.querySelector(".tk-lock:not([hidden])")?.textContent;
       const play = el.querySelector("[data-activity-launch]:not([hidden]):not(:disabled)");
       const status2 = gated ? "\u{1F512} Looksee first" : ask ? ask.querySelector("strong")?.textContent || "Ask my teacher" : reason && !play?.dataset.thinkeryTicket ? reason : play?.dataset.thinkeryTicket ? play.textContent : "Available now";
-      const rule = group.dataset.tkRule;
+      const rule = group?.dataset.tkRule;
       const unlocks = !!reason && (!ask || status2 === reason) && (rule === "after-thinkering" || rule === "after-starred" && work.filter((x) => x.must && !x.done).length === 1);
       return { unlocks, app: el.dataset.ttApp, label: el.querySelector("h4")?.textContent || "Side quests", status: status2, locked: gated || !!(reason && !ask && !play?.dataset.thinkeryTicket) || !!ask?.querySelector("strong") };
     });
