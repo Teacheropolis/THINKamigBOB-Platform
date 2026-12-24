@@ -3,6 +3,8 @@ import {cameraSave,savedCapture} from './step-capture.mjs';
 import {startTour} from './student-tour.mjs';
 import {teacherTime,studentTime} from './thinkery-time.mjs';
 import {countdown} from './recording-countdown.mjs';
+import { CLASS_APPS, APP_RULES, normalizeAppRules, websiteAccessList, studentAppDecisions, appIdForUrl, CONFIRMATION_DURATION, websiteReminderEnabled, setWebsiteReminderEnabled, currentClassWebsiteResources } from "./class-app-access.mjs";
+import { THINKERY_ORDERS, CATCH_UP_MODES, normalizeThinkeryPriority, activityPlan, askBobAnswer } from "./thinkery-priorities.mjs";
 import { mountHub, mountStudentCastlePreview, openHubTask } from './class-hub.mjs';
 import { activityLaunchMarkup, activityUrl, installActivityPlayer, launchModeFor, launchModeOptions } from './activity-player.mjs';
 import './bob-inbox.mjs';
@@ -257,9 +259,19 @@ function missionSettings(classId) {
   catch { return {}; }
 }
 
+// Old versions of the service silently ignore unknown settings. Keep the new
+// teacher controls unavailable until the authenticated classroom service
+// explicitly advertises support. Fictional previews stay fully interactive.
+function classroomControlsAvailable(classId) {
+  const state=session.read();
+  return !productionIdentityConfig.enabled || state.teacherId==="teacher-preview-1" ||
+    state.studentId==="student-preview-1" || missionWorkspaceByClass.get(classId)?.classroomControlsVersion===1;
+}
+
 async function saveMissionSettings(classId, patch) {
   if (!classId) return false;
   const state = session.read();
+  if (["thinkeryPriority","appRules","appAccessTimeZone","catchUpWork","appRequirementGrants"].some(key=>Object.hasOwn(patch,key))&&!classroomControlsAvailable(classId)) return false;
   const current = missionSettings(classId);
   const settings = {
     ...current, ...patch, plans: { ...current.plans, ...patch.plans },
@@ -274,6 +286,7 @@ async function saveMissionSettings(classId, patch) {
     ...patch, ...(patch.plans ? { plan: Object.values(patch.plans)[0] } : {}),
   } });
   if (!result.ok) return false;
+  if (["thinkeryPriority","appRules","appAccessTimeZone"].some(key=>Object.hasOwn(patch,key))&&result.classroomControlsVersion!==1) return false;
   missionWorkspaceByClass.set(classId, { ...missionWorkspaceByClass.get(classId), settings });
   updateCurrentClassPlanSummary(classId);
   return true;
@@ -301,7 +314,7 @@ function studentGoogleAssignmentsMarkup(state) {
   return `<section class="platform-student-assigned-projects" data-student-google-assignments${assignments.length ? "" : " hidden"}>
     <h3>My Assigned Google Files</h3>
     <ul>${assignments.map(({ title, url }) =>
-      `<li><strong>${escapeHtml(title)}</strong> <a href="${escapeHtml(googleAssignmentUrl(url))}" target="_blank" rel="noopener noreferrer" data-open-google-assignment>Open My Assignment</a></li>`).join("")}</ul>
+      `<li data-ask-activity="${escapeHtml(JSON.stringify({id:"google:"+title,title,directions:"Open your assigned Google file and follow your teacher’s instructions.",optional:false}))}"><strong>${escapeHtml(title)}</strong> <a href="${escapeHtml(googleAssignmentUrl(url))}" target="_blank" rel="noopener noreferrer" data-open-google-assignment>Open My Assignment</a></li>`).join("")}</ul>
   </section>`;
 }
 
@@ -1031,6 +1044,7 @@ function currentClassPlanSummary(classId) {
 }
 
 function updateCurrentClassPlanSummary(classId = currentTeacherClass(session.read().teacherId)?.id) {
+  if(classId)refreshWebsiteAccessManager(classId);
   if (classId && currentTeacherClass(session.read().teacherId)?.id === classId) {
     const lessonSummary = document.querySelector("[data-todays-lesson-summary]");
     if (lessonSummary) {
@@ -1900,6 +1914,185 @@ document.addEventListener("drop", (event) => {
   draggedLessonCard = null;
 });
 
+function thinkeryOptionMarkup(options, selected) {
+  return Object.entries(options).map(([value, label]) => `<option value="${value}"${value===selected?" selected":""}>${escapeHtml(label)}</option>`).join("");
+}
+function ketchupIcon() {
+  return '<span class="catch-up-bottle" aria-hidden="true" style="display:inline-block;position:relative;flex:0 0 38px;width:38px;height:62px;vertical-align:middle;margin:0 8px 0 0"><span style="position:absolute;top:0;left:15px;width:9px;height:18px;background:linear-gradient(90deg,#921e15,#ee5541 34%,#ad2319);clip-path:polygon(42% 0,58% 0,100% 100%,0 100%);"></span><span style="position:absolute;top:14px;left:10px;width:18px;height:9px;border-radius:3px 3px 1px 1px;background:repeating-linear-gradient(90deg,#ab251c 0 2px,#d84532 2px 4px);border:1px solid #922019;box-sizing:border-box"></span><span style="position:absolute;inset:21px 2px 0;background:linear-gradient(100deg,#a92219 0%,#e74432 22%,#d83224 56%,#a62018 100%);border:1px solid #95231a;border-radius:11px 11px 6px 6px/12px 12px 5px 5px;box-sizing:border-box;box-shadow:inset 3px 0 4px #ff99884d,inset -3px -2px 4px #8218103d"><span style="position:absolute;left:1px;right:1px;top:8px;height:24px;border-radius:3px;background:#fff3d0;border-top:2px solid #efc985;border-bottom:2px solid #efc985;box-sizing:border-box;display:grid;place-items:center"><span style="position:relative;display:block;width:19px;height:15px;border-radius:50% 50% 46% 46%;background:radial-gradient(ellipse at 30% 30%,#ff7550,#e13b26 55%,#b42315);box-shadow:inset 1px 1px 1px #ffaf80"><span style="position:absolute;top:-3px;left:4px;width:12px;height:8px;background:#367847;clip-path:polygon(50% 0,62% 35%,100% 22%,76% 60%,91% 94%,52% 72%,12% 96%,26% 55%,0 25%,38% 34%)"></span></span></span></span></span>';
+}
+function appAccessTeacherMarkup(classId) {
+  if(!classroomControlsAvailable(classId))return '<p class="platform-command-card">App access rules are awaiting the compatible classroom service. Existing Tinkering controls still work.</p>';
+  const settings=missionSettings(classId),rules=normalizeAppRules(settings.appRules);
+  const roster=onlineClass()?(missionWorkspaceByClass.get(classId)?.progress??[]):getRosterForClass(classId).map(s=>({studentId:s.id,student:s.displayName}));
+  const localDate=value=>value?new Date(value-new Date(value).getTimezoneOffset()*60000).toISOString().slice(0,16):"";
+  return `<details data-app-access-teacher class="platform-command-card" style="padding:14px;background:#e7f1f7;color:#16394e;border:1px solid #9bbacb;border-radius:14px"><summary><strong>App access rules</strong></summary>
+    <p>Apply a rule to each app. Locked apps will not launch from the student dashboard. Direct public URLs are not yet protected; the separate app deployments must connect to these permissions.</p>
+    <form data-form="class-app-rules" style="display:grid;gap:10px">
+      ${Object.entries(CLASS_APPS).map(([id,app])=>`<fieldset><legend>${escapeHtml(app.title)}</legend><label>Access<select name="${id}">${thinkeryOptionMarkup(APP_RULES,rules[id].mode)}</select></label><div data-app-schedule="${id}"${rules[id].mode!=="scheduled"?" hidden":""}><label>Opens<input type="datetime-local" name="${id}-start" value="${escapeHtml(localDate(rules[id].startsAt))}"></label><label>Closes<input type="datetime-local" name="${id}-end" value="${escapeHtml(localDate(rules[id].endsAt))}"></label></div></fieldset>`).join("")}
+      <button type="submit">Save app access rules</button><p data-app-access-status role="status"></p>
+    </form>
+    <h3>Confirm required work</h3><p>Grant a two-hour confirmation to an individual student for apps using the teacher-confirmed requirement. This does not override a locked app, required catch-up, or a scheduled access rule.</p>
+    <form data-form="confirm-app-requirements"><label>Student<select name="studentId" required><option value="">Select student</option>${roster.map(st=>{const words=String(st.student||"Student").split(/\s+/);const name=words[0]+(words.length>1?" "+words.at(-1)[0]+".":"");return `<option value="${escapeHtml(st.studentId)}">${escapeHtml(name)}${settings.appRequirementGrants?.[st.studentId]>Date.now()?" · confirmed":""}</option>`}).join("")}</select></label><button type="submit" value="confirm"${roster.length?"":" disabled"}>Confirm required work</button> <button type="submit" value="revoke"${roster.length?"":" disabled"}>Revoke confirmation</button><p data-app-access-status role="status"></p></form>
+  </details>`;
+}
+function teacherWebsiteList(classId) {
+  const settings=missionSettings(classId);
+  const backup=backupAssignments.get(classId);
+  const otherResources=currentClassWebsiteResources({
+    audienceRows:classResourceSharing.read(classId).audienceRows,
+    researchLinks:readTeacherAssignedResearch(classId).links,
+    googleAssignments:classroomPlanAssignments.get(classId)?.google,
+    backupResources:activeClassroomTools(classId).backup&&backup?.status==="released"?backup.resources??[]:[]
+  });
+  const result=websiteAccessList({settings,steps:activityDirections.read(classId).cards,otherResources,date:classroomToolsDate(),extras:activeClassroomTools(classId).extras});
+  // Do not include a wildcard or all THINKamigBOB subdomains. On the live
+  // site include the actual platform host, not localhost from a preview.
+  const base=["bobiscool.org","bobiscool.thinkamigbob.com","thinkamigbob-platform.pages.dev"];
+  if(location.hostname==="thinkamigbob.com")base.push(location.hostname);
+  if(location.protocol==="https:"&&location.hostname.endsWith(".thinkamigbob-platform.pages.dev"))base.push(location.hostname);
+  if(location.hostname==="thinkamigbob-platform.pages.dev")base.push(location.hostname);
+  const current=[...new Set([...base,...result.current])].sort();
+  return {...result,current,conditional:result.conditional.filter(url=>!current.includes(url))};
+}
+function lastReviewedWebsiteList(classId) {
+  try{const list=JSON.parse(localStorage.getItem("thinkamigbob.website-list-reviewed."+classId)||"null");return Array.isArray(list)?list:null;}catch{return null}
+}
+function websiteReminderMarkup(classId) {
+  const {current}=teacherWebsiteList(classId),previous=lastReviewedWebsiteList(classId)??[];
+  const changed=current.some(url=>!previous.includes(url))||previous.some(url=>!current.includes(url));
+  const notify=changed&&websiteReminderEnabled(localStorage,session.read().teacherId);
+  return `<aside data-website-reminder-banner data-class-id="${escapeHtml(classId)}"${notify?"":" hidden"} style="margin:10px 0;padding:12px 16px;background:#fff3e6;color:#48271a;border:1px solid #e8a75f;border-radius:12px"><strong>Update your allowed websites</strong><p role="status" style="margin:4px 0 8px">Your class website requirements changed. Review your GoGuardian or school management list.</p><button type="button" data-website-open>Review allowed websites</button><label style="display:flex;align-items:center;gap:8px;margin-top:10px"><input type="checkbox" data-website-reminders-off style="width:auto;flex:none"> Don't remind me to update my allowed websites</label><small>You can go to Account → Settings to change this at any time.</small></aside>`;
+}
+function websiteAccessManagerMarkup(classId) {
+  const {current,conditional,protectedApps,pendingApps}=teacherWebsiteList(classId), previous=lastReviewedWebsiteList(classId)??[];
+  const added=current.filter(url=>!previous.includes(url));
+  const removed=previous.filter(url=>!current.includes(url));
+  const changed=Boolean(added.length||removed.length), reminders=websiteReminderEnabled(localStorage,session.read().teacherId), notify=changed&&reminders;
+  return `<details data-website-access-manager data-class-id="${escapeHtml(classId)}" data-list-signature="${escapeHtml(JSON.stringify([current,conditional,previous,reminders,protectedApps,pendingApps]))}" class="platform-command-card" style="padding:14px;background:#fff3e6;color:#48271a;border:1px solid #e8a75f;border-radius:14px"><summary><strong>Allowed Websites</strong> · ${notify?"Update your school filter":current.length+" current websites"}</summary>
+    <p data-website-notice role="status">${notify?"Your class website requirements changed. Review your GoGuardian or school management list.":reminders?"Copy your current website list to your school management system.":"Automatic reminders are off. You can still review and copy this list."}</p>
+    ${changed?`<div>${added.length?`<p><strong>Newly needed</strong></p><ul>${added.map(url=>`<li>${escapeHtml(url)}</li>`).join("")}</ul>`:""}${removed.length?`<p><strong>No longer needed by this class</strong></p><ul>${removed.map(url=>`<li>${escapeHtml(url)}</li>`).join("")}</ul>`:""}</div>`:""}
+    <p><strong>Current activities only.</strong> Saved planning links do not enter this list until they are assigned or made available. Outside websites remain directly accessible until your school filter blocks them.</p>
+    <label>Current class list<textarea readonly rows="${Math.min(9,current.length+1)}" data-website-list style="width:100%;box-sizing:border-box">${escapeHtml(current.join("\n"))}</textarea></label>
+    <div class="platform-actions"><button type="button" data-website-copy="current">Copy complete list</button>${added.length?`<button type="button" data-website-copy="added" data-sites="${escapeHtml(added.join("\n"))}">Copy new websites</button>`:""}<button type="button" data-website-review>Mark reviewed</button></div>
+    ${conditional.length?`<p><strong>Conditional / scheduled websites — review before allowing</strong></p><ul>${conditional.map(url=>`<li>${escapeHtml(url)}</li>`).join("")}</ul>`:""}
+    <details style="margin-top:12px"><summary><strong>Permanent THINKamigBOB app list</strong></summary>
+      <p>Protected school apps stay in the allowed list even when locked in Bobiscool. Their own sign-in checks enforce each student's access.</p>
+      ${protectedApps.length?`<ul>${protectedApps.map(app=>`<li>${escapeHtml(app.title)} — ${escapeHtml(app.hostname)} · Always included</li>`).join("")}</ul>`:"<p>No standalone apps have completed the protected school connection yet.</p>"}
+      ${pendingApps.length?`<p><strong>Awaiting secure connection — not permanently allowed</strong></p><ul>${pendingApps.map(app=>`<li>${escapeHtml(app.title)} — ${escapeHtml(app.hostname)}</li>`).join("")}</ul><small>These are existing public links. Only include them as needed until the protected school connection is finished. Allowing every public link now would let students bypass Bobiscool's locks.</small>`:""}
+    </details>
+    <p><small>Only hostnames are copied, not private file links or student information. Use exact sites or paths, never a wildcard covering all THINKamigBOB subdomains. Review login/redirect dependencies and other classes before replacing a school filter. Public app domains must remain blocked until needed or individually protected; the portal does not override GoGuardian.</small></p>
+  </details>`;
+}
+function refreshWebsiteAccessManager(classId) {
+  const section=root.querySelector("[data-website-access-manager]");
+  if(!section||section.dataset.classId!==classId||session.read().role!==PLATFORM_ROLES.TEACHER)return;
+  const template=document.createElement("template");template.innerHTML=websiteAccessManagerMarkup(classId);
+  const next=template.content.firstElementChild;
+  if(next.dataset.listSignature!==section.dataset.listSignature){
+    next.open=next.open||section.open;
+    section.replaceWith(next);
+  }
+  const banner=root.querySelector("[data-website-reminder-banner]");
+  if(banner?.dataset.classId===classId){
+    const template=document.createElement("template");template.innerHTML=websiteReminderMarkup(classId);
+    const replacement=template.content.firstElementChild;
+    if(banner.hidden!==replacement.hidden)banner.replaceWith(replacement);
+  }
+}
+function updateWebsiteReminderPreference(enabled) {
+  const state=session.read();
+  if(state.role!==PLATFORM_ROLES.TEACHER||!setWebsiteReminderEnabled(localStorage,state.teacherId,enabled))return false;
+  const classId=currentTeacherClass(state.teacherId)?.id;
+  if(classId)refreshWebsiteAccessManager(classId);
+  return true;
+}
+function openTeacherAccountSettings() {
+  const state=session.read();
+  if(state.role!==PLATFORM_ROLES.TEACHER||document.querySelector("[data-teacher-account-settings]"))return;
+  const dialog=document.createElement("dialog");
+  dialog.dataset.teacherAccountSettings="";
+  dialog.setAttribute("aria-labelledby","teacher-account-settings-heading");
+  dialog.style.cssText="max-width:480px;width:calc(100% - 32px);padding:24px;border:1px solid #b68a4b;border-radius:16px;background:#fff8e8;color:#17364a";
+  dialog.innerHTML=`<h2 id="teacher-account-settings-heading">Teacher Settings</h2><h3>Website reminders</h3><label style="display:flex;align-items:center;gap:8px"><input type="checkbox" data-website-reminder-setting${websiteReminderEnabled(localStorage,state.teacherId)?" checked":""}> Remind me to update my allowed websites</label><p>Applies to all your classes in this browser. Turning reminders off does not change student access or stop your allowed website list from updating.</p><p role="status"></p><button type="button" data-close-settings>Done</button>`;
+  const checkbox=dialog.querySelector("[data-website-reminder-setting]");
+  checkbox.addEventListener("change",()=>{
+    const saved=session.read().teacherId===state.teacherId&&updateWebsiteReminderPreference(checkbox.checked);
+    dialog.querySelector('[role="status"]').textContent=saved?"Preference saved.":"Could not save your preference.";
+    if(!saved)checkbox.checked=websiteReminderEnabled(localStorage,state.teacherId);
+  });
+  dialog.querySelector("[data-close-settings]").addEventListener("click",()=>dialog.close());
+  dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+  document.body.append(dialog);dialog.showModal();
+}
+document.addEventListener("change",event=>{
+  if(event.target.matches?.("[data-website-reminders-off]")&&event.target.checked){
+    if(!updateWebsiteReminderPreference(false)){
+      event.target.checked=false;
+      event.target.closest("[data-website-reminder-banner]").querySelector('[role="status"]').textContent="Could not save your preference. Please try again.";
+    }
+    return;
+  }
+  const form=event.target.closest?.('[data-form="class-app-rules"]');
+  if(form&&Object.hasOwn(CLASS_APPS,event.target.name)){
+    form.querySelector('[data-app-schedule="'+event.target.name+'"]').hidden=event.target.value!=="scheduled";
+  }
+});
+document.addEventListener("click",async event=>{
+  if(event.target.closest?.("[data-website-open]")&&session.read().role===PLATFORM_ROLES.TEACHER){
+    root.querySelector('[data-area="students"]')?.click();
+    const section=root.querySelector("[data-website-access-manager]");
+    if(section){section.open=true;section.querySelector("summary").focus({preventScroll:true});section.scrollIntoView({block:"start"});}
+    return;
+  }
+  const control=event.target.closest?.("[data-website-copy],[data-website-review]");
+  if(!control)return;
+  const section=control.closest("[data-website-access-manager]");
+  if(!section||session.read().role!==PLATFORM_ROLES.TEACHER)return;
+  const status=section.querySelector("[data-website-notice]");
+  if(control.hasAttribute("data-website-copy")){
+    const content=control.dataset.websiteCopy==="added"?control.dataset.sites:section.querySelector("[data-website-list]").value;
+    try{await navigator.clipboard.writeText(content);status.textContent="Copied. Apply the list in your school management system, then mark reviewed.";}
+    catch{section.querySelector("[data-website-list]").select();status.textContent="Clipboard unavailable. Select and copy the website list manually.";}
+  }else{
+    try{localStorage.setItem("thinkamigbob.website-list-reviewed."+section.dataset.classId,JSON.stringify(section.querySelector("[data-website-list]").value.split("\n").filter(Boolean)));refreshWebsiteAccessManager(section.dataset.classId);}
+    catch{status.textContent="Couldn't remember your reviewed list in this browser.";}
+  }
+});
+function teacherCatchUpMarkup(classId) {
+  if(!classroomControlsAvailable(classId))return '<p class="platform-command-card">Catch-Up Day is awaiting the compatible classroom service. Numbered Priority Order is available above.</p>';
+  const settings=missionSettings(classId), priority=normalizeThinkeryPriority(settings.thinkeryPriority??{order:settings.lessonOrder?.length?"teacher-order":settings.starredLessonSteps?.length?"must-do":"any"});
+  const cards=lessonCardsInPlanOrder(classId,activityDirections.releasedForStudents(classId).filter(c=>quickVisible(c)));
+  const work=settings.catchUpWork??{};
+  const roster=onlineClass() ? (missionWorkspaceByClass.get(classId)?.progress??[]) : getRosterForClass(classId).map(s=>({studentId:s.id,student:s.displayName}));
+  const shortName=name=>{const parts=String(name||"Student").trim().split(/\s+/);return parts[0]+(parts.length>1?" "+parts.at(-1)[0]+".":"")};
+  const rows=roster.flatMap(student=>Object.entries(work[student.studentId]??{}).map(([id,status])=>({
+    studentId:student.studentId,student:shortName(student.student),id,status,title:activityDirections.read(classId).cards.find(c=>c.id===id)?.title??"Unavailable activity"
+  })));
+  return `<details data-catch-up-teacher class="platform-command-card" style="background:#fff3e6;color:#48271a;border:2px solid #f0b07b;border-radius:14px;padding:12px;margin:10px 0">
+    <summary style="font-weight:800">${ketchupIcon()} Catch-Up Day &amp; activity order</summary>
+    <form data-form="thinkery-priority" style="display:grid;gap:10px;margin:12px 0">
+      <label>Which activity should students start first?<select name="order">${thinkeryOptionMarkup(THINKERY_ORDERS,priority.order)}</select></label>
+      <label>Makeup work<select name="catchUpMode">${thinkeryOptionMarkup(CATCH_UP_MODES,priority.catchUpMode)}</select></label>
+      <label>Catch-Up Day date (used only for whole-class Catch-Up Day)<input type="date" name="catchUpDate" value="${escapeHtml(priority.catchUpDate||classroomToolsDate())}"></label>
+      <button type="submit">Save activity priorities</button><p data-catch-up-status role="status"></p>
+    </form>
+    <h3>Individual catch-up work</h3><p>Choose a student and a released lesson step. Catch-up stays private. Mark it complete after checking the student's work.</p>
+    <form data-form="catch-up-work" style="display:grid;gap:8px">
+      <label>Student<select name="studentId" required><option value="">Choose a student</option>${roster.map(s=>`<option value="${escapeHtml(s.studentId)}">${escapeHtml(shortName(s.student))}</option>`).join("")}</select></label>
+      <label>Activity<select name="activityId" required><option value="">Choose a released lesson step</option>${cards.map(c=>`<option value="${escapeHtml(c.id)}">${escapeHtml(c.title)}</option>`).join("")}</select></label>
+      <input name="status" type="hidden" value="pending"><button type="submit"${!cards.length||!roster.length?" disabled":""}>Assign catch-up work</button>
+      <p data-catch-up-status role="status"></p>
+    </form>
+    <div style="display:grid;gap:8px">${rows.length?rows.map(row=>`<form data-form="catch-up-work" style="background:white;color:#48271a;padding:8px;border-radius:8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+      <input type="hidden" name="studentId" value="${escapeHtml(row.studentId)}"><input type="hidden" name="activityId" value="${escapeHtml(row.id)}">
+      <strong>${escapeHtml(row.student)} · ${escapeHtml(row.title)}</strong><span>${row.status==="complete"?"✓ Complete":"Pending"}</span>
+      <button type="submit" name="status" value="${row.status==="complete"?"pending":"complete"}">${row.status==="complete"?"Reopen":"Mark complete"}</button>
+      <button type="submit" name="status" value="remove">Remove</button><p data-catch-up-status role="status"></p>
+    </form>`).join(""):"<p>No individual catch-up work assigned.</p>"}</div>
+    <p><small>For an earlier lesson, release its lesson step before assigning catch-up. Catch-Up Day applies to each student's own pending list, not to everybody's work.</small></p>
+  </details>`;
+}
+
 function activityDirectionsTeacherMarkup(classId) {
   const state = activityDirections.read(classId);
   const ordered = lessonCardsInPlanOrder(classId, state.cards.filter(c=>quickEnd(c.id)===null));
@@ -1913,7 +2106,6 @@ function activityDirectionsTeacherMarkup(classId) {
   </article>`).join("");
   return `<section class="platform-command-card platform-activity-directions platform-visual-zone platform-zone-create" data-activity-directions-teacher aria-labelledby="activity-directions-title">
     <h2 id="activity-directions-title">Lesson Steps</h2>
-
     <label class="platform-activity-title">Activity title<input data-activity-directions-title maxlength="100" value="${escapeHtml(state.title)}"></label>
     <p data-lesson-priority-status role="status"></p>
     <div class="platform-direction-list">${cards || `<p class="platform-student-empty-state">Start with a lesson step. Students only see steps you release.</p>`}</div>
@@ -2236,12 +2428,12 @@ function quickMarkup(className, classId) {
     <strong>Work order</strong>
     <div class="qa-line" role="group" aria-label="Choose work order"><button type="button" data-core-choice="any">Student Choice</button><button type="button" data-core-choice="priority">Priority Order</button></div>
     <small data-core-order-status aria-live="polite"></small>
-  </section><div class="qa-list" data-live></div>
+  </section>${teacherCatchUpMarkup(classId)}<div class="qa-list" data-live></div>
   <strong>Activity Library <span aria-hidden="true">☆</span></strong><small>Choose ☆ on a card to save it to Favorites in the Activity Library.</small>
   <div class="qa-line"><input type="search" class="qa-fill" placeholder="Search activities" aria-label="Search activities">
   <select aria-label="Activity library" data-filter>${["All activities","My Activities","Favorites","Recent","Hands-on","Bob apps","Side Paths","Files"].map(x=>`<option>${x}</option>`).join("")}</select></div>
   <div class="qa-list" data-library></div></div>
-  <div data-tb-extra hidden><h3>Your Tinkerings Schedule</h3></div>
+  <div data-tb-extra hidden><h3>Your Tinkerings Schedule</h3>${appAccessTeacherMarkup(classId)}</div>
   <div data-tb-write hidden><h3>Your Writing Schedule</h3><details><summary>＋ Add new writing prompt</summary>
   <form data-tb-prompt><input name="promptTitle" maxlength="100" aria-label="Prompt title" placeholder="Optional title">
   <textarea name="promptText" required maxlength="1500" rows="4" aria-label="Writing prompt" placeholder="What would you like students to write about?"></textarea>
@@ -2313,15 +2505,30 @@ function mountQuick(classId, teacherId) {
     const priority=core.some(card=>order.includes(card.id));
     const orderStatus=el("[data-core-order-status]");
     for(const button of area.querySelectorAll("[data-core-choice]")){
-      button.setAttribute("aria-pressed",String((button.dataset.coreChoice==="priority")===priority));
+      button.setAttribute("aria-pressed",String(button.dataset.coreChoice==="priority"?priority:!priority&&missionSettings(classId).thinkeryPriority?.order!=="must-do"));
       button.disabled=busy||!core.length;
       button.onclick=()=>run(async()=>{
         const next=replaceCorePriority(missionSettings(classId).lessonOrder??[],core,button.dataset.coreChoice==="priority"?core.map(c=>c.id):[]);
-        if(!await saveMissionSettings(classId,{lessonOrder:next}))throw Error("Could not save work order.");
+        const patch={lessonOrder:next};
+        if(classroomControlsAvailable(classId))patch.thinkeryPriority={...normalizeThinkeryPriority(missionSettings(classId).thinkeryPriority),order:button.dataset.coreChoice==="priority"?"teacher-order":"any"};
+        if(!await saveMissionSettings(classId,patch))throw Error("Could not save work order.");
+        const orderSelect=el('[data-form="thinkery-priority"] select[name="order"]');
+        if(orderSelect&&patch.thinkeryPriority)orderSelect.value=patch.thinkeryPriority.order;
         status("Work order saved.");
       });
     }
-    orderStatus.textContent=priority?"Choose a priority number on each activity. Students may still choose another activity. Whiteboards remain separate.":"Students may choose the order of their core activities.";
+    const assignmentSelect=el('[data-form="catch-up-work"] select[name="activityId"]');
+    if(assignmentSelect){
+      const available=lessonCardsInPlanOrder(classId,saved.filter(quickVisible));
+      const selected=assignmentSelect.value;
+      if(JSON.stringify(Array.from(assignmentSelect.options).slice(1).map(o=>[o.value,o.text]))!==JSON.stringify(available.map(c=>[c.id,c.title]))){
+        assignmentSelect.replaceChildren(new Option("Choose a released lesson step",""),...available.map(c=>new Option(c.title,c.id)));
+        if(available.some(c=>c.id===selected))assignmentSelect.value=selected;
+        const submit=assignmentSelect.form.querySelector('button[type="submit"]');
+        submit.disabled=busy||!available.length||assignmentSelect.form.elements.studentId.options.length<=1;
+      }
+    }
+    orderStatus.textContent=priority?"Choose a priority number on each activity. Students may still choose another activity. Whiteboards remain separate." : missionSettings(classId).thinkeryPriority?.order==="must-do"?"Complete starred Must Do activities first.":"Students may choose the order of their core activities.";
     clearTimeout(expiryTimer);
     const earliest=Math.min(...saved.filter(quickVisible).map(c=>quickEnd(c.id)).filter(Boolean));
     if(Number.isFinite(earliest))expiryTimer=setTimeout(()=>{if(current()){draw();updateCurrentClassPlanSummary(classId);}}, Math.max(50,earliest-Date.now()+50));
@@ -2504,26 +2711,39 @@ function watchQuickAssignments(state) {
       if(!active()||!response.ok||!response.settings||!panel)return;
       const snapshot=missionWorkspaceByClass.get(state.classId);
       if(!snapshot?.settings)return;
-      const keys=["tools","sidePaths","machinesStart","sidePathsStart","classroomTools","lessonOrder"];
+      const keys=["tools","sidePaths","machinesStart","sidePathsStart","classroomTools","thinkeryPriority","catchUpAssignments","lessonOrder","starredLessonSteps","appRules","appAccessTimeZone","appRequirementConfirmedUntil"];
       const next={...snapshot.settings};
       for(const key of keys)next[key]=response.settings[key];
-      const fingerprint=x=>JSON.stringify([x.tools,x.sidePaths,x.machinesStart,x.sidePathsStart,x.classroomTools?.defaults?.extras,x.classroomTools?.today?.tools?.extras,x.classroomTools?.today?.date,x.lessonOrder]);
-      if(fingerprint(next)===fingerprint(snapshot.settings))return;
-      missionWorkspaceByClass.set(state.classId,{...snapshot,settings:next});
+      if(next.appRules){
+        const access=await classroomLesson.workspace({kind:"app-access"});
+        if(!active())return;
+        panel.classAppDecisions=access.ok&&access.apps?access.apps:{};
+      }else delete panel.classAppDecisions;
+      missionWorkspaceByClass.set(state.classId,{...snapshot,settings:next,classroomControlsVersion:response.classroomControlsVersion});
+      applyClassAppAccess(panel,state,panel.classAppDecisions);
+      panel.refreshTinkerings?.();
+      const fingerprint=x=>JSON.stringify([x.tools,x.sidePaths,x.machinesStart,x.sidePathsStart,x.classroomTools?.defaults?.extras,x.classroomTools?.today?.tools?.extras,x.classroomTools?.today?.date,x.thinkeryPriority,x.catchUpAssignments,x.lessonOrder,x.starredLessonSteps,x.appRules,x.appAccessTimeZone,x.appRequirementConfirmedUntil]);
+      const planned=cards.filter(c=>quickEnd(c.id)===null&&c.status==="released"&&c.id!==backupAssignmentId(state.classId));
+      const planFingerprint=JSON.stringify(planned);
+      if(fingerprint(next)===fingerprint(snapshot.settings)&&panel.dataset.plannedFingerprint===planFingerprint)return;
+      panel.dataset.plannedFingerprint=planFingerprint;
       draw();
       const temp=document.createElement("template");
       temp.innerHTML=todaysLessonStudentMarkup(state.classId,state.studentId,readTeacherAssignedResearch(state.classId),false,activeClassroomTools(state.classId),1,false);
       panel.querySelector(".iw-choices").replaceWith(temp.content.querySelector(".iw-choices"));
-      if(JSON.stringify(snapshot.settings.lessonOrder)!==JSON.stringify(next.lessonOrder)){
-        const previous=panel.querySelector(".platform-activity-directions-student"),replacement=temp.content.querySelector(".platform-activity-directions-student");
-        if(previous&&replacement)previous.replaceWith(replacement);
-      }
+      const previous=panel.querySelector(".platform-activity-directions-student");
+      const replacement=temp.content.querySelector(".platform-activity-directions-student");
+      if(previous&&replacement)previous.replaceWith(replacement);
+      else if(previous)previous.remove();
+      else if(replacement)target.after(replacement);
       syncWorkshopChoices(panel);
+      applyClassAppAccess(panel,state,panel.classAppDecisions);
       installStudentReadAloudControls();
     }catch{/* Keep the last confirmed activities until the next refresh. */}
     finally{pending=false;}
   }
   draw();
+  if(missionSettings(state.classId).appRules)void refresh();
   quickPoll=setInterval(refresh,12000);
 }
 // Both the standalone sample and the classroom use the same Thinkery cards.
@@ -2638,7 +2858,7 @@ function workshopCard(card, tool=null, choice=false) {
   };
   const action=String(card.id).startsWith("quick-0-write-")?'<a class="iw-go" href="#evidence-connections-title">Go to Evidence Vault</a>':first?resources.map(r=>launch(r,resources.length===1?"Start →":r.title||"Start")).join(""):
     `<details><summary class="iw-go"><span>Start →</span><b>Close directions</b></summary><p>${directions}</p></details>`;
-  return `<article class="iw-card" data-help-id="${escapeHtml(card.id||card.planTitle||card.title)}" data-help-directions="${directions}" data-help-resources="${escapeHtml(JSON.stringify(resources.filter(r=>r.url&&/tutorial|how to|walkthrough|guide|example|sample|reference/i.test(r.title||"")).map(r=>({title:r.title||"Resource",url:r.url}))))}" data-plan-title="${escapeHtml(card.planTitle||card.title)}"${card.must?` data-must="${escapeHtml(card.id)}"`:""} data-art="${art}"${choice?` data-tt-app="${escapeHtml(app.theme)}" data-choice-url="${escapeHtml(workshopUrl(first.url))}"`:""}>
+  return `<article class="iw-card" data-help-id="${escapeHtml(card.id||card.planTitle||card.title)}" data-help-directions="${directions}" data-help-resources="${escapeHtml(JSON.stringify(resources.filter(r=>r.url&&/tutorial|how to|walkthrough|guide|example|sample|reference/i.test(r.title||"")).map(r=>({title:r.title||"Resource",url:r.url}))))}" data-plan-title="${escapeHtml(card.planTitle||card.title)}"${card.must?` data-must="${escapeHtml(card.id)}"`:""} data-ask-activity="${escapeHtml(JSON.stringify({id:card.id||("activity:"+card.title),title:card.title,directions:card.directions||"",optional:choice}))}" data-art="${art}"${choice?` data-tt-app="${escapeHtml(app.theme)}" data-choice-url="${escapeHtml(workshopUrl(first.url))}"`:""}>
     <div class="iw-art">${image}<span>${String(card.id).startsWith("quick-0-write-")?"Writing Prompt":type}</span></div>
     <div class="iw-body"><h4>${title}</h4>${card.priority?'<span class="tb-priority" style="display:inline-block;background:#ffe4a0;color:#36260d;border-radius:8px;padding:5px 8px;font-weight:700">Priority #'+card.priority+'</span>':""}${choice?"":thinkeryFlags(card)}<p>${first||String(card.id).startsWith("quick-0-write-")?directions:"Get your supplies and open the directions."}</p><div class="iw-foot">${action}<button type="button" class="iw-go iw-help" data-card-help>Help</button></div></div></article>`;
 }
@@ -2674,6 +2894,54 @@ function savedEvidenceToday(state){
   return [...evidenceFoundation.currentWeek(state),...archiveItems(state)].some(item=>
     (!item.classId||item.classId===state.classId)&&item.savedAt>=start&&item.savedAt<=now);
 }
+function mountThinkeryPriorities(panel,state){
+  const banner=panel.querySelector("[data-catch-up-banner]"), ask=panel.querySelector("[data-ask-bob]");
+  if(!banner||!ask)return ()=>({choiceLocked:false});
+  const question=ask.querySelector("[data-ask-question]"), selection=ask.querySelector("[data-ask-selection]");
+  let currentPlan, available=[];
+  const read=()=>{
+    if(!state)return panel.samplePriorities??{};
+    const settings=missionSettings(state.classId);
+    const assignments=productionIdentityConfig.enabled&&state.studentId!=="student-preview-1"
+      ?settings.catchUpAssignments??{}:settings.catchUpWork?.[state.studentId]??{};
+    return {priority:settings.thinkeryPriority??{order:settings.lessonOrder?.length?"teacher-order":settings.starredLessonSteps?.length?"must-do":"any"},assignments,starred:settings.starredLessonSteps,lessonOrder:settings.lessonOrder};
+  };
+  const activities=(allowChoices=true)=>[...panel.querySelectorAll("[data-ask-activity]")].filter(el=>
+    !el.closest("[hidden]")&&(allowChoices||!el.closest(".iw-choices"))&&(!el.querySelector("[data-class-app-locked]")||el.querySelector("[data-activity-launch]:not([data-class-app-locked])"))
+  ).map(el=>JSON.parse(el.dataset.askActivity));
+  function plan(){return activityPlan({...read(),date:classroomToolsDate(),activities:activities(false)})}
+  function update(){
+    currentPlan=plan();
+    const {mode,pending,catchUp,missing,required}=currentPlan;
+    const instruction=panel.querySelector("[data-priority-instruction]");
+    if(instruction)instruction.textContent=currentPlan.firstCatchUp?"Start with your catch-up work above.":currentPlan.order==="teacher-order"?"Follow your teacher’s lesson order.":currentPlan.order==="must-do"?"Complete starred Must Do activities first.":"Choose any assigned activity.";
+    banner.hidden=mode==="off"||(!pending.length&&mode!=="day");
+    banner.querySelector("[data-catch-up-title]").textContent=mode==="day"?"Catch-Up Day":"My catch-up work";
+    banner.querySelector("[data-catch-up-guidance]").textContent=!pending.length?"You're caught up! Follow today's directions.":mode==="first"||mode==="day"?"Start here. Your teacher will mark this work complete.":required?"Finish these before free choice.":"Work on these if you have time.";
+    banner.querySelector("[data-catch-up-list]").replaceChildren(...catchUp.map(activity=>{
+      const li=document.createElement("li");li.textContent=activity.title.replace(/^★\s*/,"");return li;
+    }),...missing.map(()=>{const li=document.createElement("li");li.textContent="An assigned catch-up activity is unavailable. Ask your teacher.";return li;}));
+    available=activities();
+    for(const el of panel.querySelectorAll(".iw-choices [data-side-path-activity] > summary")){
+      if(!el.closest("[hidden]"))available.push({id:"side-path:"+el.textContent.trim(),title:el.textContent.trim(),directions:"",optional:true});
+    }
+    const saved=selection.value;
+    selection.replaceChildren(new Option("Choose an activity",""),...available.map(a=>new Option(a.title,a.id)));
+    if(available.some(a=>a.id===saved))selection.value=saved;
+    ask.querySelector("[data-ask-activity-label]").hidden=question.value!=="directions";
+    // Keep a previously answered question current when teacher settings change.
+    const result=ask.querySelector("[data-ask-response]");
+    if(result.textContent)result.textContent=askBobAnswer(question.value,currentPlan,available,selection.value);
+  }
+  question.addEventListener("change",()=>{ask.querySelector("[data-ask-response]").textContent="";update();});
+  selection.addEventListener("change",()=>{ask.querySelector("[data-ask-response]").textContent="";});
+  ask.querySelector("[data-ask-answer-button]").addEventListener("click",()=>{
+    update();ask.querySelector("[data-ask-response]").textContent=askBobAnswer(question.value,currentPlan,available,selection.value);
+  });
+  panel.refreshPriorityGuidance=update;
+  return plan;
+}
+
 function mountTinkerings(panel,state=null,managed=false){
   if(!panel)return;
   const key=()=>JSON.stringify(["thinkery-finished",state?.classId,state?.studentId]);
@@ -2684,14 +2952,17 @@ function mountTinkerings(panel,state=null,managed=false){
   }
   const button=panel.querySelector("[data-tk-finish]");
   if(!button)return;
+  const currentPriorityPlan=mountThinkeryPriorities(panel,state);
   function update(){
     const finished=done===classroomToolsDate();
+    const priorityPlan=currentPriorityPlan();
     let needsDone=false,starred=false;
     for(const group of panel.querySelectorAll("[data-tk-rule]")){
       const rule=group.dataset.tkRule;
       group.hidden=!group.querySelector("[data-choice-url]:not([hidden]),[data-student-side-paths]");
       if(group.hidden)continue;
-      const reason=tinkeringLock(rule,panel.planDone?(rule==="after-starred"?panel.planDone.all:panel.planDone.any):finished,evidence);
+      const perApp=state&&missionSettings(state.classId).appRules&&group.querySelector("[data-tk-label]").textContent==="Apps";
+      const reason=priorityPlan.choiceLocked?"Complete your catch-up work before free choice.":perApp?"":tinkeringLock(rule,panel.planDone?(rule==="after-starred"?panel.planDone.all:panel.planDone.any):finished,evidence);
       const notice=group.querySelector(".tk-lock");
       notice.hidden=!reason;
       notice.textContent=reason?"🔒 "+group.querySelector("[data-tk-label]").textContent+" · "+reason:"";
@@ -2705,6 +2976,9 @@ function mountTinkerings(panel,state=null,managed=false){
     button.hidden=!needsDone || (!finished&&!panel.querySelector(".iw-assigned :is(.iw-card,[data-student-google-assignments]:not([hidden]),[data-student-whiteboard-launch]:not([hidden]),.platform-assigned-research)"));
     button.setAttribute("aria-pressed",String(finished));
     button.textContent=finished?"✓ Finished · Undo":starred?"I finished my starred Thinkerings":"I finished a Thinkering";
+    if(state)applyClassAppAccess(panel,state,panel.classAppDecisions);
+    else panel.refreshSampleAppAccess?.();
+    panel.refreshPriorityGuidance?.();
   }
   button.addEventListener("click",()=>{
     done=done===classroomToolsDate()?"":classroomToolsDate();
@@ -2716,6 +2990,39 @@ function mountTinkerings(panel,state=null,managed=false){
   update();
 }
 
+function applyClassAppAccess(panel,state,decisions) {
+  if(!panel||!state)return;
+  const settings=missionSettings(state.classId);
+  // Existing classes keep their current workflow until a teacher saves
+  // per-app rules. The server service is authoritative for future app gateways.
+  if(!settings.appRules)return;
+  const current=decisions??(productionIdentityConfig.enabled&&!state.studentId?.startsWith("student-preview")?{}:studentAppDecisions({settings,steps:activityDirections.read(state.classId).cards,studentId:state.studentId,now:Date.now(),evidenceToday:savedEvidenceToday(state)}));
+  return applyClassAppDecisionsToControls(panel,current);
+}
+function applyClassAppDecisionsToControls(panel,current){
+  for(const control of panel.querySelectorAll("[data-activity-url],a[href]")){
+    const id=appIdForUrl(control.dataset.activityUrl||control.href);
+    if(!id)continue;
+    const access=current[id];
+    if(!access?.allowed){
+      control.setAttribute("aria-disabled","true");control.dataset.classAppLocked="1";
+      control.title=access?.reason||"Checking your app access. Ask your teacher if this continues.";
+      control.setAttribute("aria-description",control.title);
+      if(control.tagName==="BUTTON")control.disabled=true;
+      let note=control.nextElementSibling;
+      if(!note?.hasAttribute("data-app-lock-note")){note=document.createElement("small");note.setAttribute("data-app-lock-note","");note.style.display="block";note.style.color="#833419";control.after(note);}
+      note.textContent="🔒 "+control.title;
+    }else if(control.dataset.classAppLocked){
+      delete control.dataset.classAppLocked;control.removeAttribute("aria-disabled");control.removeAttribute("title");control.removeAttribute("aria-description");
+      if(control.nextElementSibling?.hasAttribute("data-app-lock-note"))control.nextElementSibling.remove();
+      if(control.tagName==="BUTTON")control.disabled=false;
+    }
+  }
+}
+document.addEventListener("click",event=>{
+  const locked=event.target.closest?.("[data-class-app-locked]");
+  if(locked){event.preventDefault();event.stopImmediatePropagation();}
+},true);
 function syncWorkshopChoices(workshop){
   if(!workshop)return;
   const assigned=new Set([...workshop.querySelectorAll(".iw-assigned [data-activity-url],.iw-assigned a[href]")].map(el=>workshopUrl(el.dataset.activityUrl||el.href)));
@@ -2723,14 +3030,25 @@ function syncWorkshopChoices(workshop){
   const choices=workshop.querySelector(".iw-choices");
   workshop.refreshTinkerings?.();
   if(choices)choices.hidden=!choices.querySelector("[data-choice-url]:not([hidden]),[data-student-side-paths]");
+  workshop.refreshPriorityGuidance?.();
 }
 function workshopPanel({assignmentContent,choices,paths="",locked=false,step="",rule="anytime",pathRule="anytime"}){
   return `<section class="iw platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked?" is-captains-log-locked":""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked?' aria-disabled="true"':""}>
     ${workshopStyles()}
     <div class="iw-head"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div><small>${step?"Step "+step+" · ":""}Bobiscool</small><h2 id="student-todays-lesson-title">The Thinkery</h2></div></div>
     ${locked?'<p class="platform-student-prompt-gate">Finish your Looksee before starting an activity.</p>':""}
+    <section class="iw-group" data-catch-up-banner hidden style="background:#fff0de;border:2px solid #cc6b40;color:#50261a">
+      <div class="tk-caption">${ketchupIcon()}<div><h3 class="iw-heading" data-catch-up-title>Catch-Up</h3><p data-catch-up-guidance></p></div></div><ul data-catch-up-list></ul>
+    </section>
+    <section class="iw-group" data-ask-bob style="background:#e8f5ee;border-color:#9acbb3">
+      <h3 class="iw-heading">Ask Bob</h3>
+      <label>What do you want to ask?<select data-ask-question><option value="start">Which activity do I start first?</option><option value="directions">What are the directions for an activity?</option><option value="free-choice">Can I do free choice?</option></select></label>
+      <label data-ask-activity-label hidden>Choose an activity<select data-ask-selection></select></label>
+      <button type="button" data-ask-answer-button>Ask Bob</button>
+      <p data-ask-response role="status"></p><small>Still need help? Send your teacher a private message.</small>
+    </section>
     <section class="iw-group iw-assigned">
-      <div class="tk-caption"><span class="tk-icon" aria-hidden="true">🧠</span><div><h3 class="iw-heading">Today’s Thinkerings</h3><p>Choose your learning activity.</p></div></div>
+      <div class="tk-caption"><span class="tk-icon" aria-hidden="true">🧠</span><div><h3 class="iw-heading">Today’s Thinkerings</h3><p data-priority-instruction>Choose your learning activity.</p></div></div>
       ${assignmentContent}<p class="iw-empty">No Thinkerings assigned right now.</p>
       <button type="button" data-tk-finish hidden>I finished a Thinkering</button>
     </section>
@@ -2748,16 +3066,42 @@ function workshopApps(selected){
 }
 function renderWorkshopExample(){
   const cards=[
-    {title:"Bridge Challenge",directions:"Use 12 craft sticks and tape to span two books. Test your bridge with pennies, then take a photo for the Evidence Vault.",resources:[]},
-    quickInput("https://www.pixilart.com/draw","Pixel Art Rocket","Use five colors to design a rocket for your mission."),
+    {id:"sample-bridge",title:"Bridge Challenge",directions:"Use 12 craft sticks and tape to span two books. Test your bridge with pennies, then take a photo for the Evidence Vault.",resources:[]},
+    {id:"sample-rocket",...quickInput("https://www.pixilart.com/draw","Pixel Art Rocket","Use five colors to design a rocket for your mission.")},
     quickInput("https://zap.thinkamigbob.com/","Zap the Back","Remove the background from a picture of your invention.")
   ];
   root.innerHTML=`<main class="iw-sample" id="platform-main"><nav class="iw-sample-nav"><strong>Student preview · Sample class</strong><a href="./?vault=sample">View Evidence Vault →</a><a href="./#/preview/teacher">Try Quick Add as a teacher →</a></nav>
+  <div style="padding:12px;background:#fff3e6;color:#48271a;border-radius:12px"><label>Try catch-up mode <select id="sample-catch-up">${thinkeryOptionMarkup(CATCH_UP_MODES,"day")}</select></label> <button type="button" id="sample-catch-complete">Simulate teacher marking catch-up complete</button></div>
+  <section data-app-access-sample style="background:#e7f1f7;color:#16394e;border:1px solid #9bbacb;padding:14px;border-radius:14px"><h2 style="margin:0 0 8px">App access · teacher preview</h2><label>Bob’s Dance Lab <select id="sample-dance-rule">${thinkeryOptionMarkup(Object.fromEntries(Object.entries(APP_RULES).filter(([id])=>id!=="scheduled")),"locked")}</select></label> <button type="button" id="sample-app-confirm">Simulate teacher confirmation</button><p data-sample-app-result role="status"></p><details><summary>Allowed website list</summary><label>Current websites<textarea readonly rows="5" data-sample-current style="width:100%"></textarea></label><p data-sample-conditional></p><button type="button" data-sample-copy>Copy current example list</button></details><small>Preview only. No live class or GoGuardian settings changed. Public app URLs are not yet protected.</small></section>
   <div data-tk-demo><label for="tk-test">Try a teacher rule</label><select id="tk-test">${Object.entries(WORKSHOP_START_OPTIONS).filter(([key])=>key!=="after-starred").map(([key,label])=>`<option value="${key}">${label}</option>`).join("")}</select>
   <button type="button" hidden>Open now</button><span role="status"></span></div>
   ${workshopPanel({assignmentContent:'<div class="iw-grid" data-quick-student>'+quickStudentMarkup(cards)+'</div>',choices:workshopApps(["builder","dance","studio"])})}</main>`;
   const panel=root.querySelector(".iw"),select=root.querySelector("#tk-test"),demo=root.querySelector("[data-tk-demo]"),button=demo.querySelector("button");
+  panel.samplePriorities={priority:{order:"teacher-order",catchUpMode:"day",catchUpDate:classroomToolsDate()},assignments:{"sample-rocket":"pending"},lessonOrder:["sample-bridge","sample-rocket"]};
+  let sampleConfirmedUntil=0;
+  panel.refreshSampleAppAccess=()=>{
+    const now=Date.now(), priority=panel.samplePriorities.priority;
+    const settings={tools:["builder","dance","studio"],classroomTools:{defaults:{extras:true}},appRules:{dance:{mode:root.querySelector("#sample-dance-rule").value}},appAccessTimeZone:Intl.DateTimeFormat().resolvedOptions().timeZone,machinesStart:select.value,thinkeryPriority:priority,catchUpWork:{sample:panel.samplePriorities.assignments},appRequirementGrants:{sample:sampleConfirmedUntil}};
+    const steps=cards.map((card,index)=>({...card,id:card.id||"sample-"+index,status:"released"}));
+    const decisions=studentAppDecisions({settings,steps,studentId:"sample",now});
+    applyClassAppDecisionsToControls(panel,decisions);
+    root.querySelector("[data-sample-app-result]").textContent="Dance Lab: "+(decisions.dance.allowed?"Open":decisions.dance.reason);
+    const list=websiteAccessList({settings,steps,now});
+    root.querySelector("[data-sample-current]").value=["bobiscool.org","bobiscool.thinkamigbob.com",...list.current].join("\n");
+    root.querySelector("[data-sample-conditional]").textContent="Conditional websites: "+(list.conditional.join(", ")||"None");
+  };
   mountTinkerings(panel);
+  panel.refreshSampleAppAccess();
+  root.querySelector("#sample-dance-rule").onchange=()=>{panel.refreshTinkerings();panel.refreshSampleAppAccess();};
+  root.querySelector("#sample-app-confirm").onclick=()=>{sampleConfirmedUntil=Date.now()+CONFIRMATION_DURATION;panel.refreshTinkerings();panel.refreshSampleAppAccess();};
+  root.querySelector("[data-sample-copy]").onclick=async()=>{try{await navigator.clipboard.writeText(root.querySelector("[data-sample-current]").value);root.querySelector("[data-sample-copy]").textContent="Copied example list";}catch{root.querySelector("[data-sample-current]").select();}};
+  root.querySelector("#sample-catch-up").onchange=event=>{panel.samplePriorities.priority.catchUpMode=event.target.value;panel.refreshTinkerings()};
+  root.querySelector("#sample-catch-complete").onclick=event=>{
+    const pending=panel.samplePriorities.assignments["sample-rocket"]==="pending";
+    panel.samplePriorities.assignments["sample-rocket"]=pending?"complete":"pending";
+    event.target.textContent=pending?"Simulate assigning catch-up again":"Simulate teacher marking catch-up complete";
+    panel.refreshTinkerings();
+  };
   const apply=()=>{
     for(const group of panel.querySelectorAll("[data-tk-rule]"))group.dataset.tkRule=select.value;
     panel.checkEvidence(false);
@@ -2940,7 +3284,7 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked,
     if (!sidePathsByUrl.has(resource.url)) sidePathsByUrl.set(resource.url, resource);
   }
   const catalogSidePaths = studentCatalogSidePathsMarkup(classId);
-  const sidePathLaunches = [...sidePathsByUrl.values()].map(resource => activityLaunchMarkup(resource, resource.title || "Side Path", {className: "platform-school-start-launch-link platform-school-start-launch-link-side-path", html: `<strong>${escapeHtml(resource.title || "Side Path")}</strong>`})).join("");
+  const sidePathLaunches = [...sidePathsByUrl.values()].map(resource => `<div data-ask-activity="${escapeHtml(JSON.stringify({id:"side:"+resource.url,title:resource.title||"Side Path",directions:resource.directions||"",optional:true}))}">${activityLaunchMarkup(resource, resource.title || "Side Path", {className: "platform-school-start-launch-link platform-school-start-launch-link-side-path", html: `<strong>${escapeHtml(resource.title || "Side Path")}</strong>`})}</div>`).join("");
   const selectedTools = missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
   const researchMarkup = assignedResearch.topic || assignedResearch.links.length ? `<section class="platform-assigned-research platform-assigned-research-student" aria-labelledby="assigned-research-student-title"><p class="platform-student-section-label">Teacher links</p><h3 id="assigned-research-student-title">Research</h3>${assignedResearch.topic ? `<p>${escapeHtml(assignedResearch.topic)}</p>` : ""}${assignedResearch.links.length ? `<div class="platform-assigned-research-links">${assignedResearch.links.map((link) => `<button type="button" data-action="open-assigned-research" data-research-url="${escapeHtml(link.url)}">${escapeHtml(link.title)}</button>`).join("")}</div>` : ""}</section>` : "";
   const quick = activityDirections.read(classId).cards.filter(c=>quickEnd(c.id)!==null&&quickVisible(c));
@@ -3543,7 +3887,7 @@ function shell(content, { title, eyebrow = "Platform Foundation", subtitle = "",
         <nav class="platform-teacher-menu" aria-label="Teacher tools">
           ${activeTeacherRoute === ROUTES.TEACHER_DASHBOARD ? "" : `<a class="platform-button platform-button-secondary" href="#${ROUTES.TEACHER_DASHBOARD}">Dashboard</a>`}
           <details class="platform-teacher-menu-category${activeTeacherRoute === ROUTES.TEACHER_CLASSES ? " is-active" : ""}"><summary>Classes</summary><div class="platform-teacher-menu-panel"><strong class="platform-teacher-menu-heading">Manage Classes</strong><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-existing-class">Edit Existing Class</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-schedule">Class Schedule</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-class-sharing">Share Setup &amp; Messages</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-create-classroom">Create a New Class</a><a href="#${ROUTES.TEACHER_CLASSES}" data-action="open-manage-classes-section" data-scroll-target="teacher-setup-tools">Connections &amp; Safeguards</a></div></details>
-          <details class="platform-teacher-menu-category"><summary>Account</summary><div class="platform-teacher-menu-panel"><button type="button" data-action="reserved-nav" data-label="Settings">Settings</button><button type="button" data-action="sign-out">Sign Out</button></div></details>
+          <details class="platform-teacher-menu-category"><summary>Account</summary><div class="platform-teacher-menu-panel"><button type="button" data-action="teacher-account-settings">Settings</button><button type="button" data-action="sign-out">Sign Out</button></div></details>
         </nav>
       ` : signedIn ? `<button class="platform-button platform-button-quiet" type="button" data-action="sign-out">${switchBobEnabled && session.read().role === PLATFORM_ROLES.STUDENT ? "Switch Bob" : "Sign out"}</button>` : ""}
     </header>
@@ -4996,6 +5340,7 @@ function teacherDashboardView(state) {
         <section class="platform-teacher-overview platform-visual-zone platform-zone-today" aria-labelledby="teacher-overview-title">
           <div data-my-tools${classRecord ? "" : " data-no-class"}>
             <h2 id="teacher-overview-title" class="dashboard-title">Teacher dashboard</h2>
+            ${classRecord?websiteReminderMarkup(classRecord.id)+websiteAccessManagerMarkup(classRecord.id):""}
             ${classRecord ? `<nav data-dashboard-nav aria-label="Teacher dashboard">
               <div class="views" data-areas role="group" aria-label="Dashboard views"></div>
               <div class="jumps" data-dashboard-jumps role="group" aria-label="Student Platform shortcuts"></div>
@@ -6548,6 +6893,77 @@ async function handleSubmit(event) {
     if (!parsed.links.length) { if (status) status.textContent = "Add at least one approved link before saving."; return; }
     writeTeacherAssignedResearch(classId, { topic: topic.slice(0, 140), links: parsed.links });
     if (status) status.textContent = `${parsed.links.length} approved link${parsed.links.length === 1 ? "" : "s"} saved in this browser for the current class.`;
+    return;
+  }
+  if(["class-app-rules","confirm-app-requirements"].includes(form.dataset.form)){
+    const classId=currentTeacherClass(session.read().teacherId)?.id,status=form.querySelector("[data-app-access-status]");
+    if(!classId||form.dataset.saving)return;
+    if(!classroomControlsAvailable(classId)){status.textContent="Classroom controls are not connected yet.";return;}
+    form.dataset.saving="1";status.textContent="Saving…";
+    try{
+      if(form.dataset.form==="class-app-rules"){
+        const appRules=Object.fromEntries(Object.keys(CLASS_APPS).map(id=>{
+          const mode=data.get(id),startsAt=new Date(data.get(id+"-start")||"invalid").getTime(),endsAt=new Date(data.get(id+"-end")||"invalid").getTime();
+          if(mode==="scheduled"&&(!Number.isFinite(startsAt)||!Number.isFinite(endsAt)||endsAt<=startsAt))throw Error("Choose a valid opening and closing time for "+CLASS_APPS[id].title+".");
+          return [id,{mode,...(mode==="scheduled"?{startsAt,endsAt}:{})}];
+        }));
+        if(!await saveMissionSettings(classId,{appRules,appAccessTimeZone:Intl.DateTimeFormat().resolvedOptions().timeZone}))throw Error("Couldn't save access rules.");
+      }else{
+        const studentId=data.get("studentId"),revoke=event.submitter?.value==="revoke";
+        if(!studentId)throw Error("Choose a student.");
+        if(onlineClass()){
+          const result=await classroomLesson.saveWorkspace({classId,kind:"confirm-app-requirements",studentId,revoke});
+          if(!result.ok)throw Error("Couldn't confirm this student's work.");
+          await targetSettings(classId);
+        }else{
+          const grants={...missionSettings(classId).appRequirementGrants};
+          if(revoke)delete grants[studentId];else grants[studentId]=Date.now()+CONFIRMATION_DURATION;
+          if(!await saveMissionSettings(classId,{appRequirementGrants:grants}))throw Error("Couldn't save confirmation.");
+        }
+      }
+      const section=form.closest("[data-app-access-teacher]");
+      if(section.isConnected){section.outerHTML=appAccessTeacherMarkup(classId);const updated=root.querySelector("[data-app-access-teacher]");updated.open=true;updated.querySelector("[data-app-access-status]").textContent="Saved.";}
+      refreshWebsiteAccessManager(classId);
+    }catch(error){status.textContent=error.message||"Couldn't save.";}
+    finally{delete form.dataset.saving}
+    return;
+  }
+  if(["thinkery-priority","catch-up-work"].includes(form.dataset.form)){
+    const classId=currentTeacherClass(session.read().teacherId)?.id;
+    const status=form.querySelector("[data-catch-up-status]");
+    if(!classId||form.dataset.saving)return;
+    if(!classroomControlsAvailable(classId)){status.textContent="Classroom controls are not connected yet.";return;}
+    form.dataset.saving="1";status.textContent="Saving…";
+    try{
+      if(form.dataset.form==="thinkery-priority"){
+        const priority=normalizeThinkeryPriority({order:data.get("order"),catchUpMode:data.get("catchUpMode"),catchUpDate:data.get("catchUpDate")});
+        if(priority.catchUpMode==="day"&&!priority.catchUpDate)throw Error("Choose a date for Catch-Up Day.");
+        const active=corePriorityOrder(activityDirections.read(classId).cards.filter(c=>quickVisible(c)&&!String(c.id).startsWith("quick-0-write-")).sort((a,b)=>b.updatedAt-a.updatedAt),missionSettings(classId).lessonOrder??[]);
+        const lessonOrder=replaceCorePriority(missionSettings(classId).lessonOrder??[],active,priority.order==="teacher-order"?active.map(c=>c.id):[]);
+        if(!await saveMissionSettings(classId,{thinkeryPriority:priority,lessonOrder}))throw Error("Couldn't save priorities.");
+        root.querySelector("#quick-assign")?.dispatchEvent(new Event("quick-refresh"));
+      }else{
+        const studentId=data.get("studentId"),activityId=data.get("activityId"),next=event.submitter?.value||data.get("status");
+        if(!studentId||!activityId||!["pending","complete","remove"].includes(next))throw Error("Choose a student and activity.");
+        if(onlineClass()){
+          const result=await classroomLesson.saveWorkspace({classId,kind:"catch-up-work",studentId,activityId,status:next});
+          if(!result.ok)throw Error("Couldn't save. Verify the student and released lesson step.");
+          await targetSettings(classId);
+        }else{
+          const work=structuredClone(missionSettings(classId).catchUpWork??{});
+          work[studentId]??={};
+          if(next==="remove")delete work[studentId][activityId];else work[studentId][activityId]=next;
+          if(!await saveMissionSettings(classId,{catchUpWork:work}))throw Error("Couldn't save catch-up.");
+        }
+      }
+      const section=form.closest("[data-catch-up-teacher]");
+      if(section.isConnected){
+        section.outerHTML=teacherCatchUpMarkup(classId);
+        const updated=root.querySelector("[data-catch-up-teacher]");
+        if(updated){updated.open=true;const notice=updated.querySelector("[data-catch-up-status]");if(notice)notice.textContent="Saved.";}
+      }
+    }catch(error){status.textContent=error.message||"Couldn't save. Try again.";}
+    finally{delete form.dataset.saving}
     return;
   }
   if(form.dataset.form==="tinkering-access"){
@@ -13627,6 +14043,10 @@ async function handleClick(event) {
   if (action.dataset.action === "pb002j-withdraw") {
     void pb002jClasswide.handleWithdraw();
   }
+  if (action.dataset.action === "teacher-account-settings") {
+    openTeacherAccountSettings();
+    return;
+  }
   if (action.dataset.action === "reserved-nav") {
     const status = document.querySelector("#teacher-nav-status");
     if (status) status.textContent = `${action.dataset.label}: Coming in future build.`;
@@ -15576,6 +15996,15 @@ async function refreshStudentMissionWorkspace() {
       before !== JSON.stringify(missionSettings(state.classId))) render();
 }
 
+function refreshTeacherWebsiteList() {
+  const state=session.read();
+  if(state.role!==PLATFORM_ROLES.TEACHER||currentRoute()!==ROUTES.TEACHER_DASHBOARD||document.hidden)return;
+  const classId=currentTeacherClass(state.teacherId)?.id;
+  if(classId)refreshWebsiteAccessManager(classId);
+}
+window.addEventListener("focus",refreshTeacherWebsiteList);
+document.addEventListener("visibilitychange",refreshTeacherWebsiteList);
+window.setInterval(refreshTeacherWebsiteList,15000);
 window.addEventListener("focus", refreshStudentMissionWorkspace);
 window.addEventListener("online", refreshStudentMissionWorkspace);
 const activityPlayer = installActivityPlayer({
