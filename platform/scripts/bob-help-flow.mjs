@@ -3,7 +3,21 @@ import {availableHelpSources,helpSources,helpKinds,validHelpAttempts} from "./bo
 export function helpDraft(active){return active.helpDraft??={kind:"step",text:"",attempts:[],chosen:null,urgent:false};}
 export function resourceChoices(active,source){
   const matcher={tutorial:/tutorial|how to|walkthrough|guide/i,example:/example|sample/i,reference:/reference|guide|help/i}[source];
-  return (active.helpResources||[]).filter(r=>matcher?.test(r.title));
+  return (active.helpResources||[]).filter(r=>! /^(?:Thinkery|ThinkTank) (?:card image|display period|image)$/i.test(r.title||"") && matcher?.test(r.title));
+}
+export function bobCoachingPrompt(topic,title,reply=""){
+  const options={
+    start:["What is one small thing you can do first?","Find the goal in the directions for "+title+". Pick one action you can try now."],
+    directions:["Which word or step is confusing?","Read just that step. Identify the action word and what materials you need."],
+    evidence:["What could you show your teacher so they can see your work?","Save a picture of your own work. For an app, use Screenshot and share the project tab only, then add evidence to the matching activity."],
+    writing:["What is one idea you want your reader to understand?","Write your idea in your own words. Add a specific detail from what you made, observed or tested."],
+    science:[/paper bridge/i.test(title)?"What changed when you folded the paper? What did your actual tests show?":"What did you observe, and why do you think it happened?","Compare your observations. Explain how they support your idea without inventing results."],
+    testing:["What is one thing you can change safely?","Predict what will happen, keep other conditions the same, make one change, and compare."]
+  };
+  const [question,hint]=options[topic]||options.start;
+  const answer=reply.trim();
+  const next=!answer?"Tell me what you tried, or ask for a hint.":/\d/.test(answer)&&["science","writing","testing"].includes(topic)?"You included a number. What did it measure, and how does it compare with another result?":/\b(because|since)\b/i.test(answer)&&["science","writing","testing"].includes(topic)?"You started to explain why. Which specific observation supports that reason?":"Thanks for sharing. Try this next: "+hint;
+  return {question,hint,next};
 }
 export function createHelpFlow({host,active,studio,valid,send,returnActivity,signal}){
   const doc=host.ownerDocument,draft=helpDraft(active);
@@ -43,7 +57,25 @@ export function createHelpFlow({host,active,studio,valid,send,returnActivity,sig
       progress.append(elem("strong",count+" of 3 tried"));host.append(progress);
       if(count)host.append(elem("small",draft.attempts.map(id=>helpSources[id].short).join(" · ")));
     }
-    if(stage==="strategy"&&draft.chosen&&!draft.urgent){
+    if(stage==="coach"&&!draft.urgent){
+      host.append(elem("h3","Think with BOB"),elem("p","Where are you stuck?"));
+      const topics=[["start","Getting started"],["directions","Understanding directions"],["evidence","Saving evidence"],["writing","Explaining my idea in writing"],["science","Science thinking"],["testing","Testing or improving"]];
+      for(const [key,label] of topics){
+        const choice=button(label,()=>{draft.bobTopic=key;draft.bobIdea="";draft.bobReply="";render()},"help-choice");
+        choice.setAttribute("aria-pressed",String(draft.bobTopic===key));host.append(choice);
+      }
+      if(draft.bobTopic){
+        const prompt=bobCoachingPrompt(draft.bobTopic,active.title||"your activity",draft.bobIdea||"");
+        host.append(elem("p",prompt.question,{class:"help-resource"}));
+        const label=elem("label","My idea"),input=elem("textarea",null,{rows:"2",maxlength:"450"});
+        input.value=draft.bobIdea||"";input.oninput=()=>{draft.bobIdea=input.value};
+        label.append(input);host.append(label);
+        host.append(button("Tell BOB",()=>{draft.bobReply=bobCoachingPrompt(draft.bobTopic,active.title||"your activity",draft.bobIdea||"").next;render()},"help-primary"),
+          button("Give me a hint",()=>{draft.bobReply=prompt.hint;render()},"help-secondary"));
+        if(draft.bobReply)host.append(elem("p",draft.bobReply,{role:"status",class:"help-notice"}));
+      }
+      host.append(button("Back to my strategies",()=>changeStage("question"),"help-secondary"));
+    }else if(stage==="strategy"&&draft.chosen&&!draft.urgent){
       const source=draft.chosen;
       host.append(elem("h3",helpSources[source].icon+" "+helpSources[source].label),elem("p",helpSources[source].tip));
       if(source==="directions"){
@@ -81,6 +113,7 @@ export function createHelpFlow({host,active,studio,valid,send,returnActivity,sig
         if(!active.directions?.trim())unavailable.push("directions");
         if(!resourceChoices(active,"tutorial").length)unavailable.push("tutorial");
         if(!resourceChoices(active,"example").length)unavailable.push("example");
+        host.append(button("Think with BOB",()=>changeStage("coach"),"help-primary"));
         host.append(elem("p","Choose a strategy to try:"));
         for(const id of availableHelpSources(draft.kind,draft.attempts,{searchAllowed:engines.length>0,unavailable})){
           host.append(button(helpSources[id].icon+" "+helpSources[id].label,()=>{draft.chosen=id;changeStage("strategy")},"help-choice"));
