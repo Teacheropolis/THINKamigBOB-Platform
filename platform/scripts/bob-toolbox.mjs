@@ -263,14 +263,11 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
     const items=Array.from(goals?.querySelectorAll("li")||[],li=>li.textContent.trim()).filter(Boolean);
     reply(items.join("\n")||goals?.querySelector("p")?.textContent.trim()||"Your activity is "+active.title+". "+q("#instructions").textContent);
   });
-  button("three",()=>{
-    stopVoice();
-    reply("1. Check the directions. Which step are you on?\n2. Ask a classmate, “How did you try this step?”\n3. Ask another classmate, “What could I try next?”\nStill stuck? Choose Help. For safety or something private, ask your teacher right away.");
-  });
+  button("three",()=>{stopVoice();openHelp();});
   button("proof",()=>{
     stopVoice();
     const requested=(active.directions||"").split(/(?<=[.!?])\s+/).filter(line=>/evidence|screen ?shot|photo|video|record|turn in|submit|upload/i.test(line));
-    reply(requested.join(" ")||(active.proof?"Your teacher requested evidence. Show the part you worked on.":"No specific evidence is listed here. Check your assignment before turning anything in.")+"\nFor a screenshot, select Evidence and share only your project tab.");
+    reply(requested.join(" ")||(active.proof?"Your teacher requested evidence. Show the part you worked on.":"No specific evidence is listed here. Check your assignment before turning anything in.")+"\nFor a screenshot, select Screenshot and share only your project tab.");
   });
   button("more",()=>panel(q("#tools").hidden ? file ? "preview" : "directions" : ""));
   button("steps",()=>panel("directions"));
@@ -401,6 +398,6 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
   }
   win.addEventListener("pagehide",dispose,{once:true,signal:life.signal});
   dispose.openHelp=openHelp;
-  if(helpOnly){q("header").hidden=true;q("nav").hidden=true;q("footer").hidden=true;openHelp();}
+  if(helpOnly){q("nav").hidden=true;q("footer").hidden=true;q("#more").hidden=true;q("time").hidden=true;q("#phase").hidden=true;q("#coach").disabled=true;q("#coach").style.opacity="1";q("#coach").setAttribute("aria-label","BOB");q("#heading b").textContent="Let’s think together";openHelp();}
   return dispose;
 }

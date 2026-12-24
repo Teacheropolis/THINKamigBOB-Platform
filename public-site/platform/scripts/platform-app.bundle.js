@@ -177,200 +177,156 @@ function validHelpAttempts(attempts, urgent = false, options2 = {}) {
 }
 
 // platform/scripts/bob-help-flow.mjs
-function helpDraft(active) {
-  return active.helpDraft ??= { kind: "step", text: "", attempts: [], chosen: null, urgent: false };
+// Draft lives with the active assignment, never in persistent device storage.
+function helpDraft(active){return active.helpDraft??={kind:"step",text:"",attempts:[],chosen:null,urgent:false};}
+function resourceChoices(active,source){
+  const matcher={tutorial:/tutorial|how to|walkthrough|guide/i,example:/example|sample/i,reference:/reference|guide|help/i}[source];
+  return (active.helpResources||[]).filter(r=>! /^(?:Thinkery|ThinkTank) (?:card image|display period|image)$/i.test(r.title||"") && matcher?.test(r.title));
 }
-function resourceChoices(active, source) {
-  const matcher = { tutorial: /tutorial|how to|walkthrough|guide/i, example: /example|sample/i, reference: /reference|guide|help/i }[source];
-  return (active.helpResources || []).filter((r) => matcher?.test(r.title));
+function bobCoachingPrompt(topic,title,reply=""){
+  const options={
+    start:["What is one small thing you can do first?","Find the goal in the directions for "+title+". Pick one action you can try now."],
+    directions:["Which word or step is confusing?","Read just that step. Identify the action word and what materials you need."],
+    evidence:["What could you show your teacher so they can see your work?","Save a picture of your own work. For an app, use Screenshot and share the project tab only, then add evidence to the matching activity."],
+    writing:["What is one idea you want your reader to understand?","Write your idea in your own words. Add a specific detail from what you made, observed or tested."],
+    science:[/paper bridge/i.test(title)?"What changed when you folded the paper? What did your actual tests show?":"What did you observe, and why do you think it happened?","Compare your observations. Explain how they support your idea without inventing results."],
+    testing:["What is one thing you can change safely?","Predict what will happen, keep other conditions the same, make one change, and compare."]
+  };
+  const [question,hint]=options[topic]||options.start;
+  const answer=reply.trim();
+  const next=!answer?"Tell me what you tried, or ask for a hint.":/\d/.test(answer)&&["science","writing","testing"].includes(topic)?"You included a number. What did it measure, and how does it compare with another result?":/\b(because|since)\b/i.test(answer)&&["science","writing","testing"].includes(topic)?"You started to explain why. Which specific observation supports that reason?":"Thanks for sharing. Try this next: "+hint;
+  return {question,hint,next};
 }
-function createHelpFlow({ host, active, studio, valid, send, returnActivity, signal }) {
-  const doc = host.ownerDocument, draft = helpDraft(active);
-  let engines = [], loaded = false, busy = false, disposed = false, notice = "", stage = "question";
-  const q = (sel) => host.querySelector(sel);
-  const validNow = () => !disposed && valid();
-  const elem = (tag, text, attrs = {}) => {
-    const node = doc.createElement(tag);
-    if (text) node.textContent = text;
-    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-    return node;
-  };
-  const button = (text, action, style2 = "") => {
-    const b = elem("button", text, { type: "button", class: style2 });
-    b.onclick = () => {
-      if (validNow()) action();
-    };
-    return b;
-  };
-  const changeStage = (next) => {
-    stage = next;
-    notice = "";
-    render2();
-  };
-  const policyURL = () => "/api/bob-help?classId=" + encodeURIComponent(studio?.dataset.room || "");
-  async function loadPolicy() {
-    if (!studio?.dataset.room) return;
-    try {
-      const res = await fetch(policyURL(), { cache: "no-store", signal });
-      if (!res.ok) throw Error();
-      const data = await res.json();
-      if (!validNow()) return;
-      engines = Array.isArray(data.engines) ? data.engines.filter((e) => ["google", "kiddle", "kidzsearch"].includes(e.id)) : [];
-      loaded = true;
-    } catch {
-      engines = [];
-      loaded = false;
+function createHelpFlow({host,active,studio,valid,send,returnActivity,signal}){
+  const doc=host.ownerDocument,draft=helpDraft(active);
+  let engines=[],loaded=false,busy=false,disposed=false,notice="",stage="question";
+  const q=(sel)=>host.querySelector(sel);
+  const validNow=()=>!disposed&&valid();
+  const elem=(tag,text,attrs={})=>{const node=doc.createElement(tag);if(text)node.textContent=text;for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);return node;};
+  const button=(text,action,style="")=>{const b=elem("button",text,{type:"button",class:style});b.onclick=()=>{if(validNow())action()};return b;};
+  const changeStage=(next)=>{stage=next;notice="";render()};
+  const policyURL=()=>"/api/bob-help?classId="+encodeURIComponent(studio?.dataset.room||"");
+  async function loadPolicy(){
+    if(!studio?.dataset.room)return;
+    try{
+      const res=await fetch(policyURL(),{cache:"no-store",signal});
+      if(!res.ok)throw Error();
+      const data=await res.json();if(!validNow())return;
+      engines=Array.isArray(data.engines)?data.engines.filter(e=>["google","kiddle","kidzsearch"].includes(e.id)):[];
+      loaded=true;
+    }catch{engines=[];loaded=false;}
+    const policyChanged=!engines.length&&draft.attempts.includes("search");
+    if(policyChanged){
+      draft.attempts=draft.attempts.filter(id=>id!=="search");
+      notice="Online search is no longer available. Choose a different strategy.";
     }
-    const policyChanged = !engines.length && draft.attempts.includes("search");
-    if (policyChanged) {
-      draft.attempts = draft.attempts.filter((id) => id !== "search");
-      notice = "Online search is no longer available. Choose a different strategy.";
-    }
-    if (validNow() && stage === "strategy" && draft.chosen === "search" && !engines.length) {
-      draft.chosen = null;
-      stage = "question";
-    }
-    if (validNow()) render2();
+    if(validNow()&&stage==="strategy"&&draft.chosen==="search"&&!engines.length){draft.chosen=null;stage="question";}
+    if(validNow())render();
   }
-  function render2() {
-    if (!validNow()) return;
-    const count = draft.attempts.length;
+  function render(){
+    if(!validNow())return;
+    const count=draft.attempts.length;
     host.replaceChildren();
-    host.append(elem("h2", draft.urgent ? "Get help now" : "Ask 3 Before Me"), elem("p", active.title, { class: "help-activity" }));
-    if (notice) host.append(elem("p", notice, { role: "status", class: "help-notice" }));
-    if (!draft.urgent && stage !== "sent") {
-      const progress = elem("div", null, { class: "help-progress", "aria-label": count + " of 3 strategies tried" });
-      for (let i = 0; i < 3; i++) progress.append(elem("span", i < count ? "\u2713" : "\u2606", { class: i < count ? "done" : "" }));
-      progress.append(elem("strong", count + " of 3 tried"));
-      host.append(progress);
-      if (count) host.append(elem("small", draft.attempts.map((id) => helpSources[id].short).join(" \xB7 ")));
+    host.append(elem("h2",draft.urgent?"Get help now":"Ask 3 Before Me"),elem("p",active.title,{class:"help-activity"}));
+    if(notice)host.append(elem("p",notice,{role:"status",class:"help-notice"}));
+    if(!draft.urgent&&stage!=="sent"){
+      const progress=elem("div",null,{class:"help-progress","aria-label":count+" of 3 strategies tried"});
+      for(let i=0;i<3;i++)progress.append(elem("span",i<count?"✓":"☆",{class:i<count?"done":""}));
+      progress.append(elem("strong",count+" of 3 tried"));host.append(progress);
+      if(count)host.append(elem("small",draft.attempts.map(id=>helpSources[id].short).join(" · ")));
     }
-    if (stage === "strategy" && draft.chosen && !draft.urgent) {
-      const source = draft.chosen;
-      host.append(elem("h3", helpSources[source].icon + " " + helpSources[source].label), elem("p", helpSources[source].tip));
-      if (source === "directions") {
-        host.append(elem("p", active.directions, { class: "help-resource" }));
+    if(stage==="coach"&&!draft.urgent){
+      host.append(elem("h3","Think with BOB"),elem("p","Where are you stuck?"));
+      const topics=[["start","Getting started"],["directions","Understanding directions"],["evidence","Saving evidence"],["writing","Explaining my idea in writing"],["science","Science thinking"],["testing","Testing or improving"]];
+      for(const [key,label] of topics){
+        const choice=button(label,()=>{draft.bobTopic=key;draft.bobIdea="";draft.bobReply="";render()},"help-choice");
+        choice.setAttribute("aria-pressed",String(draft.bobTopic===key));host.append(choice);
       }
-      for (const resource of resourceChoices(active, source)) {
-        host.append(elem("a", "Open " + resource.title, { href: resource.url, target: "_blank", rel: "noopener noreferrer", class: "help-link" }));
+      if(draft.bobTopic){
+        const prompt=bobCoachingPrompt(draft.bobTopic,active.title||"your activity",draft.bobIdea||"");
+        host.append(elem("p",prompt.question,{class:"help-resource"}));
+        const label=elem("label","My idea"),input=elem("textarea",null,{rows:"2",maxlength:"450"});
+        input.value=draft.bobIdea||"";input.oninput=()=>{draft.bobIdea=input.value};
+        label.append(input);host.append(label);
+        host.append(button("Tell BOB",()=>{draft.bobReply=bobCoachingPrompt(draft.bobTopic,active.title||"your activity",draft.bobIdea||"").next;render()},"help-primary"),
+          button("Give me a hint",()=>{draft.bobReply=prompt.hint;render()},"help-secondary"));
+        if(draft.bobReply)host.append(elem("p",draft.bobReply,{role:"status",class:"help-notice"}));
       }
-      if (source === "search") for (const e of engines) {
-        host.append(elem("a", "Open " + e.name, { href: policyURL() + "&engine=" + encodeURIComponent(e.id), target: "_blank", rel: "noopener noreferrer", class: "help-link" }));
+      host.append(button("Back to my strategies",()=>changeStage("question"),"help-secondary"));
+    }else if(stage==="strategy"&&draft.chosen&&!draft.urgent){
+      const source=draft.chosen;
+      host.append(elem("h3",helpSources[source].icon+" "+helpSources[source].label),elem("p",helpSources[source].tip));
+      if(source==="directions"){
+        host.append(elem("p",active.directions,{class:"help-resource"}));
       }
-      host.append(button("I tried it \u2014 still stuck", () => {
-        if (source === "search" && !engines.length) {
-          notice = "Choose another strategy.";
-          render2();
-          return;
+      for(const resource of resourceChoices(active,source)){
+        host.append(elem("a","Open "+resource.title,{href:resource.url,target:"_blank",rel:"noopener noreferrer",class:"help-link"}));
+      }
+      if(source==="search")for(const e of engines){
+        host.append(elem("a","Open "+e.name,{href:policyURL()+"&engine="+encodeURIComponent(e.id),target:"_blank",rel:"noopener noreferrer",class:"help-link"}));
+      }
+      host.append(button("I tried it — still stuck",()=>{
+        if(source==="search"&&!engines.length){notice="Choose another strategy.";render();return;}
+        if(!draft.attempts.includes(source)&&draft.attempts.length<3)draft.attempts.push(source);
+        draft.chosen=null;changeStage("question");
+      },"help-primary"),button("I figured it out!",()=>{
+        draft.text="";draft.attempts=[];draft.chosen=null;draft.urgent=false;changeStage("done");
+      },"help-solved"),button("Change my mind — choose another strategy",()=>{draft.chosen=null;changeStage("question")},"help-secondary"));
+    }else if(stage==="done"||stage==="sent"){
+      if(stage==="done")host.append(elem("p","Nice work! Return to your activity."));
+      host.append(button("Return to activity",returnActivity,"help-solved"),button("Ask a new question",()=>changeStage("question"),"help-secondary"));
+    }else{
+      if(draft.urgent)host.append(elem("p","If you are unsafe or need an adult right now, tell an adult nearby. You do not need to try three strategies first.",{class:"help-urgent-notice"}));
+      const label=elem("label",draft.urgent?"What do you need help with?":"What are you stuck on?");
+      if(!draft.urgent){
+        const select=elem("select",null,{"aria-label":"Type of help"});
+        for(const [id,k] of Object.entries(helpKinds)){const op=elem("option",k.label,{value:id});op.selected=draft.kind===id;select.append(op);}
+        select.onchange=()=>{draft.kind=select.value;render()};label.append(select);
+      }
+      const text=elem("textarea",null,{rows:"2",maxlength:"180",placeholder:"Tell your teacher what you need."});
+      text.value=draft.text;text.oninput=()=>{draft.text=text.value;const b=q(".help-submit");if(b)b.disabled=busy||(!draft.urgent&&!draft.text.trim())};
+      label.append(text);host.append(label);
+      if(!draft.urgent&&count<3){
+        const unavailable=[];
+        if(!active.directions?.trim())unavailable.push("directions");
+        if(!resourceChoices(active,"tutorial").length)unavailable.push("tutorial");
+        if(!resourceChoices(active,"example").length)unavailable.push("example");
+        host.append(button("Think with BOB",()=>changeStage("coach"),"help-primary"));
+        host.append(elem("p","Choose a strategy to try:"));
+        for(const id of availableHelpSources(draft.kind,draft.attempts,{searchAllowed:engines.length>0,unavailable})){
+          host.append(button(helpSources[id].icon+" "+helpSources[id].label,()=>{draft.chosen=id;changeStage("strategy")},"help-choice"));
         }
-        if (!draft.attempts.includes(source) && draft.attempts.length < 3) draft.attempts.push(source);
-        draft.chosen = null;
-        changeStage("question");
-      }, "help-primary"), button("I figured it out!", () => {
-        draft.text = "";
-        draft.attempts = [];
-        draft.chosen = null;
-        draft.urgent = false;
-        changeStage("done");
-      }, "help-solved"), button("Change my mind \u2014 choose another strategy", () => {
-        draft.chosen = null;
-        changeStage("question");
-      }, "help-secondary"));
-    } else if (stage === "done" || stage === "sent") {
-      if (stage === "done") host.append(elem("p", "Nice work! Return to your activity."));
-      host.append(button("Return to activity", returnActivity, "help-solved"), button("Ask a new question", () => changeStage("question"), "help-secondary"));
-    } else {
-      if (draft.urgent) host.append(elem("p", "If you are unsafe or need an adult right now, tell an adult nearby. You do not need to try three strategies first.", { class: "help-urgent-notice" }));
-      const label = elem("label", draft.urgent ? "What do you need help with?" : "What are you stuck on?");
-      if (!draft.urgent) {
-        const select = elem("select", null, { "aria-label": "Type of help" });
-        for (const [id, k] of Object.entries(helpKinds)) {
-          const op = elem("option", k.label, { value: id });
-          op.selected = draft.kind === id;
-          select.append(op);
-        }
-        select.onchange = () => {
-          draft.kind = select.value;
-          render2();
-        };
-        label.append(select);
+        if(!loaded||!engines.length)host.append(elem("small","Online search is not enabled for this class."));
       }
-      const text = elem("textarea", null, { rows: "2", maxlength: "180", placeholder: "Tell your teacher what you need." });
-      text.value = draft.text;
-      text.oninput = () => {
-        draft.text = text.value;
-        const b = q(".help-submit");
-        if (b) b.disabled = busy || !draft.urgent && !draft.text.trim();
-      };
-      label.append(text);
-      host.append(label);
-      if (!draft.urgent && count < 3) {
-        const unavailable = [];
-        if (!active.directions?.trim()) unavailable.push("directions");
-        if (!resourceChoices(active, "tutorial").length) unavailable.push("tutorial");
-        if (!resourceChoices(active, "example").length) unavailable.push("example");
-        host.append(elem("p", "Choose a strategy to try:"));
-        for (const id of availableHelpSources(draft.kind, draft.attempts, { searchAllowed: engines.length > 0, unavailable })) {
-          host.append(button(helpSources[id].icon + " " + helpSources[id].label, () => {
-            draft.chosen = id;
-            changeStage("strategy");
-          }, "help-choice"));
-        }
-        if (!loaded || !engines.length) host.append(elem("small", "Online search is not enabled for this class."));
+      if(draft.urgent||count===3){
+        const submit=button(busy?"Sending…":draft.urgent?"Send urgent request":"Ask my teacher",async()=>{
+          if(busy)return;
+          const urgent=draft.urgent,attempts=urgent?[]:[...draft.attempts],text=draft.text.trim()||(urgent?"I need an adult now.":"");
+          if(!text||!validHelpAttempts(attempts,urgent,{searchAllowed:engines.length>0}))return;
+          busy=true;render();
+          try{await send({text,activity:active.title,attempts,urgent});if(!validNow())return;
+            draft.text="";draft.attempts=[];draft.chosen=null;draft.urgent=false;notice="Sent to your teacher. Check Messages for a reply.";stage="sent";
+          }catch{notice="Could not confirm delivery. Check Messages before trying again. Search settings may have changed.";}
+          finally{busy=false;render();}
+        },"help-primary help-submit");
+        submit.disabled=busy||(!draft.urgent&&!draft.text.trim());host.append(submit);
       }
-      if (draft.urgent || count === 3) {
-        const submit = button(busy ? "Sending\u2026" : draft.urgent ? "Send urgent request" : "Ask my teacher", async () => {
-          if (busy) return;
-          const urgent = draft.urgent, attempts = urgent ? [] : [...draft.attempts], text2 = draft.text.trim() || (urgent ? "I need an adult now." : "");
-          if (!text2 || !validHelpAttempts(attempts, urgent, { searchAllowed: engines.length > 0 })) return;
-          busy = true;
-          render2();
-          try {
-            await send({ text: text2, activity: active.title, attempts, urgent });
-            if (!validNow()) return;
-            draft.text = "";
-            draft.attempts = [];
-            draft.chosen = null;
-            draft.urgent = false;
-            notice = "Sent to your teacher. Check Messages for a reply.";
-            stage = "sent";
-          } catch {
-            notice = "Could not confirm delivery. Check Messages before trying again. Search settings may have changed.";
-          } finally {
-            busy = false;
-            render2();
-          }
-        }, "help-primary help-submit");
-        submit.disabled = busy || !draft.urgent && !draft.text.trim();
-        host.append(submit);
-      }
-      if (draft.urgent) host.append(button("Back to regular help", () => {
-        draft.urgent = false;
-        render2();
-      }, "help-secondary"));
-      else host.append(button("I need help now \u2014 safety or personal", () => {
-        draft.urgent = true;
-        changeStage("question");
-      }, "help-urgent"));
+      if(draft.urgent)host.append(button("Back to regular help",()=>{draft.urgent=false;render()},"help-secondary"));
+      else host.append(button("I need help now — safety or personal",()=>{draft.urgent=true;changeStage("question")},"help-urgent"));
     }
-    if (stage !== "done" && stage !== "sent") host.append(button("Return to activity", returnActivity, "help-secondary"));
+    if(stage!=="done"&&stage!=="sent")host.append(button("Return to activity",returnActivity,"help-secondary"));
   }
   return {
-    open() {
-      if (draft.chosen && !draft.urgent) stage = "strategy";
-      render2();
-      void loadPolicy();
-    },
-    dispose() {
-      disposed = true;
-    }
+    open(){if(draft.chosen&&!draft.urgent)stage="strategy";render();void loadPolicy();},
+    dispose(){disposed=true;}
   };
 }
 
 // platform/scripts/bob-toolbox.mjs
-function bobToolbox({ host, root: root2, active, valid, timer, art, practice, capture, stage, navigate: navigate2, returnActivity, onClose, helpOnly = false }) {
+// A single student-owned view. No third-party page or student IDs are embedded.
+function bobToolbox({host, root, active, valid, timer, art, practice, capture, stage, navigate, returnActivity, onClose, helpOnly=false}) {
   const win = host.ownerDocument.defaultView;
-  const shadow = host.attachShadow({ mode: "open" });
+  const shadow = host.attachShadow({mode:"open"});
   shadow.innerHTML = `<style>
     :host{display:block;color:#173751;font:600 15px/1.45 system-ui;text-align:left;overflow-wrap:anywhere}
     *{box-sizing:border-box} [hidden]{display:none!important}
@@ -463,18 +419,18 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
     #help-flow textarea{font:inherit}
   </style>
   <main aria-label="BOB toolbox">
-    <header><button id="coach" aria-label="Ask BOB" title="Ask BOB" aria-expanded="false"><img id="bob" alt=""></button><div id="heading"><b>BOB</b><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More \u25BE</button></header>
-    <nav><button id="snap">\u{1F4F7} Screenshot</button><button id="tutorial" aria-expanded="false" aria-controls="lesson">Tutorial</button><button id="help">Help</button><button id="messages">Messages<span id="badge" hidden></span></button></nav>
+    <header><button id="coach" aria-label="Ask BOB" title="Ask BOB" aria-expanded="false"><img id="bob" alt=""></button><div id="heading"><b>BOB</b><small id="phase"></small><time></time></div><button id="more" aria-expanded="false">More ▾</button></header>
+    <nav><button id="snap">📷 Screenshot</button><button id="tutorial" aria-expanded="false" aria-controls="lesson">Tutorial</button><button id="help">Help</button><button id="messages">Messages<span id="badge" hidden></span></button></nav>
     <div role="status"></div>
     <div id="tools" hidden>
       <section id="guide" hidden>
         <h2>Ask BOB</h2>
         <p id="reply" role="status"></p>
-        <button id="listen">\u{1F50A} Read my directions</button>
-        <button id="goal">\u{1F3AF} Remind me of my goal</button>
-        <button id="three">\u{1F4A1} Ask 3 Before Me</button>
-        <button id="proof">\u{1F4F7} What evidence do I need?</button>
-        <button id="return">\u{1F3E0} Take me back to ThinkTank</button>
+        <button id="listen">🔊 Read my directions</button>
+        <button id="goal">🎯 Remind me of my goal</button>
+        <button id="three">💡 Ask 3 Before Me</button>
+        <button id="proof">📷 What evidence do I need?</button>
+        <button id="return">🏠 Take me back to ThinkTank</button>
       </section>
       <section id="lesson" hidden aria-label="Program tutorial">
         <small id="lessonKind"></small><h2 id="program"></h2>
@@ -490,7 +446,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
           </svg>
           <p id="stepText"></p>
         </div>
-        <div class="actions"><button id="prev">\u2190 Back</button><button id="say">\u{1F50A} Read</button><button id="next">Next \u2192</button></div>
+        <div class="actions"><button id="prev">← Back</button><button id="say">🔊 Read</button><button id="next">Next →</button></div>
       </section>
       <section id="directions"><h2></h2><p id="instructions"></p></section>
       <section id="help-flow" hidden aria-label="Ask 3 Before Me"></section>
@@ -506,387 +462,266 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
       <footer><button id="steps">Directions</button><button id="book">Notebook</button><button id="home">ThinkTank</button></footer>
     </div>
   </main>`;
-  const q = (selector) => shadow.querySelector(selector);
-  const button = (id, fn) => q("#" + id).onclick = () => {
-    if (alive()) fn();
-  };
+  const q = selector => shadow.querySelector(selector);
+  const button = (id,fn) => q("#"+id).onclick = () => { if (alive()) fn(); };
   const life = new AbortController();
   const alive = () => !life.signal.aborted && valid();
-  const tell = (text) => q("[role=status]").textContent = text;
+  const tell = text => q("[role=status]").textContent = text;
   const floating = win !== window;
   const source = floating ? "Window" : "Chrome Tab";
   const hint = floating ? "Choose Window, select the window showing your work, then click Share." : "Choose Chrome Tab, select your work, then click Share.";
-  q("#snap").setAttribute("data-source", source + " only");
-  q("#snap").title = hint;
-  let file, url, pending, revision = 0;
-  const bob2 = q("#bob");
-  let mode = "", pose = "", cue = "", unread = 0, speaking, entering = !!art;
-  const speech = win.speechSynthesis;
-  function updatePose() {
-    if (!art || entering) return;
-    const next = pending || mode === "preview" ? "photo" : mode === "notes" || mode === "help-flow" ? "ask" : cue === "tidy" ? cue : unread ? "mail" : cue || "idle";
-    if (next !== pose) {
-      pose = next;
-      bob2.src = art + "#" + next;
-    }
+  q("#snap").setAttribute("data-source",source+" only");
+  q("#snap").title=hint;
+  let file, url, pending, revision=0;
+  const bob=q("#bob");
+  let mode="", pose="", cue="", unread=0, speaking, entering=!!art;
+  const speech=win.speechSynthesis;
+  function updatePose(){
+    if(!art||entering)return;
+    const next=pending||mode==="preview"?"photo":
+      (mode==="notes"||mode==="help-flow")?"ask":cue==="tidy"?cue:unread?"mail":cue||"idle";
+    if(next!==pose){pose=next;bob.src=art+"#"+next;}
   }
-  function arrive() {
-    if (!entering) return;
-    entering = false;
-    bob2.classList.remove("arrive");
+  function arrive(){
+    if(!entering)return;
+    entering=false;
+    bob.classList.remove("arrive");
     updatePose();
   }
-  if (art) {
-    bob2.onerror = () => {
-      bob2.onerror = null;
-      entering = false;
-      bob2.src = new URL("./assets/images/whiteboard-bob.webp?v=clear1", document.baseURI).href;
-    };
-    if (win.matchMedia?.("(prefers-reduced-motion: reduce)").matches) arrive();
-    else {
-      bob2.onload = () => {
-        bob2.onload = null;
-        bob2.classList.add("arrive");
-      };
-      bob2.addEventListener("animationend", arrive, { once: true });
-      bob2.src = art + "&enter=" + Date.now();
+  if(art){
+    bob.onerror=()=>{bob.onerror=null;entering=false;bob.src=new URL("./assets/images/whiteboard-bob.webp?v=clear1",document.baseURI).href;};
+    if(win.matchMedia?.("(prefers-reduced-motion: reduce)").matches)arrive();
+    else{
+      bob.onload=()=>{bob.onload=null;bob.classList.add("arrive");};
+      bob.addEventListener("animationend",arrive,{once:true});
+      bob.src=art+"&enter="+Date.now();
     }
   }
-  function stopVoice() {
-    if (speaking) {
-      speaking = null;
-      speech?.cancel();
-    }
-    q("#listen").textContent = "\u{1F50A} Read my directions";
-    q("#say").textContent = "\u{1F50A} Read";
+  function stopVoice(){
+    if(speaking){speaking=null;speech?.cancel();}
+    q("#listen").textContent="🔊 Read my directions";
+    q("#say").textContent="🔊 Read";
   }
-  function panel2(name) {
+  function panel(name) {
     stopVoice();
-    q("#tutorial").setAttribute("aria-expanded", String(name === "lesson"));
-    mode = name;
-    updatePose();
-    q("#coach").setAttribute("aria-expanded", String(name === "guide"));
+    q("#tutorial").setAttribute("aria-expanded",String(name==="lesson"));
+    mode=name;updatePose();
+    q("#coach").setAttribute("aria-expanded",String(name==="guide"));
     q("#tools").hidden = !name;
-    q("#more").textContent = name ? "Less \u25B4" : "More \u25BE";
-    q("#more").setAttribute("aria-expanded", String(!!name));
-    for (const id of ["directions", "notes", "preview", "guide", "lesson", "help-flow"]) q("#" + id).hidden = name !== id;
+    q("#more").textContent = name ? "Less ▴" : "More ▾";
+    q("#more").setAttribute("aria-expanded",String(!!name));
+    for (const id of ["directions","notes","preview","guide","lesson","help-flow"]) q("#"+id).hidden = name !== id;
     if (floating) {
-      try {
-        win.resizeTo(Math.max(368, win.outerWidth), name === "lesson" ? 464 : name ? 535 : 232);
-      } catch {
-      }
+      try { win.resizeTo(Math.max(368,win.outerWidth), name==="lesson" ? 464 : name ? 535 : 232); } catch {}
     }
   }
   q("#directions h2").textContent = active.title;
   q("#instructions").textContent = active.directions || "Open ThinkTank for your class assignment.";
-  const reply = (text) => q("#reply").textContent = text;
-  button("coach", () => {
-    tell("");
-    panel2(mode === "guide" ? "" : "guide");
-  });
-  button("return", () => navigate2("inventors-workshop"));
-  function readAloud(text, control) {
-    if (speaking) {
-      stopVoice();
-      return;
-    }
-    const unavailable = () => tell("Audio is unavailable on this device. Follow the words below.");
-    if (!speech || !win.SpeechSynthesisUtterance) {
-      unavailable();
-      return;
-    }
-    const utterance = new win.SpeechSynthesisUtterance(text);
-    const voices = speech.getVoices().filter((v) => /^en[-_]US/i.test(v.lang));
-    utterance.voice = voices[3] || voices[0] || null;
-    utterance.lang = "en-US";
-    utterance.rate = 0.92;
-    utterance.onend = () => {
-      if (speaking === utterance) stopVoice();
-    };
-    utterance.onerror = () => {
-      if (speaking === utterance) {
-        stopVoice();
-        unavailable();
-      }
-    };
-    speaking = utterance;
-    q(control).textContent = "Stop";
+  const reply=text=>q("#reply").textContent=text;
+  button("coach",()=>{tell("");panel(mode==="guide"?"":"guide");});
+  button("return",()=>navigate("inventors-workshop"));
+  function readAloud(text,control){
+    if(speaking){stopVoice();return;}
+    const unavailable=()=>tell("Audio is unavailable on this device. Follow the words below.");
+    if(!speech||!win.SpeechSynthesisUtterance){unavailable();return;}
+    const utterance=new win.SpeechSynthesisUtterance(text);
+    const voices=speech.getVoices().filter(v=>/^en[-_]US/i.test(v.lang));
+    utterance.voice=voices[3]||voices[0]||null;
+    utterance.lang="en-US";utterance.rate=.92;
+    utterance.onend=()=>{if(speaking===utterance)stopVoice();};
+    utterance.onerror=()=>{if(speaking===utterance){stopVoice();unavailable();}};
+    speaking=utterance;q(control).textContent="Stop";
     speech.speak(utterance);
   }
-  button("listen", () => {
-    const text = q("#instructions").textContent;
+  button("listen",()=>{
+    const text=q("#instructions").textContent;
     reply(text);
-    readAloud(text, "#listen");
+    readAloud(text,"#listen");
   });
-  const lesson = programTutorial(active);
-  const topics = q("#topics");
-  let index = active.tutorialStep || 0;
-  if (index >= lesson.steps.length) index = 0;
-  q("#program").textContent = lesson.name;
-  q("#lessonKind").textContent = lesson.key === "general" ? "Getting started \xB7 General tips" : "BOB\u2019s tutorial";
-  lesson.steps.forEach(([name], i) => {
-    const option = host.ownerDocument.createElement("option");
-    option.textContent = i + 1 + " of " + lesson.steps.length + " \xB7 " + name;
-    option.value = String(i);
+  const lesson=programTutorial(active);
+  const topics=q("#topics");
+  let index=active.tutorialStep||0;
+  if(index>=lesson.steps.length)index=0;
+  q("#program").textContent=lesson.name;
+  q("#lessonKind").textContent=lesson.key==="general"?"Getting started · General tips":"BOB’s tutorial";
+  lesson.steps.forEach(([name],i)=>{
+    const option=host.ownerDocument.createElement("option");
+    option.textContent=(i+1)+" of "+lesson.steps.length+" · "+name;
+    option.value=String(i);
     topics.append(option);
   });
-  function step2(i) {
-    if (!lesson.steps[i]) return;
+  function step(i){
+    if(!lesson.steps[i])return;
     stopVoice();
-    index = active.tutorialStep = i;
-    topics.value = String(i);
-    q("#stepText").textContent = lesson.steps[i][1];
-    q("#prev").disabled = i === 0;
-    q("#next").textContent = i === lesson.steps.length - 1 ? "Done \u2713" : "Next \u2192";
-    const illustrated = lesson.key === "pixilart" && i < 5;
-    q("#pixels").setAttribute("visibility", illustrated ? "visible" : "hidden");
-    q("#pixels").toggleAttribute("hidden", !illustrated);
-    if (illustrated) {
-      q("#pixels").setAttribute("aria-label", ["One dark blue pixel", "A closed blue outline", "A yellow fill inside the outline", "One yellow pixel erased", "Two details in the outline color"][i]);
-      for (const [id, visible] of [["outline", i > 0], ["fillBox", i >= 2], ["erased", i === 3], ["detail", i === 4]]) {
-        q("#" + id).setAttribute("visibility", visible ? "visible" : "hidden");
+    index=active.tutorialStep=i;
+    topics.value=String(i);
+    q("#stepText").textContent=lesson.steps[i][1];
+    q("#prev").disabled=i===0;
+    q("#next").textContent=i===lesson.steps.length-1?"Done ✓":"Next →";
+    const illustrated=lesson.key==="pixilart"&&i<5;
+    q("#pixels").setAttribute("visibility",illustrated?"visible":"hidden");
+    q("#pixels").toggleAttribute("hidden",!illustrated);
+    if(illustrated){
+      q("#pixels").setAttribute("aria-label",["One dark blue pixel","A closed blue outline","A yellow fill inside the outline","One yellow pixel erased","Two details in the outline color"][i]);
+      for(const [id,visible] of [["outline",i>0],["fillBox",i>=2],["erased",i===3],["detail",i===4]]){
+        q("#"+id).setAttribute("visibility",visible?"visible":"hidden");
       }
     }
   }
-  topics.onchange = () => {
-    if (alive()) step2(Number(topics.value));
-  };
-  button("tutorial", () => {
+  topics.onchange=()=>{if(alive())step(Number(topics.value));};
+  button("tutorial",()=>{
     tell("");
-    if (mode === "lesson") {
-      panel2("");
-      return;
-    }
-    panel2("lesson");
-    step2(index);
+    if(mode==="lesson"){panel("");return;}
+    panel("lesson");step(index);
   });
-  button("prev", () => step2(index - 1));
-  button("next", () => {
-    if (index + 1 < lesson.steps.length) {
-      step2(index + 1);
-      return;
-    }
-    active.tutorialStep = index = 0;
-    panel2("");
+  button("prev",()=>step(index-1));
+  button("next",()=>{
+    if(index+1<lesson.steps.length){step(index+1);return;}
+    active.tutorialStep=index=0;panel("");
   });
-  button("say", () => readAloud(lesson.steps[index].join(". "), "#say"));
-  button("goal", () => {
+  button("say",()=>readAloud(lesson.steps[index].join(". "),"#say"));
+  button("goal",()=>{
     stopVoice();
-    const goals = root2.querySelector(".platform-student-goal:not([hidden]) .op-card, [data-screen='mission-briefing'] .op-card");
-    const items = Array.from(goals?.querySelectorAll("li") || [], (li) => li.textContent.trim()).filter(Boolean);
-    reply(items.join("\n") || goals?.querySelector("p")?.textContent.trim() || "Your activity is " + active.title + ". " + q("#instructions").textContent);
+    const goals=root.querySelector(".platform-student-goal:not([hidden]) .op-card, [data-screen='mission-briefing'] .op-card");
+    const items=Array.from(goals?.querySelectorAll("li")||[],li=>li.textContent.trim()).filter(Boolean);
+    reply(items.join("\n")||goals?.querySelector("p")?.textContent.trim()||"Your activity is "+active.title+". "+q("#instructions").textContent);
   });
-  button("three", () => {
+  button("three",()=>{stopVoice();openHelp();});
+  button("proof",()=>{
     stopVoice();
-    reply("1. Check the directions. Which step are you on?\n2. Ask a classmate, \u201CHow did you try this step?\u201D\n3. Ask another classmate, \u201CWhat could I try next?\u201D\nStill stuck? Choose Help. For safety or something private, ask your teacher right away.");
+    const requested=(active.directions||"").split(/(?<=[.!?])\s+/).filter(line=>/evidence|screen ?shot|photo|video|record|turn in|submit|upload/i.test(line));
+    reply(requested.join(" ")||(active.proof?"Your teacher requested evidence. Show the part you worked on.":"No specific evidence is listed here. Check your assignment before turning anything in.")+"\nFor a screenshot, select Screenshot and share only your project tab.");
   });
-  button("proof", () => {
-    stopVoice();
-    const requested = (active.directions || "").split(/(?<=[.!?])\s+/).filter((line) => /evidence|screen ?shot|photo|video|record|turn in|submit|upload/i.test(line));
-    reply(requested.join(" ") || (active.proof ? "Your teacher requested evidence. Show the part you worked on." : "No specific evidence is listed here. Check your assignment before turning anything in.") + "\nFor a screenshot, select Evidence and share only your project tab.");
-  });
-  button("more", () => panel2(q("#tools").hidden ? file ? "preview" : "directions" : ""));
-  button("steps", () => panel2("directions"));
-  button("home", () => navigate2("inventors-workshop"));
-  button("book", () => navigate2("captains-log"));
-  function tick() {
-    const value = timer();
-    q("time").textContent = value.replace(/^Class timer: /, "");
-    q("#phase").textContent = !value ? "" : value.startsWith("ThinkTank") ? "" : root2.querySelector("[data-student-pomodoro-phase]")?.textContent || "Class timer";
-    const phase = q("#phase").textContent;
-    const parts = value.match(/(?:^|[^\d:])(\d{1,2}):(\d{2})$/);
-    const remaining = parts ? Number(parts[1]) * 60 + Number(parts[2]) : Infinity;
-    cue = /clean[ -]?up|tidy|put away/i.test(phase) ? "tidy" : remaining > 0 && remaining <= 300 ? "point" : "";
+  button("more",()=>panel(q("#tools").hidden ? file ? "preview" : "directions" : ""));
+  button("steps",()=>panel("directions"));
+  button("home",()=>navigate("inventors-workshop"));
+  button("book",()=>navigate("captains-log"));
+  function tick(){
+    const value=timer();
+    q("time").textContent=value.replace(/^Class timer: /,"");
+    q("#phase").textContent=!value?"":value.startsWith("ThinkTank")?"":root.querySelector("[data-student-pomodoro-phase]")?.textContent||"Class timer";
+    const phase=q("#phase").textContent;
+    const parts=value.match(/(?:^|[^\d:])(\d{1,2}):(\d{2})$/);
+    const remaining=parts?Number(parts[1])*60+Number(parts[2]):Infinity;
+    cue=/clean[ -]?up|tidy|put away/i.test(phase)?"tidy":remaining>0&&remaining<=300?"point":"";
     updatePose();
   }
   tick();
-  const clock = win.setInterval(tick, 1e3);
-  function clearImage() {
-    if (url) URL.revokeObjectURL(url);
-    file = url = null;
+  const clock=win.setInterval(tick,1000);
+  function clearImage(){
+    if(url) URL.revokeObjectURL(url);
+    file=url=null;
     q("#picture").removeAttribute("src");
-    q("#snap").textContent = "\u{1F4F7} Screenshot";
-    q("#snap").setAttribute("data-source", source + " only");
-    q("#snap").title = hint;
+    q("#snap").textContent="📷 Screenshot";
+    q("#snap").setAttribute("data-source",source+" only");
+    q("#snap").title=hint;
   }
-  async function snap() {
-    if (pending) return;
-    if (file) {
-      panel2("preview");
-      return;
-    }
+  async function snap(){
+    if(pending)return;
+    if(file){panel("preview");return;}
     tell(hint);
-    pending = new AbortController();
-    updatePose();
-    q("#snap").disabled = true;
-    try {
-      const image = await capture({ page: win.document, media: win.navigator.mediaDevices, signal: pending.signal });
-      if (!alive()) return;
-      file = image;
-      url = URL.createObjectURL(image);
-      q("#picture").src = url;
-      q("#snap").textContent = "\u{1F4F7} Review";
+    pending=new AbortController();updatePose();
+    q("#snap").disabled=true;
+    try{
+      const image=await capture({page:win.document,media:win.navigator.mediaDevices,signal:pending.signal});
+      if(!alive())return;
+      file=image;
+      url=URL.createObjectURL(image);
+      q("#picture").src=url;
+      q("#snap").textContent="📷 Review";
       q("#snap").removeAttribute("data-source");
-      q("#snap").title = "Review your screenshot";
-      tell(floating ? "Sharing stopped. Check for private details and other tab titles before saving." : "Sharing stopped. Check your picture before saving.");
-      panel2("preview");
-    } catch (error) {
-      if (alive()) {
-        tell(error.message === "vault" ? "Finish your Looksee or Vault draft first." : "No picture taken. " + hint);
-        if (floating) try {
-          win.resizeTo(Math.max(368, win.outerWidth), Math.max(344, win.outerHeight));
-        } catch {
-        }
+      q("#snap").title="Review your screenshot";
+      tell(floating?"Sharing stopped. Check for private details and other tab titles before saving.":"Sharing stopped. Check your picture before saving.");
+      panel("preview");
+    }catch(error){
+      if(alive()){
+        tell(error.message==="vault"?"Finish your Looksee or Vault draft first.":"No picture taken. "+hint);
+        if(floating)try{win.resizeTo(Math.max(368,win.outerWidth),Math.max(344,win.outerHeight))}catch{}
       }
-    } finally {
-      pending = null;
-      updatePose();
-      q("#snap").disabled = false;
-    }
+    }finally{pending=null;updatePose();q("#snap").disabled=false;}
   }
-  button("snap", snap);
-  button("retry", () => {
-    clearImage();
-    panel2("");
-    snap();
-  });
-  button("cancel", () => {
-    clearImage();
-    tell("");
-    panel2("");
-  });
-  button("keep", () => {
-    if (file && !stage(file)) tell("Finish your Looksee or Vault draft first.");
-  });
-  const studio = root2.querySelector("student-bob-studio");
-  const samples = [];
-  async function notes(action, text, until, extra = {}) {
-    if (practice) {
-      if (action === "send") samples.unshift({ text, replies: [] });
-      return { items: samples };
+  button("snap",snap);
+  button("retry",()=>{clearImage();panel("");snap();});
+  button("cancel",()=>{clearImage();tell("");panel("");});
+  button("keep",()=>{if(file&&!stage(file))tell("Finish your Looksee or Vault draft first.");});
+  const studio=root.querySelector("student-bob-studio");
+  const samples=[];
+  async function notes(action,text,until,extra={}){
+    if(practice){
+      if(action==="send")samples.unshift({text,replies:[]});
+      return {items:samples};
     }
-    const { room, student } = studio?.dataset || {};
-    if (!room || !student || JSON.stringify([room, student]) !== active.key || !alive()) throw Error();
-    const response = await fetch("/api/bob-notes", {
-      method: "POST",
-      cache: "no-store",
-      signal: life.signal,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, text, until, viewer: student, expected: student, classroom: room, staff: false, ...extra })
-    });
-    if (!response.ok) throw Error();
-    const data = await response.json();
-    if (!alive() || action === "list" && data.viewer !== student) throw Error();
+    const {room,student}=studio?.dataset||{};
+    if(!room||!student||JSON.stringify([room,student])!==active.key||!alive())throw Error();
+    const response=await fetch("/api/bob-notes",{method:"POST",cache:"no-store",signal:life.signal,
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({action,text,until,viewer:student,expected:student,classroom:room,staff:false,...extra})});
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(!alive()||(action==="list"&&data.viewer!==student))throw Error();
     return data;
   }
-  function badge(count) {
-    unread = count;
-    updatePose();
-    q("#badge").hidden = !count;
-    q("#badge").textContent = count > 9 ? "9+" : String(count);
+  function badge(count){
+    unread=count;updatePose();
+    q("#badge").hidden=!count;
+    q("#badge").textContent=count>9?"9+":String(count);
   }
-  async function checkReplies() {
-    if (!studio || !alive()) return;
-    const request = revision;
-    try {
-      const data = await notes("list");
-      if (request === revision) badge(data.items.reduce((n, item) => n + item.replies.filter((r) => r.at > (item.seen || 0)).length, 0));
-    } catch {
-    }
+  async function checkReplies(){
+    if(!studio||!alive())return;
+    const request=revision;
+    try{
+      const data=await notes("list");
+      if(request===revision)badge(data.items.reduce((n,item)=>n+item.replies.filter(r=>r.at>(item.seen||0)).length,0));
+    }catch{ /* Keep the current count while offline. */ }
   }
-  const polling = win.setInterval(checkReplies, 45e3);
+  const polling=win.setInterval(checkReplies,45000);
   checkReplies();
-  async function read() {
-    const request = ++revision;
-    try {
-      const data = await notes("list");
-      if (request !== revision) return;
-      const list = q("#threads");
+  async function read(){
+    const request=++revision;
+    try{
+      const data=await notes("list");
+      if(request!==revision)return;
+      const list=q("#threads");
       list.replaceChildren();
-      if (!data.items.length) list.textContent = "No messages yet.";
-      for (const item of data.items) {
-        const row = document.createElement("article");
-        row.textContent = ["You \xB7 " + (item.text || item.mood), ...item.replies.map((r) => (r.bob ? "BOB" : "Teacher") + " \xB7 " + r.text)].join("\n");
+      if(!data.items.length)list.textContent="No messages yet.";
+      for(const item of data.items){
+        const row=document.createElement("article");
+        row.textContent=["You · "+(item.text||item.mood),...item.replies.map(r=>(r.bob?"BOB":"Teacher")+" · "+r.text)].join("\n");
         list.append(row);
       }
-      if (!q("#tools").hidden && !q("#notes").hidden && Number.isSafeInteger(data.now)) {
+      if(!q("#tools").hidden&&!q("#notes").hidden&&Number.isSafeInteger(data.now)){
         badge(0);
-        if (data.items.some((item) => item.replies.some((r) => r.at > (item.seen || 0)))) notes("seen", void 0, data.now).catch(() => {
-        });
+        if(data.items.some(item=>item.replies.some(r=>r.at>(item.seen||0))))notes("seen",undefined,data.now).catch(()=>{});
       }
-    } catch {
-      if (alive()) tell("Messages unavailable. Try again or ask your teacher in person.");
-    }
+    }catch{if(alive())tell("Messages unavailable. Try again or ask your teacher in person.");}
   }
-  button("messages", () => {
-    panel2("notes");
-    tell("");
-    read();
+  button("messages",()=>{panel("notes");tell("");read();});
+  button("refresh",()=>{tell("");read();});
+  const help=createHelpFlow({host:q("#help-flow"),active,studio,valid:alive,signal:life.signal,
+    send:({text,activity,attempts,urgent})=>notes("help",text,undefined,{activity,attempts,urgent}),
+    returnActivity:()=>{panel("");tell("");returnActivity?.();}});
+  const openHelp=()=>{panel("help-flow");tell("");help.open();};
+  button("help",openHelp);
+  button("send",async()=>{
+    const field=q("#notes textarea");
+    const text=field.value.trim();
+    if(!text){tell("Write a question first.");field.focus();return;}
+    field.disabled=q("#send").disabled=true;
+    try{
+      await notes("send",text);
+      field.value="";tell(practice?"Practice only. Nothing was sent.":"Sent to your teacher.");read();
+    }catch{if(alive())tell("Couldn’t confirm delivery. Check Messages before sending again.");}
+    finally{field.disabled=q("#send").disabled=false;}
   });
-  button("refresh", () => {
-    tell("");
-    read();
-  });
-  const help2 = createHelpFlow({
-    host: q("#help-flow"),
-    active,
-    studio,
-    valid: alive,
-    signal: life.signal,
-    send: ({ text, activity, attempts, urgent }) => notes("help", text, void 0, { activity, attempts, urgent }),
-    returnActivity: () => {
-      panel2("");
-      tell("");
-      returnActivity?.();
-    }
-  });
-  const openHelp = () => {
-    panel2("help-flow");
-    tell("");
-    help2.open();
-  };
-  button("help", openHelp);
-  button("send", async () => {
-    const field = q("#notes textarea");
-    const text = field.value.trim();
-    if (!text) {
-      tell("Write a question first.");
-      field.focus();
-      return;
-    }
-    field.disabled = q("#send").disabled = true;
-    try {
-      await notes("send", text);
-      field.value = "";
-      tell(practice ? "Practice only. Nothing was sent." : "Sent to your teacher.");
-      read();
-    } catch {
-      if (alive()) tell("Couldn\u2019t confirm delivery. Check Messages before sending again.");
-    } finally {
-      field.disabled = q("#send").disabled = false;
-    }
-  });
-  function dispose() {
-    if (life.signal.aborted) return;
-    stopVoice();
-    life.abort();
-    help2.dispose();
-    pending?.abort();
-    clearImage();
-    win.clearInterval(clock);
-    win.clearInterval(polling);
-    host.remove();
-    onClose();
-    if (floating && !win.closed) win.close();
+  function dispose(){
+    if(life.signal.aborted)return;
+    stopVoice();life.abort();help.dispose();pending?.abort();clearImage();win.clearInterval(clock);win.clearInterval(polling);
+    host.remove();onClose();
+    if(floating&&!win.closed)win.close();
   }
-  win.addEventListener("pagehide", dispose, { once: true, signal: life.signal });
-  dispose.openHelp = openHelp;
-  if (helpOnly) {
-    q("header").hidden = true;
-    q("nav").hidden = true;
-    q("footer").hidden = true;
-    openHelp();
-  }
+  win.addEventListener("pagehide",dispose,{once:true,signal:life.signal});
+  dispose.openHelp=openHelp;
+  if(helpOnly){q("nav").hidden=true;q("footer").hidden=true;q("#more").hidden=true;q("time").hidden=true;q("#phase").hidden=true;q("#coach").disabled=true;q("#coach").style.opacity="1";q("#coach").setAttribute("aria-label","BOB");q("#heading b").textContent="Let’s think together";openHelp();}
   return dispose;
 }
 
@@ -1127,6 +962,8 @@ function installActivityPlayer({ root: root2, getContext, onPracticeNavigate, on
   function cardResources(card) {
     try {
       return JSON.parse(card?.dataset.helpResources || "[]").flatMap((r) => {
+        if (/^(?:Thinkery|ThinkTank) (?:card image|display period|image)$/i.test(r.title||"")) return [];
+      try { const meta=new URL(r.url,location.href); if(meta.origin===location.origin&&(meta.searchParams.has("thinkery-art")||meta.searchParams.has("thinkery-time"))) return []; } catch { return []; }
         const safe = activityUrl(r.url, location.href, "external");
         return safe && typeof r.title === "string" ? [{ title: r.title, url: safe }] : [];
       });
@@ -1163,6 +1000,7 @@ function installActivityPlayer({ root: root2, getContext, onPracticeNavigate, on
       root: root2,
       active,
       valid,
+      art,
       timer: () => "",
       capture: () => {
       },
