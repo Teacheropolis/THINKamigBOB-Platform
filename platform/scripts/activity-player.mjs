@@ -415,7 +415,7 @@ export function installActivityPlayer({ root, getContext, onPracticeNavigate, on
     if(current?.ticket&&current.ticket===reward?.token){
       const seconds=Math.max(0,Math.ceil((reward.deadline-Date.now())/1000));
       el("timer").hidden=false;
-      el("timer").textContent="Thinkery Time · "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
+      el("timer").textContent="ThinkTank Time · "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0");
       return;
     }
     const value = !current?.preview && getTimer?.();

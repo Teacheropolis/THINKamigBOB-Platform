@@ -1,4 +1,4 @@
-import { mountThinkeryPlannerTeacher, mountThinkeryPlannerStudent, mountThinkeryPlannerPractice, plannerGuidance, plannerAnswer } from "./thinkery-planner-live.mjs?v=thinkerbobs-whirlibobs-1";
+import { mountThinkeryPlannerTeacher, mountThinkeryPlannerStudent, mountThinkeryPlannerPractice, plannerGuidance, plannerAnswer } from "./thinkery-planner-live.mjs?v=thinktank-activities-2";
 import { mountBrainery, reviewBraineryMarkup, savedBraineryMarkup, showBraineryInline } from "./brainery-live.mjs";
 import {corePriorityOrder,replaceCorePriority,moveCorePriority} from "./core-priority-order.mjs";
 import {cameraSave,savedCapture} from './step-capture.mjs';
@@ -2452,9 +2452,9 @@ function quickMarkup(className, classId) {
   #quick-assign.qa-over {outline:4px dashed #ffd052}
   [data-dashboard-area=students] .platform-current-plan-details:not([open]) {margin:0}
   </style>
-  <div class="qa-line"><strong class="qa-fill" style="font-size:1.2rem">The Thinkery · ${escapeHtml(className)}</strong><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div>
-  <nav class="tb-tabs" aria-label="The Thinkery"><button type="button" data-tb-go="core">ThinkerBOBs (Core) <b class="tb-total" data-total="core">0</b></button><button type="button" data-tb-go="extra">WhirliBOBs (Enrichment) <b class="tb-total" data-total="extra">0</b></button><button type="button" data-tb-go="write">Writing Prompts <b class="tb-total" data-total="write">0</b></button></nav>
-  <section class="tb-schedule" aria-label="Thinkery schedule">
+  <div class="qa-line"><strong class="qa-fill" style="font-size:1.2rem">ThinkTank · ${escapeHtml(className)}</strong><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div>
+  <nav class="tb-tabs" aria-label="ThinkTank"><button type="button" data-tb-go="core">ThinkerBOBs (Core) <b class="tb-total" data-total="core">0</b></button><button type="button" data-tb-go="extra">WhirliBOBs (Enrichment) <b class="tb-total" data-total="extra">0</b></button><button type="button" data-tb-go="write">Writing Prompts <b class="tb-total" data-total="write">0</b></button></nav>
+  <section class="tb-schedule" aria-label="ThinkTank schedule">
     <div class="qa-line"><h3 class="qa-fill" data-pl-title>Your ThinkerBOBs Schedule</h3><button type="button" class="qa-primary" data-pl-add>＋ Add new activity</button></div>
     <div class="qa-line"><button type="button" data-week="-7" aria-label="Previous week">‹</button><input type="date" data-pl-date aria-label="Calendar date"><button type="button" data-week="7" aria-label="Next week">›</button><button type="button" data-today>Today</button><small class="qa-fill" data-pl-note></small></div>
     <div class="tb-week" data-week-row aria-label="Week calendar"></div>
@@ -2910,7 +2910,7 @@ function watchQuickAssignments(state) {
   if(missionSettings(state.classId).appRules)void refresh();
   quickPoll=setInterval(refresh,12000);
 }
-// Both the standalone sample and the classroom use the same Thinkery cards.
+// Both the standalone sample and the classroom use the same ThinkTank cards.
 const workshopExample = new URLSearchParams(location.search).get("workshop")==="sample";
 function workshopUrl(value) {
   try { const u=new URL(value,location.href);return u.origin+u.pathname.replace(/\/$/,"")+u.search+u.hash; }
@@ -3199,7 +3199,7 @@ function syncWorkshopChoices(workshop){
 function workshopPanel({assignmentContent,choices,paths="",locked=false,step="",rule="anytime",pathRule="anytime"}){
   return `<section class="iw platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked?" is-captains-log-locked":""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked?' aria-disabled="true"':""}>
     ${workshopStyles()}
-    <div class="iw-head"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div><small>${step?"Step "+step+" · ":""}Bobiscool</small><h2 id="student-todays-lesson-title">The Thinkery</h2></div></div>
+    <div class="iw-head"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div><small>${step?"Step "+step+" · ":""}Bobiscool</small><h2 id="student-todays-lesson-title">ThinkTank</h2></div></div>
     ${locked?'<p class="platform-student-prompt-gate">Finish your Looksee before starting an activity.</p>':""}
     <section class="iw-group" data-catch-up-banner hidden style="background:#fff0de;border:2px solid #cc6b40;color:#50261a">
       <div class="tk-caption">${ketchupIcon()}<div><h3 class="iw-heading" data-catch-up-title>Catch-Up</h3><p data-catch-up-guidance></p></div></div><ul data-catch-up-list></ul>
@@ -3754,7 +3754,7 @@ function renderOptionalExample(){
   const log=optionalSample==="looksee", main=document.createElement("main");
   main.className="op-sample";
   main.innerHTML=`<nav><strong>Student preview · Sample class</strong>
-    <a href="?briefing=sample">Today’s Spark</a><a href="?workshop=sample">The Thinkery</a><a href="?vault=sample">Evidence Vault</a><a href="?looksee=sample">Looksee</a></nav>
+    <a href="?briefing=sample">Today’s Spark</a><a href="?workshop=sample">ThinkTank</a><a href="?vault=sample">Evidence Vault</a><a href="?looksee=sample">Looksee</a></nav>
     <section class="op-panel ${log?"op-log":""}">${optionalHeading(log?4:1,log)}
     ${log?`<div class="op-card"><h3>Your Week</h3><strong>1 of 2 prompts complete</strong> · One left this week</div>
       <div class="op-card"><h3>Bridge Challenge</h3>
@@ -3845,7 +3845,7 @@ function renderVaultExample(){
   main.id="platform-main";
   main.className="ev-sample";
   const renderMarkup=demo=>evidenceCaptureMarkup(state,true,demo);
-  main.innerHTML=`<nav><strong>Student preview · Sample class</strong><a href="./?workshop=sample">View The Thinkery →</a></nav>
+  main.innerHTML=`<nav><strong>Student preview · Sample class</strong><a href="./?workshop=sample">View ThinkTank →</a></nav>
     <section class="platform-student-show ev" data-evidence-foundation aria-labelledby="evidence-connections-title">
     ${vaultHeading(2)}${renderMarkup({items:[],draft:null,logOpen:false})}</section>`;
   root.style.display="none";
@@ -4799,7 +4799,7 @@ function missionGoalsMarkup(goals) {
 
 const MISSION_STEPS = [
   { id: "teacher-mission-briefing", icon: "mission-briefing", title: "Today’s Spark" },
-  { id: "teacher-mission-workshop", icon: "inventors-workshop", title: "The Thinkery" },
+  { id: "teacher-mission-workshop", icon: "inventors-workshop", title: "ThinkTank" },
   { id: "teacher-mission-evidence", icon: "evidence-vault", title: "Evidence Vault" },
   { id: "teacher-mission-captains-log", icon: "captains-log", title: "Looksee" },
 ];
@@ -6176,7 +6176,7 @@ function studentDashboardView(state, { previewClass } = {}) {
   const captainLogObligations = weeklyReflections.captainLogObligations(state.classId, state.studentId);
   const classroomTools = activeClassroomTools(state.classId);
   const quickCards=activityDirections.read(state.classId).cards.filter(c=>quickEnd(c.id)!==null && quickVisible(c));
-  // Keep The Thinkery reachable even before the first live assignment arrives.
+  // Keep ThinkTank reachable even before the first live assignment arrives.
   const showWorkshop = true;
   const promptGate = !previewClass && classroomTools.reflection && captainLogObligations.due;
   const backupActive = classroomTools.backup && isUsingBackupAssignment(state) && backupAssignments.get(state.classId)?.status === "released";
@@ -6260,7 +6260,7 @@ function studentDashboardView(state, { previewClass } = {}) {
         </div>
       </section>
 
-      <a${showWorkshop && classroomTools.directions ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to The Thinkery"><span>Next: The Thinkery</span><b aria-hidden="true">↘</b></a>
+      <a${showWorkshop && classroomTools.directions ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to ThinkTank"><span>Next: ThinkTank</span><b aria-hidden="true">↘</b></a>
 
       ${showWorkshop ? todaysLessonStudentMarkup(state.classId, state.studentId, assignedResearch, promptGate, classroomTools, stepNumber("student-todays-activities"),!previewClass && state.studentId!=="student-preview-1") : ""}
 

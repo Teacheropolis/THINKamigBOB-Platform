@@ -1,4 +1,4 @@
-import { mountThinkeryPlannerTeacher, mountThinkeryPlannerStudent, mountThinkeryPlannerPractice, plannerGuidance, plannerAnswer } from "./thinkery-planner-live.mjs?v=thinkerbobs-whirlibobs-1";
+import { mountThinkeryPlannerTeacher, mountThinkeryPlannerStudent, mountThinkeryPlannerPractice, plannerGuidance, plannerAnswer } from "./thinkery-planner-live.mjs?v=thinktank-activities-2";
 import { mountBrainery, reviewBraineryMarkup, savedBraineryMarkup, showBraineryInline } from "./brainery-live.mjs";
 // platform/scripts/core-priority-order.mjs
 function corePriorityOrder(cards, order = []) {
@@ -474,7 +474,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
         <button id="goal">\u{1F3AF} Remind me of my goal</button>
         <button id="three">\u{1F4A1} Ask 3 Before Me</button>
         <button id="proof">\u{1F4F7} What evidence do I need?</button>
-        <button id="return">\u{1F3E0} Take me back to The Thinkery</button>
+        <button id="return">\u{1F3E0} Take me back to ThinkTank</button>
       </section>
       <section id="lesson" hidden aria-label="Program tutorial">
         <small id="lessonKind"></small><h2 id="program"></h2>
@@ -503,7 +503,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
       <section id="preview" hidden><h2>Is this your work?</h2><img id="picture" alt="Screenshot preview">
         <button id="keep">Save to Evidence Vault</button> <button id="retry">Retake</button> <button id="cancel">Cancel</button>
       </section>
-      <footer><button id="steps">Directions</button><button id="book">Notebook</button><button id="home">The Thinkery</button></footer>
+      <footer><button id="steps">Directions</button><button id="book">Notebook</button><button id="home">ThinkTank</button></footer>
     </div>
   </main>`;
   const q = (selector) => shadow.querySelector(selector);
@@ -578,7 +578,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
     }
   }
   q("#directions h2").textContent = active.title;
-  q("#instructions").textContent = active.directions || "Open The Thinkery for your class assignment.";
+  q("#instructions").textContent = active.directions || "Open ThinkTank for your class assignment.";
   const reply = (text) => q("#reply").textContent = text;
   button("coach", () => {
     tell("");
@@ -692,7 +692,7 @@ function bobToolbox({ host, root: root2, active, valid, timer, art, practice, ca
   function tick() {
     const value = timer();
     q("time").textContent = value.replace(/^Class timer: /, "");
-    q("#phase").textContent = !value ? "" : value.startsWith("Thinkery") ? "" : root2.querySelector("[data-student-pomodoro-phase]")?.textContent || "Class timer";
+    q("#phase").textContent = !value ? "" : value.startsWith("ThinkTank") ? "" : root2.querySelector("[data-student-pomodoro-phase]")?.textContent || "Class timer";
     const phase = q("#phase").textContent;
     const parts = value.match(/(?:^|[^\d:])(\d{1,2}):(\d{2})$/);
     const remaining = parts ? Number(parts[1]) * 60 + Number(parts[2]) : Infinity;
@@ -1305,7 +1305,7 @@ function installActivityPlayer({ root: root2, getContext, onPracticeNavigate, on
     if (current2?.ticket && current2.ticket === reward?.token) {
       const seconds = Math.max(0, Math.ceil((reward.deadline - Date.now()) / 1e3));
       el("timer").hidden = false;
-      el("timer").textContent = "Thinkery Time \xB7 " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+      el("timer").textContent = "ThinkTank Time \xB7 " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
       return;
     }
     const value = !current2?.preview && getTimer?.();
@@ -1812,7 +1812,7 @@ function stepCapture(root2, show, signal) {
     cancelButton = button;
     button.type = "button";
     button.textContent = "Cancel";
-    button.title = "Back to The Thinkery without finishing this step";
+    button.title = "Back to ThinkTank without finishing this step";
     button.style.cssText = "margin-left:auto;flex:none;min-height:44px;padding:9px 15px;background:#ffdf91;color:#102e36;border:2px solid #fff4dc;border-radius:12px;font:800 17px system-ui;cursor:pointer";
     header.append(button);
     const original = preserveDraft && region.querySelector(".platform-evidence-capture");
@@ -2190,7 +2190,7 @@ function directions(work, extras, options2, gated, completed) {
     const extra = opening.length === 1 ? " You\u2019ll also unlock " + opening[0].label + " in green." : opening.length ? " You\u2019ll also unlock green WhirliBOBs." : green.length ? " You can also choose a green WhirliBOB." : "";
     return { lights, title: title3, prop: activityProp(first.title, task), detail: instruction + " When you\u2019re done, select \u201CI finished step " + number + ".\u201D " + after + extra };
   }
-  if (!lights.size) return { lights, title: praise + "No activities are open yet.", detail: options2.some((o) => o.status === "Ask my teacher") ? "You can ask your teacher for Thinkery Time." : "Check with your teacher for the next step." };
+  if (!lights.size) return { lights, title: praise + "No activities are open yet.", detail: options2.some((o) => o.status === "Ask my teacher") ? "You can ask your teacher for ThinkTank Time." : "Check with your teacher for the next step." };
   const both = blue.length && green.length;
   const title2 = praise + (lights.size > 1 ? "You choose!" : "Start with " + (blue[0]?.title || options2[extras.indexOf(green[0])].label) + ".");
   const detail = both ? "Pick any glowing blue ThinkerBOB or try a green WhirliBOB for fun." : blue.length ? "Choose a glowing blue ThinkerBOB." : "Choose a glowing green WhirliBOB.";
@@ -2492,7 +2492,7 @@ function classPlan(root2, send, show, signal, studentKey) {
 var minutes = [5, 10, 15, 20];
 var esc2 = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 var options = minutes.map((n) => '<option value="' + n + '">' + n + " minutes</option>").join("");
-var duration = '<select aria-label="Thinkery Time duration">' + options + "</select>";
+var duration = '<select aria-label="ThinkTank Time duration">' + options + "</select>";
 var styles = `<style>
 .tt-panel{color:#113557;background:#fff;border:2px solid #c4dcd8;border-radius:16px;padding:16px;margin:12px 0}
 .tt-panel h3,.tt-panel p{margin:4px 0 10px}.tt-panel select,.tt-ask select{background:white;color:#13365a;border:1px solid #73969d;border-radius:9px;padding:9px;max-width:100%}
@@ -2530,13 +2530,13 @@ function connect(room, student, render2, fail) {
         if ([409, 429].includes(response.status)) {
           fail(response.status === 429 ? "You already have a request or a timer." : "The class list changed. Check it and try again.");
           if (body) setTimeout(() => send(), 200);
-        } else fail("Thinkery Time is unavailable. Please try again.");
+        } else fail("ThinkTank Time is unavailable. Please try again.");
         return;
       }
       const data = await response.json();
       if (!abort.signal.aborted) render2(data, body);
     } catch {
-      if (!abort.signal.aborted) fail("Couldn\u2019t connect to Thinkery Time. Retrying\u2026");
+      if (!abort.signal.aborted) fail("Couldn\u2019t connect to ThinkTank Time. Retrying\u2026");
     } finally {
       pending = false;
       if (queued) {
@@ -2558,7 +2558,7 @@ function connect(room, student, render2, fail) {
   } };
 }
 function teacherTime(host, room, apps, tab) {
-  host.innerHTML = styles + '<section class="tt-panel"><h3>Thinkery Time</h3><p>Choose access for the apps you share below. Timers start when you approve. Students get a two-minute warning.</p><p role="status"></p><div data-tt-body></div></section>';
+  host.innerHTML = styles + '<section class="tt-panel"><h3>ThinkTank Time</h3><p>Choose access for the apps you share below. Timers start when you approve. Students get a two-minute warning.</p><p role="status"></p><div data-tt-body></div></section>';
   const body = host.querySelector("[data-tt-body]"), status2 = host.querySelector("[role=status]");
   const title2 = (key3) => esc2(apps.find((a) => a.theme === key3)?.name || key3);
   let last = "", revision;
@@ -2569,13 +2569,13 @@ function teacherTime(host, room, apps, tab) {
     const waiting = entries.filter((e) => e.status === "waiting");
     if (tab) tab.textContent = "WhirliBOBs (Enrichment)" + (waiting.length ? " \xB7 " + waiting.length + " waiting" : "");
     const key3 = JSON.stringify([revision, entries, roster]);
-    if (sent) report(sent.action === "grant" ? "Thinkery Time started." : sent.action === "decline" ? "Student notified." : "Access updated.");
+    if (sent) report(sent.action === "grant" ? "ThinkTank Time started." : sent.action === "decline" ? "Student notified." : "Access updated.");
     if (key3 === last) return;
     last = key3;
     const groupWasOpen = body.querySelector("[data-group]")?.open;
     const selected = Array.from(body.querySelectorAll("[data-person]:checked"), (el) => el.value);
     const activity = body.querySelector("[data-reward]")?.value;
-    const period = body.querySelector('[data-group] [aria-label="Thinkery Time duration"]')?.value;
+    const period = body.querySelector('[data-group] [aria-label="ThinkTank Time duration"]')?.value;
     const grants = apps.filter((a) => modes[a.theme] === "ask");
     const rows = waiting.map((e) => `<div class="tt-line" data-token="${e.token}" data-app="${e.app}" data-id="${esc2(e.id)}">
       <strong>${esc2(roster.find((s) => s.id === e.id)?.name)} \xB7 ${title2(e.app)} \xB7 ${e.reason}</strong>
@@ -2593,7 +2593,7 @@ function teacherTime(host, room, apps, tab) {
       group.open = true;
       for (const box of group.querySelectorAll("[data-person]")) box.checked = selected.includes(box.value);
       if (grants.some((a) => a.theme === activity)) group.querySelector("[data-reward]").value = activity;
-      group.querySelector('[aria-label="Thinkery Time duration"]').value = period;
+      group.querySelector('[aria-label="ThinkTank Time duration"]').value = period;
     }
   }, (text) => {
     report(text);
@@ -2613,7 +2613,7 @@ function teacherTime(host, room, apps, tab) {
       action: t.hasAttribute("data-later") ? "decline" : "grant",
       ids,
       app: app2 || row.querySelector("[data-reward]").value,
-      minutes: Number(row.querySelector('[aria-label="Thinkery Time duration"]').value),
+      minutes: Number(row.querySelector('[aria-label="ThinkTank Time duration"]').value),
       token,
       revision
     });
@@ -2625,7 +2625,7 @@ function bobNotice() {
   box.setAttribute("role", "status");
   box.setAttribute("popover", "manual");
   box.style.cssText = "position:fixed;inset:auto 14px 14px auto;z-index:2147483647;margin:0;padding:15px;max-width:min(340px,83vw);border-radius:18px;border:3px solid #ffcc60;background:#102d49;color:white;font:700 17px/1.45 system-ui;box-shadow:0 6px 24px #00122566";
-  box.innerHTML = '<img src="./assets/images/thinkery-bob.svg?v=travel1#idle" alt="Bob" style="background:transparent;border:0;box-shadow:none;float:left;width:64px;height:70px;object-fit:contain;margin-right:10px"><span></span><br><button type="button" style="margin:7px 4px 0 0;padding:6px 12px;border-radius:14px;background:#ffd272;color:#09243e">Open The Thinkery</button><button type="button" style="padding:6px;border-radius:12px">Mute</button>';
+  box.innerHTML = '<img src="./assets/images/thinkery-bob.svg?v=travel1#idle" alt="Bob" style="background:transparent;border:0;box-shadow:none;float:left;width:64px;height:70px;object-fit:contain;margin-right:10px"><span></span><br><button type="button" style="margin:7px 4px 0 0;padding:6px 12px;border-radius:14px;background:#ffd272;color:#09243e">Open ThinkTank</button><button type="button" style="padding:6px;border-radius:12px">Mute</button>';
   let hide, spoken, muted = false;
   const [go, mute] = box.querySelectorAll("button");
   function sync() {
@@ -2719,7 +2719,7 @@ function studentTime(panel2, state, player, open, connection = connect) {
       }
       if (ui.hidden !== !!allowed2) ui.hidden = !!allowed2;
       if (allowed2) continue;
-      const message = !snapshot ? "Checking access\u2026" : mode === "soon" ? "\u{1F512} Coming Soon" : mode === "rule" ? group.querySelector(".tk-lock").textContent : entry?.status === "later" ? "Not now \xB7 Ask again in a few minutes" : entry?.status === "waiting" ? entry.app === app2 ? "Request sent \u2713" : "Another request is waiting" : entry ? "Thinkery Time in progress" : "";
+      const message = !snapshot ? "Checking access\u2026" : mode === "soon" ? "\u{1F512} Coming Soon" : mode === "rule" ? group.querySelector(".tk-lock").textContent : entry?.status === "later" ? "Not now \xB7 Ask again in a few minutes" : entry?.status === "waiting" ? entry.app === app2 ? "Request sent \u2713" : "Another request is waiting" : entry ? "ThinkTank Time in progress" : "";
       if (ui.dataset.message === message) continue;
       ui.dataset.message = message;
       if (message) ui.innerHTML = "<strong>" + esc2(message) + "</strong>";
@@ -2739,11 +2739,11 @@ function studentTime(panel2, state, player, open, connection = connect) {
       if (e.status === "playing") {
         const ended = player.endThinkery(e.token);
         if (ended) open();
-        notice.say("Thinkery Time is over. Return to your assigned work.");
+        notice.say("ThinkTank Time is over. Return to your assigned work.");
       }
       draw();
     } else if (e.status === "playing") {
-      if (deadline - Date.now() <= 12e4) announceOnce(e, "warning", "Two minutes left in Thinkery Time. Save your work.");
+      if (deadline - Date.now() <= 12e4) announceOnce(e, "warning", "Two minutes left in ThinkTank Time. Save your work.");
       draw();
     }
   }
@@ -2758,7 +2758,7 @@ function studentTime(panel2, state, player, open, connection = connect) {
     draw();
     if (e?.status === "playing") {
       player.setThinkery(e.token, deadline);
-      if (deadline - Date.now() > 12e4) announceOnce(e, "start", "Great job! You\u2019ve earned " + e.minutes + " minutes of Thinkery Time!", () => {
+      if (deadline - Date.now() > 12e4) announceOnce(e, "start", "Great job! You\u2019ve earned " + e.minutes + " minutes of ThinkTank Time!", () => {
         open();
         panel2.querySelector("[data-thinkery-ticket]")?.scrollIntoView({ block: "center" });
       });
@@ -3393,7 +3393,7 @@ var castle = "https://bobiscool.thinkamigbob.com";
 var steps = [
   ["home", "Bobiscool"],
   ["mission-briefing", "Today\u2019s Spark"],
-  ["inventors-workshop", "The Thinkery"],
+  ["inventors-workshop", "ThinkTank"],
   ["evidence-vault", "Evidence Vault"],
   ["captains-log", "Looksee"],
   ["lookbook", "My Lookbook"],
@@ -5065,7 +5065,7 @@ function mountDashboard(root2, teacherId, classId, selectWork, target) {
   }
   for (const [key4, label, targetId] of [
     ["spark", "Today\u2019s Spark", "teacher-mission-briefing"],
-    ["think", "The Thinkery", "quick-assign"],
+    ["think", "ThinkTank", "quick-assign"],
     ["vault", "Evidence Vault", "teacher-mission-data"],
     ["look", "Looksee", "teacher-mission-captains-log"]
   ]) {
@@ -11436,9 +11436,9 @@ function quickMarkup(className, classId) {
   #quick-assign.qa-over {outline:4px dashed #ffd052}
   [data-dashboard-area=students] .platform-current-plan-details:not([open]) {margin:0}
   </style>
-  <div class="qa-line"><strong class="qa-fill" style="font-size:1.2rem">The Thinkery · ${escapeHtml(className)}</strong><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div>
-  <nav class="tb-tabs" aria-label="The Thinkery"><button type="button" data-tb-go="core">ThinkerBOBs (Core) <b class="tb-total" data-total="core">0</b></button><button type="button" data-tb-go="extra">WhirliBOBs (Enrichment) <b class="tb-total" data-total="extra">0</b></button><button type="button" data-tb-go="write">Writing Prompts <b class="tb-total" data-total="write">0</b></button></nav>
-  <section class="tb-schedule" aria-label="Thinkery schedule">
+  <div class="qa-line"><strong class="qa-fill" style="font-size:1.2rem">ThinkTank · ${escapeHtml(className)}</strong><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div>
+  <nav class="tb-tabs" aria-label="ThinkTank"><button type="button" data-tb-go="core">ThinkerBOBs (Core) <b class="tb-total" data-total="core">0</b></button><button type="button" data-tb-go="extra">WhirliBOBs (Enrichment) <b class="tb-total" data-total="extra">0</b></button><button type="button" data-tb-go="write">Writing Prompts <b class="tb-total" data-total="write">0</b></button></nav>
+  <section class="tb-schedule" aria-label="ThinkTank schedule">
     <div class="qa-line"><h3 class="qa-fill" data-pl-title>Your ThinkerBOBs Schedule</h3><button type="button" class="qa-primary" data-pl-add>＋ Add new activity</button></div>
     <div class="qa-line"><button type="button" data-week="-7" aria-label="Previous week">‹</button><input type="date" data-pl-date aria-label="Calendar date"><button type="button" data-week="7" aria-label="Next week">›</button><button type="button" data-today>Today</button><small class="qa-fill" data-pl-note></small></div>
     <div class="tb-week" data-week-row aria-label="Week calendar"></div>
@@ -12224,7 +12224,7 @@ function syncWorkshopChoices(workshop) {
 function workshopPanel({ assignmentContent, choices, paths = "", locked = false, step: step2 = "", rule = "anytime", pathRule = "anytime" }) {
   return `<section class="iw platform-todays-lesson-student platform-student-zone platform-student-zone-now platform-student-trail-stop platform-student-trail-stop-right${locked ? " is-captains-log-locked" : ""}" id="student-todays-activities" aria-labelledby="student-todays-lesson-title"${locked ? ' aria-disabled="true"' : ""}>
     ${workshopStyles()}
-    <div class="iw-head"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div><small>${step2 ? "Step " + step2 + " \xB7 " : ""}Bobiscool</small><h2 id="student-todays-lesson-title">The Thinkery</h2></div></div>
+    <div class="iw-head"><img src="./assets/images/student-path/inventors-workshop-brass-badge.png" alt=""><div><small>${step2 ? "Step " + step2 + " \xB7 " : ""}Bobiscool</small><h2 id="student-todays-lesson-title">ThinkTank</h2></div></div>
     ${locked ? '<p class="platform-student-prompt-gate">Finish your Looksee before starting an activity.</p>' : ""}
     <section class="iw-group" data-catch-up-banner hidden style="background:#fff0de;border:2px solid #cc6b40;color:#50261a">
       <div class="tk-caption">${ketchupIcon()}<div><h3 class="iw-heading" data-catch-up-title>Catch-Up</h3><p data-catch-up-guidance></p></div></div><ul data-catch-up-list></ul>
@@ -12767,7 +12767,7 @@ function renderOptionalExample() {
   const log = optionalSample === "looksee", main = document.createElement("main");
   main.className = "op-sample";
   main.innerHTML = `<nav><strong>Student preview \xB7 Sample class</strong>
-    <a href="?briefing=sample">Today\u2019s Spark</a><a href="?workshop=sample">The Thinkery</a><a href="?vault=sample">Evidence Vault</a><a href="?looksee=sample">Looksee</a></nav>
+    <a href="?briefing=sample">Today\u2019s Spark</a><a href="?workshop=sample">ThinkTank</a><a href="?vault=sample">Evidence Vault</a><a href="?looksee=sample">Looksee</a></nav>
     <section class="op-panel ${log ? "op-log" : ""}">${optionalHeading(log ? 4 : 1, log)}
     ${log ? `<div class="op-card"><h3>Your Week</h3><strong>1 of 2 prompts complete</strong> \xB7 One left this week</div>
       <div class="op-card"><h3>Bridge Challenge</h3>
@@ -12853,7 +12853,7 @@ function renderVaultExample() {
   main.id = "platform-main";
   main.className = "ev-sample";
   const renderMarkup = (demo) => evidenceCaptureMarkup(state, true, demo);
-  main.innerHTML = `<nav><strong>Student preview \xB7 Sample class</strong><a href="./?workshop=sample">View The Thinkery \u2192</a></nav>
+  main.innerHTML = `<nav><strong>Student preview \xB7 Sample class</strong><a href="./?workshop=sample">View ThinkTank \u2192</a></nav>
     <section class="platform-student-show ev" data-evidence-foundation aria-labelledby="evidence-connections-title">
     ${vaultHeading(2)}${renderMarkup({ items: [], draft: null, logOpen: false })}</section>`;
   root.style.display = "none";
@@ -13784,7 +13784,7 @@ function missionGoalsMarkup(goals) {
 }
 var MISSION_STEPS = [
   { id: "teacher-mission-briefing", icon: "mission-briefing", title: "Today\u2019s Spark" },
-  { id: "teacher-mission-workshop", icon: "inventors-workshop", title: "The Thinkery" },
+  { id: "teacher-mission-workshop", icon: "inventors-workshop", title: "ThinkTank" },
   { id: "teacher-mission-evidence", icon: "evidence-vault", title: "Evidence Vault" },
   { id: "teacher-mission-captains-log", icon: "captains-log", title: "Looksee" }
 ];
@@ -15209,7 +15209,7 @@ function studentDashboardView(state, { previewClass } = {}) {
         </div>
       </section>
 
-      <a${showWorkshop && classroomTools.directions ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to The Thinkery"><span>Next: The Thinkery</span><b aria-hidden="true">\u2198</b></a>
+      <a${showWorkshop && classroomTools.directions ? "" : " hidden"} class="platform-student-trail-arrow platform-student-trail-arrow-right" href="#student-todays-activities" aria-label="Go to ThinkTank"><span>Next: ThinkTank</span><b aria-hidden="true">\u2198</b></a>
 
       ${showWorkshop ? todaysLessonStudentMarkup(state.classId, state.studentId, assignedResearch, promptGate, classroomTools, stepNumber("student-todays-activities"), !previewClass && state.studentId !== "student-preview-1") : ""}
 

@@ -107,7 +107,7 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
         <button id="goal">🎯 Remind me of my goal</button>
         <button id="three">💡 Ask 3 Before Me</button>
         <button id="proof">📷 What evidence do I need?</button>
-        <button id="return">🏠 Take me back to The Thinkery</button>
+        <button id="return">🏠 Take me back to ThinkTank</button>
       </section>
       <section id="lesson" hidden aria-label="Program tutorial">
         <small id="lessonKind"></small><h2 id="program"></h2>
@@ -136,7 +136,7 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
       <section id="preview" hidden><h2>Is this your work?</h2><img id="picture" alt="Screenshot preview">
         <button id="keep">Save to Evidence Vault</button> <button id="retry">Retake</button> <button id="cancel">Cancel</button>
       </section>
-      <footer><button id="steps">Directions</button><button id="book">Notebook</button><button id="home">The Thinkery</button></footer>
+      <footer><button id="steps">Directions</button><button id="book">Notebook</button><button id="home">ThinkTank</button></footer>
     </div>
   </main>`;
   const q = selector => shadow.querySelector(selector);
@@ -193,7 +193,7 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
     }
   }
   q("#directions h2").textContent = active.title;
-  q("#instructions").textContent = active.directions || "Open The Thinkery for your class assignment.";
+  q("#instructions").textContent = active.directions || "Open ThinkTank for your class assignment.";
   const reply=text=>q("#reply").textContent=text;
   button("coach",()=>{tell("");panel(mode==="guide"?"":"guide");});
   button("return",()=>navigate("inventors-workshop"));
@@ -279,7 +279,7 @@ export function bobToolbox({host, root, active, valid, timer, art, practice, cap
   function tick(){
     const value=timer();
     q("time").textContent=value.replace(/^Class timer: /,"");
-    q("#phase").textContent=!value?"":value.startsWith("Thinkery")?"":root.querySelector("[data-student-pomodoro-phase]")?.textContent||"Class timer";
+    q("#phase").textContent=!value?"":value.startsWith("ThinkTank")?"":root.querySelector("[data-student-pomodoro-phase]")?.textContent||"Class timer";
     const phase=q("#phase").textContent;
     const parts=value.match(/(?:^|[^\d:])(\d{1,2}):(\d{2})$/);
     const remaining=parts?Number(parts[1])*60+Number(parts[2]):Infinity;

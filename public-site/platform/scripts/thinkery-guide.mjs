@@ -136,7 +136,7 @@ export function directions(work,extras,options,gated,completed){
      opening.length?' You’ll also unlock green WhirliBOBs.':green.length?' You can also choose a green WhirliBOB.':'';
    return {lights,title,prop:activityProp(first.title,task),detail:instruction+' When you’re done, select “I finished step '+number+'.” '+after+extra};
  }
- if(!lights.size)return {lights,title:praise+'No activities are open yet.',detail:options.some(o=>o.status==='Ask my teacher')?'You can ask your teacher for Thinkery Time.':'Check with your teacher for the next step.'};
+ if(!lights.size)return {lights,title:praise+'No activities are open yet.',detail:options.some(o=>o.status==='Ask my teacher')?'You can ask your teacher for ThinkTank Time.':'Check with your teacher for the next step.'};
  const both=blue.length&&green.length;
  const title=praise+(lights.size>1?'You choose!':'Start with '+(blue[0]?.title||options[extras.indexOf(green[0])].label)+'.');
  const detail=both?'Pick any glowing blue ThinkerBOB or try a green WhirliBOB for fun.':

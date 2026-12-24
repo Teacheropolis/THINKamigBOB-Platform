@@ -80,7 +80,7 @@ export function mountDashboard(root, teacherId, classId, selectWork, target) {
   }
   for (const [key, label, targetId] of [
     ["spark", "Today’s Spark", "teacher-mission-briefing"],
-    ["think", "The Thinkery", "quick-assign"],
+    ["think", "ThinkTank", "quick-assign"],
     ["vault", "Evidence Vault", "teacher-mission-data"],
     ["look", "Looksee", "teacher-mission-captains-log"]
   ]) {

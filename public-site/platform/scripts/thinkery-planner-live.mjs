@@ -1,4 +1,4 @@
-import {MODES,LANES,emptyPlan,dateKey,validDay,normalizePlan,activatePlan,studentView,completeTask,teacherRows,orderFor,taskActive,makeGroups,safeLink} from "./thinkery-planner-core.mjs?v=thinkerbobs-whirlibobs-1";
+import {MODES,LANES,emptyPlan,dateKey,validDay,normalizePlan,activatePlan,studentView,completeTask,teacherRows,orderFor,taskActive,makeGroups,safeLink} from "./thinkery-planner-core.mjs?v=thinktank-activities-2";
 
 const make=(tag,attrs={},...children)=>{
   const element=document.createElement(tag);
@@ -275,7 +275,7 @@ export async function mountThinkeryPlannerTeacher(ctx){
     current=await load();if(!active())return;
     if(current.plan.tasks.some(t=>!t.withdrawn&&!t.startedAt&&t.day===today()))current=await change(ctx.classId,current,current.plan,true);
     if(active()){render();msg(ctx.preview?"Fictional classroom only.":"Classroom plan saved securely.")}
-  }catch(e){if(active()){surface.append(make("p",{},"Advanced planner unavailable. The existing Thinkery controls are still available."),btn("Retry",()=>{host.remove();mountThinkeryPlannerTeacher(ctx)}));msg(e.message,true)}}
+  }catch(e){if(active()){surface.append(make("p",{},"Advanced planner unavailable. The existing ThinkTank controls are still available."),btn("Retry",()=>{host.remove();mountThinkeryPlannerTeacher(ctx)}));msg(e.message,true)}}
 }
 
 function toCard(activity){

@@ -2,7 +2,7 @@ import {bobMuted,muteBob} from './bob-audio.mjs';
 const minutes=[5,10,15,20];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const options=minutes.map(n=>'<option value="'+n+'">'+n+' minutes</option>').join('');
-const duration='<select aria-label="Thinkery Time duration">'+options+'</select>';
+const duration='<select aria-label="ThinkTank Time duration">'+options+'</select>';
 const styles=`<style>
 .tt-panel{color:#113557;background:#fff;border:2px solid #c4dcd8;border-radius:16px;padding:16px;margin:12px 0}
 .tt-panel h3,.tt-panel p{margin:4px 0 10px}.tt-panel select,.tt-ask select{background:white;color:#13365a;border:1px solid #73969d;border-radius:9px;padding:9px;max-width:100%}
@@ -37,12 +37,12 @@ function connect(room,student,render,fail){
         if([409,429].includes(response.status)){
           fail(response.status===429?'You already have a request or a timer.':'The class list changed. Check it and try again.');
           if(body)setTimeout(()=>send(),200);
-        }else fail('Thinkery Time is unavailable. Please try again.');
+        }else fail('ThinkTank Time is unavailable. Please try again.');
         return;
       }
       const data=await response.json();
       if(!abort.signal.aborted)render(data,body);
-    }catch{if(!abort.signal.aborted)fail('Couldn’t connect to Thinkery Time. Retrying…')}
+    }catch{if(!abort.signal.aborted)fail('Couldn’t connect to ThinkTank Time. Retrying…')}
     finally{
       pending=false;
       if(queued){const next=queued;queued=null;send(next)}
@@ -56,7 +56,7 @@ function connect(room,student,render,fail){
 }
 
 export function teacherTime(host,room,apps,tab){
-  host.innerHTML=styles+'<section class="tt-panel"><h3>Thinkery Time</h3><p>Choose access for the apps you share below. Timers start when you approve. Students get a two-minute warning.</p><p role="status"></p><div data-tt-body></div></section>';
+  host.innerHTML=styles+'<section class="tt-panel"><h3>ThinkTank Time</h3><p>Choose access for the apps you share below. Timers start when you approve. Students get a two-minute warning.</p><p role="status"></p><div data-tt-body></div></section>';
   const body=host.querySelector('[data-tt-body]'),status=host.querySelector('[role=status]');
   const title=key=>esc(apps.find(a=>a.theme===key)?.name||key);
   let last='',revision;
@@ -67,13 +67,13 @@ export function teacherTime(host,room,apps,tab){
     const waiting=entries.filter(e=>e.status==='waiting');
     if(tab)tab.textContent='WhirliBOBs (Enrichment)'+(waiting.length?' · '+waiting.length+' waiting':'');
     const key=JSON.stringify([revision,entries,roster]);
-    if(sent)report(sent.action==='grant'?'Thinkery Time started.':sent.action==='decline'?'Student notified.':'Access updated.');
+    if(sent)report(sent.action==='grant'?'ThinkTank Time started.':sent.action==='decline'?'Student notified.':'Access updated.');
     if(key===last)return;
     last=key;
     const groupWasOpen=body.querySelector('[data-group]')?.open;
     const selected=Array.from(body.querySelectorAll('[data-person]:checked'),el=>el.value);
     const activity=body.querySelector('[data-reward]')?.value;
-    const period=body.querySelector('[data-group] [aria-label="Thinkery Time duration"]')?.value;
+    const period=body.querySelector('[data-group] [aria-label="ThinkTank Time duration"]')?.value;
     const grants=apps.filter(a=>modes[a.theme]==='ask');
     const rows=waiting.map(e=>`<div class="tt-line" data-token="${e.token}" data-app="${e.app}" data-id="${esc(e.id)}">
       <strong>${esc(roster.find(s=>s.id===e.id)?.name)} · ${title(e.app)} · ${e.reason}</strong>
@@ -91,7 +91,7 @@ export function teacherTime(host,room,apps,tab){
       group.open=true;
       for(const box of group.querySelectorAll('[data-person]'))box.checked=selected.includes(box.value);
       if(grants.some(a=>a.theme===activity))group.querySelector('[data-reward]').value=activity;
-      group.querySelector('[aria-label="Thinkery Time duration"]').value=period;
+      group.querySelector('[aria-label="ThinkTank Time duration"]').value=period;
     }
   },text=>{
     report(text);
@@ -108,7 +108,7 @@ export function teacherTime(host,room,apps,tab){
     const ids=id?[id]:Array.from(body.querySelectorAll('[data-person]:checked'),el=>el.value);
     if(!ids.length)return report('Choose one or more students.');
     service.send({action:t.hasAttribute('data-later')?'decline':'grant',ids,app:app||row.querySelector('[data-reward]').value,
-      minutes:Number(row.querySelector('[aria-label="Thinkery Time duration"]').value),token,revision});
+      minutes:Number(row.querySelector('[aria-label="ThinkTank Time duration"]').value),token,revision});
   };
   return service.stop;
 }
@@ -118,7 +118,7 @@ function bobNotice(){
   box.setAttribute('role','status');
   box.setAttribute('popover','manual');
   box.style.cssText='position:fixed;inset:auto 14px 14px auto;z-index:2147483647;margin:0;padding:15px;max-width:min(340px,83vw);border-radius:18px;border:3px solid #ffcc60;background:#102d49;color:white;font:700 17px/1.45 system-ui;box-shadow:0 6px 24px #00122566';
-  box.innerHTML='<img src="./assets/images/thinkery-bob.svg?v=travel1#idle" alt="Bob" style="background:transparent;border:0;box-shadow:none;float:left;width:64px;height:70px;object-fit:contain;margin-right:10px"><span></span><br><button type="button" style="margin:7px 4px 0 0;padding:6px 12px;border-radius:14px;background:#ffd272;color:#09243e">Open The Thinkery</button><button type="button" style="padding:6px;border-radius:12px">Mute</button>';
+  box.innerHTML='<img src="./assets/images/thinkery-bob.svg?v=travel1#idle" alt="Bob" style="background:transparent;border:0;box-shadow:none;float:left;width:64px;height:70px;object-fit:contain;margin-right:10px"><span></span><br><button type="button" style="margin:7px 4px 0 0;padding:6px 12px;border-radius:14px;background:#ffd272;color:#09243e">Open ThinkTank</button><button type="button" style="padding:6px;border-radius:12px">Mute</button>';
   let hide,spoken,muted=false;
   const [go,mute]=box.querySelectorAll('button');
   function sync(){muted=bobMuted();mute.textContent=muted?'Unmute':'Mute'}
@@ -196,7 +196,7 @@ export function studentTime(panel,state,player,open,connection=connect){
         mode==='rule'?group.querySelector('.tk-lock').textContent:
         entry?.status==='later'?'Not now · Ask again in a few minutes':
         entry?.status==='waiting'?(entry.app===app?'Request sent ✓':'Another request is waiting'):
-        entry?'Thinkery Time in progress':'';
+        entry?'ThinkTank Time in progress':'';
       if(ui.dataset.message===message)continue;
       ui.dataset.message=message;
       if(message)ui.innerHTML='<strong>'+esc(message)+'</strong>';
@@ -216,11 +216,11 @@ export function studentTime(panel,state,player,open,connection=connect){
       if(e.status==='playing'){
         const ended=player.endThinkery(e.token);
         if(ended)open();
-        notice.say('Thinkery Time is over. Return to your assigned work.');
+        notice.say('ThinkTank Time is over. Return to your assigned work.');
       }
       draw();
     }else if(e.status==='playing'){
-      if(deadline-Date.now()<=120000)announceOnce(e,'warning','Two minutes left in Thinkery Time. Save your work.');
+      if(deadline-Date.now()<=120000)announceOnce(e,'warning','Two minutes left in ThinkTank Time. Save your work.');
       draw();
     }
   }
@@ -235,7 +235,7 @@ export function studentTime(panel,state,player,open,connection=connect){
     draw();
     if(e?.status==='playing'){
       player.setThinkery(e.token,deadline);
-      if(deadline-Date.now()>120000)announceOnce(e,'start','Great job! You’ve earned '+e.minutes+' minutes of Thinkery Time!',()=>{
+      if(deadline-Date.now()>120000)announceOnce(e,'start','Great job! You’ve earned '+e.minutes+' minutes of ThinkTank Time!',()=>{
         open();
         panel.querySelector('[data-thinkery-ticket]')?.scrollIntoView({block:'center'});
       });

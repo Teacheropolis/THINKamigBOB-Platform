@@ -143,7 +143,7 @@ export function stepCapture(root,show,signal){
     cancelButton = button;
     button.type = "button";
     button.textContent = "Cancel";
-    button.title = "Back to The Thinkery without finishing this step";
+    button.title = "Back to ThinkTank without finishing this step";
     button.style.cssText = "margin-left:auto;flex:none;min-height:44px;padding:9px 15px;background:#ffdf91;color:#102e36;border:2px solid #fff4dc;border-radius:12px;font:800 17px system-ui;cursor:pointer";
     header.append(button);
     const original = preserveDraft && region.querySelector(".platform-evidence-capture");
