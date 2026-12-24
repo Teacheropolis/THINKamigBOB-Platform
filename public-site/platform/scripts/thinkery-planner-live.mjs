@@ -67,7 +67,7 @@ const STYLES=`
 .tp-preview::backdrop{background:#092e43aa}
 .tp-preview .tp-card{background:white;border:1px solid #bfd6d6;border-radius:10px;margin:7px 0;padding:10px}
 `;
-function ensureStyles(){if(!document.querySelector("style[data-thinkery-planner]"))document.head.append(make("style",{"data-thinkery-planner":true,text:STYLES}))}
+function ensureStyles(doc=document){if(!doc.querySelector("style[data-thinkery-planner]"))doc.head.append(make("style",{"data-thinkery-planner":true,text:STYLES}))}
 export async function mountThinkeryPlannerTeacher(ctx){
   const area=ctx.root.querySelector("#quick-assign");
   if(!area||!ctx.classId||area.querySelector("[data-thinkery-planner-teacher]"))return;
@@ -235,7 +235,7 @@ export async function mountThinkeryPlannerTeacher(ctx){
     if(k==="extra")area.querySelector("[data-pl-note]").textContent=day===today()?"Numbers show daily totals":"Scheduled Tinkerings stay private until you open the class on that day.";
     const order=effective(day,scope),rows=teacherRows({...current.plan,orders:[...current.plan.orders.filter(o=>o.day!==day||o.scope!==scope),order]},legacy(),day,scope,k);
     surface.replaceChildren();
-    const picker=select([["all","Main assignment · Whole class"],...current.plan.groups.map(g=>[g.id,g.label+" · "+g.members.length+" students"])],scope,{"aria-label":"Showing assignments for"});picker.onchange=()=>setScope(picker.value);
+    const picker=select([["all","Main assignment · Whole class"],...current.plan.groups.map(g=>[g.id,g.label+" · "+g.members.length+(g.members.length===1?" student":" students")])],scope,{"aria-label":"Showing assignments for"});picker.onchange=()=>setScope(picker.value);
     surface.append(row(make("strong",{},"Showing assignments for"),picker,btn("Preview Student Assignments",previewDialog,{disabled:!current.students.length})),groups());
     if(k==="core"){
       const modes=make("div",{class:"tp-choice",role:"group","aria-label":"Choose work order"},...Object.entries(MODES).map(([mode,name])=>btn(name,()=>setOrder(mode,rows.map(c=>c.id)),{"aria-pressed":String(order.mode===mode),disabled:day<today()})));
@@ -292,7 +292,7 @@ function activityMarkup(ctx,entry){
 function wrapMarkup(html){const host=make("div",{class:"tp-rendered-card"});host.innerHTML=html;return host}
 export function mountThinkeryPlannerStudent(ctx){
   const panel=ctx.panel;if(!panel||!ctx.classId||!ctx.studentId||panel.querySelector("[data-planner-student-core]"))return;
-  ensureStyles();
+  ensureStyles(panel.ownerDocument);
   const assigned=panel.querySelector(".iw-assigned"),choices=panel.querySelector(".iw-choices");if(!assigned)return;
   const core=make("div",{"data-planner-student-core":true,class:"tp-student-grid",hidden:true});
   const writing=make("div",{"data-planner-student-writing":true,class:"tp-student-grid",hidden:true});
@@ -309,6 +309,7 @@ export function mountThinkeryPlannerStudent(ctx){
     }
   }
   const read=async()=>{
+    if(ctx.practice)return ctx.practice.read();
     if(!ctx.preview)return request("GET",null);
     const state=previewRead(ctx.classId);
     return studentView(state.plan,ctx.studentId,ctx.legacy(),state.progress[ctx.studentId]||[]);
@@ -349,7 +350,8 @@ export function mountThinkeryPlannerStudent(ctx){
   async function finish(id){
     if(busy||!active())return;busy=true;
     try{
-      if(ctx.preview){const state=previewRead(ctx.classId),done=completeTask(state.plan,ctx.studentId,ctx.legacy(),state.progress[ctx.studentId]||[],id);state.progress[ctx.studentId]=done;previewWrite(ctx.classId,state);view=studentView(state.plan,ctx.studentId,ctx.legacy(),done)}
+      if(ctx.practice)view=await ctx.practice.complete(id);
+      else if(ctx.preview){const state=previewRead(ctx.classId),done=completeTask(state.plan,ctx.studentId,ctx.legacy(),state.progress[ctx.studentId]||[],id);state.progress[ctx.studentId]=done;previewWrite(ctx.classId,state);view=studentView(state.plan,ctx.studentId,ctx.legacy(),done)}
       else view=await request("POST",null,{action:"complete",activityId:id});
       if(active()){last="";render()}
     }catch(e){if(active()){note.hidden=false;note.textContent=e.message||"Could not save completion. Try again."}}
@@ -362,6 +364,7 @@ export function mountThinkeryPlannerStudent(ctx){
   panel.refreshPlanner=refresh;
   void refresh();
   const timer=setInterval(()=>{if(!active()){clearInterval(timer);return}if(!document.hidden)void refresh()},15000);
+  return ()=>clearInterval(timer);
 }
 
 export function plannerGuidance(view){
@@ -376,4 +379,28 @@ export function plannerAnswer(view,question,activities,selected){
   if(!next)return "Your assigned Thinkerings are complete or none are available. Check your teacher’s directions.";
   if(view.mode==="choice")return "Choose any of your assigned Thinkerings that you haven’t finished.";
   return (view.mode==="required"?"Your next required activity is ":view.mode==="catchup"?"Start with your unfinished activity: ":"Your teacher suggests starting with ")+next.title+".";
+}
+
+// The full Bobiscool practice window uses the same filtered assignment logic as
+// the signed-in student. Every completion is simulated in memory and discarded.
+export async function mountThinkeryPlannerPractice(ctx){
+  if(!ctx.panel||!ctx.classId)return;
+  let plan,students;
+  try{
+    if(ctx.preview){plan=previewRead(ctx.classId).plan;students=previewRoster(ctx.roster())}
+    else {const record=await request("GET",ctx.classId);plan=record.plan;students=[]}
+  }catch{return}
+  if(!ctx.isCurrent())return;
+  const choices=ctx.preview?students.map(s=>[s.id,s.label]):[["practice-student","Main assignment"],...plan.groups.filter(g=>g.members.length).map(g=>[g.members[0],g.label])];
+  if(!choices.length)choices.push(["practice-student","Sample student"]);
+  let learner=choices[0][0],done=[];
+  const selector=select(choices,learner,{"aria-label":"Practice student or group"});
+  const picker=make("div",{class:"tp-row"},make("strong",{},"Practice as"),selector,make("small",{},"Simulated progress only"));
+  ctx.panel.querySelector(".iw-head")?.after(picker);
+  const read=()=>studentView(plan,learner,ctx.legacy(),done);
+  const complete=id=>{done=completeTask(plan,learner,ctx.legacy(),done,id);return read()};
+  selector.onchange=()=>{learner=selector.value;done=[];ctx.panel.refreshPlanner?.()};
+  const ask=ctx.panel.querySelector("[data-ask-answer-button]");if(ask)ask.disabled=false;
+  ctx.panel.querySelectorAll("[data-ask-question],[data-ask-selection]").forEach(control=>control.disabled=false);
+  return mountThinkeryPlannerStudent({...ctx,studentId:"practice-student",practice:{read,complete}});
 }
