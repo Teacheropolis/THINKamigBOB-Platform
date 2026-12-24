@@ -89,7 +89,7 @@ export function classPlan(root,send,show,signal,studentKey){
     guide.update(panel,work,extras,options,gated,event);
     rows=[...assigned,...extras];
     const message=gated?'Finish Looksee first.':next?'Step '+(work.indexOf(next)+1)+' of '+pending+' · '+next.title:
-      work.length?'You choose! Pick any Thinkering.':'';
+      work.length?'You choose! Pick any ThinkerBOB.':'';
     const plan={message,labels,options,free:!!work.length&&!gated&&!next};
     const json=JSON.stringify(plan);
     if(force||last!==json){last=json;send({type:'hub:plan',plan,revision:++revision})}

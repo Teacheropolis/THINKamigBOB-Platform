@@ -15,7 +15,7 @@ export function pageDirections(panel,id){
     const detail=first
       ? goals.length>1?goals.map(goal=>/[.!?]$/.test(goal)?goal:goal+'.').join(' '):first
       :'Your teacher hasn’t posted a goal yet. Check with your teacher before starting.';
-    const next=due?' Finish Looksee before starting your activities.':goals.length&&panel.parentElement?.querySelector('.iw')?' Open Thinkerings when you’re ready to begin.':'';
+    const next=due?' Finish Looksee before starting your activities.':goals.length&&panel.parentElement?.querySelector('.iw')?' Open ThinkerBOBs when you’re ready to begin.':'';
     return {title,detail:detail+next,prop:'test'};
   }
   if(id==='captains-log'){

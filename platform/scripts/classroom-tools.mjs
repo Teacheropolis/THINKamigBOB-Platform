@@ -4,7 +4,7 @@ export const CLASSROOM_TOOLS = Object.freeze([
   ["timer", "Use a class timer", "Teacher Page and Smartboard", "Start, pause, and end the class timer"],
   ["reflection", "Looksee", "Student Hub", "Show reflection prompts and reminders"],
   ["autoFloatBob", "Float BOB on outside links", "Student Hub", "Turn off for independent work without an automatic toolbox. Students can still open BOB."],
-  ["extras", "Tinkerings", "Student Hub", "Show optional side quests and apps"],
+  ["extras", "WhirliBOBs", "Student Hub", "Show optional side quests and apps"],
   ["backup", "Have a backup activity ready", "Student Hub", "A saved and released independent activity"],
 ]);
 

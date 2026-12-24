@@ -65,7 +65,7 @@ export function teacherTime(host,room,apps,tab){
     const {entries,roster,modes}=data;
     revision=data.revision;
     const waiting=entries.filter(e=>e.status==='waiting');
-    if(tab)tab.textContent='Tinkerings (Enrichment)'+(waiting.length?' · '+waiting.length+' waiting':'');
+    if(tab)tab.textContent='WhirliBOBs (Enrichment)'+(waiting.length?' · '+waiting.length+' waiting':'');
     const key=JSON.stringify([revision,entries,roster]);
     if(sent)report(sent.action==='grant'?'Thinkery Time started.':sent.action==='decline'?'Student notified.':'Access updated.');
     if(key===last)return;
@@ -241,7 +241,7 @@ export function studentTime(panel,state,player,open,connection=connect){
       });
       tick();
     }
-    if(e?.status==='later')announceOnce(e,'later','Your teacher said not now. Keep working on your Thinkerings.');
+    if(e?.status==='later')announceOnce(e,'later','Your teacher said not now. Keep working on your ThinkerBOBs.');
   },report);
   const timer=setInterval(tick,1000);
   return ()=>{clearInterval(timer);service.stop();notice.hide();delete panel.drawRewards};
