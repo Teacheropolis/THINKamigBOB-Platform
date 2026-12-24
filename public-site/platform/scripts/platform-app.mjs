@@ -1,3 +1,4 @@
+import {corePriorityOrder,replaceCorePriority,moveCorePriority} from "./core-priority-order.mjs";
 import {cameraSave,savedCapture} from './step-capture.mjs';
 import {startTour} from './student-tour.mjs';
 import {teacherTime,studentTime} from './thinkery-time.mjs';
@@ -1944,7 +1945,7 @@ function activityDirectionsStudentMarkup(classId) {
 
     ${cards.some((card) => starred.has(card.id)) ? "<p><strong>Do starred activities first.</strong></p>" : ""}
     <div class="iw-grid">${cards.map(card=>workshopCard({...card,
-      must:starred.has(card.id),planTitle:card.title,title:(starred.has(card.id)?"★ ":"")+card.title,
+      priority:priorityNumber(classId,card.id),must:starred.has(card.id),planTitle:card.title,title:(starred.has(card.id)?"★ ":"")+card.title,
       resources:card.resources.filter(resource=>resource.mediaType!=="side-path")
     })).join("")}</div>
   </section>`;
@@ -2083,7 +2084,7 @@ function thinkeryTeacherCard(tile,card,title,favorite,remove,button,classId,teac
     if(card.board){showTodaysStudentPreview();return}
     const modal=document.createElement("dialog"),x=window.scrollX,y=window.scrollY;
     modal.className="tb-preview";modal.setAttribute("aria-label","Student preview of "+card.title);
-    modal.innerHTML='<header><button type="button" autofocus>← Back to teacher</button><strong>Student Preview</strong></header>'+workshopStyles().replaceAll("#student-todays-activities",".tb-student")+'<div class="tb-student">'+workshopCard(card)+'</div>';
+    modal.innerHTML='<header><button type="button" autofocus>← Back to teacher</button><strong>Student Preview</strong></header>'+workshopStyles().replaceAll("#student-todays-activities",".tb-student")+'<div class="tb-student">'+workshopCard({...card,priority:priorityNumber(classId,card.id)})+'</div>';
     modal.querySelector("header button").onclick=()=>modal.close();
     modal.onclose=()=>{modal.remove();if(preview.isConnected){preview.focus({preventScroll:true});window.scrollTo({left:x,top:y,behavior:"instant"})}};
     modal.querySelectorAll(".iw-go:not(summary)").forEach(control=>{
@@ -2220,6 +2221,7 @@ function quickMarkup(className, classId) {
   <div class="qa-line"><strong class="qa-fill" style="font-size:1.2rem">The Thinkery · ${escapeHtml(className)}</strong><button type="button" data-action="open-todays-student-preview">Preview Student View</button></div>
   <nav class="tb-tabs" aria-label="The Thinkery"><button type="button" data-tb-go="core">Thinkerings (Core)</button><button type="button" data-tb-go="extra">Tinkerings (Enrichment)</button><button type="button" data-tb-go="write">Writing Prompts</button></nav>
   <div data-tb-core>
+  <h3>Your Thinkerings Schedule</h3>
   <form><div class="qa-line"><input class="qa-fill" name="activity" aria-label="Activity name or website" placeholder="Type an activity or paste a link" autocomplete="off" maxlength="1500"><button type="submit" class="qa-primary">Assign Now</button></div>
   <details><summary>Options · Whole class · <span data-duration></span></summary>
     <div class="qa-line"><input name="label" class="qa-fill" maxlength="100" placeholder="Optional display title" aria-label="Display title">
@@ -2229,17 +2231,22 @@ function quickMarkup(className, classId) {
   </details></form>
   <div class="qa-line"><button type="button" data-upload>Drop files here or choose a file</button><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden><small class="qa-fill">Or drop a PDF or image here to assign a class whiteboard until paused.</small></div>
 
-  <strong data-count>Today’s Thinkerings</strong><div class="qa-list" data-live></div>
+  <strong data-count>Today’s Thinkerings · 0 Core Activities</strong>
+  <section data-core-order style="background:#e5f3f4;border:1px solid #83b5ba;border-left:5px solid #126d78;border-radius:12px;padding:12px;display:grid;gap:8px" aria-label="Work order">
+    <strong>Work order</strong>
+    <div class="qa-line" role="group" aria-label="Choose work order"><button type="button" data-core-choice="any">Student Choice</button><button type="button" data-core-choice="priority">Priority Order</button></div>
+    <small data-core-order-status aria-live="polite"></small>
+  </section><div class="qa-list" data-live></div>
   <strong>Activity Library <span aria-hidden="true">☆</span></strong><small>Choose ☆ on a card to save it to Favorites in the Activity Library.</small>
   <div class="qa-line"><input type="search" class="qa-fill" placeholder="Search activities" aria-label="Search activities">
   <select aria-label="Activity library" data-filter>${["All activities","My Activities","Favorites","Recent","Hands-on","Bob apps","Side Paths","Files"].map(x=>`<option>${x}</option>`).join("")}</select></div>
   <div class="qa-list" data-library></div></div>
-  <div data-tb-extra hidden></div>
-  <div data-tb-write hidden><details><summary>＋ Add new writing prompt</summary>
+  <div data-tb-extra hidden><h3>Your Tinkerings Schedule</h3></div>
+  <div data-tb-write hidden><h3>Your Writing Schedule</h3><details><summary>＋ Add new writing prompt</summary>
   <form data-tb-prompt><input name="promptTitle" maxlength="100" aria-label="Prompt title" placeholder="Optional title">
   <textarea name="promptText" required maxlength="1500" rows="4" aria-label="Writing prompt" placeholder="What would you like students to write about?"></textarea>
   <small>Whole class · Until removed. Students can respond in Evidence Vault using Reflection.</small>
-  <button type="submit">Assign now</button></form></details><div data-tb-prompts></div></div>
+  <button type="submit">Assign now</button></form></details><strong data-writing-count>Today’s Writing Prompts · 0 Prompts</strong><div data-tb-prompts></div></div>
   <output role="status" aria-live="polite"></output>
   ${teacherThinkeryNav(classId)}
   </section>`;
@@ -2300,7 +2307,21 @@ function mountQuick(classId, teacherId) {
   ];
   function draw() {
     clock();
-    const saved=activityDirections.read(classId).cards.sort((a,b)=>b.updatedAt-a.updatedAt);
+    const saved=corePriorityOrder(activityDirections.read(classId).cards.sort((a,b)=>b.updatedAt-a.updatedAt),missionSettings(classId).lessonOrder??[]);
+    const core=saved.filter(card=>quickVisible(card)&&!String(card.id).startsWith("quick-0-write-"));
+    const order=missionSettings(classId).lessonOrder??[];
+    const priority=core.some(card=>order.includes(card.id));
+    const orderStatus=el("[data-core-order-status]");
+    for(const button of area.querySelectorAll("[data-core-choice]")){
+      button.setAttribute("aria-pressed",String((button.dataset.coreChoice==="priority")===priority));
+      button.disabled=busy||!core.length;
+      button.onclick=()=>run(async()=>{
+        const next=replaceCorePriority(missionSettings(classId).lessonOrder??[],core,button.dataset.coreChoice==="priority"?core.map(c=>c.id):[]);
+        if(!await saveMissionSettings(classId,{lessonOrder:next}))throw Error("Could not save work order.");
+        status("Work order saved.");
+      });
+    }
+    orderStatus.textContent=priority?"Choose a priority number on each activity. Students may still choose another activity. Whiteboards remain separate.":"Students may choose the order of their core activities.";
     clearTimeout(expiryTimer);
     const earliest=Math.min(...saved.filter(quickVisible).map(c=>quickEnd(c.id)).filter(Boolean));
     if(Number.isFinite(earliest))expiryTimer=setTimeout(()=>{if(current()){draw();updateCurrentClassPlanSummary(classId);}}, Math.max(50,earliest-Date.now()+50));
@@ -2343,7 +2364,20 @@ function mountQuick(classId, teacherId) {
       const action=on?(c.board?"Pause":"Remove"):(c.board?"Resume":"Assign");
       const b=button(action,()=>run(()=>assign(c,!on)),action);
       if(!on)b.className="qa-primary";
-      if(on)thinkeryTeacherCard(tile,c,title,favorite,b,button,classId,teacherId);
+      if(on){
+        thinkeryTeacherCard(tile,c,title,favorite,b,button,classId,teacherId);
+        if(priority&&core.some(card=>card.id===c.id)){
+          const label=document.createElement("label"),select=document.createElement("select");
+          label.textContent="Priority ";select.setAttribute("aria-label","Priority for "+c.title);select.disabled=busy;
+          core.forEach((card,index)=>select.add(new Option(index===0?"1 · Start first":String(index+1),String(index),false,card.id===c.id)));
+          select.onchange=()=>run(async()=>{
+            const next=moveCorePriority(missionSettings(classId).lessonOrder??[],core,c.id,Number(select.value));
+            if(!await saveMissionSettings(classId,{lessonOrder:next}))throw Error("Could not save priority.");
+            status("Priority saved.");
+          });
+          label.append(select);tile.querySelector(".tb-info")?.append(label);
+        }
+      }
       else{
         const tool=STUDENT_WORKSHOP_TOOLS.find(t=>c.resources.some(r=>r.url===t.url));
         if(tool){const art=document.createElement("div");art.style.cssText="width:92px;max-width:30%";art.innerHTML=thinkeryTitle(tool);art.firstElementChild.style.width="100%";tile.prepend(art)}
@@ -2351,7 +2385,8 @@ function mountQuick(classId, teacherId) {
       (on?(String(c.id).startsWith("quick-0-write-")?promptList:live):library).append(tile);
     }
     if(!promptList.childElementCount)promptList.textContent="No writing prompts assigned yet.";
-    el("[data-count]").textContent="Today’s Thinkerings · "+live.childElementCount;
+    el("[data-count]").textContent="Today’s Thinkerings · "+live.childElementCount+" Core Activities";
+    el("[data-writing-count]").textContent="Today’s Writing Prompts · "+promptList.childElementCount+" "+(promptList.childElementCount===1?"Prompt":"Prompts");
     if(!live.childElementCount)live.textContent="No activities assigned yet.";
     if(!library.childElementCount)library.textContent="No matching activities. Use ☆ to save favorites.";
     if(filter.value==="All activities"&&!query) {
@@ -2446,10 +2481,10 @@ function watchQuickAssignments(state) {
   function draw(){
     if(!active())return;
     const quick=cards.filter(c=>quickEnd(c.id)!==null && quickVisible(c));
-    const next=JSON.stringify(quick.map(c=>[c.id,c.title,c.directions,c.resources]));
+    const next=JSON.stringify([quick.map(c=>[c.id,c.title,c.directions,c.resources]),missionSettings(state.classId).lessonOrder]);
     if(next===last)return;
     last=next;
-    target.innerHTML=quickStudentMarkup(quick);
+    target.innerHTML=quickStudentMarkup(quick,state.classId);
     syncWorkshopChoices(target.closest(".iw"));
     installStudentReadAloudControls();
   }
@@ -2461,6 +2496,7 @@ function watchQuickAssignments(state) {
       const result=await classroomLesson.studentSteps();
       if(!active()||!result.ok||!Array.isArray(result.steps))return;
       cards=result.steps.map(lessonStepFromService);
+      activityDirections.replaceCards(state.classId,cards.filter(c=>c.id!==backupAssignmentId(state.classId)));
       draw();
       const panel=target.closest(".iw");
       if(!panel)return;
@@ -2468,15 +2504,20 @@ function watchQuickAssignments(state) {
       if(!active()||!response.ok||!response.settings||!panel)return;
       const snapshot=missionWorkspaceByClass.get(state.classId);
       if(!snapshot?.settings)return;
-      const keys=["tools","sidePaths","machinesStart","sidePathsStart","classroomTools"];
+      const keys=["tools","sidePaths","machinesStart","sidePathsStart","classroomTools","lessonOrder"];
       const next={...snapshot.settings};
       for(const key of keys)next[key]=response.settings[key];
-      const fingerprint=x=>JSON.stringify([x.tools,x.sidePaths,x.machinesStart,x.sidePathsStart,x.classroomTools?.defaults?.extras,x.classroomTools?.today?.tools?.extras,x.classroomTools?.today?.date]);
+      const fingerprint=x=>JSON.stringify([x.tools,x.sidePaths,x.machinesStart,x.sidePathsStart,x.classroomTools?.defaults?.extras,x.classroomTools?.today?.tools?.extras,x.classroomTools?.today?.date,x.lessonOrder]);
       if(fingerprint(next)===fingerprint(snapshot.settings))return;
       missionWorkspaceByClass.set(state.classId,{...snapshot,settings:next});
+      draw();
       const temp=document.createElement("template");
       temp.innerHTML=todaysLessonStudentMarkup(state.classId,state.studentId,readTeacherAssignedResearch(state.classId),false,activeClassroomTools(state.classId),1,false);
       panel.querySelector(".iw-choices").replaceWith(temp.content.querySelector(".iw-choices"));
+      if(JSON.stringify(snapshot.settings.lessonOrder)!==JSON.stringify(next.lessonOrder)){
+        const previous=panel.querySelector(".platform-activity-directions-student"),replacement=temp.content.querySelector(".platform-activity-directions-student");
+        if(previous&&replacement)previous.replaceWith(replacement);
+      }
       syncWorkshopChoices(panel);
       installStudentReadAloudControls();
     }catch{/* Keep the last confirmed activities until the next refresh. */}
@@ -2599,10 +2640,17 @@ function workshopCard(card, tool=null, choice=false) {
     `<details><summary class="iw-go"><span>Start →</span><b>Close directions</b></summary><p>${directions}</p></details>`;
   return `<article class="iw-card" data-help-id="${escapeHtml(card.id||card.planTitle||card.title)}" data-help-directions="${directions}" data-help-resources="${escapeHtml(JSON.stringify(resources.filter(r=>r.url&&/tutorial|how to|walkthrough|guide|example|sample|reference/i.test(r.title||"")).map(r=>({title:r.title||"Resource",url:r.url}))))}" data-plan-title="${escapeHtml(card.planTitle||card.title)}"${card.must?` data-must="${escapeHtml(card.id)}"`:""} data-art="${art}"${choice?` data-tt-app="${escapeHtml(app.theme)}" data-choice-url="${escapeHtml(workshopUrl(first.url))}"`:""}>
     <div class="iw-art">${image}<span>${String(card.id).startsWith("quick-0-write-")?"Writing Prompt":type}</span></div>
-    <div class="iw-body"><h4>${title}</h4>${choice?"":thinkeryFlags(card)}<p>${first||String(card.id).startsWith("quick-0-write-")?directions:"Get your supplies and open the directions."}</p><div class="iw-foot">${action}<button type="button" class="iw-go iw-help" data-card-help>Help</button></div></div></article>`;
+    <div class="iw-body"><h4>${title}</h4>${card.priority?'<span class="tb-priority" style="display:inline-block;background:#ffe4a0;color:#36260d;border-radius:8px;padding:5px 8px;font-weight:700">Priority #'+card.priority+'</span>':""}${choice?"":thinkeryFlags(card)}<p>${first||String(card.id).startsWith("quick-0-write-")?directions:"Get your supplies and open the directions."}</p><div class="iw-foot">${action}<button type="button" class="iw-go iw-help" data-card-help>Help</button></div></div></article>`;
 }
-function quickStudentMarkup(cards){
-  return cards.map(card=>workshopCard(card)).join("");
+function priorityNumber(classId,id){
+  if(!classId)return null;
+  const order=classId?missionSettings(classId).lessonOrder??[]:[];
+  const active=activityDirections.read(classId).cards.filter(c=>quickVisible(c)&&!String(c.id).startsWith("quick-0-write-")).sort((a,b)=>b.updatedAt-a.updatedAt);
+  const index=active.some(c=>order.includes(c.id))?corePriorityOrder(active,order).findIndex(c=>c.id===id):-1;
+  return index<0?null:index+1;
+}
+function quickStudentMarkup(cards,classId){
+  return corePriorityOrder([...cards].sort((a,b)=>(b.updatedAt??0)-(a.updatedAt??0)),classId?missionSettings(classId).lessonOrder??[]:[]).map(card=>workshopCard({...card,priority:priorityNumber(classId,card.id)})).join("");
 }
 function tinkeringLock(rule,finished,evidence){
   switch(rule){
@@ -2738,7 +2786,7 @@ function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, 
             <div class="platform-actions"><button type="button" data-action="save-class-readiness" aria-label="Save Today’s Plan Setting">Save Plan</button></div>
             <div class="platform-todays-mission-confirmation" data-readiness-no-mission-confirmation hidden role="dialog" aria-modal="true" aria-labelledby="readiness-no-mission-title"><div class="platform-todays-mission-confirmation-panel"><h4 id="readiness-no-mission-title">Remove today’s mission?</h4><p>The selected mission is <strong data-readiness-current-mission>${escapeHtml(missionState.title || "No mission selected")}</strong>. Are you sure you want no mission for this class today?</p><div class="platform-todays-mission-confirmation-actions"><button type="button" data-action="keep-readiness-mission">Keep Selected Mission</button><button type="button" data-action="confirm-readiness-no-mission">Use No Mission Today</button></div></div></div>
           </form><section hidden class="platform-workshop-start-settings" aria-labelledby="workshop-start-title">
-      <h3 id="workshop-start-title">Tinkerings · Optional side quests</h3>
+      <h3 id="workshop-start-title">Today’s Tinkerings · ${(missionSettings(classId).tools??STUDENT_WORKSHOP_TOOLS.map(t=>t.theme)).length + selectedSidePathActivities(missionSettings(classId).sidePaths).reduce((n,path)=>n+path.activities.length,0)} Enrichment Activities</h3>
       ${tinkeringSettings(classId)}
       <div data-thinkery-time></div>
       ${teacherAuxiliaryMachinesMarkup(classId)}
@@ -2902,7 +2950,7 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked,
     ${tools.extras && catalogSidePaths ? `<div data-student-side-paths>${catalogSidePaths}</div>` : ""}
     ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : ""}</div>` : "";
   const {machinesStart:rule,sidePathsStart:pathRule}=missionSettings(classId);
-  const assignmentContent=`<div data-quick-student class="iw-grid" aria-live="polite">${quickStudentMarkup(quick)}</div>
+  const assignmentContent=`<div data-quick-student class="iw-grid" aria-live="polite">${quickStudentMarkup(quick,classId)}</div>
     ${planned ? activityDirectionsStudentMarkup(classId) : ""}
     ${classResourceSharing.resourcesForStudent(classId,studentId).some(r=>r.type!=="Side Path") ? classResourceStudentMarkup(classId,studentId) : ""}
     ${liveStudent?studentGoogleAssignmentsMarkup({classId,studentId}):""}
@@ -4505,7 +4553,8 @@ function activeClassroomTools(classId) {
   const settings = missionSettings(classId);
   const backup = backupAssignments.get(classId);
   return resolveClassroomTools(settings.classroomTools, classroomToolsDate(), {
-    directions: Boolean(settings.goals?.length),
+    // Spark is on by default for a class without a saved classroom-tool preference.
+    directions: true,
     message: Boolean(teacherMemo.read().text),
     timer: classTimerSchedule.readEffective().enabled,
     reflection: Boolean(Object.keys(settings.plans ?? {}).length),
@@ -4704,6 +4753,7 @@ function showTodaysStudentPreview() {
       root: page.querySelector("[data-demo-student-dashboard]"),
       mount: dialog,
       practice: true,
+      onPracticeNavigate: id => unmountCastle?.showTool(id),
       getContext: () => dialog.open && session.read().teacherId === teacherId && timer.check()
         ? {role:"student", key: JSON.stringify(["practice", teacherId, classroom.id])} : null,
       getTimer: () => clock.textContent,
@@ -4737,7 +4787,7 @@ function showTodaysStudentPreview() {
       const action = event.target.closest("button[data-action]");
       if (action?.dataset.action === "open-assigned-research") {
         const url = demoResourceUrl(action.dataset.researchUrl);
-        if (url) window.open(url, "_blank", "noopener,noreferrer");
+        if (url && !practiceActivityPlayer?.launchResearch(action,url)) window.open(url, "_blank", "noopener,noreferrer");
       }
       if (action?.dataset.action === "start-due-captains-log") {
         const heading = page.querySelector("#reflection-check-title");
@@ -4946,7 +4996,10 @@ function teacherDashboardView(state) {
         <section class="platform-teacher-overview platform-visual-zone platform-zone-today" aria-labelledby="teacher-overview-title">
           <div data-my-tools${classRecord ? "" : " data-no-class"}>
             <h2 id="teacher-overview-title" class="dashboard-title">Teacher dashboard</h2>
-            ${classRecord ? `<div data-areas role="group" aria-label="Dashboard sections"></div>
+            ${classRecord ? `<nav data-dashboard-nav aria-label="Teacher dashboard">
+              <div class="views" data-areas role="group" aria-label="Dashboard views"></div>
+              <div class="jumps" data-dashboard-jumps role="group" aria-label="Student Platform shortcuts"></div>
+            </nav>
             <p data-hint></p>${quickMarkup(className, classRecord.id)}<div data-shortcuts></div>` : `<a class="platform-button" href="#${ROUTES.TEACHER_CLASSES}">Create a class</a>`}
           </div>
           ${classRecord ? `${classroomStudentPreviewMarkup()}` : ""}
@@ -5641,7 +5694,7 @@ function studentDashboardView(state, { previewClass } = {}) {
   const studentName = escapeHtml(rawStudentName);
   const className = escapeHtml(classRecord?.displayName ?? "STEM Class");
   return shell(`
-    <div class="platform-student-home">
+    <div class="platform-student-home" data-auto-float-bob="${classroomTools.autoFloatBob}">
       ${state.studentId === "student-preview-1" ? `<aside class="platform-student-preview-banner"><div><strong>Student Preview — No Sign-In Code</strong><p>You are viewing fictional student Ada Rivera in Preview STEM Class. Work completed here is only preview data in this browser.</p></div><a class="platform-button platform-button-secondary" href="#${ROUTES.WELCOME}">Exit Student Preview</a></aside>` : ""}
       ${studentNameplateMarkup(state.studentId, studentName, className, rawStudentName)}
       ${productionIdentityConfig.enabled && !previewClass && state.studentId !== "student-preview-1" ? `<student-bob-studio data-room="${escapeHtml(state.classId)}" data-student="${escapeHtml(state.studentId)}"></student-bob-studio>` : ""}
@@ -11622,7 +11675,8 @@ async function handleClick(event) {
   if (action.dataset.action === "delete-research-bank-group") { const group = readTeacherResearchLinkBank().find((item) => item.id === action.dataset.researchGroupId); if (!group || !window.confirm(`Delete the link group “${group.title}”?`)) return; writeTeacherResearchLinkBank(readTeacherResearchLinkBank().filter((item) => item.id !== group.id)); render(); return; }
   if (action.dataset.action === "preview-assigned-google-search") { const topic = action.closest("form")?.elements.topic?.value.trim(); if (!topic) { action.closest("form")?.elements.topic?.focus(); return; } window.open(`https://www.google.com/search?q=${encodeURIComponent(topic)}`, "_blank", "noopener"); return; }
   if (action.dataset.action === "clear-assigned-research") { const state = session.read(), classId = currentTeacherClass(state.teacherId)?.id, form = action.closest("form"); if (!classId || !form) return; writeTeacherAssignedResearch(classId, { topic: "", links: [] }); form.reset(); form.querySelector("[data-assigned-research-status]").textContent = "Teacher-Assigned Research was cleared for this class in this browser."; return; }
-  if (action.dataset.action === "open-assigned-research") { const state = session.read(), approved = readTeacherAssignedResearch(state.classId).links.find((link) => link.url === action.dataset.researchUrl), status = action.closest(".platform-assigned-research")?.querySelector("[data-assigned-research-student-status]"); if (!approved) { if (status) status.textContent = "This resource is not currently approved by your teacher."; return; } const width = Math.max(480, Math.floor(screen.availWidth / 2)), height = screen.availHeight, researchWindow = window.open(approved.url, "thinkamigbob-assigned-research", `popup=yes,width=${width},height=${height},left=${width},top=0,resizable=yes`); if (!researchWindow) { if (status) status.textContent = "The browser blocked the research window. Allow pop-ups for this platform, then try again."; return; } try { window.moveTo(0, 0); window.resizeTo(width, height); } catch {} if (status) status.textContent = `${approved.title} opened. Your browser may ask you to place the windows side by side.`; const closedCheck = window.setInterval(() => { if (!researchWindow.closed) return; window.clearInterval(closedCheck); try { window.moveTo(0, 0); window.resizeTo(screen.availWidth, screen.availHeight); } catch {} if (status?.isConnected) status.textContent = "The research resource closed. The platform is ready to use full screen again."; }, 1000); return; }
+  if (action.dataset.action === "open-assigned-research") { const state = session.read(), approved = readTeacherAssignedResearch(state.classId).links.find((link) => link.url === action.dataset.researchUrl), status = action.closest(".platform-assigned-research")?.querySelector("[data-assigned-research-student-status]"); if (!approved) { if (status) status.textContent = "This resource is not currently approved by your teacher."; return; } if (activityPlayer.launchResearch(action,approved.url)) return;
+    const width = Math.max(480, Math.floor(screen.availWidth / 2)), height = screen.availHeight, researchWindow = window.open(approved.url, "thinkamigbob-assigned-research", `popup=yes,width=${width},height=${height},left=${width},top=0,resizable=yes`); if (!researchWindow) { if (status) status.textContent = "The browser blocked the research window. Allow pop-ups for this platform, then try again."; return; } try { window.moveTo(0, 0); window.resizeTo(width, height); } catch {} if (status) status.textContent = `${approved.title} opened. Your browser may ask you to place the windows side by side.`; const closedCheck = window.setInterval(() => { if (!researchWindow.closed) return; window.clearInterval(closedCheck); try { window.moveTo(0, 0); window.resizeTo(screen.availWidth, screen.availHeight); } catch {} if (status?.isConnected) status.textContent = "The research resource closed. The platform is ready to use full screen again."; }, 1000); return; }
   if (action.dataset.action === "whiteboard-activate-text") { activateWhiteboardTextTool(); return; }
   if (action.dataset.action === "whiteboard-format-text") {
     if (!formatSelectedWhiteboardText(action.dataset.textCommand)) action.setAttribute("aria-pressed", String(action.getAttribute("aria-pressed") !== "true"));
@@ -15559,7 +15613,7 @@ function renderStudentTour(){
   const model={id:"model",must:true,title:"Model your bridge",directions:"Build a digital version of your bridge in STEM Builder. Take a screenshot of your design.",resources:[{title:builder.name,url:builder.url,launchMode:"embedded"}]};
   startTour({root,roster,signIn:{recoveryAnswers,validRecoveryAnswers,randomNameBobChoices},
     goals:optionalHeading(1)+'<div class="op-card"><h3>Bridge Challenge</h3>'+missionGoalsMarkup(["Build a paper bridge between two books.","Test how many coins it holds. Change one thing and test again.","Save a photo or write down your results in the Evidence Vault."])+'</div>',
-    workshop:workshopPanel({step:2,rule:"after-starred",assignmentContent:'<div class="iw-grid" data-quick-student>'+workshopCard(bridge)+workshopCard(model)+workshopCard({title:"Try a longer bridge",directions:"Move the books farther apart. Can you span the gap with the same paper?"})+'</div>',choices:workshopApps(["dance","studio","zap"])}),
+    workshop:workshopPanel({step:2,rule:"after-starred",assignmentContent:'<div class="iw-grid" data-quick-student>'+(location.hash==="#toolbox" ? workshopCard({id:"outside-drawing",must:true,title:"Draw your bridge in Pixilart",directions:"Sketch a bridge between two books. Take a screenshot of the design you want to test.",resources:[{url:"https://www.pixilart.com/draw",title:"Pixilart",launchMode:"external"}]}) : workshopCard(bridge))+workshopCard(model)+workshopCard({title:"Try a longer bridge",directions:"Move the books farther apart. Can you span the gap with the same paper?"})+'</div>',choices:workshopApps(["dance","studio","zap"])}),
     mountApps:mountTinkerings,
     vault:vaultHeading(3)+renderEvidence({items:[],draft:null,logOpen:false}),renderEvidence,types:EVIDENCE_TYPES,projectUrl:evidenceProjectUrl,
     looksee:optionalHeading(4,true),speech:speechControls(),writing:handleWritingSpeech});
