@@ -121,6 +121,8 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
     } });
     await assert.rejects(() => request(owner, {}, { classId: "one", settings: { machinesStart: "invalid" } }), { status: 400 });
     const studentView = await request(amy, { classId: "two" });
+    assert.equal(studentView.classroomControlsVersion,1);
+    assert.equal((await request(owner, {classId:"one"})).classroomControlsVersion,1);
     assert.deepEqual(studentView.settings.lessonOrder, ["direction-2", "direction-1"]);
     assert.deepEqual(studentView.settings.starredLessonSteps, ["direction-2"]);
     assert.equal(studentView.settings.machinesStart, "after-starred");
@@ -145,7 +147,7 @@ test("mission settings, evidence, and Captain’s Log progress stay within verif
              ('draft','one','owner','Draft','Not released','draft',1,1),
              ('other-step','two','other','Other','Other class','released',1,1)`);
     const catchup = { kind: "catch-up-work", classId: "one", studentId: "amy", activityId: "bridge", status: "pending" };
-    await request(owner, {}, { classId: "one", settings: { thinkeryPriority: { order: "teacher-order", catchUpMode: "day", catchUpDate: "2026-12-21" } } });
+    assert.equal((await request(owner, {}, { classId: "one", settings: { thinkeryPriority: { order: "teacher-order", catchUpMode: "day", catchUpDate: "2026-12-21" } } })).classroomControlsVersion,1);
     await request(owner, {}, catchup);
     await request(owner, {}, { ...catchup, studentId: "bo" });
     assert.deepEqual((await request(amy)).settings.catchUpAssignments, { bridge: "pending" });

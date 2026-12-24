@@ -1,4 +1,4 @@
-import { CLASS_APPS, CONFIRMATION_DURATION, classroomDate, normalizeAppRules, studentAppDecisions, websiteAccessList } from "../../scripts/class-app-access.mjs";
+import { CLASS_APPS, CONFIRMATION_DURATION, classroomDate, normalizeAppRules, studentAppDecisions, websiteAccessList, currentReleasedSteps } from "../../scripts/class-app-access.mjs";
 import { normalizeThinkeryPriority } from "../../scripts/thinkery-priorities.mjs";
 import { classroomWhiteboardAssignments } from "./classroom-whiteboard-assignments.mjs";
 import { classroomToolsPatch } from "../../scripts/classroom-tools.mjs";
@@ -236,7 +236,7 @@ export async function classroomMissionWorkspace({ db, bucket, repository, sessio
     if (!member) failure("active-student-required", 403);
     if (status === "pending") {
       const step = await db.prepare("SELECT 1 AS active FROM platform_lesson_steps WHERE step_id = ?1 AND class_id = ?2 AND status = 'released'").bind(activityId, classId).first();
-      if (!step) failure("released-activity-required", 409);
+      if (!step || !currentReleasedSteps([{id:activityId,status:"released"}],now).length) failure("released-activity-required", 409);
     }
     const path = '$.catchUpWork."' + studentId + '"."' + activityId + '"';
     if (status !== "pending") {
@@ -257,7 +257,7 @@ export async function classroomMissionWorkspace({ db, bucket, repository, sessio
     await db.prepare(`INSERT INTO platform_mission_settings (class_id, settings_json) VALUES (?1, ?2)
       ON CONFLICT(class_id) DO UPDATE SET settings_json = json_patch(settings_json, excluded.settings_json)`)
       .bind(classId, JSON.stringify(patch)).run();
-    return { saved: true };
+    return { saved: true, classroomControlsVersion: 1 };
   }
 
   if (method === "POST" && session.role === "student") {
@@ -320,7 +320,7 @@ export async function classroomMissionWorkspace({ db, bucket, repository, sessio
     const { results } = await reader.prepare(`SELECT saved_at, content_json FROM platform_mission_work
       WHERE class_id = ?1 AND student_id = ?2 AND kind = 'captains-log' AND saved_at >= ?3
       ORDER BY saved_at LIMIT 5`).bind(classId, session.id, cutoff).all();
-    return { settings, logs: results.map((row) => ({ ...JSON.parse(row.content_json), submittedAt: new Date(row.saved_at).toISOString() })) };
+    return { classroomControlsVersion: 1, settings, logs: results.map((row) => ({ ...JSON.parse(row.content_json), submittedAt: new Date(row.saved_at).toISOString() })) };
   }
 
   const entryId = query.get("entryId"), studentId = query.get("studentId");
@@ -344,5 +344,5 @@ export async function classroomMissionWorkspace({ db, bucket, repository, sessio
       WHERE s.class_id = ?1 AND s.status = 'active' GROUP BY s.student_id, s.display_label
       ORDER BY s.display_label`).bind(classId, cutoff).all(),
   ]);
-  return { settings, work: work.results, progress: progress.results };
+  return { classroomControlsVersion: 1, settings, work: work.results, progress: progress.results };
 }

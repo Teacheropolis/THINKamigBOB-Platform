@@ -102,3 +102,10 @@ test("outside domains leave current list only when the last active assignment is
   assert.deepEqual(list([two],now+1000),[]);
   assert.deepEqual(list([{...one,status:"draft"}]),[]);
 });
+
+test("assign-until-removed is active for website lists and app access until withdrawn",()=>{
+  const step={id:"quick-0-studio",status:"released",resources:[{url:"https://thinkamigbob-classroom-test.pages.dev/"},{url:"https://scratch.mit.edu/projects/1"}]};
+  assert.equal(decisions({},[step]).studio.allowed,true);
+  assert.deepEqual(websiteAccessList({now,extras:false,steps:[step]}).current,["scratch.mit.edu","thinkamigbob-classroom-test.pages.dev"]);
+  assert.equal(decisions({},[{...step,status:"draft"}]).studio.allowed,false);
+});

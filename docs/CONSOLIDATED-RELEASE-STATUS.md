@@ -26,3 +26,23 @@ the 12 focused priority/access/workspace tests pass. Before production:
 The full production comparison had 70 baseline failures, unchanged after the safe
 release; 448 tests passed. Resolve or triage those existing failures independently
 before production release of the remaining server-dependent work.
+
+## Follow-up integration rehearsal (December 23)
+- Integrated latest production dashboard including numbered priority controls and
+  ensured both work-order selectors agree in the fictional classroom.
+- Fixed active "until removed" links and added a regression test.
+- Verified website reminder, copy list, review status, assignment updates, guided
+  Ask Bob, dated catch-up, individual completion, and teacher app confirmation
+  in the browser rehearsal. Current list is a review/copy aid for school filters.
+- All 18 focused classroom tests pass. Full platform suite: 525 tests, 455 passed,
+  70 existing failures; no additional failures compared to production PR #15.
+- All 22 focused evidence and school Dance Lab authorization tests pass on the
+  separate integration branch. The live app gateways, origin registration and
+  automatic screenshots still require independent deployment and real device
+  verification; do not claim public apps are protected.
+- The available Cloudflare CLI session is expired. The production Pages release
+  can expose safe independent website-list and Ask Bob UI; the authenticated
+  service advertises classroomControlsVersion=1 only after the compatible worker
+  is actually deployed. Catch-up and per-app teacher controls remain unavailable
+  in real classes until the capability check succeeds. No account settings,
+  service permissions, DNS, private assets or school/pocket deployment changed.

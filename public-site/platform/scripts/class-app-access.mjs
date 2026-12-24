@@ -71,7 +71,7 @@ export function normalizeAppRules(value={}) {
 export function currentReleasedSteps(steps=[],now=Date.now()) {
   return steps.filter(step=>{
     const expiry=/^quick-(\d+)-/.exec(step?.id??"");
-    return step?.status==="released"&&(!expiry||Number(expiry[1])>now);
+    return step?.status==="released"&&(!expiry||Number(expiry[1])===0||Number(expiry[1])>now);
   });
 }
 export function optionalAppsEnabled(settings,date) {
