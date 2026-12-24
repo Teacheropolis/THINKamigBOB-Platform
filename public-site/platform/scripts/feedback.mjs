@@ -1,3 +1,4 @@
+import {chromVoice4} from './thinkery-guide.mjs';
   var wcGrades = { "K\u20132": 1, "3\u20134": 2, "5\u20136": 3, "7\u20138": 4, "High school": 5, "Custom": 1 };
   var wcGenres = {
     "Reflection": ["What did you try? What did you learn? What would you change?", "What would you try next?", "i learned, next time, i noticed, i changed, i would, i will, i tried"],
@@ -128,9 +129,53 @@ const coach=(text,c,prior,extra="")=>{
  for(const line of c.rules.split('\n').reverse()){
  const [phrase,tip]=line.split('=>').map(x=>x.trim());
  if(phrase&&tip&&!(' '+wcTokens(text)+' ').includes(' '+wcTokens(phrase)+' '))tips.unshift({text:tip})}
+ const authored=wcPairs(c.misconceptions||'').find(([phrase])=>wcTokens(phrase)&&(' '+wcTokens(text+' '+extra)+' ').includes(' '+wcTokens(phrase)+' '))?.[1];
  const praise=hits.find(x=>['proof','reason','focus','details','words','revision'].includes(x.key))||hits[0];
- return [contentTip(c,text+' '+extra),praise?.text||'You have '+a.words+' words so far.',tips[0]?.text||wcGenres[c.genre][1],tips[1]?.text].filter(Boolean)
+ return [...new Set([authored,contentTip(c,text+' '+extra),praise?.text||'You have '+a.words+' words so far.',tips[0]?.text||wcGenres[c.genre][1],tips[1]?.text].filter(Boolean))]
 };
+// Only student-visible authored text and explicit headings enter the reader.
+export function readSections(r){
+ const parts=[];
+ const put=(key,label,body)=>{if(body?.trim())parts.push({key,label,body:body.trim()})};
+ put('title','',r.activityTitle);
+ put('work','What I wrote',r.text);
+ put('caption','What my drawing shows',r.art?.caption);
+ put('detail','Supporting detail',r.more);
+ for(const [i,x] of r.log.entries()){
+  if(x.kind==='bob'||x.kind==='teacher')put('note'+i,x.kind==='bob'?'BOB’s coaching':'Teacher feedback',x.text)
+ }
+ return parts
+}
+function professor(){
+ return `<svg class="professor" viewBox="0 0 200 191" role="img" aria-label="Professor BOB in a scholar’s cap and bow tie">
+ <defs><clipPath id="bust"><circle cx="100" cy="107" r="82"/></clipPath>
+ <linearGradient id="cap" x2="0" y2="1"><stop stop-color="#33577a"/><stop offset="1" stop-color="#071d36"/></linearGradient></defs>
+ <circle cx="100" cy="107" r="82" fill="#fcf2ca" stroke="#e4b453" stroke-width="4"/>
+ <g clip-path="url(#bust)">
+ <image x="-41" y="18" width="266" height="258" href="./assets/images/whiteboard-bob.webp"/>
+ <g stroke="#621c2b" stroke-width="2" fill="#b33443"><path d="M100 108L82 100Q77 110 82 119L100 112 118 119Q122 110 118 100Z"/><rect x="95" y="104" width="10" height="12" rx="3" fill="#e05450"/></g>
+ <path d="M25 149Q61 135 100 154Q139 135 175 149L168 197H32Z" fill="#763b23" stroke="#552617" stroke-width="3"/>
+ <path d="M29 145Q63 134 100 151Q137 134 171 145L164 182Q130 172 100 189Q70 172 36 182Z" fill="#fffdf1" stroke="#b9813e" stroke-width="3"/>
+ <path d="M100 151V188M43 155Q67 149 91 161M46 164Q67 159 91 170M157 155Q133 149 109 161M154 164Q133 159 109 170" fill="none" stroke="#ad884f" stroke-width="2"/>
+ </g>
+ <g fill="url(#cap)" stroke="#061e31" stroke-width="2"><path d="M63 26L65 53Q100 40 135 53L137 26Z"/><path d="M19 24L100 3L181 24L100 45Z"/></g>
+ <path d="M100 24L166 33V72" fill="none" stroke="#da972a" stroke-width="4"/><g fill="#ffcc52" stroke="#8e5f16"><ellipse cx="100" cy="23" rx="7" ry="4"/><path d="M165 68L158 91Q166 95 174 91L167 68Z"/><circle cx="166" cy="69" r="5"/></g>
+ </svg>`
+}
+const profCss=`
+.reader{background:#113954;color:#fff;border:2px solid #1f5369;display:flex;align-items:center;gap:14px;padding:12px;border-radius:16px;position:sticky;top:4px;z-index:2;box-shadow:0 3px 9px #10304326}
+.professor{width:114px;flex:none}
+.reader h3{color:#ffdd93;font:700 21px Georgia,serif}
+.reader small{color:#e5f6ff;display:block;margin:5px 0}
+.reader .tools{gap:6px}.reader button{color:#102c44;padding:8px 11px}
+.reader .tools button:disabled{opacity:.7}
+.track{scroll-margin:195px 0 25px}
+.track.now{outline:3px solid #e5a327;outline-offset:3px;border-radius:9px}
+@media(max-width:620px){.reader{padding:8px;gap:8px}.professor{width:68px}.reader h3{font-size:17px}.reader button{font-size:13px;min-height:35px;padding:6px}.reader small{font-size:12px}.track{scroll-margin-top:224px}}
+@media(max-height:480px){.reader{position:static}.track{scroll-margin-top:12px}}
+`;
+
+
 const css=`
 .sketch{padding:14px;background:#eff6f6;border:1px solid #98bcb8;border-radius:14px}
 .sheet{display:block;width:100%;background:white;outline:1px solid #9ab0ba;border-radius:8px;aspect-ratio:720/350}
@@ -170,6 +215,65 @@ input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:#
 @media(max-width:730px){.grid{grid-template-columns:1fr;gap:10px}aside{max-height:174px}article{padding:15px}header img{height:52px;width:50px}.stats{grid-template-columns:repeat(3,1fr)}button{font-size:14px;padding:8px}.wrap,main{padding:12px}nav{margin-top:10px}.stats button{font-size:12px}}
 `;
 export function feedbackPractice({tour,form,read,save,teacher,show,vaultDemo}){
+ let reading=null,previewParts=[];
+function readerBar(){
+ return '<section class="reader">'+professor()+'<div><h3>Professor BOB</h3><small id="reading-status" role="status">Listen to your work and feedback.</small><div class="tools">'+btn('readwork','▶ Read to me','gold')+btn('readpause','Pause','','','disabled')+btn('readend','Stop','','','disabled')+'</div></div></section>'
+}
+function controls(message){
+ const info=q('#reading-status');if(!info)return;
+ info.textContent=message;
+ const pa=q('[data-a="readpause"]');
+ pa.disabled=!reading;pa.textContent=reading?.paused?'Resume':'Pause';
+ q('[data-a="readend"]').disabled=!reading;
+ q('[data-a="readwork"]').textContent=reading?'↻ Restart':'▶ Read to me'
+}
+function clearReader(message){
+ reading=null;
+ q('.track.now')?.classList?.remove('now');
+ if(message)controls(message);
+}
+function playPart(s){
+ if(reading!==s||s.paused)return;
+ if(s.index===s.queue.length){clearReader('Finished reading.');return}
+ const part=s.queue[s.index],synth=window.speechSynthesis;
+ const u=new SpeechSynthesisUtterance(part.speech);
+ u.lang='en-US';u.rate=.9;
+ const voice=chromVoice4(synth.getVoices());if(voice)u.voice=voice;
+ s.current=u;
+ u.onstart=()=>{
+  if(reading!==s||s.current!==u)return;
+  q('.track.now')?.classList.remove('now');
+  const block=q('[data-track="'+part.key+'"]');
+  if(block){block.classList.add('now');const rect=block.getBoundingClientRect();if(rect.top<q('.reader').getBoundingClientRect().bottom||rect.bottom>innerHeight-20)block.scrollIntoView({block:'start'})}
+  controls('Reading · '+(part.label||'Title'));
+ };
+ u.onend=()=>{if(reading===s&&s.current===u){s.index++;playPart(s)}};
+ u.onerror=()=>{if(reading===s&&s.current===u)clearReader('Unable to read aloud. Check the voice settings and try again.')};
+ synth.speak(u)
+}
+function startReader(parts){
+ quiet();ui.querySelectorAll?.('audio,video').forEach(m=>m.pause());
+ if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){controls('Read aloud isn’t available here. Try Chrome.');return}
+ const queue=[];
+ for(const p of parts){
+  const words=((p.label?p.label+'. ':'')+p.body).replace(/\bBOB\b/g,'Bob').trim().split(/\s+/);
+  let line='';
+  for(const word of words){
+   if(line&&(line.length+word.length>148||line.length>78&&/[.?!]$/.test(line))){queue.push({...p,speech:line});line=''}
+   line+=(line?' ':'')+word
+  }
+  if(line)queue.push({...p,speech:line})
+ }
+ reading={queue,index:0,paused:false};controls('Getting ready to read…');playPart(reading)
+}
+function toggleReader(){
+ const s=reading;if(!s)return;
+ s.paused=!s.paused;
+ if(s.paused){s.current=null;window.speechSynthesis.cancel();controls('Paused.')}
+ else {controls('Resuming…');playPart(s)}
+}
+
+
  const tasks=assignments.map(make), names=['Sample Bob','Copper Fox','Nova Gear','Pixel Pine','Rocket Reed','Maple Star','Lunar Loop','Sunny Cog'];
  const records=[],drafts={},replies={},comments={},rotation=[],seen=new WeakSet(),clips={},versions={};
  let asked=false;let tab='write',id=0,setting=0,selected=0,filter='All work',goal=2,day=1,notice='',review=false,focusName=0,rec=null,stream,stopping=false,dictation,requesting=false;
@@ -183,7 +287,7 @@ export function feedbackPractice({tour,form,read,save,teacher,show,vaultDemo}){
  const now=()=>new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
  function add(n,i,text,extra={}){
   const c=tasks[i], prior=records.find(x=>x.n===n&&x.i===i);
-  const r={key:records.length,n,i,text,m:c.m,title:label(i),prompt:c.prompt,day,at:now(),log:[],...extra};
+  const r={key:records.length,n,i,text,m:c.m,title:label(i),activityTitle:c.title,prompt:c.prompt,day,at:now(),log:[],...extra};
   if(![8,9].includes(i)&&[0,1,3].includes(c.m)&&(!c.optional||extra.asked)){
    r.focus=activeTopic(c);r.tips=coach(text,c,prior?.text,[extra.more,extra.art?.caption].filter(Boolean).join(' '));if(c.m!==3)r.log.push({kind:'bob',text:r.tips.slice(0,2).join(' '),at:now()})
   }
@@ -234,10 +338,10 @@ export function feedbackPractice({tour,form,read,save,teacher,show,vaultDemo}){
  }
  const filters=()=>({'All work':records,'Today’s turn':target(),'Help first':records.filter(help),'Student replies':records.filter(pending),'Check in':records.filter(needs),'BOB coached':records.filter(r=>r.log.some(x=>x.kind==='bob')),'Awaiting approval':records.filter(r=>r.m===3&&!r.done),'Teacher only':records.filter(r=>r.m===2&&!r.done),'Notebook':records.filter(r=>r.i===2||r.i===10),'Reviewed':records.filter(r=>r.done)});
  const role=()=>['queue','settings'].includes(tab);
- const box=(kind,title,t)=>'<div class="note '+kind+'"><h3>'+esc(title)+'</h3><p>'+esc(t)+'</p></div>';
+ const box=(kind,title,t,key='')=>'<div '+(key?'data-track="'+key+'" ':'')+'class="'+(key?'track ':'')+'note '+kind+'"><h3>'+esc(title)+'</h3><p>'+esc(t)+'</p></div>';
  function thread(r){
   return (r.media?(r.video?'<video controls src="'+esc(r.media)+'"></video>':'<img alt="Student evidence" src="'+esc(r.media)+'">'):'')+
-   r.log.map(x=>'<div class="note '+x.kind+'"><h3>'+({bob:'BOB’s coaching',teacher:'Teacher feedback',reply:role()?'Student reply':'My response'})[x.kind]+' · '+x.at+'</h3>'+(x.text?'<p>'+esc(x.text)+'</p>':'')+(x.audio?'<audio controls src="'+x.audio+'"></audio>':'')+'</div>').join('')
+   r.log.map((x,i)=>'<div data-track="note'+i+'" class="track note '+x.kind+'"><h3>'+({bob:'BOB’s coaching',teacher:'Teacher feedback',reply:role()?'Student reply':'My response'})[x.kind]+' · '+x.at+'</h3>'+(x.text?'<p>'+esc(x.text)+'</p>':'')+(x.audio?'<audio controls src="'+x.audio+'"></audio>':'')+'</div>').join('')
  }
  function list(rows){
   return rows.map(r=>'<button class="'+(selected===r.key?'active':'')+'" data-a="pick" data-v="'+r.key+'"><small>'+esc(role()?names[r.n]:'Day '+r.day+' · '+r.at)+'</small>'+esc(r.title)+'<small>'+esc(help(r)?'Help requested':pending(r)?'Student reply':r.new&&!role()?'New teacher feedback':r.done?'Teacher responded':r.m===3?'Waiting for approval':r.note?'Saved page':r.m===4?'Completed':'Submitted')+'</small></button>').join('')||'<p>No work in this view.</p>'
@@ -272,7 +376,7 @@ function artImage(s,editing=false){
 }
 function savedDrawing(r){
  const s=r.art;if(!hasInk(s))return '';
- return '<section class="stack"><h3>'+ (role()?'Student drawing':'My drawing')+'</h3>'+artImage(s)+(labels(s).length?'<small>Labels · '+esc(labels(s).join(', '))+'</small>':s.hand?'<small>Student marked labels as handwritten</small>':'')+(s.caption?box('muted','What my drawing shows',s.caption):'')+
+ return '<section class="stack"><h3>'+ (role()?'Student drawing':'My drawing')+'</h3>'+artImage(s)+(labels(s).length?'<small>Labels · '+esc(labels(s).join(', '))+'</small>':s.hand?'<small>Student marked labels as handwritten</small>':'')+(s.caption?box('muted','What my drawing shows',s.caption,'caption'):'')+
  (role()&&r.artTips.length?box('warn','Check the drawing',r.artTips.join('\n')):'')+'</section>'
 }
 function artTools(s){
@@ -284,7 +388,7 @@ function sketch(){
  const s=art[id];
  if(!s?.open)return btn('openart',hasInk(s)?'Edit drawing':'✎ Add a drawing','nav')+(hasInk(s)?'<div id="artstatus" role="status"></div>':'');
  return '<section class="stack sketch"><h3>Draw your idea</h3><p>Add labels and tell what your drawing shows.</p><div class="stack" id="arttools">'+artTools(s)+'</div>'+artImage(s,true)+
- '<label><input id="hand" type="checkbox" '+(s.hand?'checked':'')+'> I wrote labels by hand</label><label>What my drawing shows<textarea id="caption" rows="2" maxlength="450" placeholder="My drawing shows how…">'+esc(s.caption)+'</textarea></label><div id="artstatus" aria-live="polite"></div></section>'
+ '<label><input id="hand" type="checkbox" '+(s.hand?'checked':'')+'> I wrote labels by hand</label><label>What my drawing shows<textarea class="track" data-track="caption" id="caption" rows="2" maxlength="450" placeholder="My drawing shows how…">'+esc(s.caption)+'</textarea></label><div id="artstatus" aria-live="polite"></div></section>'
 }
 function remind(){
  const s=art[id],area=q('#artstatus');if(!area||!s)return;
@@ -339,14 +443,18 @@ const examples=['my bridge was stronger','The folded paper held eight coins.','I
 const examplesFor=i=>i===0?'Continue with BOB':'Check my writing';
 const canCoach=c=>[0,1].includes(c.m);
 const privateTask=i=>[8,9].includes(i);
+function reviewAdvice(){
+ const c=tasks[id],d=drafts[id]||'',last=records.find(r=>!r.n&&r.i===id);
+ return canCoach(c)&&d.trim()?coach(d,c,last?.text,[art[id]?.caption,versions[id]].filter(Boolean).join(' ')).slice(0,3):[]
+}
 function write(){
- const c=tasks[id],d=drafts[id]??'',last=records.find(r=>!r.n&&r.i===id),advice=review&&(!c.optional||asked)&&canCoach(c)&&d.trim()?coach(d,c,last?.text,art[id]?.caption||''):[];
- return '<div class="grid"><aside>'+tasks.map((t,i)=>'<button data-a="task" data-v="'+i+'" class="'+(i===id?'active':'')+'"><small>'+esc(t.area)+'</small>'+esc(t.title)+'</button>').join('')+'</aside><article><div class="flex spread"><span class="tag">'+esc(c.area)+'</span><small>'+esc(privateTask(id)?'Teacher only':c.optional?'Optional coaching':modes[c.m])+'</small></div><h2>'+esc(c.title)+'</h2><p>'+esc(c.prompt)+'</p>'+
+ const c=tasks[id],d=drafts[id]??'',last=records.find(r=>!r.n&&r.i===id),advice=review&&(!c.optional||asked)?reviewAdvice():[];previewParts=advice;
+ return '<div class="grid"><aside>'+tasks.map((t,i)=>'<button data-a="task" data-v="'+i+'" class="'+(i===id?'active':'')+'"><small>'+esc(t.area)+'</small>'+esc(t.title)+'</button>').join('')+'</aside><article><div class="flex spread"><span class="tag">'+esc(c.area)+'</span><small>'+esc(privateTask(id)?'Teacher only':c.optional?'Optional coaching':modes[c.m])+'</small></div>'+(advice.length?readerBar():'')+'<h2 class="track" data-track="title">'+esc(c.title)+'</h2><p>'+esc(c.prompt)+'</p>'+
  (id===10?btn('copy','Use my latest Notebook page'):'')+
- '<label>My '+(privateTask(id)?'message':'writing')+'<textarea class="paper" id="draft" rows="4" maxlength="2500" placeholder="Start here…">'+esc(d)+'</textarea></label><div class="tools">'+btn('example','Try a sample')+btn('speak','Read aloud')+btn('stop','Stop')+btn('dictate','Speak my answer')+'</div><small id="voice" role="status"></small>'+
+ '<label>My '+(privateTask(id)?'message':'writing')+'<textarea class="paper track" data-track="work" id="draft" rows="4" maxlength="2500" placeholder="Start here…">'+esc(d)+'</textarea></label><div class="tools">'+btn('example','Try a sample')+btn('speak','Read aloud')+btn('stop','Stop')+btn('dictate','Speak my answer')+'</div><small id="voice" role="status"></small>'+
  (privateTask(id)?'':sketch())+
  (privateTask(id)?box('teacher','For your teacher','BOB won’t evaluate this message. In practice, only the sample teacher receives it.'):id===2?'<p>Your teacher can see saved pages. Turn in a page separately to add it to your evidence.</p>':'')+
- (advice.length?box('','BOB’s coaching',advice.slice(0,3).join('\n'))+(id===0?'<label>What detail from your test supports your answer?<textarea id="more" rows="2" maxlength="500">'+esc(versions[id]||'')+'</textarea></label>':''):'')+
+ (advice.length?box('','BOB’s coaching',advice.slice(0,3).join('\n'),'note0')+(id===0?'<label>What detail from your test supports your answer?<textarea class="track" data-track="detail" id="more" rows="2" maxlength="500">'+esc(versions[id]||'')+'</textarea></label>':''):'')+
  '<div class="tools">'+(review?btn('edit','Go back and improve')+btn('submit',id===2?'Save page':privateTask(id)?'Send to teacher':'Yes, I’m ready to turn it in','go'):
  (canCoach(c)?btn('review',examplesFor(id),'go'):'')+btn('ready',id===2?'Save page':privateTask(id)?'Send to teacher':'Turn in',canCoach(c)?'':'go'))+'</div>'+
  (review?'<small>Check your work before you confirm. You can still make changes.</small>':'')+
@@ -355,8 +463,8 @@ function write(){
 function detail(r){
  if(!r)return '<article>Select a submission to read it.</article>';
  const teacherView=role(),draft=r.tips?.slice(0,2).join(' ')||'';
- return '<article><div class="flex spread"><span class="tag">'+esc(teacherView?names[r.n]:'My work')+' · Day '+r.day+' · '+r.at+'</span><small>'+esc(modes[r.m])+'</small></div><h2>'+esc(r.title)+'</h2><p>'+esc(r.prompt)+'</p>'+box('muted',teacherView?'Student work':'What I wrote',r.text)+
- savedDrawing(r)+(teacherView&&r.focus?'<small>'+esc(r.focus)+'</small>':'')+(r.more?box('muted','Supporting detail',r.more):'')+thread(r)+
+ return '<article><div class="flex spread"><span class="tag">'+esc(teacherView?names[r.n]:'My work')+' · Day '+r.day+' · '+r.at+'</span><small>'+esc(modes[r.m])+'</small></div>'+(teacherView?'':readerBar())+'<h2 class="track" data-track="title">'+esc(teacherView?r.title:r.activityTitle)+'</h2><p>'+esc(r.prompt)+'</p>'+box('muted',teacherView?'Student work':'What I wrote',r.text,'work')+
+ savedDrawing(r)+(teacherView&&r.focus?'<small>'+esc(r.focus)+'</small>':'')+(r.more?box('muted','Supporting detail',r.more,'detail'):'')+thread(r)+
  (teacherView?
  ((r.tips&&r.m===3&&!r.done)?box('warn','BOB’s draft · Only you can see this',draft):'')+
  (needs(r)?'<small>Short response · Check whether this student needs support.</small>':'')+
@@ -379,17 +487,18 @@ function settings(){
  (privateTask(setting)?box('teacher','Teacher only','Help and personal messages always go directly to the teacher.'):
  '<label>Who gives feedback?<select id="mode">'+opts(modes,c.m)+'</select></label><p>'+['BOB coaches immediately. Include this in the teacher rotation.','BOB coaches automatically. No routine teacher review.','Only the teacher responds.','Only the teacher sees the suggestion until they approve it.','Confirm submission without coaching.'][c.m]+'</p>'+
  '<label>Assignment title<input id="title" value="'+esc(c.title)+'" maxlength="90"></label><label>Directions<textarea id="prompt">'+esc(c.prompt)+'</textarea></label><div class="flex"><label>Writing level<select id="grade">'+opts(Object.keys(wcGrades),Object.keys(wcGrades).indexOf(c.grade))+'</select></label><label>Writing type<select id="genre">'+opts(genres,genres.indexOf(c.genre))+'</select></label></div>'+
- topicPicker(c,opts)+'<label>Suggested sentences<input type="number" id="min" min="1" max="12" value="'+c.min+'"></label><label>Vocabulary · separate with commas<input id="terms" value="'+esc(c.terms)+'"></label><label>Rubric rules · one per line<textarea id="rules" placeholder="because => Explain why the result changed.">'+esc(c.rules)+'</textarea></label><small>Use a phrase, then => and a tip to show if that phrase is missing. These checks cannot verify accuracy.</small><details><summary>Writing checks</summary>'+Object.entries(wcChecks).map(([k,v])=>'<label><input type="checkbox" data-check="'+k+'" '+(c.on.includes(k)?'checked':'')+'> '+esc(v)+'</label>').join('')+'</details><small>Changes apply immediately to new work in this tab. Grade and writing type reset the suggested checks.</small>')+'</article></div>'
+ topicPicker(c,opts)+'<details><summary>Teach BOB a follow-up question</summary><p>When BOB finds a phrase in this assignment, he asks your question first. Use one phrase and question per line. The first match wins.</p><label>Phrase => question<textarea id="misconceptions" maxlength="2400" placeholder="stronger => How many coins did each bridge hold?">'+esc(c.misconceptions)+'</textarea></label><small>Applies to future coaching in this practice tab. Use a question that works even if a student disagrees with the phrase.</small></details>'+'<label>Suggested sentences<input type="number" id="min" min="1" max="12" value="'+c.min+'"></label><label>Vocabulary · separate with commas<input id="terms" value="'+esc(c.terms)+'"></label><label>Rubric rules · one per line<textarea id="rules" placeholder="because => Explain why the result changed.">'+esc(c.rules)+'</textarea></label><small>Use a phrase, then => and a tip to show if that phrase is missing. These checks cannot verify accuracy.</small><details><summary>Writing checks</summary>'+Object.entries(wcChecks).map(([k,v])=>'<label><input type="checkbox" data-check="'+k+'" '+(c.on.includes(k)?'checked':'')+'> '+esc(v)+'</label>').join('')+'</details><small>Changes apply immediately to new work in this tab. Grade and writing type reset the suggested checks.</small>')+'</article></div>'
 }
 function draw(message=''){
+ if(reading)quiet();
  const teach=role(),mine=records.filter(r=>!r.n);
  if(tab==='history'&&!mine.some(x=>x.key===selected))selected=mine[0]?.key;
- ui.innerHTML='<style>'+css+'</style><header><div class="wrap"><div class="flex spread"><div class="flex"><img alt="" src="./assets/images/thinkery-bob.svg#idle"><div><small>BOBISCOOL · '+(teach?'TEACHER':'SAMPLE BOB')+'</small><h1>'+(teach?'BOB’s Feedback Assistant':'My writing & feedback')+'</h1></div></div><div class="tools">'+btn('switch',teach?'View as student':'View as teacher','gold')+btn('close',teach?'Teacher dashboard':'Student dashboard')+'</div></div><nav>'+ (teach?[['queue','Today’s feedback'],['settings','Feedback settings']]:[['write','Write'],['history','My feedback'+(unread().length?' ('+unread().length+')':'')]]).map(([v,t])=>btn('tab',t,'',v,'aria-pressed="'+(tab===v)+'"')).join('')+'</nav></div></header><main><div class="flex spread"><small>Practice only · Use sample work. Reload to reset.</small><small>'+(teach?'Bridge Class · Day '+day+' · Counts show students':'Bridge Class · Practice')+'</small></div><div role="status" id="status" style="margin:10px 0">'+(message?box('warn','',message):'')+'</div>'+
+ ui.innerHTML='<style>'+css+profCss+'</style><header><div class="wrap"><div class="flex spread"><div class="flex">'+(teach||tab==='write'&&!review?'<img alt="" src="./assets/images/thinkery-bob.svg#idle">':'')+'<div><small>BOBISCOOL · '+(teach?'TEACHER':'SAMPLE BOB')+'</small><h1>'+(teach?'BOB’s Feedback Assistant':'My writing & feedback')+'</h1></div></div><div class="tools">'+btn('switch',teach?'View as student':'View as teacher','gold')+btn('close',teach?'Teacher dashboard':'Student dashboard')+'</div></div><nav>'+ (teach?[['queue','Today’s feedback'],['settings','Feedback settings']]:[['write','Write'],['history','My feedback'+(unread().length?' ('+unread().length+')':'')]]).map(([v,t])=>btn('tab',t,'',v,'aria-pressed="'+(tab===v)+'"')).join('')+'</nav></div></header><main><div class="flex spread"><small>Practice only · Use sample work. Reload to reset.</small><small>'+(teach?'Bridge Class · Day '+day+' · Counts show students':'Bridge Class · Practice')+'</small></div><div role="status" id="status" style="margin:10px 0">'+(message?box('warn','',message):'')+'</div>'+
  (tab==='write'?write():tab==='settings'?settings():tab==='queue'?queue():'<div class="grid"><aside>'+list(mine)+'</aside>'+detail(byKey(selected))+'</div>')+'</main>';
  badge();bindArt()
 }
 
-function quiet(){window.speechSynthesis?.cancel();dictation?.abort();dictation=null}
+function quiet(){if(reading)clearReader('Stopped.');window.speechSynthesis?.cancel();dictation?.abort();dictation=null}
 function warn(t){const el=q('#voice')||q('#status');el.textContent=t;el.scrollIntoView({block:'nearest'})}
 function audioEnd(){stream?.getTracks().forEach(t=>t.stop());stream=null;rec=null;stopping=false;requesting=false}
 async function record(r,b){
@@ -414,6 +523,7 @@ async function record(r,b){
 const busy=()=>rec||requesting||stopping;
 ui.addEventListener("input",e=>{
  const {id:k,value:v}=e.target;
+ if(reading)quiet();
  if(k==='draft')drafts[id]=v;
  if(k==='caption')art[id].caption=v;
  if(k==='tagtext')art[id].label=v;
@@ -421,7 +531,7 @@ ui.addEventListener("input",e=>{
  if(k==='more')versions[id]=v;if(['draft','caption','more','hand'].includes(k))remind();
  if(k==='comment')comments[selected]=v;
  if(k==='reply')replies[selected]=v;
- if(['title','prompt','terms','rules'].includes(k))tasks[setting][k]=v;
+ if(['title','prompt','terms','rules','misconceptions'].includes(k))tasks[setting][k]=v;
  if(k==='min')tasks[setting].min=Math.min(12,Math.max(1,+v||1));
  if(k==='count')goal=Math.min(8,Math.max(1,Math.round(+v)||1))
 });
@@ -457,12 +567,24 @@ function open(t){
  sync();if(t==='teacher')openTeacher();else if(t==='history')openStudent();else tab='write';
  draw();if(!dialog.open)dialog.showModal();dialog.scrollTop=0
 }
+ui.addEventListener('play',()=>{if(reading)quiet()},true);
 dialog.oncancel=e=>{if(busy())e.preventDefault();else quiet()};
 dialog.onclose=quiet;
 ui.addEventListener("click",async e=>{
  const b=e.target.closest('[data-a]');if(!b)return;
  const a=b.dataset.a,v=b.dataset.v,r=byKey(selected),c=tasks[id],d=(drafts[id]||'').trim();
  if(busy()&&a!=='record'){warn('Finish recording first.');return}
+ if(a==='readwork'&&!role()){
+  if(tab==='history'&&r&&!r.n)startReader(readSections(r));
+  else if(tab==='write'&&previewParts.length){
+    const revised=reviewAdvice();
+    const note=q('[data-track="note0"] p');if(note)note.textContent=revised.join('\n');
+    startReader(readSections({activityTitle:c.title,text:d,art:art[id],more:versions[id],log:[{kind:'bob',text:revised.join(' ')}]}))
+  }
+  return
+ }
+ if(a==='readpause'){toggleReader();return}
+ if(a==='readend'){quiet();return}
  quiet();let msg='',focus='',top=false;
  if(['pen','label','undo','redo','ink','place','openart','hideart'].includes(a))return artAction(a,v);
  switch(a){

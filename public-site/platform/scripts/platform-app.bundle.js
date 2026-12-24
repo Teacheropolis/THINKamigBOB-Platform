@@ -1832,6 +1832,338 @@ function savedCapture(region, type) {
   region?.dispatchEvent(new CustomEvent("capture-saved", { bubbles: true, detail: type }));
 }
 
+// platform/scripts/bob-audio.mjs
+var key = "thinkamigbob.screenshotVoice";
+var off = false;
+function bobMuted() {
+  try {
+    off = localStorage.getItem(key) === "off";
+  } catch {
+  }
+  return off;
+}
+function muteBob(value) {
+  off = value;
+  try {
+    localStorage.setItem(key, off ? "off" : "on");
+  } catch {
+  }
+  if (off) window.speechSynthesis?.cancel();
+  window.dispatchEvent(new CustomEvent("bob-voice-change", { detail: off }));
+}
+function audioControls(container, play, stop, signal) {
+  const [replay, voice] = container.querySelectorAll("button");
+  function sync() {
+    const muted = bobMuted();
+    if (muted) stop();
+    replay.disabled = muted;
+    voice.textContent = muted ? "Voice off" : "Voice on";
+    voice.setAttribute("aria-pressed", String(!muted));
+    voice.title = muted ? "Turn Bob\u2019s voice on" : "Mute Bob";
+  }
+  replay.onclick = play;
+  voice.onclick = () => {
+    muteBob(!bobMuted());
+    if (!bobMuted()) play();
+  };
+  replay.hidden = voice.hidden = !window.speechSynthesis || !window.SpeechSynthesisUtterance;
+  window.addEventListener("bob-voice-change", sync, { signal });
+  window.addEventListener("storage", sync, { signal });
+  sync();
+  return sync;
+}
+
+// platform/scripts/thinkery-guide.mjs
+function chromVoice4(voices) {
+  const male = /\b(male|guy|andrew|brian|evan|aaron|nathan|tom|daniel|alex|fred|oliver|reed|ryan|david|mark|matthew|joey|james|arthur|christopher|rishi|eric|brandon|roger|stephen|jamie|alexander)\b/i;
+  const female = /\b(female|zira|samantha|ava|susan|victoria|karen|jenny|aria|emma|michelle|moira|allison|siri female|sandy|shelley|tessa|serena|catherine|zoe|joanna|kendra|salli|kimberly|sara|natasha|hazel)\b|^Google US English$/i;
+  const english = voices.filter((v) => /^en\b/i.test(v.lang.replace("_", "-")));
+  const us = english.filter((v) => /^en[-_]US/i.test(v.lang));
+  const fourth = us[3];
+  if (fourth) return fourth;
+  const numbered = us.find((v) => /\b(?:english|voice)\s*0?4\b/i.test(v.name));
+  if (numbered) return numbered;
+  const match = (v) => male.test(v.name) && !female.test(v.name);
+  return us.find(match) || english.find(match) || us[0] || english[0];
+}
+var style = `<style>
+:is(#student-todays-activities,.guided-page) .bob-guide{display:flex;align-items:center;gap:10px;scroll-margin-top:92px;color:#0b3151;font:600 16px/1.4 system-ui}
+.bob-guide>img{aspect-ratio:600/582;width:clamp(110px,12vw,156px);flex:none;position:relative;z-index:1}
+.bob-guide .bob-bubble{flex:1;position:relative;background:white;border:2px solid #11669c;padding:12px 16px;border-radius:18px;box-shadow:0 4px 0 #0c3c6417}
+.bob-guide .bob-bubble:before{content:"";position:absolute;left:-9px;top:43%;width:14px;height:14px;background:white;border:solid #11669c;border-width:0 0 2px 2px;transform:rotate(45deg)}
+:is(#student-todays-activities,.guided-page) .bob-guide strong{display:block;color:#064b86;font:800 19px/1.3 system-ui}
+.bob-guide .bob-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+:is(#student-todays-activities,.guided-page) .bob-guide button{padding:6px 12px;background:#e3f2ff;color:#093b61;border:1px solid #87bedd;border-radius:12px;font:700 14px system-ui;cursor:pointer}
+:is(#student-todays-activities,.guided-page) .bob-guide button[data-find]{background:#0066cd!important;color:white!important;overflow-wrap:anywhere;min-width:0;border-color:#0054bb}
+:is(#student-todays-activities,.guided-page) .bob-guide button[data-find=extra]{background:#007439!important;border-color:#006734}
+:is(#student-todays-activities,.guided-page) .bob-guide button:disabled{opacity:.55;cursor:default}
+#student-todays-activities [data-bob-glow]{--light:#058aff;--aura:#00acff99;outline:4px solid var(--light);outline-offset:0;box-shadow:0 0 10px 4px var(--aura),0 0 21px 4px var(--aura);border-radius:16px;scroll-margin:90px}
+#student-todays-activities [data-bob-glow][data-found]{position:relative}
+#student-todays-activities [data-bob-glow][data-found]::after{content:attr(data-found);position:absolute;top:6px;left:50%;transform:translateX(-50%);padding:6px 12px;background:#ffdf50;color:#092743;border:2px solid #092743;border-radius:18px;font-weight:900;white-space:nowrap;pointer-events:none;z-index:2}
+#student-todays-activities [data-bob-glow=extra]{--light:#00e457;--aura:#04ed7099}
+@media(prefers-reduced-motion:no-preference){
+ #student-todays-activities [data-bob-glow]{animation:bobLight 1.3s ease-in-out 3}
+ #student-todays-activities [data-plan-step][data-current]{animation:stepBreathe 2.6s ease-in-out infinite}
+ @keyframes stepBreathe{0%,100%{background:#ffefb4;transform:scale(1)}50%{background:#ffd35d;transform:scale(1.017);box-shadow:0 0 8px #ffbf4477}}
+ @keyframes bobLight{50%{outline-width:6px;box-shadow:0 0 15px 7px var(--aura),0 0 26px 6px var(--aura)}}
+}
+@media(max-width:540px){
+ :is(#student-todays-activities,.guided-page) .bob-guide{align-items:flex-start;gap:1px;font-size:15px}
+ .bob-guide>img{width:82px;margin-left:-9px}
+ .bob-guide .bob-bubble{padding:10px}
+ .bob-guide .bob-bubble:before{top:26px}
+ :is(#student-todays-activities,.guided-page) .bob-guide strong{font-size:17px}
+}
+.bob-guide [data-fold]{display:none}
+.bob-guide [role=status]{overflow-wrap:anywhere}
+.bob-guide .bob-actions{align-items:center}
+:is(#student-todays-activities,.guided-page) .bob-guide button[aria-pressed=false]{background:#ffe7b5;color:#653408;border-color:#c4913c}
+@media(min-width:960px){
+ .guided-page:has(>.bob-guide){grid-auto-rows:min-content;align-content:start;align-items:start}
+ .guided-page:has(>.bob-guide)>.bob-guide{grid-row:1/span 12!important}
+ .guided-page:has(>.bob-guide)>:not(.bob-guide,.ev-banner,.op-banner){margin-top:15px!important}
+ .guided-page .platform-evidence-workspace{container-type:inline-size}
+ .guided-page :is(.op-banner,.ev-banner) img{max-width:56px}
+
+ :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide){
+  --spread:min(96vw,1460px);
+  width:var(--spread)!important;max-width:none!important;margin-inline:calc(50% - var(--spread)/2)!important;
+  grid-template-columns:clamp(245px,23vw,350px) minmax(0,1fr);
+  gap:0 clamp(16px,1.8vw,28px);padding:clamp(14px,1.25vw,20px);overflow:visible;
+ }
+ :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide)>:not(.bob-guide){grid-column:2;min-width:0}
+ :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide)>.iw-group{margin-top:15px}
+ :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide) .iw-head{padding:6px 15px;gap:10px}
+ :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide) .iw-head img{width:52px}
+ :is(#student-todays-activities.iw,.guided-page) .bob-guide{
+  grid-column:1;grid-row:1/span 5;align-self:start;position:sticky;top:84px;
+  flex-direction:column-reverse;gap:14px;min-width:0;max-height:calc(100dvh - 122px)
+ }
+ .bob-guide>img{width:min(100%,36dvh);height:auto;max-height:36dvh;object-fit:contain;filter:drop-shadow(0 8px 5px #0a35562b)}
+ .bob-guide .bob-bubble{width:100%;box-sizing:border-box;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px}
+ .bob-guide .bob-bubble:before{top:auto;bottom:-9px;left:48%;transform:rotate(-45deg)}
+ .bob-guide [role=status]{overflow:auto;min-height:0}
+ :is(#student-todays-activities,.guided-page) .bob-guide strong{margin-bottom:7px;font-size:clamp(18px,1.5vw,22px)}
+ .bob-guide .bob-actions{margin:0;display:grid;grid-template-columns:1fr 1fr;flex:none}
+ :is(#student-todays-activities,.guided-page) .bob-guide button{min-height:38px;padding:6px}
+ .bob-guide button[data-find]{grid-column:1/-1}
+ @media(max-height:800px){
+  .bob-guide>img{max-height:34dvh;width:min(100%,35dvh)}
+  :is(#student-todays-activities.iw,.guided-page) .bob-guide{font-size:15px;line-height:1.3}
+  .bob-guide .bob-bubble{padding:12px}
+ }
+ @media(max-height:650px){
+  :is(#student-todays-activities.iw,.guided-page) .bob-guide{gap:8px;font-size:14px;line-height:1.26}
+  .bob-guide>img{width:min(100%,28dvh);max-height:27dvh}
+  .bob-guide .bob-bubble{padding:10px;gap:7px}
+  :is(#student-todays-activities,.guided-page) .bob-guide button{min-height:32px}
+ }
+ @media(max-height:500px){
+  :is(#student-todays-activities.iw,.guided-page) .bob-guide{position:static;max-height:none}
+ }
+}
+@media(max-width:959px){
+ :is(#student-todays-activities.iw,.guided-page) .bob-guide{gap:4px;align-items:center}
+ .bob-guide>img{width:clamp(100px,22vw,175px)}
+ .bob-guide [data-fold]{display:inline-block}
+ .bob-guide:has([data-fold][aria-expanded=false]) [role=status] span,
+ .bob-guide:has([data-fold][aria-expanded=false]) [data-find]{display:none}
+ .bob-guide .bob-bubble{min-width:0}
+ :is(#student-todays-activities,.guided-page) .bob-guide button{min-height:34px;padding:5px 9px}
+}
+</style>`;
+function activityProp(title2, task = "") {
+  const choose = (text) => {
+    if (/sketch|draw|illustrat|invent an idea/i.test(text)) return "sketch";
+    if (/measure|length|ruler|plan|dimension/i.test(text)) return "plan";
+    if (/model|construct|assemble|build/i.test(text)) return "hat";
+    if (/improve|redesign|repair|fix/i.test(text)) return "improve";
+    if (/test|investigate|observ|inspect|experiment|compare/i.test(text)) return "test";
+    if (/photo|picture|video|screenshot|record|film/i.test(text)) return "capture";
+  };
+  return choose(title2) || choose(task) || "reflect";
+}
+function directions(work, extras, options2, gated, completed) {
+  const required = work.filter((row) => row.must && !row.done);
+  const [first, second] = required;
+  const blue = first ? [first] : work;
+  const green = options2.flatMap((o, i) => !o.locked && o.status !== "Ask my teacher" ? [extras[i]] : []);
+  const lights = /* @__PURE__ */ new Map();
+  if (gated) return { lights, title: "Start with Looksee.", detail: "Finish your reflection first. Then come back here." };
+  for (const item of blue) lights.set(item.el, "work");
+  for (const card of green) lights.set(card, "extra");
+  const praise = completed === "saved" ? "Saved to your Vault and notebook! " : completed ? "Nice work! " : "";
+  if (first) {
+    const number = work.indexOf(first) + 1;
+    const title3 = praise + (number === 1 ? "Start with " : "Next up, ") + first.title + ".";
+    const body = first.el.querySelector(".iw-body");
+    const task = (body?.querySelector("details p") || body?.querySelector("p"))?.textContent.trim();
+    const instruction = task && task.length <= 185 ? task : "Open the glowing blue card and follow its directions.";
+    const after = second ? "Next, look for \u201C" + second.title + ".\u201D" : work.length > 1 ? "Then you can choose any blue activity." : "Then you can revisit your work.";
+    const opening = options2.filter((o) => o.unlocks);
+    const extra = opening.length === 1 ? " You\u2019ll also unlock " + opening[0].label + " in green." : opening.length ? " You\u2019ll also unlock green Tinkerings." : green.length ? " You can also choose a green Tinkering." : "";
+    return { lights, title: title3, prop: activityProp(first.title, task), detail: instruction + " When you\u2019re done, select \u201CI finished step " + number + ".\u201D " + after + extra };
+  }
+  if (!lights.size) return { lights, title: praise + "No activities are open yet.", detail: options2.some((o) => o.status === "Ask my teacher") ? "You can ask your teacher for Thinkery Time." : "Check with your teacher for the next step." };
+  const both = blue.length && green.length;
+  const title2 = praise + (lights.size > 1 ? "You choose!" : "Start with " + (blue[0]?.title || options2[extras.indexOf(green[0])].label) + ".");
+  const detail = both ? "Pick any glowing blue Thinkering or try a green Tinkering for fun." : blue.length ? "Choose a glowing blue Thinkering." : "Choose a glowing green Tinkering.";
+  return { lights, title: title2, detail: detail + (options2.some((o) => o.status === "Ask my teacher") ? " Ask your teacher first for cards marked \u201CAsk My Teacher.\u201D" : "") };
+}
+function walkBob(bob2, prop) {
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  bob2.getAnimations().forEach((a) => a.cancel());
+  bob2.style.visibility = "hidden";
+  bob2.onerror = () => {
+    bob2.onerror = null;
+    bob2.onload = null;
+    bob2.style.visibility = "";
+    bob2.src = "./assets/images/whiteboard-bob.webp?v=clear1";
+  };
+  bob2.onload = () => {
+    bob2.style.visibility = "";
+    if (!reduced && bob2.offsetWidth) bob2.animate([{ transform: "translateX(-" + Math.max(bob2.width, bob2.getBoundingClientRect().right) + "px)" }, { transform: "translateX(0)" }], { duration: 3e3, easing: "linear" });
+  };
+  bob2.src = "./assets/images/thinkery-bob.svg?visit=" + Date.now() + "#" + prop;
+}
+function thinkeryGuide(signal) {
+  let panel2, box, bob2, sync, replay, utterance, timer, visible = false, latest, previous = "", praise = false;
+  function stop() {
+    clearTimeout(timer);
+    if (utterance) {
+      utterance = null;
+      window.speechSynthesis?.cancel();
+    }
+  }
+  function speak(retry = true) {
+    const synth = window.speechSynthesis;
+    if (!visible || document.hidden || bobMuted() || !synth || !window.SpeechSynthesisUtterance) return;
+    const selected = chromVoice4(synth.getVoices());
+    if (!selected && retry) {
+      timer = setTimeout(() => speak(false), 600);
+      return;
+    }
+    const line = new SpeechSynthesisUtterance(latest.title + " " + latest.detail);
+    line.lang = selected?.lang || "en-US";
+    line.pitch = 1.04;
+    if (selected) line.voice = selected;
+    line.onend = line.onerror = () => {
+      if (utterance === line) utterance = null;
+    };
+    utterance = line;
+    synth.speak(line);
+  }
+  function play() {
+    stop();
+    if (!visible || !latest) return;
+    walkBob(bob2, latest.prop || "reflect");
+    speak();
+  }
+  function attach() {
+    box = document.createElement("aside");
+    box.className = "bob-guide";
+    box.setAttribute("aria-label", "Bob\u2019s directions");
+    box.innerHTML = style + '<img src="./assets/images/whiteboard-bob.webp?v=clear1" alt="Bob"><div class="bob-bubble"><div role="status" aria-atomic="true"><strong></strong><span></span></div><div class="bob-actions"><button type="button">\u21BB Replay</button><button type="button" title="Chrom Voice 4"></button><button type="button" data-fold aria-expanded="false">Directions</button></div></div>';
+    panel2.querySelector(".iw-head,.op-banner,.ev-banner").after(box);
+    bob2 = box.querySelector("img");
+    replay = box.querySelector("button");
+    sync = audioControls(box, play, stop, signal);
+    const fold = box.querySelector("[data-fold]");
+    fold.onclick = () => {
+      const expanded = fold.getAttribute("aria-expanded") !== "true";
+      fold.setAttribute("aria-expanded", String(expanded));
+      fold.textContent = expanded ? "Hide directions" : "Directions";
+    };
+    if (bobMuted() || replay.hidden) fold.click();
+  }
+  function leave() {
+    visible = false;
+    stop();
+    previous = "";
+    praise = false;
+    if (panel2?.classList.contains("guided-page")) {
+      panel2.classList.remove("guided-page");
+      box?.remove();
+    }
+    panel2?.querySelectorAll("[data-bob-glow]").forEach((el) => delete el.dataset.bobGlow);
+  }
+  signal.addEventListener("abort", leave, { once: true });
+  return {
+    stop,
+    visit(on) {
+      if (!on) {
+        leave();
+        return;
+      }
+      if (!visible) {
+        previous = "";
+        visible = true;
+        sync?.();
+      }
+    },
+    update(target, work, extras, options2, gated, event, message) {
+      if (!visible || !target) return;
+      if (message) target.classList.add("guided-page");
+      if (target !== panel2 || !box?.isConnected) {
+        panel2 = target;
+        if (!box) attach();
+        else panel2.querySelector(".iw-head,.op-banner,.ev-banner").after(box);
+        previous = "";
+      }
+      if (event) praise = event === "undo" ? false : event;
+      latest = message ? { ...message, lights: /* @__PURE__ */ new Map() } : directions(work, extras, options2, gated, praise);
+      const { lights, title: title2, detail } = latest;
+      for (const el of panel2.querySelectorAll("[data-bob-glow]")) if (!lights.has(el)) delete el.dataset.bobGlow;
+      lights.forEach((color2, el) => {
+        if (el.dataset.bobGlow !== color2) el.dataset.bobGlow = color2;
+      });
+      const text = title2 + detail + Array.from(lights.values()).join();
+      if (previous === text && !event) return;
+      const announce = !previous || event;
+      if (!announce && utterance && latest.title !== box.querySelector("strong").textContent) stop();
+      previous = text;
+      const actions = box.querySelector(".bob-actions");
+      actions.querySelectorAll("[data-find]").forEach((b) => b.remove());
+      for (const color2 of ["work", "extra"]) {
+        const count = Array.from(lights.values()).filter((value) => value === color2).length;
+        if (!count) continue;
+        const jump = document.createElement("button");
+        jump.type = "button";
+        jump.dataset.find = color2;
+        const target2 = Array.from(lights.keys()).find((el) => lights.get(el) === color2);
+        const name = color2 === "work" ? work.find((row) => row.el === target2)?.title : options2[extras.indexOf(target2)]?.label;
+        jump.textContent = "Find " + (count === 1 && name && name.length <= 36 ? name : color2 === "work" ? "blue activities" : "green activities");
+        jump.onclick = () => {
+          const first = panel2.querySelector("[data-bob-glow=" + color2 + "]");
+          if (!first) return;
+          panel2.querySelectorAll("[data-found]").forEach((el) => delete el.dataset.found);
+          for (const card of panel2.querySelectorAll("[data-bob-glow=" + color2 + "]")) {
+            card.dataset.found = count === 1 ? "\u2193 Start here" : "\u2193 Your choice";
+            clearTimeout(card.bobFindTimer);
+            card.bobFindTimer = setTimeout(() => delete card.dataset.found, 3500);
+          }
+          first.tabIndex = -1;
+          first.focus({ preventScroll: true });
+          first.scrollIntoView({ block: "center" });
+        };
+        actions.insertBefore(jump, replay);
+      }
+      box.querySelector("strong").textContent = title2;
+      box.querySelector("span").textContent = detail;
+      if (announce) {
+        box.querySelector("[role=status]").scrollTop = 0;
+        sync();
+        play();
+      }
+      if (event && !message) {
+        box.tabIndex = -1;
+        box.focus({ preventScroll: true });
+        box.scrollIntoView({ block: "start" });
+      }
+    }
+  };
+}
+
 // platform/scripts/feedback.mjs
 var wcGrades = { "K\u20132": 1, "3\u20134": 2, "5\u20136": 3, "7\u20138": 4, "High school": 5, "Custom": 1 };
 var wcGenres = {
@@ -1969,9 +2301,52 @@ var coach = (text, c, prior, extra = "") => {
     const [phrase, tip] = line.split("=>").map((x) => x.trim());
     if (phrase && tip && !(" " + wcTokens(text) + " ").includes(" " + wcTokens(phrase) + " ")) tips.unshift({ text: tip });
   }
+  const authored = wcPairs(c.misconceptions || "").find(([phrase]) => wcTokens(phrase) && (" " + wcTokens(text + " " + extra) + " ").includes(" " + wcTokens(phrase) + " "))?.[1];
   const praise = hits.find((x) => ["proof", "reason", "focus", "details", "words", "revision"].includes(x.key)) || hits[0];
-  return [contentTip(c, text + " " + extra), praise?.text || "You have " + a.words + " words so far.", tips[0]?.text || wcGenres[c.genre][1], tips[1]?.text].filter(Boolean);
+  return [...new Set([authored, contentTip(c, text + " " + extra), praise?.text || "You have " + a.words + " words so far.", tips[0]?.text || wcGenres[c.genre][1], tips[1]?.text].filter(Boolean))];
 };
+function readSections(r) {
+  const parts = [];
+  const put = (key3, label, body) => {
+    if (body?.trim()) parts.push({ key: key3, label, body: body.trim() });
+  };
+  put("title", "", r.activityTitle);
+  put("work", "What I wrote", r.text);
+  put("caption", "What my drawing shows", r.art?.caption);
+  put("detail", "Supporting detail", r.more);
+  for (const [i, x] of r.log.entries()) {
+    if (x.kind === "bob" || x.kind === "teacher") put("note" + i, x.kind === "bob" ? "BOB\u2019s coaching" : "Teacher feedback", x.text);
+  }
+  return parts;
+}
+function professor() {
+  return `<svg class="professor" viewBox="0 0 200 191" role="img" aria-label="Professor BOB in a scholar\u2019s cap and bow tie">
+ <defs><clipPath id="bust"><circle cx="100" cy="107" r="82"/></clipPath>
+ <linearGradient id="cap" x2="0" y2="1"><stop stop-color="#33577a"/><stop offset="1" stop-color="#071d36"/></linearGradient></defs>
+ <circle cx="100" cy="107" r="82" fill="#fcf2ca" stroke="#e4b453" stroke-width="4"/>
+ <g clip-path="url(#bust)">
+ <image x="-41" y="18" width="266" height="258" href="./assets/images/whiteboard-bob.webp"/>
+ <g stroke="#621c2b" stroke-width="2" fill="#b33443"><path d="M100 108L82 100Q77 110 82 119L100 112 118 119Q122 110 118 100Z"/><rect x="95" y="104" width="10" height="12" rx="3" fill="#e05450"/></g>
+ <path d="M25 149Q61 135 100 154Q139 135 175 149L168 197H32Z" fill="#763b23" stroke="#552617" stroke-width="3"/>
+ <path d="M29 145Q63 134 100 151Q137 134 171 145L164 182Q130 172 100 189Q70 172 36 182Z" fill="#fffdf1" stroke="#b9813e" stroke-width="3"/>
+ <path d="M100 151V188M43 155Q67 149 91 161M46 164Q67 159 91 170M157 155Q133 149 109 161M154 164Q133 159 109 170" fill="none" stroke="#ad884f" stroke-width="2"/>
+ </g>
+ <g fill="url(#cap)" stroke="#061e31" stroke-width="2"><path d="M63 26L65 53Q100 40 135 53L137 26Z"/><path d="M19 24L100 3L181 24L100 45Z"/></g>
+ <path d="M100 24L166 33V72" fill="none" stroke="#da972a" stroke-width="4"/><g fill="#ffcc52" stroke="#8e5f16"><ellipse cx="100" cy="23" rx="7" ry="4"/><path d="M165 68L158 91Q166 95 174 91L167 68Z"/><circle cx="166" cy="69" r="5"/></g>
+ </svg>`;
+}
+var profCss = `
+.reader{background:#113954;color:#fff;border:2px solid #1f5369;display:flex;align-items:center;gap:14px;padding:12px;border-radius:16px;position:sticky;top:4px;z-index:2;box-shadow:0 3px 9px #10304326}
+.professor{width:114px;flex:none}
+.reader h3{color:#ffdd93;font:700 21px Georgia,serif}
+.reader small{color:#e5f6ff;display:block;margin:5px 0}
+.reader .tools{gap:6px}.reader button{color:#102c44;padding:8px 11px}
+.reader .tools button:disabled{opacity:.7}
+.track{scroll-margin:195px 0 25px}
+.track.now{outline:3px solid #e5a327;outline-offset:3px;border-radius:9px}
+@media(max-width:620px){.reader{padding:8px;gap:8px}.professor{width:68px}.reader h3{font-size:17px}.reader button{font-size:13px;min-height:35px;padding:6px}.reader small{font-size:12px}.track{scroll-margin-top:224px}}
+@media(max-height:480px){.reader{position:static}.track{scroll-margin-top:12px}}
+`;
 var css = `
 .sketch{padding:14px;background:#eff6f6;border:1px solid #98bcb8;border-radius:14px}
 .sheet{display:block;width:100%;background:white;outline:1px solid #9ab0ba;border-radius:8px;aspect-ratio:720/350}
@@ -2011,6 +2386,97 @@ input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:#
 @media(max-width:730px){.grid{grid-template-columns:1fr;gap:10px}aside{max-height:174px}article{padding:15px}header img{height:52px;width:50px}.stats{grid-template-columns:repeat(3,1fr)}button{font-size:14px;padding:8px}.wrap,main{padding:12px}nav{margin-top:10px}.stats button{font-size:12px}}
 `;
 function feedbackPractice({ tour, form, read, save, teacher, show, vaultDemo }) {
+  let reading = null, previewParts = [];
+  function readerBar() {
+    return '<section class="reader">' + professor() + '<div><h3>Professor BOB</h3><small id="reading-status" role="status">Listen to your work and feedback.</small><div class="tools">' + btn("readwork", "\u25B6 Read to me", "gold") + btn("readpause", "Pause", "", "", "disabled") + btn("readend", "Stop", "", "", "disabled") + "</div></div></section>";
+  }
+  function controls(message) {
+    const info = q("#reading-status");
+    if (!info) return;
+    info.textContent = message;
+    const pa = q('[data-a="readpause"]');
+    pa.disabled = !reading;
+    pa.textContent = reading?.paused ? "Resume" : "Pause";
+    q('[data-a="readend"]').disabled = !reading;
+    q('[data-a="readwork"]').textContent = reading ? "\u21BB Restart" : "\u25B6 Read to me";
+  }
+  function clearReader(message) {
+    reading = null;
+    q(".track.now")?.classList?.remove("now");
+    if (message) controls(message);
+  }
+  function playPart(s) {
+    if (reading !== s || s.paused) return;
+    if (s.index === s.queue.length) {
+      clearReader("Finished reading.");
+      return;
+    }
+    const part = s.queue[s.index], synth = window.speechSynthesis;
+    const u = new SpeechSynthesisUtterance(part.speech);
+    u.lang = "en-US";
+    u.rate = 0.9;
+    const voice = chromVoice4(synth.getVoices());
+    if (voice) u.voice = voice;
+    s.current = u;
+    u.onstart = () => {
+      if (reading !== s || s.current !== u) return;
+      q(".track.now")?.classList.remove("now");
+      const block = q('[data-track="' + part.key + '"]');
+      if (block) {
+        block.classList.add("now");
+        const rect = block.getBoundingClientRect();
+        if (rect.top < q(".reader").getBoundingClientRect().bottom || rect.bottom > innerHeight - 20) block.scrollIntoView({ block: "start" });
+      }
+      controls("Reading \xB7 " + (part.label || "Title"));
+    };
+    u.onend = () => {
+      if (reading === s && s.current === u) {
+        s.index++;
+        playPart(s);
+      }
+    };
+    u.onerror = () => {
+      if (reading === s && s.current === u) clearReader("Unable to read aloud. Check the voice settings and try again.");
+    };
+    synth.speak(u);
+  }
+  function startReader(parts) {
+    quiet();
+    ui.querySelectorAll?.("audio,video").forEach((m) => m.pause());
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+      controls("Read aloud isn\u2019t available here. Try Chrome.");
+      return;
+    }
+    const queue2 = [];
+    for (const p of parts) {
+      const words2 = ((p.label ? p.label + ". " : "") + p.body).replace(/\bBOB\b/g, "Bob").trim().split(/\s+/);
+      let line = "";
+      for (const word of words2) {
+        if (line && (line.length + word.length > 148 || line.length > 78 && /[.?!]$/.test(line))) {
+          queue2.push({ ...p, speech: line });
+          line = "";
+        }
+        line += (line ? " " : "") + word;
+      }
+      if (line) queue2.push({ ...p, speech: line });
+    }
+    reading = { queue: queue2, index: 0, paused: false };
+    controls("Getting ready to read\u2026");
+    playPart(reading);
+  }
+  function toggleReader() {
+    const s = reading;
+    if (!s) return;
+    s.paused = !s.paused;
+    if (s.paused) {
+      s.current = null;
+      window.speechSynthesis.cancel();
+      controls("Paused.");
+    } else {
+      controls("Resuming\u2026");
+      playPart(s);
+    }
+  }
   const tasks = assignments.map(make), names = ["Sample Bob", "Copper Fox", "Nova Gear", "Pixel Pine", "Rocket Reed", "Maple Star", "Lunar Loop", "Sunny Cog"];
   const records = [], drafts = {}, replies = {}, comments = {}, rotation = [], seen = /* @__PURE__ */ new WeakSet(), clips = {}, versions = {};
   let asked = false;
@@ -2028,7 +2494,7 @@ function feedbackPractice({ tour, form, read, save, teacher, show, vaultDemo }) 
   const now = () => (/* @__PURE__ */ new Date()).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   function add(n, i, text, extra = {}) {
     const c = tasks[i], prior = records.find((x) => x.n === n && x.i === i);
-    const r = { key: records.length, n, i, text, m: c.m, title: label(i), prompt: c.prompt, day, at: now(), log: [], ...extra };
+    const r = { key: records.length, n, i, text, m: c.m, title: label(i), activityTitle: c.title, prompt: c.prompt, day, at: now(), log: [], ...extra };
     if (![8, 9].includes(i) && [0, 1, 3].includes(c.m) && (!c.optional || extra.asked)) {
       r.focus = activeTopic(c);
       r.tips = coach(text, c, prior?.text, [extra.more, extra.art?.caption].filter(Boolean).join(" "));
@@ -2095,9 +2561,9 @@ function feedbackPractice({ tour, form, read, save, teacher, show, vaultDemo }) 
   }
   const filters = () => ({ "All work": records, "Today\u2019s turn": target(), "Help first": records.filter(help2), "Student replies": records.filter(pending), "Check in": records.filter(needs), "BOB coached": records.filter((r) => r.log.some((x) => x.kind === "bob")), "Awaiting approval": records.filter((r) => r.m === 3 && !r.done), "Teacher only": records.filter((r) => r.m === 2 && !r.done), "Notebook": records.filter((r) => r.i === 2 || r.i === 10), "Reviewed": records.filter((r) => r.done) });
   const role = () => ["queue", "settings"].includes(tab);
-  const box = (kind, title2, t) => '<div class="note ' + kind + '"><h3>' + esc2(title2) + "</h3><p>" + esc2(t) + "</p></div>";
+  const box = (kind, title2, t, key3 = "") => "<div " + (key3 ? 'data-track="' + key3 + '" ' : "") + 'class="' + (key3 ? "track " : "") + "note " + kind + '"><h3>' + esc2(title2) + "</h3><p>" + esc2(t) + "</p></div>";
   function thread(r) {
-    return (r.media ? r.video ? '<video controls src="' + esc2(r.media) + '"></video>' : '<img alt="Student evidence" src="' + esc2(r.media) + '">' : "") + r.log.map((x) => '<div class="note ' + x.kind + '"><h3>' + { bob: "BOB\u2019s coaching", teacher: "Teacher feedback", reply: role() ? "Student reply" : "My response" }[x.kind] + " \xB7 " + x.at + "</h3>" + (x.text ? "<p>" + esc2(x.text) + "</p>" : "") + (x.audio ? '<audio controls src="' + x.audio + '"></audio>' : "") + "</div>").join("");
+    return (r.media ? r.video ? '<video controls src="' + esc2(r.media) + '"></video>' : '<img alt="Student evidence" src="' + esc2(r.media) + '">' : "") + r.log.map((x, i) => '<div data-track="note' + i + '" class="track note ' + x.kind + '"><h3>' + { bob: "BOB\u2019s coaching", teacher: "Teacher feedback", reply: role() ? "Student reply" : "My response" }[x.kind] + " \xB7 " + x.at + "</h3>" + (x.text ? "<p>" + esc2(x.text) + "</p>" : "") + (x.audio ? '<audio controls src="' + x.audio + '"></audio>' : "") + "</div>").join("");
   }
   function list(rows) {
     return rows.map((r) => '<button class="' + (selected === r.key ? "active" : "") + '" data-a="pick" data-v="' + r.key + '"><small>' + esc2(role() ? names[r.n] : "Day " + r.day + " \xB7 " + r.at) + "</small>" + esc2(r.title) + "<small>" + esc2(help2(r) ? "Help requested" : pending(r) ? "Student reply" : r.new && !role() ? "New teacher feedback" : r.done ? "Teacher responded" : r.m === 3 ? "Waiting for approval" : r.note ? "Saved page" : r.m === 4 ? "Completed" : "Submitted") + "</small></button>").join("") || "<p>No work in this view.</p>";
@@ -2130,7 +2596,7 @@ function feedbackPractice({ tour, form, read, save, teacher, show, vaultDemo }) 
   function savedDrawing(r) {
     const s = r.art;
     if (!hasInk(s)) return "";
-    return '<section class="stack"><h3>' + (role() ? "Student drawing" : "My drawing") + "</h3>" + artImage(s) + (labels(s).length ? "<small>Labels \xB7 " + esc2(labels(s).join(", ")) + "</small>" : s.hand ? "<small>Student marked labels as handwritten</small>" : "") + (s.caption ? box("muted", "What my drawing shows", s.caption) : "") + (role() && r.artTips.length ? box("warn", "Check the drawing", r.artTips.join("\n")) : "") + "</section>";
+    return '<section class="stack"><h3>' + (role() ? "Student drawing" : "My drawing") + "</h3>" + artImage(s) + (labels(s).length ? "<small>Labels \xB7 " + esc2(labels(s).join(", ")) + "</small>" : s.hand ? "<small>Student marked labels as handwritten</small>" : "") + (s.caption ? box("muted", "What my drawing shows", s.caption, "caption") : "") + (role() && r.artTips.length ? box("warn", "Check the drawing", r.artTips.join("\n")) : "") + "</section>";
   }
   function artTools(s) {
     return '<div class="tools">' + btn("pen", "\u270E Pen", s.tool === "pen" ? "nav" : "") + btn("label", "\uFF0B Label", s.tool === "label" ? "gold" : "") + btn("undo", "Undo", "", "", s.shapes.length ? "" : "disabled") + btn("redo", "Redo", "", "", s.redo.length ? "" : "disabled") + btn("hideart", "Hide drawing") + "</div>" + (s.tool === "label" ? '<div class="flex"><label>Label name<input id="tagtext" maxlength="26" placeholder="e.g. folded support" value="' + esc2(s.label) + '"></label>' + btn("place", "Place in center", "gold") + "<small>Tap where the label goes or place it in the center. Drag it to move it.</small></div>" : '<div class="tools">' + palette.map((color2, i) => '<button data-a="ink" data-v="' + i + '" aria-label="' + ["Navy", "Blue", "Red", "Green", "Purple", "Orange"][i] + '" aria-pressed="' + (i === s.ink) + '" style="border-radius:50%;width:36px;min-height:36px;padding:0;background:' + color2 + ';color:white">' + (s.ink === i ? "\u2713" : "") + "</button>").join("") + "</div>");
@@ -2138,7 +2604,7 @@ function feedbackPractice({ tour, form, read, save, teacher, show, vaultDemo }) 
   function sketch() {
     const s = art[id];
     if (!s?.open) return btn("openart", hasInk(s) ? "Edit drawing" : "\u270E Add a drawing", "nav") + (hasInk(s) ? '<div id="artstatus" role="status"></div>' : "");
-    return '<section class="stack sketch"><h3>Draw your idea</h3><p>Add labels and tell what your drawing shows.</p><div class="stack" id="arttools">' + artTools(s) + "</div>" + artImage(s, true) + '<label><input id="hand" type="checkbox" ' + (s.hand ? "checked" : "") + '> I wrote labels by hand</label><label>What my drawing shows<textarea id="caption" rows="2" maxlength="450" placeholder="My drawing shows how\u2026">' + esc2(s.caption) + '</textarea></label><div id="artstatus" aria-live="polite"></div></section>';
+    return '<section class="stack sketch"><h3>Draw your idea</h3><p>Add labels and tell what your drawing shows.</p><div class="stack" id="arttools">' + artTools(s) + "</div>" + artImage(s, true) + '<label><input id="hand" type="checkbox" ' + (s.hand ? "checked" : "") + '> I wrote labels by hand</label><label>What my drawing shows<textarea class="track" data-track="caption" id="caption" rows="2" maxlength="450" placeholder="My drawing shows how\u2026">' + esc2(s.caption) + '</textarea></label><div id="artstatus" aria-live="polite"></div></section>';
   }
   function remind() {
     const s = art[id], area = q("#artstatus");
@@ -2238,14 +2704,19 @@ function feedbackPractice({ tour, form, read, save, teacher, show, vaultDemo }) 
   const examplesFor = (i) => i === 0 ? "Continue with BOB" : "Check my writing";
   const canCoach = (c) => [0, 1].includes(c.m);
   const privateTask = (i) => [8, 9].includes(i);
+  function reviewAdvice() {
+    const c = tasks[id], d = drafts[id] || "", last = records.find((r) => !r.n && r.i === id);
+    return canCoach(c) && d.trim() ? coach(d, c, last?.text, [art[id]?.caption, versions[id]].filter(Boolean).join(" ")).slice(0, 3) : [];
+  }
   function write() {
-    const c = tasks[id], d = drafts[id] ?? "", last = records.find((r) => !r.n && r.i === id), advice = review && (!c.optional || asked) && canCoach(c) && d.trim() ? coach(d, c, last?.text, art[id]?.caption || "") : [];
-    return '<div class="grid"><aside>' + tasks.map((t, i) => '<button data-a="task" data-v="' + i + '" class="' + (i === id ? "active" : "") + '"><small>' + esc2(t.area) + "</small>" + esc2(t.title) + "</button>").join("") + '</aside><article><div class="flex spread"><span class="tag">' + esc2(c.area) + "</span><small>" + esc2(privateTask(id) ? "Teacher only" : c.optional ? "Optional coaching" : modes[c.m]) + "</small></div><h2>" + esc2(c.title) + "</h2><p>" + esc2(c.prompt) + "</p>" + (id === 10 ? btn("copy", "Use my latest Notebook page") : "") + "<label>My " + (privateTask(id) ? "message" : "writing") + '<textarea class="paper" id="draft" rows="4" maxlength="2500" placeholder="Start here\u2026">' + esc2(d) + '</textarea></label><div class="tools">' + btn("example", "Try a sample") + btn("speak", "Read aloud") + btn("stop", "Stop") + btn("dictate", "Speak my answer") + '</div><small id="voice" role="status"></small>' + (privateTask(id) ? "" : sketch()) + (privateTask(id) ? box("teacher", "For your teacher", "BOB won\u2019t evaluate this message. In practice, only the sample teacher receives it.") : id === 2 ? "<p>Your teacher can see saved pages. Turn in a page separately to add it to your evidence.</p>" : "") + (advice.length ? box("", "BOB\u2019s coaching", advice.slice(0, 3).join("\n")) + (id === 0 ? '<label>What detail from your test supports your answer?<textarea id="more" rows="2" maxlength="500">' + esc2(versions[id] || "") + "</textarea></label>" : "") : "") + '<div class="tools">' + (review ? btn("edit", "Go back and improve") + btn("submit", id === 2 ? "Save page" : privateTask(id) ? "Send to teacher" : "Yes, I\u2019m ready to turn it in", "go") : (canCoach(c) ? btn("review", examplesFor(id), "go") : "") + btn("ready", id === 2 ? "Save page" : privateTask(id) ? "Send to teacher" : "Turn in", canCoach(c) ? "" : "go")) + "</div>" + (review ? "<small>Check your work before you confirm. You can still make changes.</small>" : "") + (last ? '<div class="flex spread"><small>Previous work \xB7 ' + esc2(last.at) + "</small>" + btn("history", "See feedback", "", last.key) + "</div>" : "") + "</article></div>";
+    const c = tasks[id], d = drafts[id] ?? "", last = records.find((r) => !r.n && r.i === id), advice = review && (!c.optional || asked) ? reviewAdvice() : [];
+    previewParts = advice;
+    return '<div class="grid"><aside>' + tasks.map((t, i) => '<button data-a="task" data-v="' + i + '" class="' + (i === id ? "active" : "") + '"><small>' + esc2(t.area) + "</small>" + esc2(t.title) + "</button>").join("") + '</aside><article><div class="flex spread"><span class="tag">' + esc2(c.area) + "</span><small>" + esc2(privateTask(id) ? "Teacher only" : c.optional ? "Optional coaching" : modes[c.m]) + "</small></div>" + (advice.length ? readerBar() : "") + '<h2 class="track" data-track="title">' + esc2(c.title) + "</h2><p>" + esc2(c.prompt) + "</p>" + (id === 10 ? btn("copy", "Use my latest Notebook page") : "") + "<label>My " + (privateTask(id) ? "message" : "writing") + '<textarea class="paper track" data-track="work" id="draft" rows="4" maxlength="2500" placeholder="Start here\u2026">' + esc2(d) + '</textarea></label><div class="tools">' + btn("example", "Try a sample") + btn("speak", "Read aloud") + btn("stop", "Stop") + btn("dictate", "Speak my answer") + '</div><small id="voice" role="status"></small>' + (privateTask(id) ? "" : sketch()) + (privateTask(id) ? box("teacher", "For your teacher", "BOB won\u2019t evaluate this message. In practice, only the sample teacher receives it.") : id === 2 ? "<p>Your teacher can see saved pages. Turn in a page separately to add it to your evidence.</p>" : "") + (advice.length ? box("", "BOB\u2019s coaching", advice.slice(0, 3).join("\n"), "note0") + (id === 0 ? '<label>What detail from your test supports your answer?<textarea class="track" data-track="detail" id="more" rows="2" maxlength="500">' + esc2(versions[id] || "") + "</textarea></label>" : "") : "") + '<div class="tools">' + (review ? btn("edit", "Go back and improve") + btn("submit", id === 2 ? "Save page" : privateTask(id) ? "Send to teacher" : "Yes, I\u2019m ready to turn it in", "go") : (canCoach(c) ? btn("review", examplesFor(id), "go") : "") + btn("ready", id === 2 ? "Save page" : privateTask(id) ? "Send to teacher" : "Turn in", canCoach(c) ? "" : "go")) + "</div>" + (review ? "<small>Check your work before you confirm. You can still make changes.</small>" : "") + (last ? '<div class="flex spread"><small>Previous work \xB7 ' + esc2(last.at) + "</small>" + btn("history", "See feedback", "", last.key) + "</div>" : "") + "</article></div>";
   }
   function detail(r) {
     if (!r) return "<article>Select a submission to read it.</article>";
     const teacherView = role(), draft = r.tips?.slice(0, 2).join(" ") || "";
-    return '<article><div class="flex spread"><span class="tag">' + esc2(teacherView ? names[r.n] : "My work") + " \xB7 Day " + r.day + " \xB7 " + r.at + "</span><small>" + esc2(modes[r.m]) + "</small></div><h2>" + esc2(r.title) + "</h2><p>" + esc2(r.prompt) + "</p>" + box("muted", teacherView ? "Student work" : "What I wrote", r.text) + savedDrawing(r) + (teacherView && r.focus ? "<small>" + esc2(r.focus) + "</small>" : "") + (r.more ? box("muted", "Supporting detail", r.more) : "") + thread(r) + (teacherView ? (r.tips && r.m === 3 && !r.done ? box("warn", "BOB\u2019s draft \xB7 Only you can see this", draft) : "") + (needs(r) ? "<small>Short response \xB7 Check whether this student needs support.</small>" : "") + '<h3>Teacher feedback</h3><div class="tools">' + (draft ? btn("suggest", "Use BOB\u2019s draft", "gold") : "") + btn("blank", "Write my own") + '</div><details><summary>Quick comments</summary><div class="tools">' + quick.map((t, i) => btn("quick", t, "", i)).join("") + '</div></details><label>Edit before sending<textarea rows="3" id="comment" maxlength="1500">' + esc2(comments[r.key] ?? (r.m === 3 && !r.done ? draft : "")) + "</textarea></label>" + (clips[r.key] ? '<audio controls src="' + clips[r.key] + '"></audio>' + btn("discard", "Remove recording") : "") + '<div class="tools">' + btn("record", "Record voice reply") + btn("send", r.m === 3 && !r.done ? "Approve & send" : "Send feedback", "go") + '</div><p id="voice" role="status"></p>' + (r.log.some((x) => x.kind === "teacher") ? "<small>" + (r.new ? "Waiting for student to open" : "Opened by student") + "</small>" : "") : '<div class="tools">' + (r.new ? btn("read", "Mark feedback read", "nav") : "") + (!privateTask(r.i) ? btn("revise", "Revise my work") : "") + (r.i === 2 ? btn("turnpage", "Turn in this page", "go") : "") + (!help2(r) ? btn("help", "Ask my teacher for help") : "") + "</div>" + (r.log.some((x) => x.kind === "teacher") ? '<label>My response<textarea rows="2" id="reply" maxlength="900">' + esc2(replies[r.key] || "") + "</textarea></label>" + btn("reply", "Reply to teacher", "purple") : "<p>Saved. Teacher comments will appear here.</p>")) + "</article>";
+    return '<article><div class="flex spread"><span class="tag">' + esc2(teacherView ? names[r.n] : "My work") + " \xB7 Day " + r.day + " \xB7 " + r.at + "</span><small>" + esc2(modes[r.m]) + "</small></div>" + (teacherView ? "" : readerBar()) + '<h2 class="track" data-track="title">' + esc2(teacherView ? r.title : r.activityTitle) + "</h2><p>" + esc2(r.prompt) + "</p>" + box("muted", teacherView ? "Student work" : "What I wrote", r.text, "work") + savedDrawing(r) + (teacherView && r.focus ? "<small>" + esc2(r.focus) + "</small>" : "") + (r.more ? box("muted", "Supporting detail", r.more, "detail") : "") + thread(r) + (teacherView ? (r.tips && r.m === 3 && !r.done ? box("warn", "BOB\u2019s draft \xB7 Only you can see this", draft) : "") + (needs(r) ? "<small>Short response \xB7 Check whether this student needs support.</small>" : "") + '<h3>Teacher feedback</h3><div class="tools">' + (draft ? btn("suggest", "Use BOB\u2019s draft", "gold") : "") + btn("blank", "Write my own") + '</div><details><summary>Quick comments</summary><div class="tools">' + quick.map((t, i) => btn("quick", t, "", i)).join("") + '</div></details><label>Edit before sending<textarea rows="3" id="comment" maxlength="1500">' + esc2(comments[r.key] ?? (r.m === 3 && !r.done ? draft : "")) + "</textarea></label>" + (clips[r.key] ? '<audio controls src="' + clips[r.key] + '"></audio>' + btn("discard", "Remove recording") : "") + '<div class="tools">' + btn("record", "Record voice reply") + btn("send", r.m === 3 && !r.done ? "Approve & send" : "Send feedback", "go") + '</div><p id="voice" role="status"></p>' + (r.log.some((x) => x.kind === "teacher") ? "<small>" + (r.new ? "Waiting for student to open" : "Opened by student") + "</small>" : "") : '<div class="tools">' + (r.new ? btn("read", "Mark feedback read", "nav") : "") + (!privateTask(r.i) ? btn("revise", "Revise my work") : "") + (r.i === 2 ? btn("turnpage", "Turn in this page", "go") : "") + (!help2(r) ? btn("help", "Ask my teacher for help") : "") + "</div>" + (r.log.some((x) => x.kind === "teacher") ? '<label>My response<textarea rows="2" id="reply" maxlength="900">' + esc2(replies[r.key] || "") + "</textarea></label>" + btn("reply", "Reply to teacher", "purple") : "<p>Saved. Teacher comments will appear here.</p>")) + "</article>";
   }
   function queue() {
     const fs = filters(), rows = fs[filter].filter((r) => !focusName || r.n === focusName - 1);
@@ -2254,16 +2725,18 @@ function feedbackPractice({ tour, form, read, save, teacher, show, vaultDemo }) 
   }
   function settings() {
     const c = tasks[setting];
-    return '<div class="grid"><div class="stack"><article><h3>Daily teacher rotation</h3><label>Students per class<select id="goal">' + opts(["2", "3", "5", "Everyone", "Custom"], [2, 3, 5, 8].includes(goal) ? [2, 3, 5, 8].indexOf(goal) : 4) + '</select></label><label>Daily goal<input id="count" type="number" min="1" max="8" value="' + goal + '"></label><p>Day ' + day + " \xB7 " + rotation.filter((x) => x.day === day).length + " reviewed</p><p>Students waiting longest go first. Help requests and replies have their own queues.</p>" + btn("day", "Try the next day") + "</article>" + btn("new", "Add assignment", "nav") + '</div><article><h2>Feedback settings</h2><label>Assignment<select id="setting">' + opts(tasks.map((_, i) => label(i)), setting) + "</select></label>" + (privateTask(setting) ? box("teacher", "Teacher only", "Help and personal messages always go directly to the teacher.") : '<label>Who gives feedback?<select id="mode">' + opts(modes, c.m) + "</select></label><p>" + ["BOB coaches immediately. Include this in the teacher rotation.", "BOB coaches automatically. No routine teacher review.", "Only the teacher responds.", "Only the teacher sees the suggestion until they approve it.", "Confirm submission without coaching."][c.m] + '</p><label>Assignment title<input id="title" value="' + esc2(c.title) + '" maxlength="90"></label><label>Directions<textarea id="prompt">' + esc2(c.prompt) + '</textarea></label><div class="flex"><label>Writing level<select id="grade">' + opts(Object.keys(wcGrades), Object.keys(wcGrades).indexOf(c.grade)) + '</select></label><label>Writing type<select id="genre">' + opts(genres, genres.indexOf(c.genre)) + "</select></label></div>" + topicPicker(c, opts) + '<label>Suggested sentences<input type="number" id="min" min="1" max="12" value="' + c.min + '"></label><label>Vocabulary \xB7 separate with commas<input id="terms" value="' + esc2(c.terms) + '"></label><label>Rubric rules \xB7 one per line<textarea id="rules" placeholder="because => Explain why the result changed.">' + esc2(c.rules) + "</textarea></label><small>Use a phrase, then => and a tip to show if that phrase is missing. These checks cannot verify accuracy.</small><details><summary>Writing checks</summary>" + Object.entries(wcChecks).map(([k, v]) => '<label><input type="checkbox" data-check="' + k + '" ' + (c.on.includes(k) ? "checked" : "") + "> " + esc2(v) + "</label>").join("") + "</details><small>Changes apply immediately to new work in this tab. Grade and writing type reset the suggested checks.</small>") + "</article></div>";
+    return '<div class="grid"><div class="stack"><article><h3>Daily teacher rotation</h3><label>Students per class<select id="goal">' + opts(["2", "3", "5", "Everyone", "Custom"], [2, 3, 5, 8].includes(goal) ? [2, 3, 5, 8].indexOf(goal) : 4) + '</select></label><label>Daily goal<input id="count" type="number" min="1" max="8" value="' + goal + '"></label><p>Day ' + day + " \xB7 " + rotation.filter((x) => x.day === day).length + " reviewed</p><p>Students waiting longest go first. Help requests and replies have their own queues.</p>" + btn("day", "Try the next day") + "</article>" + btn("new", "Add assignment", "nav") + '</div><article><h2>Feedback settings</h2><label>Assignment<select id="setting">' + opts(tasks.map((_, i) => label(i)), setting) + "</select></label>" + (privateTask(setting) ? box("teacher", "Teacher only", "Help and personal messages always go directly to the teacher.") : '<label>Who gives feedback?<select id="mode">' + opts(modes, c.m) + "</select></label><p>" + ["BOB coaches immediately. Include this in the teacher rotation.", "BOB coaches automatically. No routine teacher review.", "Only the teacher responds.", "Only the teacher sees the suggestion until they approve it.", "Confirm submission without coaching."][c.m] + '</p><label>Assignment title<input id="title" value="' + esc2(c.title) + '" maxlength="90"></label><label>Directions<textarea id="prompt">' + esc2(c.prompt) + '</textarea></label><div class="flex"><label>Writing level<select id="grade">' + opts(Object.keys(wcGrades), Object.keys(wcGrades).indexOf(c.grade)) + '</select></label><label>Writing type<select id="genre">' + opts(genres, genres.indexOf(c.genre)) + "</select></label></div>" + topicPicker(c, opts) + '<details><summary>Teach BOB a follow-up question</summary><p>When BOB finds a phrase in this assignment, he asks your question first. Use one phrase and question per line. The first match wins.</p><label>Phrase => question<textarea id="misconceptions" maxlength="2400" placeholder="stronger => How many coins did each bridge hold?">' + esc2(c.misconceptions) + '</textarea></label><small>Applies to future coaching in this practice tab. Use a question that works even if a student disagrees with the phrase.</small></details><label>Suggested sentences<input type="number" id="min" min="1" max="12" value="' + c.min + '"></label><label>Vocabulary \xB7 separate with commas<input id="terms" value="' + esc2(c.terms) + '"></label><label>Rubric rules \xB7 one per line<textarea id="rules" placeholder="because => Explain why the result changed.">' + esc2(c.rules) + "</textarea></label><small>Use a phrase, then => and a tip to show if that phrase is missing. These checks cannot verify accuracy.</small><details><summary>Writing checks</summary>" + Object.entries(wcChecks).map(([k, v]) => '<label><input type="checkbox" data-check="' + k + '" ' + (c.on.includes(k) ? "checked" : "") + "> " + esc2(v) + "</label>").join("") + "</details><small>Changes apply immediately to new work in this tab. Grade and writing type reset the suggested checks.</small>") + "</article></div>";
   }
   function draw(message = "") {
+    if (reading) quiet();
     const teach = role(), mine = records.filter((r) => !r.n);
     if (tab === "history" && !mine.some((x) => x.key === selected)) selected = mine[0]?.key;
-    ui.innerHTML = "<style>" + css + '</style><header><div class="wrap"><div class="flex spread"><div class="flex"><img alt="" src="./assets/images/thinkery-bob.svg#idle"><div><small>BOBISCOOL \xB7 ' + (teach ? "TEACHER" : "SAMPLE BOB") + "</small><h1>" + (teach ? "BOB\u2019s Feedback Assistant" : "My writing & feedback") + '</h1></div></div><div class="tools">' + btn("switch", teach ? "View as student" : "View as teacher", "gold") + btn("close", teach ? "Teacher dashboard" : "Student dashboard") + "</div></div><nav>" + (teach ? [["queue", "Today\u2019s feedback"], ["settings", "Feedback settings"]] : [["write", "Write"], ["history", "My feedback" + (unread().length ? " (" + unread().length + ")" : "")]]).map(([v, t]) => btn("tab", t, "", v, 'aria-pressed="' + (tab === v) + '"')).join("") + '</nav></div></header><main><div class="flex spread"><small>Practice only \xB7 Use sample work. Reload to reset.</small><small>' + (teach ? "Bridge Class \xB7 Day " + day + " \xB7 Counts show students" : "Bridge Class \xB7 Practice") + '</small></div><div role="status" id="status" style="margin:10px 0">' + (message ? box("warn", "", message) : "") + "</div>" + (tab === "write" ? write() : tab === "settings" ? settings() : tab === "queue" ? queue() : '<div class="grid"><aside>' + list(mine) + "</aside>" + detail(byKey(selected)) + "</div>") + "</main>";
+    ui.innerHTML = "<style>" + css + profCss + '</style><header><div class="wrap"><div class="flex spread"><div class="flex">' + (teach || tab === "write" && !review ? '<img alt="" src="./assets/images/thinkery-bob.svg#idle">' : "") + "<div><small>BOBISCOOL \xB7 " + (teach ? "TEACHER" : "SAMPLE BOB") + "</small><h1>" + (teach ? "BOB\u2019s Feedback Assistant" : "My writing & feedback") + '</h1></div></div><div class="tools">' + btn("switch", teach ? "View as student" : "View as teacher", "gold") + btn("close", teach ? "Teacher dashboard" : "Student dashboard") + "</div></div><nav>" + (teach ? [["queue", "Today\u2019s feedback"], ["settings", "Feedback settings"]] : [["write", "Write"], ["history", "My feedback" + (unread().length ? " (" + unread().length + ")" : "")]]).map(([v, t]) => btn("tab", t, "", v, 'aria-pressed="' + (tab === v) + '"')).join("") + '</nav></div></header><main><div class="flex spread"><small>Practice only \xB7 Use sample work. Reload to reset.</small><small>' + (teach ? "Bridge Class \xB7 Day " + day + " \xB7 Counts show students" : "Bridge Class \xB7 Practice") + '</small></div><div role="status" id="status" style="margin:10px 0">' + (message ? box("warn", "", message) : "") + "</div>" + (tab === "write" ? write() : tab === "settings" ? settings() : tab === "queue" ? queue() : '<div class="grid"><aside>' + list(mine) + "</aside>" + detail(byKey(selected)) + "</div>") + "</main>";
     badge();
     bindArt();
   }
   function quiet() {
+    if (reading) clearReader("Stopped.");
     window.speechSynthesis?.cancel();
     dictation?.abort();
     dictation = null;
@@ -2328,6 +2801,7 @@ function feedbackPractice({ tour, form, read, save, teacher, show, vaultDemo }) 
   const busy = () => rec || requesting || stopping;
   ui.addEventListener("input", (e) => {
     const { id: k, value: v } = e.target;
+    if (reading) quiet();
     if (k === "draft") drafts[id] = v;
     if (k === "caption") art[id].caption = v;
     if (k === "tagtext") art[id].label = v;
@@ -2336,7 +2810,7 @@ function feedbackPractice({ tour, form, read, save, teacher, show, vaultDemo }) 
     if (["draft", "caption", "more", "hand"].includes(k)) remind();
     if (k === "comment") comments[selected] = v;
     if (k === "reply") replies[selected] = v;
-    if (["title", "prompt", "terms", "rules"].includes(k)) tasks[setting][k] = v;
+    if (["title", "prompt", "terms", "rules", "misconceptions"].includes(k)) tasks[setting][k] = v;
     if (k === "min") tasks[setting].min = Math.min(12, Math.max(1, +v || 1));
     if (k === "count") goal = Math.min(8, Math.max(1, Math.round(+v) || 1));
   });
@@ -2397,6 +2871,9 @@ function feedbackPractice({ tour, form, read, save, teacher, show, vaultDemo }) 
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
   }
+  ui.addEventListener("play", () => {
+    if (reading) quiet();
+  }, true);
   dialog.oncancel = (e) => {
     if (busy()) e.preventDefault();
     else quiet();
@@ -2408,6 +2885,24 @@ function feedbackPractice({ tour, form, read, save, teacher, show, vaultDemo }) 
     const a = b.dataset.a, v = b.dataset.v, r = byKey(selected), c = tasks[id], d = (drafts[id] || "").trim();
     if (busy() && a !== "record") {
       warn("Finish recording first.");
+      return;
+    }
+    if (a === "readwork" && !role()) {
+      if (tab === "history" && r && !r.n) startReader(readSections(r));
+      else if (tab === "write" && previewParts.length) {
+        const revised = reviewAdvice();
+        const note = q('[data-track="note0"] p');
+        if (note) note.textContent = revised.join("\n");
+        startReader(readSections({ activityTitle: c.title, text: d, art: art[id], more: versions[id], log: [{ kind: "bob", text: revised.join(" ") }] }));
+      }
+      return;
+    }
+    if (a === "readpause") {
+      toggleReader();
+      return;
+    }
+    if (a === "readend") {
+      quiet();
       return;
     }
     quiet();
@@ -3043,338 +3538,6 @@ function pageGuide(root2, guide, signal) {
       if (current2) observer.observe(root2, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-pressed", "data-step-title"] });
     }
     if (current2) queueMicrotask(update);
-  };
-}
-
-// platform/scripts/bob-audio.mjs
-var key = "thinkamigbob.screenshotVoice";
-var off = false;
-function bobMuted() {
-  try {
-    off = localStorage.getItem(key) === "off";
-  } catch {
-  }
-  return off;
-}
-function muteBob(value) {
-  off = value;
-  try {
-    localStorage.setItem(key, off ? "off" : "on");
-  } catch {
-  }
-  if (off) window.speechSynthesis?.cancel();
-  window.dispatchEvent(new CustomEvent("bob-voice-change", { detail: off }));
-}
-function audioControls(container, play, stop, signal) {
-  const [replay, voice] = container.querySelectorAll("button");
-  function sync() {
-    const muted = bobMuted();
-    if (muted) stop();
-    replay.disabled = muted;
-    voice.textContent = muted ? "Voice off" : "Voice on";
-    voice.setAttribute("aria-pressed", String(!muted));
-    voice.title = muted ? "Turn Bob\u2019s voice on" : "Mute Bob";
-  }
-  replay.onclick = play;
-  voice.onclick = () => {
-    muteBob(!bobMuted());
-    if (!bobMuted()) play();
-  };
-  replay.hidden = voice.hidden = !window.speechSynthesis || !window.SpeechSynthesisUtterance;
-  window.addEventListener("bob-voice-change", sync, { signal });
-  window.addEventListener("storage", sync, { signal });
-  sync();
-  return sync;
-}
-
-// platform/scripts/thinkery-guide.mjs
-function chromVoice4(voices) {
-  const male = /\b(male|guy|andrew|brian|evan|aaron|nathan|tom|daniel|alex|fred|oliver|reed|ryan|david|mark|matthew|joey|james|arthur|christopher|rishi|eric|brandon|roger|stephen|jamie|alexander)\b/i;
-  const female = /\b(female|zira|samantha|ava|susan|victoria|karen|jenny|aria|emma|michelle|moira|allison|siri female|sandy|shelley|tessa|serena|catherine|zoe|joanna|kendra|salli|kimberly|sara|natasha|hazel)\b|^Google US English$/i;
-  const english = voices.filter((v) => /^en\b/i.test(v.lang.replace("_", "-")));
-  const us = english.filter((v) => /^en[-_]US/i.test(v.lang));
-  const fourth = us[3];
-  if (fourth) return fourth;
-  const numbered = us.find((v) => /\b(?:english|voice)\s*0?4\b/i.test(v.name));
-  if (numbered) return numbered;
-  const match = (v) => male.test(v.name) && !female.test(v.name);
-  return us.find(match) || english.find(match) || us[0] || english[0];
-}
-var style = `<style>
-:is(#student-todays-activities,.guided-page) .bob-guide{display:flex;align-items:center;gap:10px;scroll-margin-top:92px;color:#0b3151;font:600 16px/1.4 system-ui}
-.bob-guide>img{aspect-ratio:600/582;width:clamp(110px,12vw,156px);flex:none;position:relative;z-index:1}
-.bob-guide .bob-bubble{flex:1;position:relative;background:white;border:2px solid #11669c;padding:12px 16px;border-radius:18px;box-shadow:0 4px 0 #0c3c6417}
-.bob-guide .bob-bubble:before{content:"";position:absolute;left:-9px;top:43%;width:14px;height:14px;background:white;border:solid #11669c;border-width:0 0 2px 2px;transform:rotate(45deg)}
-:is(#student-todays-activities,.guided-page) .bob-guide strong{display:block;color:#064b86;font:800 19px/1.3 system-ui}
-.bob-guide .bob-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
-:is(#student-todays-activities,.guided-page) .bob-guide button{padding:6px 12px;background:#e3f2ff;color:#093b61;border:1px solid #87bedd;border-radius:12px;font:700 14px system-ui;cursor:pointer}
-:is(#student-todays-activities,.guided-page) .bob-guide button[data-find]{background:#0066cd!important;color:white!important;overflow-wrap:anywhere;min-width:0;border-color:#0054bb}
-:is(#student-todays-activities,.guided-page) .bob-guide button[data-find=extra]{background:#007439!important;border-color:#006734}
-:is(#student-todays-activities,.guided-page) .bob-guide button:disabled{opacity:.55;cursor:default}
-#student-todays-activities [data-bob-glow]{--light:#058aff;--aura:#00acff99;outline:4px solid var(--light);outline-offset:0;box-shadow:0 0 10px 4px var(--aura),0 0 21px 4px var(--aura);border-radius:16px;scroll-margin:90px}
-#student-todays-activities [data-bob-glow][data-found]{position:relative}
-#student-todays-activities [data-bob-glow][data-found]::after{content:attr(data-found);position:absolute;top:6px;left:50%;transform:translateX(-50%);padding:6px 12px;background:#ffdf50;color:#092743;border:2px solid #092743;border-radius:18px;font-weight:900;white-space:nowrap;pointer-events:none;z-index:2}
-#student-todays-activities [data-bob-glow=extra]{--light:#00e457;--aura:#04ed7099}
-@media(prefers-reduced-motion:no-preference){
- #student-todays-activities [data-bob-glow]{animation:bobLight 1.3s ease-in-out 3}
- #student-todays-activities [data-plan-step][data-current]{animation:stepBreathe 2.6s ease-in-out infinite}
- @keyframes stepBreathe{0%,100%{background:#ffefb4;transform:scale(1)}50%{background:#ffd35d;transform:scale(1.017);box-shadow:0 0 8px #ffbf4477}}
- @keyframes bobLight{50%{outline-width:6px;box-shadow:0 0 15px 7px var(--aura),0 0 26px 6px var(--aura)}}
-}
-@media(max-width:540px){
- :is(#student-todays-activities,.guided-page) .bob-guide{align-items:flex-start;gap:1px;font-size:15px}
- .bob-guide>img{width:82px;margin-left:-9px}
- .bob-guide .bob-bubble{padding:10px}
- .bob-guide .bob-bubble:before{top:26px}
- :is(#student-todays-activities,.guided-page) .bob-guide strong{font-size:17px}
-}
-.bob-guide [data-fold]{display:none}
-.bob-guide [role=status]{overflow-wrap:anywhere}
-.bob-guide .bob-actions{align-items:center}
-:is(#student-todays-activities,.guided-page) .bob-guide button[aria-pressed=false]{background:#ffe7b5;color:#653408;border-color:#c4913c}
-@media(min-width:960px){
- .guided-page:has(>.bob-guide){grid-auto-rows:min-content;align-content:start;align-items:start}
- .guided-page:has(>.bob-guide)>.bob-guide{grid-row:1/span 12!important}
- .guided-page:has(>.bob-guide)>:not(.bob-guide,.ev-banner,.op-banner){margin-top:15px!important}
- .guided-page .platform-evidence-workspace{container-type:inline-size}
- .guided-page :is(.op-banner,.ev-banner) img{max-width:56px}
-
- :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide){
-  --spread:min(96vw,1460px);
-  width:var(--spread)!important;max-width:none!important;margin-inline:calc(50% - var(--spread)/2)!important;
-  grid-template-columns:clamp(245px,23vw,350px) minmax(0,1fr);
-  gap:0 clamp(16px,1.8vw,28px);padding:clamp(14px,1.25vw,20px);overflow:visible;
- }
- :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide)>:not(.bob-guide){grid-column:2;min-width:0}
- :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide)>.iw-group{margin-top:15px}
- :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide) .iw-head{padding:6px 15px;gap:10px}
- :is(#student-todays-activities.iw,.guided-page):has(>.bob-guide) .iw-head img{width:52px}
- :is(#student-todays-activities.iw,.guided-page) .bob-guide{
-  grid-column:1;grid-row:1/span 5;align-self:start;position:sticky;top:84px;
-  flex-direction:column-reverse;gap:14px;min-width:0;max-height:calc(100dvh - 122px)
- }
- .bob-guide>img{width:min(100%,36dvh);height:auto;max-height:36dvh;object-fit:contain;filter:drop-shadow(0 8px 5px #0a35562b)}
- .bob-guide .bob-bubble{width:100%;box-sizing:border-box;min-height:0;display:flex;flex-direction:column;gap:12px;padding:16px}
- .bob-guide .bob-bubble:before{top:auto;bottom:-9px;left:48%;transform:rotate(-45deg)}
- .bob-guide [role=status]{overflow:auto;min-height:0}
- :is(#student-todays-activities,.guided-page) .bob-guide strong{margin-bottom:7px;font-size:clamp(18px,1.5vw,22px)}
- .bob-guide .bob-actions{margin:0;display:grid;grid-template-columns:1fr 1fr;flex:none}
- :is(#student-todays-activities,.guided-page) .bob-guide button{min-height:38px;padding:6px}
- .bob-guide button[data-find]{grid-column:1/-1}
- @media(max-height:800px){
-  .bob-guide>img{max-height:34dvh;width:min(100%,35dvh)}
-  :is(#student-todays-activities.iw,.guided-page) .bob-guide{font-size:15px;line-height:1.3}
-  .bob-guide .bob-bubble{padding:12px}
- }
- @media(max-height:650px){
-  :is(#student-todays-activities.iw,.guided-page) .bob-guide{gap:8px;font-size:14px;line-height:1.26}
-  .bob-guide>img{width:min(100%,28dvh);max-height:27dvh}
-  .bob-guide .bob-bubble{padding:10px;gap:7px}
-  :is(#student-todays-activities,.guided-page) .bob-guide button{min-height:32px}
- }
- @media(max-height:500px){
-  :is(#student-todays-activities.iw,.guided-page) .bob-guide{position:static;max-height:none}
- }
-}
-@media(max-width:959px){
- :is(#student-todays-activities.iw,.guided-page) .bob-guide{gap:4px;align-items:center}
- .bob-guide>img{width:clamp(100px,22vw,175px)}
- .bob-guide [data-fold]{display:inline-block}
- .bob-guide:has([data-fold][aria-expanded=false]) [role=status] span,
- .bob-guide:has([data-fold][aria-expanded=false]) [data-find]{display:none}
- .bob-guide .bob-bubble{min-width:0}
- :is(#student-todays-activities,.guided-page) .bob-guide button{min-height:34px;padding:5px 9px}
-}
-</style>`;
-function activityProp(title2, task = "") {
-  const choose = (text) => {
-    if (/sketch|draw|illustrat|invent an idea/i.test(text)) return "sketch";
-    if (/measure|length|ruler|plan|dimension/i.test(text)) return "plan";
-    if (/model|construct|assemble|build/i.test(text)) return "hat";
-    if (/improve|redesign|repair|fix/i.test(text)) return "improve";
-    if (/test|investigate|observ|inspect|experiment|compare/i.test(text)) return "test";
-    if (/photo|picture|video|screenshot|record|film/i.test(text)) return "capture";
-  };
-  return choose(title2) || choose(task) || "reflect";
-}
-function directions(work, extras, options2, gated, completed) {
-  const required = work.filter((row) => row.must && !row.done);
-  const [first, second] = required;
-  const blue = first ? [first] : work;
-  const green = options2.flatMap((o, i) => !o.locked && o.status !== "Ask my teacher" ? [extras[i]] : []);
-  const lights = /* @__PURE__ */ new Map();
-  if (gated) return { lights, title: "Start with Looksee.", detail: "Finish your reflection first. Then come back here." };
-  for (const item of blue) lights.set(item.el, "work");
-  for (const card of green) lights.set(card, "extra");
-  const praise = completed === "saved" ? "Saved to your Vault and notebook! " : completed ? "Nice work! " : "";
-  if (first) {
-    const number = work.indexOf(first) + 1;
-    const title3 = praise + (number === 1 ? "Start with " : "Next up, ") + first.title + ".";
-    const body = first.el.querySelector(".iw-body");
-    const task = (body?.querySelector("details p") || body?.querySelector("p"))?.textContent.trim();
-    const instruction = task && task.length <= 185 ? task : "Open the glowing blue card and follow its directions.";
-    const after = second ? "Next, look for \u201C" + second.title + ".\u201D" : work.length > 1 ? "Then you can choose any blue activity." : "Then you can revisit your work.";
-    const opening = options2.filter((o) => o.unlocks);
-    const extra = opening.length === 1 ? " You\u2019ll also unlock " + opening[0].label + " in green." : opening.length ? " You\u2019ll also unlock green Tinkerings." : green.length ? " You can also choose a green Tinkering." : "";
-    return { lights, title: title3, prop: activityProp(first.title, task), detail: instruction + " When you\u2019re done, select \u201CI finished step " + number + ".\u201D " + after + extra };
-  }
-  if (!lights.size) return { lights, title: praise + "No activities are open yet.", detail: options2.some((o) => o.status === "Ask my teacher") ? "You can ask your teacher for Thinkery Time." : "Check with your teacher for the next step." };
-  const both = blue.length && green.length;
-  const title2 = praise + (lights.size > 1 ? "You choose!" : "Start with " + (blue[0]?.title || options2[extras.indexOf(green[0])].label) + ".");
-  const detail = both ? "Pick any glowing blue Thinkering or try a green Tinkering for fun." : blue.length ? "Choose a glowing blue Thinkering." : "Choose a glowing green Tinkering.";
-  return { lights, title: title2, detail: detail + (options2.some((o) => o.status === "Ask my teacher") ? " Ask your teacher first for cards marked \u201CAsk My Teacher.\u201D" : "") };
-}
-function walkBob(bob2, prop) {
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  bob2.getAnimations().forEach((a) => a.cancel());
-  bob2.style.visibility = "hidden";
-  bob2.onerror = () => {
-    bob2.onerror = null;
-    bob2.onload = null;
-    bob2.style.visibility = "";
-    bob2.src = "./assets/images/whiteboard-bob.webp?v=clear1";
-  };
-  bob2.onload = () => {
-    bob2.style.visibility = "";
-    if (!reduced && bob2.offsetWidth) bob2.animate([{ transform: "translateX(-" + Math.max(bob2.width, bob2.getBoundingClientRect().right) + "px)" }, { transform: "translateX(0)" }], { duration: 3e3, easing: "linear" });
-  };
-  bob2.src = "./assets/images/thinkery-bob.svg?visit=" + Date.now() + "#" + prop;
-}
-function thinkeryGuide(signal) {
-  let panel2, box, bob2, sync, replay, utterance, timer, visible = false, latest, previous = "", praise = false;
-  function stop() {
-    clearTimeout(timer);
-    if (utterance) {
-      utterance = null;
-      window.speechSynthesis?.cancel();
-    }
-  }
-  function speak(retry = true) {
-    const synth = window.speechSynthesis;
-    if (!visible || document.hidden || bobMuted() || !synth || !window.SpeechSynthesisUtterance) return;
-    const selected = chromVoice4(synth.getVoices());
-    if (!selected && retry) {
-      timer = setTimeout(() => speak(false), 600);
-      return;
-    }
-    const line = new SpeechSynthesisUtterance(latest.title + " " + latest.detail);
-    line.lang = selected?.lang || "en-US";
-    line.pitch = 1.04;
-    if (selected) line.voice = selected;
-    line.onend = line.onerror = () => {
-      if (utterance === line) utterance = null;
-    };
-    utterance = line;
-    synth.speak(line);
-  }
-  function play() {
-    stop();
-    if (!visible || !latest) return;
-    walkBob(bob2, latest.prop || "reflect");
-    speak();
-  }
-  function attach() {
-    box = document.createElement("aside");
-    box.className = "bob-guide";
-    box.setAttribute("aria-label", "Bob\u2019s directions");
-    box.innerHTML = style + '<img src="./assets/images/whiteboard-bob.webp?v=clear1" alt="Bob"><div class="bob-bubble"><div role="status" aria-atomic="true"><strong></strong><span></span></div><div class="bob-actions"><button type="button">\u21BB Replay</button><button type="button" title="Chrom Voice 4"></button><button type="button" data-fold aria-expanded="false">Directions</button></div></div>';
-    panel2.querySelector(".iw-head,.op-banner,.ev-banner").after(box);
-    bob2 = box.querySelector("img");
-    replay = box.querySelector("button");
-    sync = audioControls(box, play, stop, signal);
-    const fold = box.querySelector("[data-fold]");
-    fold.onclick = () => {
-      const expanded = fold.getAttribute("aria-expanded") !== "true";
-      fold.setAttribute("aria-expanded", String(expanded));
-      fold.textContent = expanded ? "Hide directions" : "Directions";
-    };
-    if (bobMuted() || replay.hidden) fold.click();
-  }
-  function leave() {
-    visible = false;
-    stop();
-    previous = "";
-    praise = false;
-    if (panel2?.classList.contains("guided-page")) {
-      panel2.classList.remove("guided-page");
-      box?.remove();
-    }
-    panel2?.querySelectorAll("[data-bob-glow]").forEach((el) => delete el.dataset.bobGlow);
-  }
-  signal.addEventListener("abort", leave, { once: true });
-  return {
-    stop,
-    visit(on) {
-      if (!on) {
-        leave();
-        return;
-      }
-      if (!visible) {
-        previous = "";
-        visible = true;
-        sync?.();
-      }
-    },
-    update(target, work, extras, options2, gated, event, message) {
-      if (!visible || !target) return;
-      if (message) target.classList.add("guided-page");
-      if (target !== panel2 || !box?.isConnected) {
-        panel2 = target;
-        if (!box) attach();
-        else panel2.querySelector(".iw-head,.op-banner,.ev-banner").after(box);
-        previous = "";
-      }
-      if (event) praise = event === "undo" ? false : event;
-      latest = message ? { ...message, lights: /* @__PURE__ */ new Map() } : directions(work, extras, options2, gated, praise);
-      const { lights, title: title2, detail } = latest;
-      for (const el of panel2.querySelectorAll("[data-bob-glow]")) if (!lights.has(el)) delete el.dataset.bobGlow;
-      lights.forEach((color2, el) => {
-        if (el.dataset.bobGlow !== color2) el.dataset.bobGlow = color2;
-      });
-      const text = title2 + detail + Array.from(lights.values()).join();
-      if (previous === text && !event) return;
-      const announce = !previous || event;
-      if (!announce && utterance && latest.title !== box.querySelector("strong").textContent) stop();
-      previous = text;
-      const actions = box.querySelector(".bob-actions");
-      actions.querySelectorAll("[data-find]").forEach((b) => b.remove());
-      for (const color2 of ["work", "extra"]) {
-        const count = Array.from(lights.values()).filter((value) => value === color2).length;
-        if (!count) continue;
-        const jump = document.createElement("button");
-        jump.type = "button";
-        jump.dataset.find = color2;
-        const target2 = Array.from(lights.keys()).find((el) => lights.get(el) === color2);
-        const name = color2 === "work" ? work.find((row) => row.el === target2)?.title : options2[extras.indexOf(target2)]?.label;
-        jump.textContent = "Find " + (count === 1 && name && name.length <= 36 ? name : color2 === "work" ? "blue activities" : "green activities");
-        jump.onclick = () => {
-          const first = panel2.querySelector("[data-bob-glow=" + color2 + "]");
-          if (!first) return;
-          panel2.querySelectorAll("[data-found]").forEach((el) => delete el.dataset.found);
-          for (const card of panel2.querySelectorAll("[data-bob-glow=" + color2 + "]")) {
-            card.dataset.found = count === 1 ? "\u2193 Start here" : "\u2193 Your choice";
-            clearTimeout(card.bobFindTimer);
-            card.bobFindTimer = setTimeout(() => delete card.dataset.found, 3500);
-          }
-          first.tabIndex = -1;
-          first.focus({ preventScroll: true });
-          first.scrollIntoView({ block: "center" });
-        };
-        actions.insertBefore(jump, replay);
-      }
-      box.querySelector("strong").textContent = title2;
-      box.querySelector("span").textContent = detail;
-      if (announce) {
-        box.querySelector("[role=status]").scrollTop = 0;
-        sync();
-        play();
-      }
-      if (event && !message) {
-        box.tabIndex = -1;
-        box.focus({ preventScroll: true });
-        box.scrollIntoView({ block: "start" });
-      }
-    }
   };
 }
 
