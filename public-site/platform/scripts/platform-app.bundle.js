@@ -1,4 +1,4 @@
-import { mountThinkeryPlannerTeacher, mountThinkeryPlannerStudent, plannerGuidance, plannerAnswer } from "./thinkery-planner-live.mjs";
+import { mountThinkeryPlannerTeacher, mountThinkeryPlannerStudent, mountThinkeryPlannerPractice, plannerGuidance, plannerAnswer } from "./thinkery-planner-live.mjs";
 import { mountBrainery, reviewBraineryMarkup, savedBraineryMarkup, showBraineryInline } from "./brainery-live.mjs";
 // platform/scripts/core-priority-order.mjs
 function corePriorityOrder(cards, order = []) {
@@ -14213,6 +14213,12 @@ function showTodaysStudentPreview() {
     if (!page?.querySelector("[data-demo-student-dashboard]") || !timer.check()) return;
     const panel2 = page.querySelector(".iw");
     mountTinkerings(panel2);
+    void mountThinkeryPlannerPractice({panel:panel2,classId:classroom.id,preview:!productionIdentityConfig.enabled||teacherId==="teacher-preview-1",
+      isCurrent:()=>dialog.open&&timer.check()&&frame.contentDocument===page&&session.read().teacherId===teacherId,
+      roster:()=>getRosterForClass(classroom.id),legacy:()=>activityDirections.read(classroom.id).cards,renderCard:workshopCard,
+      refreshChoices:()=>syncWorkshopChoices(panel2),extrasAllowed:()=>activeClassroomTools(classroom.id).extras,
+      extraUnlocked:()=>{const rule=missionSettings(classroom.id).sidePathsStart||"anytime";return !tinkeringLock(rule,panel2.planDone?(rule==="after-starred"?panel2.planDone.all:panel2.planDone.any):false,false);}});
+
     unmount = mountStudentEvidenceDemo({
       document: page,
       types: EVIDENCE_TYPES,
