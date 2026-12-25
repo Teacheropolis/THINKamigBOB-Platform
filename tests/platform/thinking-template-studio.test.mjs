@@ -70,3 +70,11 @@ test('directions selection reflects template, ready-to-use prompt, and teacher e
     assert.equal(board.pages[0].organizerCoach.goal,directions);
   }
 });
+
+test('the teacher’s short science video share URL is accepted and becomes a native player',()=>{
+  const url='https://youtu.be/nYcHi9EgUHs';
+  assert.equal(approvedYouTubeId(url),'nYcHi9EgUHs');
+  const page=makeThinkingBoard({templateId:'video-science',videoUrl:url}).pages[0];
+  assert.equal(page.objects.find(o=>o.type==='youtube').videoId,'nYcHi9EgUHs');
+  assert.ok(!makeThinkingBoard({templateId:'video-science'}).pages[0].objects.some(o=>o.type==='youtube'));
+});

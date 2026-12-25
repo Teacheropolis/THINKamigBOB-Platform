@@ -162,7 +162,7 @@ export function makeThinkingBoard({templateId, title, topic='', directions, fiel
     const pw=(w-12)/2, ph=(h-12)/2; labels.slice(0,4).forEach((label,i)=>{const a=x+(i%2)*(pw+12),b=top+Math.floor(i/2)*(ph+12);shape(p,'rectangle',a,b,pw,ph,colors[i]);const pad=i===3?68:10;text(p,label,a+pad,b+8,pw-pad-10,19);});shape(p,'ellipse',392,top+h/2-58,116,116,'#f5e4b9','#9d8247',3);text(p,labels[4],403,top+h/2-12,94,18);
   }else if(mode==='video'){
     const vw=420,vh=236;shape(p,'rectangle',x,top,vw,vh,'#e7edef');
-    if(urlId)p.objects.push(make('youtube',{videoId:urlId,x,y:top,width:vw,height:vh}));else text(p,'Add a video using Insert → YouTube',x+12,top+85,vw-24,18);
+    if(urlId)p.objects.push(make('youtube',{videoId:urlId,x,y:top,width:vw,height:vh}));else text(p,'No video selected. Add a teacher-approved YouTube link.',x+12,top+85,vw-24,18);
     panel(p,'Video notes / sketch',x,top+vh+12,vw,Math.max(55,h-vh-12),3);
     grid(p,labels,x+vw+14,top,w-vw-14,h,labels.length>3?2:1);
   }else if(mode==='tree'&&labels.length>=2){
@@ -221,11 +221,11 @@ function saveSaved(storage,key,list){try{if(!storage)return false;storage.setIte
 function opt(select,value,label){const item=document.createElement('option');item.value=value;item.textContent=label;select.append(item);}
 
 /** Teacher-only dialog. onUse receives a new native whiteboard document, preserving the catalog/master. */
-export function openThinkingTemplateStudio({onUse, teacherKey='', bobImage='', storage=globalThis.localStorage}={}) {
+export function openThinkingTemplateStudio({onUse, teacherKey='', bobImage='', storage=globalThis.localStorage, initialTemplateId='', initialVideoUrl=''}={}) {
   if(document.querySelector('.bob-template-studio'))return;
   const key=teacherKey?`thinkamigbob.template-studio.v1.${teacherKey}`:'';
   const store=key?storage:null;
-  let saved=readSaved(store,key), selection=THINKING_TEMPLATES[0], labels=[];
+  let saved=readSaved(store,key), selection=THINKING_TEMPLATES.find(t=>t.id===initialTemplateId)||THINKING_TEMPLATES[0], labels=[];
   const d=document.createElement('dialog');d.className='bob-template-studio';d.setAttribute('aria-label',"BOB's Thinking Template Studio");
   d.innerHTML=`<style>${STUDIO_CSS}</style><header><div><h2>BOB’s Thinking Template Studio</h2><p>Choose a template, make it your own, and open it on the whiteboard.</p></div><button type="button" data-close aria-label="Close Template Studio">Close</button></header>
   <div class="studio-main"><section class="studio-fields" aria-label="Template settings">
@@ -233,7 +233,7 @@ export function openThinkingTemplateStudio({onUse, teacherKey='', bobImage='', s
     <label>My saved templates / prompts<select data-saved></select></label><div class="studio-row"><button type="button" data-load>Load</button><button type="button" data-delete>Remove saved</button></div>
     <label>Activity name<input maxlength="60" data-title></label><label>Topic (optional)<input maxlength="120" data-topic placeholder="Today’s topic"></label>
     <label class="studio-check" data-simple-wrap><input type="checkbox" data-simple> Fewer note-taking boxes (Grade 3 starting point)</label>
-    <label data-video-wrap>Teacher-approved YouTube link<input type="url" data-video placeholder="https://www.youtube.com/watch?v=…"></label>
+    <label data-video-wrap>Teacher-approved YouTube link<input type="url" data-video placeholder="https://www.youtube.com/watch?v=…"><span class="studio-note" data-video-status></span></label>
     <label class="studio-check" data-draft-wrap><input type="checkbox" data-draft> Include a separate writing draft page</label>
     <h3>BOB's coaching</h3><label>How much help should BOB give?<select data-coach-level></select></label>
     <p class="studio-note" data-coach-description></p>
@@ -263,7 +263,7 @@ export function openThinkingTemplateStudio({onUse, teacherKey='', bobImage='', s
   function updateOptions(){q('simple-wrap').hidden=!selection.simple;q('video-wrap').hidden=q('layout').value!=='video';q('columns').disabled=q('layout').value!=='grid';q('draft-wrap').hidden=false;q('graph-note').hidden=selection.id!=='data-detective';q('add').disabled=labels.length>=12;q('remove').disabled=labels.length<=1;}
   function renderLabels(){q('labels').replaceChildren();labels.forEach((heading,i)=>{const lab=document.createElement('label');lab.textContent=`Heading ${i+1}`;const inp=document.createElement('input');inp.maxLength=80;inp.value=heading;inp.addEventListener('input',()=>{labels[i]=inp.value;preview();});lab.append(inp);q('labels').append(lab);});updateOptions();}
   function config(){return {templateId:selection.id,title:q('title').value,topic:q('topic').value,directions:q('directions').value,fields:[...labels],layout:q('layout').value,columns:Number(q('columns').value),videoUrl:q('layout').value==='video'?q('video').value:'',simple:q('simple').checked,includeDraft:q('draft').checked,coachLevel:q('coach-level').value,coachGoal:q('coach-goal').value,coachStart:q('coach-start').value};}
-  function preview(){q('prompt').value=organizerDirectionsChoice(selection.prompt,q('directions').value);try {const board=makeThinkingBoard(config());drawThinkingPreview(q('preview'),board);const plan=board.pages[0].organizerCoach;
+  function preview(){q('prompt').value=organizerDirectionsChoice(selection.prompt,q('directions').value);const video=q('video').value.trim();q('video-status').textContent=!video?'Paste a video link to enable playback.':approvedYouTubeId(video)?'Link format is valid. Playback also depends on YouTube embedding permissions and school filters.':'Enter a valid YouTube video or share link.';try {const board=makeThinkingBoard(config());drawThinkingPreview(q('preview'),board);const plan=board.pages[0].organizerCoach;
     q('coach-description').textContent=ORGANIZER_COACH_LEVELS.find(x=>x.id===plan.level).description;
     q('coach-goal').placeholder=plan.goal;q('coach-start').placeholder=plan.start;
     q('coach-goal-wrap').hidden=q('coach-start-wrap').hidden=plan.level==='off';
@@ -286,5 +286,5 @@ export function openThinkingTemplateStudio({onUse, teacherKey='', bobImage='', s
   q('delete').addEventListener('click',()=>{if(q('saved').value==='')return;const next=saved.filter((_,i)=>i!==Number(q('saved').value));if(saveSaved(store,key,next)){saved=next;listSaved();status('Saved item removed.');}else status('Could not remove saved item.');});
   q('use').addEventListener('click',()=>{try{const result=onUse?.(makeThinkingBoard(config()));if(result!==false)d.close();}catch(e){status(e.message);}});
   q('close').addEventListener('click',()=>d.close());d.addEventListener('keydown',event=>event.stopPropagation());d.addEventListener('close',()=>d.remove(),{once:true});
-  document.body.append(d);listTemplates();selectTemplate(selection);listSaved();d.showModal();return d;
+  document.body.append(d);listTemplates();selectTemplate(selection);if(selection.layout==='video'&&approvedYouTubeId(initialVideoUrl)){q('video').value=initialVideoUrl;preview();}listSaved();d.showModal();return d;
 }
