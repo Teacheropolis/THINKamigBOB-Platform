@@ -1,3 +1,4 @@
+import {normalizeObjects,normalizeAnswers,usefulObjects,emptyBoard} from "../../platform/scripts/think-vote-board-core.mjs";
 // Shared classroom round; existing identity service is authoritative.
 const reply=(status,value)=>Response.json(value,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
@@ -8,11 +9,11 @@ const colors=["#142b47","#146b91","#167c4d","#b02443","#d27c00","#7749b8"];
 const stickers=["💡","🎯","🔍","🧠","🎨","⭐","🤝","📏"];
 const clean=(v,n)=>typeof v==="string"?v.trim().slice(0,n):"";
 const range=(v,min,max,def)=>Number.isFinite(Number(v))?Math.min(max,Math.max(min,Math.round(Number(v)))):def;
-const blank=()=>({text:"",strokes:[],image:"",video:""});
+const blank=emptyBoard;
 function image(v){return typeof v==="string"&&v.length<=180000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v)?v:""}
 function video(v){if(typeof v!=="string"||v.length>245000)return "";if(/^data:video\/(mp4|webm);base64,[A-Za-z0-9+/=]+$/.test(v))return v;try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password&&v.length<=1500?u.href:""}catch{return ""}}
-function board(input,tools){const b=input||{};return {text:tools.includes("text")?clean(b.text,700):"",strokes:tools.includes("draw")&&Array.isArray(b.strokes)?b.strokes.slice(0,100).map(s=>({color:colors.includes(s?.color)?s.color:colors[0],points:Array.isArray(s?.points)?s.points.slice(0,200).filter(p=>Array.isArray(p)&&p.length>=2).map(p=>[range(p[0],0,640,0),range(p[1],0,360,0)]):[]})).filter(s=>s.points.length):[],image:tools.includes("image")?image(b.image):"",video:""}}
-const useful=b=>!!(b&&(b.text||b.strokes?.length||b.image||b.video));
+function board(input,tools,template=[],mode="quick"){const b=input||{};return {text:tools.includes("text")?clean(b.text,700):"",strokes:tools.includes("draw")&&Array.isArray(b.strokes)?b.strokes.slice(0,100).map(s=>({color:colors.includes(s?.color)?s.color:colors[0],points:Array.isArray(s?.points)?s.points.slice(0,200).filter(p=>Array.isArray(p)&&p.length>=2).map(p=>[range(p[0],0,640,0),range(p[1],0,360,0)]):[]})).filter(s=>s.points.length):[],image:tools.includes("image")?image(b.image):"",video:"",objects:normalizeObjects(b.objects,{tools,full:mode==="full"}),answers:normalizeAnswers(b.answers,template)}}
+const useful=b=>!!(b&&(b.text||b.strokes?.length||b.image||b.video||usefulObjects(b)));
 const label=n=>{const p=String(n||"Student").trim().split(/\s+/);return p[0]+(p.length>1?" "+p.at(-1)[0]+".":"")};
 const remaining=(s,now)=>s.paused?s.remaining:Math.max(0,s.deadline-now);
 const timed=s=>s&&["work","vote"].includes(s.stage);
@@ -24,15 +25,28 @@ async function write(db,k,r,v,guard){const json=JSON.stringify(v);if(new TextEnc
  else sql=r?db.prepare("UPDATE bob_looks SET look=?,rev=rev+1 WHERE owner=? AND rev=?").bind(json,k,r):db.prepare("INSERT OR IGNORE INTO bob_looks(owner,look,rev) VALUES(?,?,1)").bind(k,json);
  return (await sql.run()).meta.changes===1}
 async function records(db,s,room){const out={};if(!s)return out;const keys=s.members.map(m=>key(room,s.id,m.id));for(let i=0;i<keys.length;i+=40){const part=keys.slice(i,i+40);const res=await db.prepare("SELECT owner,look,rev FROM bob_looks WHERE owner IN ("+part.map(()=>"?").join(",")+")").bind(...part).all();for(const r of res.results||[])out[JSON.parse(r.owner).at(-1)]={rev:r.rev,value:JSON.parse(r.look)}}return out}
-const entry=(s,rs,id)=>rs[id]?.value||{board:blank(),submitted:false,vote:"",feedback:{}};
+const emptyEntry=()=>({board:blank(),submitted:false,vote:"",feedback:{},epoch:0,reaction:"",warning:""});
+const entry=(s,rs,id)=>rs[id]?.value||emptyEntry();
 const visible=(s,rs)=>s.members.filter(m=>!s.hidden.includes(m.alias)&&useful(entry(s,rs,m.id).board));
 function cloud(s,rs,target){const w=new Map(),st=new Map();for(const m of s.members){const f=entry(s,rs,m.id).feedback[target];if(!f||s.hiddenFeedback.includes(m.alias+":"+target)||s.hidden.includes(m.alias))continue;for(const word of f.words){const t=word.toLowerCase();w.set(t,(w.get(t)||0)+1)}for(const x of f.stickers)st.set(x,(st.get(x)||0)+1)}return {words:[...w].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])),stickers:[...st].sort((a,b)=>b[1]-a[1])}}
 function project(s,rs,mode,student,roster,now){if(!s)return {round:null,serverNow:now,studentCount:roster.length};const own=s.members.find(m=>m.id===student), teacher=mode==="teacher", show=s.stage==="results", gallery=visible(s,rs);
- const round={id:s.id,stage:s.stage,prompt:s.prompt,criteria:s.criteria,tools:s.tools.filter(t=>toolsAllowed.includes(t)),media:s.media,deadline:s.deadline,paused:s.paused,remaining:s.remaining,serverNow:now,total:s.members.length,submitted:s.members.filter(m=>entry(s,rs,m.id).submitted||(s.stage!=="work"&&useful(entry(s,rs,m.id).board))).length,voted:s.members.filter(m=>entry(s,rs,m.id).vote).length};
- if(teacher&&["review","moderate"].includes(s.stage)){round.gallery=s.members.filter(m=>useful(entry(s,rs,m.id).board)).map(m=>({alias:m.alias,board:entry(s,rs,m.id).board,label:roster.find(r=>r.id===m.id)?.label||"Student",submitted:entry(s,rs,m.id).submitted,hidden:s.hidden.includes(m.alias)}));if(s.stage==="moderate")round.moderation=s.members.flatMap(m=>Object.entries(entry(s,rs,m.id).feedback).map(([target,f])=>({reviewer:m.alias,target,...f,hidden:s.hiddenFeedback.includes(m.alias+":"+target)})))}
- if(own){const e=entry(s,rs,own.id);round.own={alias:own.alias,board:e.board,submitted:e.submitted,vote:e.vote,feedback:e.feedback}}
+ const round={id:s.id,stage:s.stage,prompt:s.prompt,criteria:s.criteria,tools:s.tools.filter(t=>toolsAllowed.includes(t)),media:s.media,boardMode:s.boardMode==="full"?"full":"quick",template:s.template||[],templateStrokes:s.templateStrokes||[],deadline:s.deadline,paused:s.paused,remaining:s.remaining,serverNow:now,total:s.members.length,submitted:s.members.filter(m=>entry(s,rs,m.id).submitted||(s.stage!=="work"&&useful(entry(s,rs,m.id).board))).length,voted:s.members.filter(m=>entry(s,rs,m.id).vote).length};
+ if(teacher&&["work","review","moderate"].includes(s.stage)){round.gallery=s.members.filter(m=>roster.some(r=>r.id===m.id)).map(m=>({alias:m.alias,board:entry(s,rs,m.id).board,label:roster.find(r=>r.id===m.id)?.label||"Student",submitted:entry(s,rs,m.id).submitted,started:useful(entry(s,rs,m.id).board),hidden:s.hidden.includes(m.alias),reaction:entry(s,rs,m.id).reaction||"",warning:entry(s,rs,m.id).warning||""}));if(s.stage==="moderate")round.moderation=s.members.flatMap(m=>Object.entries(entry(s,rs,m.id).feedback).map(([target,f])=>({reviewer:m.alias,target,...f,hidden:s.hiddenFeedback.includes(m.alias+":"+target)})))}
+ if(own){const e=entry(s,rs,own.id);round.own={alias:own.alias,board:e.board,submitted:e.submitted,vote:e.vote,feedback:e.feedback,epoch:e.epoch||0,reaction:e.reaction||"",warning:e.warning||""}}
  if((s.stage==="vote"&&mode==="student")||show){const cards=gallery.map(m=>({alias:m.alias,board:entry(s,rs,m.id).board,own:m.id===student,...(show?{...cloud(s,rs,m.alias),votes:s.members.filter(v=>!s.hidden.includes(v.alias)&&entry(s,rs,v.id).vote===m.alias).length}:{})}));if(show){cards.sort((a,b)=>b.votes-a.votes||a.alias.localeCompare(b.alias));round.winners=cards.filter(x=>x.votes>0).slice(0,3).map(x=>x.alias);round.results=cards}else round.gallery=cards}
  return {round,serverNow:now,studentCount:roster.length}}
+// Weekly class-scoped Brain Boost ledger. A lifeline opens a private thread; replies do not spend another point.
+const lifeKey=(room,id)=>key(room,"lifelines",id);
+function schoolWeek(ms){const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",year:"numeric",month:"numeric",day:"numeric"}).formatToParts(new Date(ms));const get=t=>Number(parts.find(x=>x.type===t)?.value);const d=new Date(Date.UTC(get("year"),get("month")-1,get("day")));d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.toISOString().slice(0,10)}
+function lifeNormalize(v,now){const week=schoolWeek(now),base=v||{};return {week,used:base.week===week?range(base.used,0,3,0):0,balance:Number.isSafeInteger(base.balance)?base.balance:0,threads:Array.isArray(base.threads)?base.threads.slice(-24):[],seen:Array.isArray(base.seen)?base.seen.slice(-60):[]}}
+const lifeView=(v)=>({week:v.week,used:v.used,remaining:Math.max(0,3-v.used),balance:v.balance,threads:v.threads});
+async function lifeProjection(db,room,mode,student,roster,now){if(mode==="display")return null;if(mode==="student"){return lifeView(lifeNormalize((await read(db,lifeKey(room,student))).value,now))}const all=[];for(let i=0;i<roster.length;i+=40){const group=roster.slice(i,i+40),ks=group.map(x=>lifeKey(room,x.id));if(!ks.length)continue;const rows=(await db.prepare("SELECT owner,look,rev FROM bob_looks WHERE owner IN ("+ks.map(()=>"?").join(",")+")").bind(...ks).all()).results||[],map=new Map(rows.map(r=>[JSON.parse(r.owner).at(-1),JSON.parse(r.look)]));for(const p of group)all.push({id:p.id,label:p.label,...lifeView(lifeNormalize(map.get(p.id),now))})}return all}
+async function lifeAction({db,room,mode,student,roster,now,input}){const teacher=mode==="teacher",id=teacher?input.studentId:student;if(!idOk(id)||(teacher&&!roster.some(x=>x.id===id)))fail(403,"Student not in this class.");if(!teacher&&!["lifelineStart","lifelineReply"].includes(input.action))fail(403,"Only your teacher can do that.");
+ const k=lifeKey(room,id),cur=await read(db,k),v=lifeNormalize(cur.value,now),requestId=typeof input.requestId==="string"&&input.requestId.length<=80?input.requestId:"";if(requestId&&v.seen.includes(requestId))return;
+ if(input.action==="lifelineStart"&&!teacher){if(v.used>=3)fail(403,"You have used all three Lifelines this week.");const text=clean(input.text,350);if(!text)fail(400,"Tell your teacher what you need help with.");v.used++;v.balance--;v.threads.push({id:crypto.randomUUID(),open:true,created:now,week:v.week,messages:[{from:"student",text,at:now}]});v.threads=v.threads.slice(-24)}
+ else if(input.action==="awardBoost"&&teacher){v.balance++}
+ else{const thread=v.threads.find(x=>x.id===input.threadId);if(!thread||!thread.open)fail(409,"This Lifeline is closed.");if(input.action==="lifelineClose"&&teacher)thread.open=false;else if(input.action==="lifelineReply"||input.action==="lifelineTeacherReply"&&teacher){const text=clean(input.text,350);if(!text)fail(400,"Write a reply first.");if(thread.messages.length>=30)fail(400,"This Lifeline has reached its message limit. Ask your teacher to close it.");thread.messages.push({from:teacher?"teacher":"student",text,at:now})}else fail(403,"That action is not available.")}
+ if(requestId)v.seen=[...v.seen,requestId].slice(-60);if(!await write(db,k,cur.rev,v))fail(409,"The Lifeline changed. Try again.")}
 async function refresh(db,k,current,now){for(let n=0;n<3;n++){const s=current.value;if(!timed(s)||s.paused||remaining(s,now)>0)return current;transition(s);if(await write(db,k,current.rev,s))return {rev:current.rev+1,value:s};current=await read(db,k)}fail(409,"The round changed. Try again.")}
 export async function onRequest({request,env}){
  if(!["GET","POST"].includes(request.method))return reply(405,{error:"Method not allowed."});
@@ -47,15 +61,21 @@ export async function onRequest({request,env}){
   const active=key(room,"active"),current=await refresh(db,active,await read(db,active),now);let s=current.value;
   if(request.method==="GET"&&url.searchParams.get("status")==="1"&&mode==="student")return reply(200,{round:s&&s.members.some(m=>m.id===student.id)?{id:s.id,stage:s.stage}:null,serverNow:now});
   let rs=await records(db,s,room);
-  if(request.method==="GET"){if(mode==="student"&&s&&!s.members.some(m=>m.id===student.id))return reply(200,{round:null,serverNow:now});return reply(200,project(s,rs,mode,student?.id,roster,now))}
+  const response=async (round=s,recs=rs)=>reply(200,{...project(round,recs,mode,student?.id,roster,now),lifelines:await lifeProjection(db,room,mode,student?.id,roster,now)});
+  if(request.method==="GET"){if(mode==="student"&&s&&!s.members.some(m=>m.id===student.id))return response(null,{});return response()}
   if(mode==="display")fail(403,"Display is read only.");
   const raw=await request.text();if(new TextEncoder().encode(raw).length>750000)fail(413,"Choose smaller media.");let input;try{input=JSON.parse(raw)}catch{fail(400,"Invalid request.")}
+  if(["lifelineStart","lifelineReply","lifelineTeacherReply","lifelineClose","awardBoost"].includes(input.action)){await lifeAction({db,room,mode,student:student?.id,roster,now,input});return response()}
   if(input.action==="launch"){if(mode!=="teacher")fail(403,"Only teachers launch rounds.");if(s&&s.stage!=="results")fail(409,"Finish the current round first.");if(roster.length===0||roster.length>120)fail(400,"Choose a class with 1–120 active students.");const prompt=clean(input.prompt,500),criteria=clean(input.criteria,240),tools=[...new Set(Array.isArray(input.tools)?input.tools.filter(x=>toolsAllowed.includes(x)):[])];if(!prompt||!criteria||!tools.length)fail(400,"Include a prompt, success criteria and at least one tool.");
    const members=roster.map(m=>({id:m.id,alias:crypto.randomUUID()})).sort((a,b)=>a.alias.localeCompare(b.alias)).map((m,i)=>({...m,alias:"Work "+String(i+1).padStart(2,"0")}));
-   s={id:crypto.randomUUID(),stage:"work",prompt,criteria,tools,media:{image:image(input.media?.image),video:video(input.media?.video)},members,hidden:[],hiddenFeedback:[],deadline:now+range(input.workMinutes,1,40,5)*60000,remaining:0,paused:false,voteMinutes:range(input.voteMinutes,1,20,3)};
-   if(!await write(db,active,current.rev,s))fail(409,"Another teacher changed this round.");return reply(200,project(s,{},mode,null,roster,now))}
+   s={id:crypto.randomUUID(),stage:"work",prompt,criteria,tools,boardMode:input.boardMode==="full"?"full":"quick",template:normalizeObjects(input.template,{teacher:true,full:input.boardMode==="full"}),templateStrokes:board({strokes:input.templateStrokes},["draw"]).strokes,media:{image:image(input.media?.image),video:video(input.media?.video)},members,hidden:[],hiddenFeedback:[],deadline:now+range(input.workMinutes,1,40,5)*60000,remaining:0,paused:false,voteMinutes:range(input.voteMinutes,1,20,3)};
+   if(!await write(db,active,current.rev,s))fail(409,"Another teacher changed this round.");return response(s,{})}
   if(!s||s.id!==input.roundId)fail(409,"This round has changed.");
   if(mode==="teacher"){
+   if(["react","clearWarn"].includes(input.action)){if(!["work","review","moderate"].includes(s.stage))fail(403,"Feedback is not available in this phase.");const member=s.members.find(x=>x.alias===input.alias);if(!member||!roster.some(x=>x.id===member.id))fail(403,"Student not in this class.");const old=rs[member.id]||{rev:0,value:emptyEntry()},e=old.value;
+    if(input.action==="clearWarn"){if(!["work","review"].includes(s.stage))fail(403,"Boards can only be cleared before voting.");e.board=blank();e.submitted=false;e.epoch=(e.epoch||0)+1;e.warning="😠 Your teacher cleared this whiteboard because the content was not appropriate. Please make a fresh, respectful board.";e.reaction="clear"}
+    else{if(!["like","question","spot"].includes(input.reaction))fail(400,"Choose a feedback reaction.");e.reaction=input.reaction}
+    if(!await write(db,key(room,s.id,member.id),old.rev,e,{key:active,rev:current.rev}))fail(409,"Student work changed. Try again.");rs[member.id]={rev:old.rev+1,value:e};return response()}
    if(input.action==="adjust"&&timed(s)){const ms=range(input.seconds,-600,600,0)*1000,next=Math.max(0,Math.min(2400000,remaining(s,now)+ms));if(!next)transition(s);else if(s.paused)s.remaining=next;else s.deadline=now+next}
    else if(input.action==="pause"&&timed(s)){if(s.paused){s.deadline=now+s.remaining;s.paused=false;s.remaining=0}else{s.remaining=remaining(s,now);s.paused=true}}
    else if(input.action==="end"&&timed(s))transition(s);
@@ -65,14 +85,15 @@ export async function onRequest({request,env}){
    else if(input.action==="hideFeedback"&&s.stage==="moderate"){const m=s.members.find(x=>x.alias===input.reviewer);if(!m||!entry(s,rs,m.id).feedback[input.target])fail(400,"Feedback not found.");const k=input.reviewer+":"+input.target;s.hiddenFeedback=s.hiddenFeedback.includes(k)?s.hiddenFeedback.filter(x=>x!==k):[...s.hiddenFeedback,k]}
    else if(input.action==="reveal"&&s.stage==="moderate"){s.stage="results"}
    else fail(403,"That action is not available in this phase.");
-   if(!await write(db,active,current.rev,s))fail(409,"The round changed. Try again.");return reply(200,project(s,rs,mode,null,roster,now))
+   if(!await write(db,active,current.rev,s))fail(409,"The round changed. Try again.");return response()
   }
-  const m=s.members.find(x=>x.id===student.id);if(!m)fail(403,"You are not in this round.");const old=rs[student.id]||{rev:0,value:{board:blank(),submitted:false,vote:"",feedback:{}}},e=old.value;
-  if((input.action==="save"||input.action==="submit")&&s.stage==="work"){if(e.submitted)fail(409,"Your board is already submitted.");e.board=board(input.board,s.tools);if(input.action==="submit"){if(!useful(e.board))fail(400,"Add something to your whiteboard first.");e.submitted=true}}
+  const m=s.members.find(x=>x.id===student.id);if(!m)fail(403,"You are not in this round.");const old=rs[student.id]||{rev:0,value:emptyEntry()},e=old.value;
+  if((input.action==="save"||input.action==="submit")&&s.stage==="work"){if(e.submitted)fail(409,"Your board is already submitted.");if((e.epoch||0)!==Number(input.epoch||0))fail(409,"Your teacher cleared this whiteboard. Refresh before making changes.");e.board=board(input.board,s.tools,s.template||[],s.boardMode);if(input.action==="submit"){if(!useful(e.board))fail(400,"Add something to your whiteboard first.");e.submitted=true}}
+  else if(input.action==="ackWarning"){e.warning=""}
   else if(["vote","feedback"].includes(input.action)&&s.stage==="vote"){const target=visible(s,rs).find(x=>x.alias===input.target);if(!target||target.id===student.id)fail(403,"Choose a classmate’s visible work.");
    if(input.action==="vote")e.vote=target.alias;
    else{const raw=clean(input.words,100),words=raw.match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)||[],chosen=[...new Set(Array.isArray(input.stickers)?input.stickers.filter(x=>stickers.includes(x)):[])].slice(0,3);if(words.length>3||words.some(w=>w.length>24)||(!words.length&&!chosen.length))fail(400,"Use 1–3 kind words or up to 3 stickers.");e.feedback[target.alias]={words,stickers:chosen}}}
   else fail(403,"This phase has ended.");
-  if(!await write(db,key(room,s.id,student.id),old.rev,e,{key:active,rev:current.rev}))fail(409,"The round changed. Try again.");rs[student.id]={rev:old.rev+1,value:e};return reply(200,project(s,rs,mode,student.id,roster,now));
+  if(!await write(db,key(room,s.id,student.id),old.rev,e,{key:active,rev:current.rev}))fail(409,"The round changed. Try again.");rs[student.id]={rev:old.rev+1,value:e};return response();
  }catch(e){return reply(e.status||503,{error:e.status?e.message:"Think & Vote is temporarily unavailable."})}
 }
