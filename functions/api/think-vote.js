@@ -1,4 +1,3 @@
-import {recordSubmittedWork} from '../../platform/integrations/cloudflare/work-feedback-store.mjs';
 import {normalizeObjects,normalizeAnswers,usefulObjects,emptyBoard} from "../../platform/scripts/think-vote-board-core.mjs";
 // Shared classroom round; existing identity service is authoritative.
 const reply=(status,value)=>Response.json(value,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
@@ -7,6 +6,7 @@ const key=(...parts)=>JSON.stringify(["think-vote-live-v1",...parts]);
 const idOk=x=>typeof x==="string"&&x.length>0&&x.length<=120;
 const toolsAllowed=["text","draw","image"];
 const colors=["#142b47","#146b91","#167c4d","#b02443","#d27c00","#7749b8"];
+import {recordSubmittedWork} from '../../platform/integrations/cloudflare/work-feedback-store.mjs';
 const stickers=["💡","🎯","🔍","🧠","🎨","⭐","🤝","📏"];
 const clean=(v,n)=>typeof v==="string"?v.trim().slice(0,n):"";
 const range=(v,min,max,def)=>Number.isFinite(Number(v))?Math.min(max,Math.max(min,Math.round(Number(v)))):def;
