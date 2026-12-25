@@ -1,3 +1,4 @@
+import {recordSubmittedWork} from '../../platform/integrations/cloudflare/work-feedback-store.mjs';
 import {normalizeObjects,normalizeAnswers,usefulObjects,emptyBoard} from "../../platform/scripts/think-vote-board-core.mjs";
 // Shared classroom round; existing identity service is authoritative.
 const reply=(status,value)=>Response.json(value,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
@@ -38,7 +39,7 @@ function project(s,rs,mode,student,roster,now){if(!s)return {round:null,serverNo
 // Weekly class-scoped Brain Boost ledger. A lifeline opens a private thread; replies do not spend another point.
 const lifeKey=(room,id)=>key(room,"lifelines",id);
 function schoolWeek(ms){const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",year:"numeric",month:"numeric",day:"numeric"}).formatToParts(new Date(ms));const get=t=>Number(parts.find(x=>x.type===t)?.value);const d=new Date(Date.UTC(get("year"),get("month")-1,get("day")));d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.toISOString().slice(0,10)}
-function lifeNormalize(v,now){const week=schoolWeek(now),base=v||{};return {week,used:base.week===week?range(base.used,0,3,0):0,balance:Number.isSafeInteger(base.balance)?base.balance:0,threads:Array.isArray(base.threads)?base.threads.slice(-24):[],seen:Array.isArray(base.seen)?base.seen.slice(-60):[]}}
+function lifeNormalize(v,now){const week=schoolWeek(now),base=v||{};return {week,used:base.week===week?range(base.used,0,3,0):0,balance:Number.isSafeInteger(base.balance)?base.balance:0,threads:Array.isArray(base.threads)?base.threads.slice(-24):[],seen:Array.isArray(base.seen)?base.seen.slice(-60):[],feedbackAwards:Array.isArray(base.feedbackAwards)?base.feedbackAwards:[]}}
 const lifeView=(v)=>({week:v.week,used:v.used,remaining:Math.max(0,3-v.used),balance:v.balance,threads:v.threads});
 async function lifeProjection(db,room,mode,student,roster,now){if(mode==="display")return null;if(mode==="student"){return lifeView(lifeNormalize((await read(db,lifeKey(room,student))).value,now))}const all=[];for(let i=0;i<roster.length;i+=40){const group=roster.slice(i,i+40),ks=group.map(x=>lifeKey(room,x.id));if(!ks.length)continue;const rows=(await db.prepare("SELECT owner,look,rev FROM bob_looks WHERE owner IN ("+ks.map(()=>"?").join(",")+")").bind(...ks).all()).results||[],map=new Map(rows.map(r=>[JSON.parse(r.owner).at(-1),JSON.parse(r.look)]));for(const p of group)all.push({id:p.id,label:p.label,...lifeView(lifeNormalize(map.get(p.id),now))})}return all}
 async function lifeAction({db,room,mode,student,roster,now,input}){const teacher=mode==="teacher",id=teacher?input.studentId:student;if(!idOk(id)||(teacher&&!roster.some(x=>x.id===id)))fail(403,"Student not in this class.");if(!teacher&&!["lifelineStart","lifelineReply"].includes(input.action))fail(403,"Only your teacher can do that.");
@@ -94,6 +95,12 @@ export async function onRequest({request,env}){
    if(input.action==="vote")e.vote=target.alias;
    else{const raw=clean(input.words,100),words=raw.match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)||[],chosen=[...new Set(Array.isArray(input.stickers)?input.stickers.filter(x=>stickers.includes(x)):[])].slice(0,3);if(words.length>3||words.some(w=>w.length>24)||(!words.length&&!chosen.length))fail(400,"Use 1–3 kind words or up to 3 stickers.");e.feedback[target.alias]={words,stickers:chosen}}}
   else fail(403,"This phase has ended.");
-  if(!await write(db,key(room,s.id,student.id),old.rev,e,{key:active,rev:current.rev}))fail(409,"The round changed. Try again.");rs[student.id]={rev:old.rev+1,value:e};return response();
+  if(!await write(db,key(room,s.id,student.id),old.rev,e,{key:active,rev:current.rev}))fail(409,"The round changed. Try again.");rs[student.id]={rev:old.rev+1,value:e};
+  if(input.action==='submit')try{
+    const b=e.board,hasText=Boolean(b.text||Object.values(b.answers||{}).some(Boolean)||b.objects?.some(o=>typeof o.text==='string'&&o.text.trim()));
+    await recordSubmittedWork(db,room,student.id,{key:'vote:'+s.id,type:'vote',title:s.prompt.slice(0,100),goal:s.criteria||s.prompt,
+      response:hasText?'Written response included':'',artifact:Boolean(b.image||b.strokes?.length||b.objects?.length),completed:true,source:'think-vote',sourceRef:s.id},now);
+  }catch{/* Feedback service must not interrupt a successful submission. */}
+  return response();
  }catch(e){return reply(e.status||503,{error:e.status?e.message:"Think & Vote is temporarily unavailable."})}
 }
