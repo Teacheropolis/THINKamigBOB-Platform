@@ -10,6 +10,7 @@ export function createClassroomLessonClient({ serviceOrigin = "", fetchImpl = fe
   const endpoint = `${String(serviceOrigin).replace(/\/$/, "")}/api/classrooms/v1/lesson-steps`;
   const workspace = endpoint.replace(/lesson-steps$/, "mission-workspace");
   const media = endpoint.replace(/lesson-steps$/, "evidence-media");
+  const feedbackSaved=()=>{if(typeof window!=="undefined"&&typeof window.dispatchEvent==="function")window.dispatchEvent(new CustomEvent("thinkamigbob:feedback-source-saved"))};
   return Object.freeze({
     evidenceMediaUrl(id, scope = {}) {
       return `${media}?${new URLSearchParams({ id, ...scope })}`;
@@ -17,7 +18,7 @@ export function createClassroomLessonClient({ serviceOrigin = "", fetchImpl = fe
     saveEvidenceMedia(id, file) {
       return fetchImpl(`${media}?id=${encodeURIComponent(id)}`, {
         method: "PUT", credentials: "include", body: file,
-      }).then((response) => ({ ok: response.ok, status: response.status })).catch(() => ({ ok: false }));
+      }).then((response) => {if(response.ok)feedbackSaved();return { ok: response.ok, status: response.status }}).catch(() => ({ ok: false }));
     },
     workspace(query) {
       return requestJson(fetchImpl, `${workspace}?${new URLSearchParams(query)}`).catch(() => ({ ok: false }));
@@ -27,7 +28,7 @@ export function createClassroomLessonClient({ serviceOrigin = "", fetchImpl = fe
       return requestJson(fetchImpl, endpoint, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(value),
         keepalive: value.kind === "open-google-assignment",
-      }).catch(() => ({ ok: false }));
+      }).then(result=>{if(result.ok&&["evidence","captains-log"].includes(value.kind))feedbackSaved();return result}).catch(() => ({ ok: false }));
     },
     saveStep({ classId, step }) {
       return requestJson(fetchImpl, endpoint, {
