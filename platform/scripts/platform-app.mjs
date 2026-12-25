@@ -17,6 +17,7 @@ import { maxMinutes, previewTimer, readMinutes, saveMinutes } from "./student-pr
 import { mountDashboard } from "./teacher-dashboard.mjs";
 import { offerCopy, copiedStepId, changes, mergeChoices } from "./class-changes.mjs";
 import { importWhiteboardDocx } from "./whiteboard-docx-import.mjs";
+import { openThinkingTemplateStudio } from "./thinking-template-studio.mjs";
 import { createSkillPassport, radiusPassportQuestion } from "./skill-passport.mjs";
 import { whiteboardSlidesGif, whiteboardSlidesPdf } from "./whiteboard-slide-export.mjs";
 import { importWhiteboardPptx } from "./whiteboard-pptx-import.mjs";
@@ -11378,7 +11379,7 @@ function installCompactWhiteboardToolbar(display) {
       field("title"), field("class"), action("whiteboard-save-named"),
       button("Clear current slide", "whiteboard-clear"),
     ]),
-    fileSection("Open a saved board or template", "library", [field("saved"), action("whiteboard-load")]),
+    fileSection("Open a saved board or template", "library", [button("BOB’s Thinking Template Studio", "whiteboard-thinking-template-studio"), field("saved"), action("whiteboard-load")]),
     fileSection("Import pdf, powerpoint (.pptx), or Word (.docx)", "files",
       [fileImportHelp, field("pdf"), field("pptx"), field("docx"), action("whiteboard-export")], true),
     assignments ? fileSection("Manage class assignments", "assignments", [assignments]) : null,
@@ -13343,6 +13344,28 @@ async function handleClick(event) {
       const { title, pages } = result.board;
       offerWhiteboard(classId, title, pages, assignmentId);
     }
+    return;
+  }
+  if (action.dataset.action === "whiteboard-thinking-template-studio") {
+    if (action.closest("[data-student-whiteboard]") || session.read().role !== PLATFORM_ROLES.TEACHER) return;
+    const canvas = whiteboardCanvas();
+    if (!canvas) return;
+    if (action.closest("details")) action.closest("details").open = false;
+    openThinkingTemplateStudio({
+      teacherKey: session.read().teacherId,
+      onUse: (board) => {
+        if (!whiteboardCanvas()?.isConnected || session.read().role !== PLATFORM_ROLES.TEACHER) return false;
+        const hasWork = whiteboardObjects.length || whiteboardPages.length > 1 || whiteboardPages.some(page => page.backgroundSrc || page.background?.type && page.background.type !== "white");
+        if (hasWork && !window.confirm("Open this organizer as a new whiteboard? Save your current board first if you want to keep it.")) return false;
+        openWhiteboardDocument(board);
+        whiteboardUndoStack = [];
+        whiteboardRedoStack = [];
+        updateWhiteboardHistoryControls();
+        refreshWhiteboardLibraryOptions();
+        setWhiteboardStatus("Organizer opened. Edit it, save it for later, or assign it to your class.");
+        return true;
+      },
+    });
     return;
   }
   if (action.dataset.action === "whiteboard-load") {
