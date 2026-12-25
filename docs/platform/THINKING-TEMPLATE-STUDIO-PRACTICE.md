@@ -19,7 +19,11 @@ Every premade organizer includes its own outcome goal, concrete starting action,
 
 The student sees the goal and starting action once per page per open browser session. When dismissed, the board is unobstructed and the **I need BOB’s help** header button remains available. The help menu respects the selected level, with step-by-step guidance only on request. Read to me is explicit; closing the coach or pressing Stop BOB ends its speech. It provides generic prompts and a self-check, not generated answers or automatic grading.
 
-The standalone practice preview lets a teacher preview both student introduction and on-demand help, then open a visual student board with page navigation. It has no student account or live editing API.
+The standalone practice preview lets a teacher preview both student introduction and on-demand help, then open a student board with page navigation. Video organizers with a valid teacher-entered link have an embedded player next to editable practice note fields. Notes stay in their boxes while the video plays and are included as editable text in the JSON export. Other practice organizers are visual previews; the full native platform provides drawing, formatting and assignment saving. No student accounts or live editing API are used.
+
+## Watch and take notes
+
+The whiteboard maintains a single privacy-enhanced YouTube iframe for each active video object on the current page. Drawing, text edits, object redraws and zoom update its geometry without reloading the player. Built-in playback, pause and seek controls remain usable while notes are entered. Changing/removing the video, changing pages or closing the whiteboard removes the old player. Video organizers reserve space next to and below the player for notes. Playback availability depends on Chromebook filters and YouTube embedding permissions; test with a school-approved video on an actual Chromebook before release.
 
 ## Guardrails and unfinished work
 
@@ -27,4 +31,4 @@ The teacher selects whether to open the new board and confirms before replacing 
 
 ## Checks
 
-`node --test tests/platform/thinking-template-studio.test.mjs` checks catalog, native object bounds, page payload budget, required templates, editable copies, and strict YouTube link validation. `node --check platform/scripts/platform-app.mjs` checks the source integration. The practice renderer was also visually checked on representative native organizer previews. The coaching tests also check all templates, custom prompts, support-level limits, and the backend assignment/save/reload round trip including attempted student override. Browser UI/end-to-end class testing is still required before release.
+`node --test tests/platform/thinking-template-studio.test.mjs` checks catalog, native object bounds, page payload budget, required templates, editable copies, and strict YouTube link validation. `node --check platform/scripts/platform-app.mjs` checks the source integration. The practice renderer was also visually checked on representative native organizer previews. The coaching tests also check all templates, custom prompts, support-level limits, and the backend assignment/save/reload round trip including attempted student override. Video player regression tests verify iframe identity across note edits, drawing, cloned objects and zoom, and removal on page/video changes. Browser UI/end-to-end class testing is still required before release.

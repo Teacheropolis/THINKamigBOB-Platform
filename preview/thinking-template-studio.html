@@ -1,14 +1,48 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>BOB’s Thinking Template Studio — Practice</title><style>body{margin:0;background:#e8eee9;color:#214c42;font:16px/1.5 system-ui,sans-serif}main{max-width:950px;margin:30px auto;padding:16px}header{display:flex;align-items:center;justify-content:space-between;gap:8px}button{background:#286c4c;color:white;padding:12px 16px;font:inherit;font-weight:700;border:0;border-radius:8px;cursor:pointer}canvas{width:100%;height:auto;background:white;border:1px solid #78968a;border-radius:8px;margin-top:15px}p{color:#52645e}[hidden]{display:none!important}</style></head>
-<body><main><header><div><h1>BOB’s Thinking Template Studio</h1><p>Practice preview — no student accounts, class records or live assignments.</p></div><button id="open">Open Template Studio</button></header><p id="status">Choose an organizer to preview a native editable whiteboard document.</p><div id="student-controls" hidden style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button id="help" hidden>I need BOB’s help</button><button id="previous" hidden>Previous page</button><span id="page-number"></span><button id="next" hidden>Next page</button></div><canvas id="board" hidden></canvas><button id="export" hidden>Download editable board JSON</button></main>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>BOB’s Thinking Template Studio — Practice</title><style>body{margin:0;background:#e8eee9;color:#214c42;font:16px/1.5 system-ui,sans-serif}main{max-width:950px;margin:30px auto;padding:16px}header{display:flex;align-items:center;justify-content:space-between;gap:8px}button{background:#286c4c;color:white;padding:12px 16px;font:inherit;font-weight:700;border:0;border-radius:8px;cursor:pointer}#board-surface{position:relative;margin:15px 0;outline:1px solid #78968a;background:white;border-radius:8px;overflow:hidden}canvas{display:block;width:100%;height:auto;background:white}.video-note{position:absolute;box-sizing:border-box;resize:none;border:1px solid #7e9b8c;border-radius:5px;padding:6px;background:#ffffffd9;color:#203b3c;font:clamp(11px,1.6vw,16px)/1.3 system-ui,sans-serif;z-index:25}.video-note:focus{outline:3px solid #b36d20}p{color:#52645e}[hidden]{display:none!important}</style></head>
+<body><main><header><div><h1>BOB’s Thinking Template Studio</h1><p>Practice preview — no student accounts, class records or live assignments.</p></div><button id="open">Open Template Studio</button></header><p id="status">Choose an organizer to preview a native editable whiteboard document.</p><div id="student-controls" hidden style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button id="help" hidden>I need BOB’s help</button><button id="previous" hidden>Previous page</button><span id="page-number"></span><button id="next" hidden>Next page</button></div><div id="board-surface" hidden><canvas id="board"></canvas></div><button id="export" hidden>Download editable board JSON</button></main>
 <script type="module">
 import {openThinkingTemplateStudio, drawThinkingPreview} from '../platform/scripts/thinking-template-studio.mjs';
 import {showOrganizerCoach} from '../platform/scripts/organizer-coach.mjs';
-const canvas=document.querySelector('#board'), status=document.querySelector('#status'), exportButton=document.querySelector('#export'), help=document.querySelector('#help'), previous=document.querySelector('#previous'), next=document.querySelector('#next');let board,pageIndex=0,seen=new Set();
+import {syncWhiteboardVideoPlayers, clearWhiteboardVideoPlayers} from '../platform/scripts/whiteboard-video-overlays.mjs';
+import {createWhiteboardObject} from '../platform/scripts/whiteboard-objects.mjs';
+const canvas=document.querySelector('#board'), status=document.querySelector('#status'), exportButton=document.querySelector('#export'), help=document.querySelector('#help'), previous=document.querySelector('#previous'), next=document.querySelector('#next');let board,pageIndex=0,seen=new Set(),practiceNotes=new Map();const surface=canvas.parentElement;
 function coach(intro){const page=board?.pages[pageIndex];if(page?.organizerCoach?.level==='off')return;if(intro&&seen.has(pageIndex))return;const dialog=showOrganizerCoach({plan:page?.organizerCoach,title:page?.title,intro});if(intro&&dialog)seen.add(pageIndex);}
-function render(){const page=board.pages[pageIndex];drawThinkingPreview(canvas,{...board,pages:[page]});canvas.hidden=false;exportButton.hidden=false;document.querySelector('#student-controls').hidden=false;help.hidden=page.organizerCoach?.level==='off'||!page.organizerCoach;previous.hidden=next.hidden=board.pages.length<2;previous.disabled=pageIndex===0;next.disabled=pageIndex===board.pages.length-1;document.querySelector('#page-number').textContent=board.pages.length>1?`Page ${pageIndex+1} of ${board.pages.length}`:'';status.textContent=`${board.title} · Practice student view. The board is a visual preview only; try BOB’s introduction and on-demand help.`;}
-function open(){openThinkingTemplateStudio({teacherKey:'fictional-practice-teacher',onUse:(next)=>{board=next;pageIndex=0;seen=new Set();render();queueMicrotask(()=>coach(true));}});}
+function videoNoteRegions(page){
+  const video=page.objects.find(o=>o.type==='youtube');if(!video)return [];
+  return page.objects.flatMap((o,i)=>{
+    const heading=page.objects[i+1];
+    if(o.type!=='rectangle'||heading?.type!=='text'||(o.x===video.x&&o.y===video.y)||heading.x<o.x||heading.y<o.y||heading.x>=o.x+o.width||heading.y>=o.y+o.height)return [];
+    const top=heading.y+heading.height+4;
+    return [{id:o.id,label:heading.text,x:o.x+6,y:top,width:o.width-12,height:o.y+o.height-top-6}];
+  }).filter(r=>r.height>18);
+}
+function placePracticeNotes(page){
+  surface.querySelectorAll('.video-note').forEach(n=>n.remove());
+  const notes=practiceNotes.get(page)||new Map();practiceNotes.set(page,notes);
+  for(const r of videoNoteRegions(page)){
+    const input=document.createElement('textarea');input.className='video-note';input.setAttribute('aria-label',r.label);input.placeholder='Type notes here';input.value=notes.get(r.id)||'';
+    const lines=Math.max(1,Math.floor((r.height-8)/18));input.maxLength=lines*Math.max(1,Math.floor((r.width-8)/8));
+    Object.assign(input.style,{left:`${r.x/canvas.width*100}%`,top:`${r.y/canvas.height*100}%`,width:`${r.width/canvas.width*100}%`,height:`${r.height/canvas.height*100}%`});
+    input.oninput=()=>{notes.set(r.id,input.value);};surface.append(input);
+  }
+}
+function practiceExport(){
+  const copy=structuredClone(board);
+  board.pages.forEach((page,index)=>{
+    const notes=practiceNotes.get(page);if(!notes)return;
+    for(const r of videoNoteRegions(page)){
+      const value=notes.get(r.id)||'';if(!value.trim())continue;
+      const max=Math.max(1,Math.floor((r.width-8)/8)),lines=[];
+      for(const raw of value.split('\n')){const words=raw.split(/\s+/);let line='';for(let word of words){if(line&&line.length+word.length+1>max){lines.push(line);line='';}while(word.length>max){lines.push(word.slice(0,max));word=word.slice(max);}line+=(line?' ':'')+word;}lines.push(line);}
+      const size=Math.max(9,Math.min(15,Math.floor((r.height-4)/Math.max(1,lines.length)/1.2)));
+      lines.forEach((line,i)=>{if(line)copy.pages[index].objects.push(createWhiteboardObject('text',{text:line,x:r.x+4,y:r.y+2+i*size*1.2,width:r.width-8,height:size*1.2,fontSize:size,fontFamily:'Arial',color:'#243e42',background:'transparent',rotation:0}));});
+    }
+  });return copy;
+}
+function render(){const page=board.pages[pageIndex];drawThinkingPreview(canvas,{...board,pages:[page]});surface.hidden=false;syncWhiteboardVideoPlayers(canvas,page.objects,{pageKey:page,editable:false});placePracticeNotes(page);exportButton.hidden=false;document.querySelector('#student-controls').hidden=false;help.hidden=page.organizerCoach?.level==='off'||!page.organizerCoach;previous.hidden=next.hidden=board.pages.length<2;previous.disabled=pageIndex===0;next.disabled=pageIndex===board.pages.length-1;document.querySelector('#page-number').textContent=board.pages.length>1?`Page ${pageIndex+1} of ${board.pages.length}`:'';status.textContent=`${board.title} · Practice student view. ${page.objects.some(o=>o.type==='youtube')?'Play the video and type notes in the colored organizer boxes.':'Visual preview; try BOB’s introduction and on-demand help.'}`;}
+function open(){openThinkingTemplateStudio({teacherKey:'fictional-practice-teacher',onUse:(next)=>{clearWhiteboardVideoPlayers(canvas);board=next;pageIndex=0;seen=new Set();practiceNotes=new Map();render();queueMicrotask(()=>coach(true));}});}
 document.querySelector('#open').onclick=open;help.onclick=()=>coach(false);previous.onclick=()=>{if(pageIndex>0){pageIndex--;render();coach(true);}};next.onclick=()=>{if(pageIndex<board.pages.length-1){pageIndex++;render();coach(true);}};
-exportButton.onclick=()=>{if(!board)return;const url=URL.createObjectURL(new Blob([JSON.stringify(board,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='bob-thinking-board.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};open();
+exportButton.onclick=()=>{if(!board)return;const url=URL.createObjectURL(new Blob([JSON.stringify(practiceExport(),null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='bob-thinking-board.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};open();
 </script></body></html>

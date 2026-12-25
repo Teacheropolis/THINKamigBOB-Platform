@@ -161,7 +161,7 @@ export function makeThinkingBoard({templateId, title, topic='', directions, fiel
   }else if(mode==='frayer'&&labels.length===5){
     const pw=(w-12)/2, ph=(h-12)/2; labels.slice(0,4).forEach((label,i)=>{const a=x+(i%2)*(pw+12),b=top+Math.floor(i/2)*(ph+12);shape(p,'rectangle',a,b,pw,ph,colors[i]);const pad=i===3?68:10;text(p,label,a+pad,b+8,pw-pad-10,19);});shape(p,'ellipse',392,top+h/2-58,116,116,'#f5e4b9','#9d8247',3);text(p,labels[4],403,top+h/2-12,94,18);
   }else if(mode==='video'){
-    const vw=350,vh=197;shape(p,'rectangle',x,top,vw,vh,'#e7edef');
+    const vw=420,vh=236;shape(p,'rectangle',x,top,vw,vh,'#e7edef');
     if(urlId)p.objects.push(make('youtube',{videoId:urlId,x,y:top,width:vw,height:vh}));else text(p,'Add a video using Insert → YouTube',x+12,top+85,vw-24,18);
     panel(p,'Video notes / sketch',x,top+vh+12,vw,Math.max(55,h-vh-12),3);
     grid(p,labels,x+vw+14,top,w-vw-14,h,labels.length>3?2:1);
