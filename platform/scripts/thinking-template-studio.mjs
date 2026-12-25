@@ -1,5 +1,6 @@
 // Editable organizer catalog for the existing classroom whiteboard. No student data or network calls.
 import { createWhiteboardObject } from './whiteboard-objects.mjs';
+import { ORGANIZER_COACH_LEVELS, buildOrganizerCoach, showOrganizerCoach } from './organizer-coach.mjs';
 
 const entry = (id, category, name, prompt, fields, layout = 'grid', extra = {}) => ({ id, category, name, prompt, fields, layout, ...extra });
 export const THINKING_TEMPLATES = Object.freeze([
@@ -140,7 +141,7 @@ function grid(p,fields,x,y,w,h,cols){
 function draftPage(title,topic){const p=page('Writing draft');const y=header(p,'Writing draft',topic,'Use your plan to write your own response.');panel(p,'My writing',24,y,852,HEIGHT-y-20,0,{fill:'#fffef8'});for(let row=y+65;row<HEIGHT-32;row+=30)line(p,40,row,860,row);return p;}
 
 // Native objects remain independently editable (not flattened screenshots); safe for the existing assignment payload.
-export function makeThinkingBoard({templateId, title, topic='', directions, fields, layout, columns=2, videoUrl='', simple=false, includeDraft=false}={}){
+export function makeThinkingBoard({templateId, title, topic='', directions, fields, layout, columns=2, videoUrl='', simple=false, includeDraft=false, coachLevel='guided', coachGoal='', coachStart=''}={}){
   const t=THINKING_TEMPLATES.find(x=>x.id===templateId);if(!t)throw new Error('Choose a template.');
   const name=short(title,60)||t.name;
   const prompts=Array.isArray(fields)?fields:(simple&&t.simple?t.simple:t.fields);
@@ -176,7 +177,11 @@ export function makeThinkingBoard({templateId, title, topic='', directions, fiel
     const cols=labels.length>4?Math.min(4,Math.ceil(labels.length/2)):labels.length,rows=Math.ceil(labels.length/cols),gap=24,cw=(w-(cols-1)*gap)/cols,ch=(h-(rows-1)*gap)/rows;
     labels.forEach((label,i)=>{const a=x+(i%cols)*(cw+gap),b=top+Math.floor(i/cols)*(ch+gap);panel(p,`${i+1}. ${label.replace(/^Step \d+\s*/i, 'Step')}`,a,b,cw,ch,i);if(i%cols<cols-1&&i<labels.length-1)line(p,a+cw+2,b+ch/2,a+cw+gap-2,b+ch/2,'arrow');});
   }else grid(p,labels,x,top,w,h,mode==='rows'?Math.ceil(labels.length/6):Math.max(1,Math.min(4,Number(columns)||2)));
-  const pages=[p];if(includeDraft)pages.push(draftPage(name,short(topic,120)));
+  const defaults=simple&&t.simple?t.simple:t.fields;
+  const customized=labels.length!==defaults.length||labels.some((value,i)=>value!==defaults[i])||mode!==t.layout;
+  p.organizerCoach=buildOrganizerCoach({templateId:t.id,level:coachLevel,goal:coachGoal,start:coachStart,directions:directions??t.prompt,fields:labels,customized});
+  const pages=[p];
+  if(includeDraft){const draft=draftPage(name,short(topic,120));draft.organizerCoach=buildOrganizerCoach({templateId:'writing-draft',level:coachLevel});pages.push(draft);}
   return {title:name,pages,currentPageIndex:0,gridUnit:'plain'};
 }
 
@@ -211,7 +216,7 @@ function saveSaved(storage,key,list){try{if(!storage)return false;storage.setIte
 function opt(select,value,label){const item=document.createElement('option');item.value=value;item.textContent=label;select.append(item);}
 
 /** Teacher-only dialog. onUse receives a new native whiteboard document, preserving the catalog/master. */
-export function openThinkingTemplateStudio({onUse, teacherKey='', storage=globalThis.localStorage}={}) {
+export function openThinkingTemplateStudio({onUse, teacherKey='', bobImage='', storage=globalThis.localStorage}={}) {
   if(document.querySelector('.bob-template-studio'))return;
   const key=teacherKey?`thinkamigbob.template-studio.v1.${teacherKey}`:'';
   const store=key?storage:null;
@@ -226,6 +231,11 @@ export function openThinkingTemplateStudio({onUse, teacherKey='', storage=global
     <label class="studio-check" data-simple-wrap><input type="checkbox" data-simple> Fewer note-taking boxes (Grade 3 starting point)</label>
     <label data-video-wrap>Teacher-approved YouTube link<input type="url" data-video placeholder="https://www.youtube.com/watch?v=…"></label>
     <label class="studio-check" data-draft-wrap><input type="checkbox" data-draft> Include a separate writing draft page</label>
+    <h3>BOB's coaching</h3><label>How much help should BOB give?<select data-coach-level></select></label>
+    <p class="studio-note" data-coach-description></p>
+    <label data-coach-goal-wrap>Outcome goal (optional override)<textarea data-coach-goal rows="2" maxlength="280"></textarea></label>
+    <label data-coach-start-wrap>How to get started (optional override)<textarea data-coach-start rows="2" maxlength="280"></textarea></label>
+    <div class="studio-row"><button type="button" data-preview-coach>Preview student introduction</button><button type="button" data-preview-help>Preview student help</button></div>
   </section><section class="studio-right" aria-label="Edit and preview organizer">
     <h3>Editable organizer</h3><div class="studio-row"><label>Layout<select data-layout></select></label><label>Columns<select data-columns></select></label></div>
     <div class="studio-row"><strong>Box headings</strong><button type="button" data-add>Add box</button><button type="button" data-remove>Remove last</button></div><div class="studio-labels" data-labels></div>
@@ -234,6 +244,7 @@ export function openThinkingTemplateStudio({onUse, teacherKey='', storage=global
     <p class="studio-note" data-graph-note hidden>Graph planning is an editable organizer for now, not the interactive graphing tool.</p>
   </section></div><div class="studio-bottom"><p role="status" data-status>Choose a template to preview it.</p><button type="button" data-save-prompt>Save prompt</button><button type="button" data-save>Save as my template</button><button type="button" class="primary" data-use>Open on whiteboard</button></div>`;
   const q=(sel)=>d.querySelector(`[data-${sel}]`),status=(value)=>q('status').textContent=value;
+  ORGANIZER_COACH_LEVELS.forEach(({id,label})=>opt(q('coach-level'),id,label));q('coach-level').value='guided';
   const categories=['All',...new Set(THINKING_TEMPLATES.map(t=>t.category))];categories.forEach(c=>opt(q('category'),c,c));
   opt(q('prompt'),'','Use template directions');for(const [name,prompt] of UNIVERSAL_PROMPTS)opt(q('prompt'),prompt,name);
   const layouts=[['grid','Boxes / grid'],['rows','Stacked rows'],['steps','Visual steps'],['venn','Venn (2 or 3 circles)'],['frayer','Frayer model'],['video','Video and notes'],['tree','Main idea tree'],['house','Main idea house'],['web','Main idea web'],['pyramid','Pyramid'],['sandwich','Sandwich / OREO'],['cornell','Cornell notes']];
@@ -242,15 +253,21 @@ export function openThinkingTemplateStudio({onUse, teacherKey='', storage=global
   function listSaved(){q('saved').replaceChildren();opt(q('saved'),'','Select a saved item');saved.forEach((v,i)=>opt(q('saved'),String(i),`${v.kind==='prompt'?'Prompt: ':''}${v.name}`));q('load').disabled=q('delete').disabled=!saved.length;}
   function updateOptions(){q('simple-wrap').hidden=!selection.simple;q('video-wrap').hidden=q('layout').value!=='video';q('columns').disabled=q('layout').value!=='grid';q('draft-wrap').hidden=false;q('graph-note').hidden=selection.id!=='data-detective';q('add').disabled=labels.length>=12;q('remove').disabled=labels.length<=1;}
   function renderLabels(){q('labels').replaceChildren();labels.forEach((heading,i)=>{const lab=document.createElement('label');lab.textContent=`Heading ${i+1}`;const inp=document.createElement('input');inp.maxLength=80;inp.value=heading;inp.addEventListener('input',()=>{labels[i]=inp.value;preview();});lab.append(inp);q('labels').append(lab);});updateOptions();}
-  function config(){return {templateId:selection.id,title:q('title').value,topic:q('topic').value,directions:q('directions').value,fields:[...labels],layout:q('layout').value,columns:Number(q('columns').value),videoUrl:q('layout').value==='video'?q('video').value:'',simple:q('simple').checked,includeDraft:q('draft').checked};}
-  function preview(){try {drawThinkingPreview(q('preview'),makeThinkingBoard(config()));q('use').disabled=false;status('Ready to open or save.');}catch(e){q('use').disabled=true;status(e.message);}}
-  function selectTemplate(t){selection=t;labels=[...t.fields];q('template').value=t.id;q('title').value=t.name;q('topic').value='';q('directions').value=t.prompt;q('prompt').value='';q('layout').value=t.layout;q('columns').value=t.fields.length===3?'3':'2';q('simple').checked=false;q('draft').checked=Boolean(t.draft);q('video').value='';renderLabels();preview();}
-  function applyConfig(c){const found=THINKING_TEMPLATES.find(t=>t.id===c.templateId);if(!found)return;selectTemplate(found);q('category').value='All';q('search').value='';listTemplates();q('title').value=c.title;q('topic').value=c.topic;q('directions').value=c.directions;labels=c.fields.slice(0,12);q('layout').value=c.layout;q('columns').value=String(c.columns);q('video').value=c.videoUrl;q('draft').checked=Boolean(c.includeDraft);q('simple').checked=Boolean(c.simple);renderLabels();preview();}
+  function config(){return {templateId:selection.id,title:q('title').value,topic:q('topic').value,directions:q('directions').value,fields:[...labels],layout:q('layout').value,columns:Number(q('columns').value),videoUrl:q('layout').value==='video'?q('video').value:'',simple:q('simple').checked,includeDraft:q('draft').checked,coachLevel:q('coach-level').value,coachGoal:q('coach-goal').value,coachStart:q('coach-start').value};}
+  function preview(){try {const board=makeThinkingBoard(config());drawThinkingPreview(q('preview'),board);const plan=board.pages[0].organizerCoach;
+    q('coach-description').textContent=ORGANIZER_COACH_LEVELS.find(x=>x.id===plan.level).description;
+    q('coach-goal').placeholder=plan.goal;q('coach-start').placeholder=plan.start;
+    q('coach-goal-wrap').hidden=q('coach-start-wrap').hidden=plan.level==='off';
+    q('preview-coach').disabled=q('preview-help').disabled=plan.level==='off';q('use').disabled=false;status('Ready to open or save.');}catch(e){q('use').disabled=true;q('preview-coach').disabled=q('preview-help').disabled=true;status(e.message);}}
+  function selectTemplate(t){selection=t;labels=[...t.fields];q('template').value=t.id;q('title').value=t.name;q('topic').value='';q('directions').value=t.prompt;q('prompt').value='';q('layout').value=t.layout;q('columns').value=t.fields.length===3?'3':'2';q('simple').checked=false;q('draft').checked=Boolean(t.draft);q('video').value='';q('coach-goal').value='';q('coach-start').value='';renderLabels();preview();}
+  function applyConfig(c){const found=THINKING_TEMPLATES.find(t=>t.id===c.templateId);if(!found)return;selectTemplate(found);q('category').value='All';q('search').value='';listTemplates();q('title').value=c.title;q('topic').value=c.topic;q('directions').value=c.directions;labels=c.fields.slice(0,12);q('layout').value=c.layout;q('columns').value=String(c.columns);q('video').value=c.videoUrl;q('draft').checked=Boolean(c.includeDraft);q('simple').checked=Boolean(c.simple);q('coach-level').value=ORGANIZER_COACH_LEVELS.some(x=>x.id===c.coachLevel)?c.coachLevel:'guided';q('coach-goal').value=c.coachGoal||'';q('coach-start').value=c.coachStart||'';renderLabels();preview();}
   q('category').addEventListener('change',listTemplates);q('search').addEventListener('input',listTemplates);q('template').addEventListener('change',()=>{const t=THINKING_TEMPLATES.find(x=>x.id===q('template').value);if(t)selectTemplate(t);});
   q('prompt').addEventListener('change',()=>{q('directions').value=q('prompt').value||selection.prompt;preview();});
   q('simple').addEventListener('change',()=>{labels=[...(q('simple').checked?selection.simple:selection.fields)];renderLabels();preview();});
-  for(const name of ['title','topic','directions','columns','video','draft'])q(name).addEventListener('input',preview);
+  for(const name of ['title','topic','directions','columns','video','draft','coach-level','coach-goal','coach-start'])q(name).addEventListener('input',preview);
   q('layout').addEventListener('change',()=>{updateOptions();preview();});
+  function previewCoach(intro){try{const board=makeThinkingBoard(config());showOrganizerCoach({plan:board.pages[0].organizerCoach,title:board.title,intro,host:document.body,bobImage});}catch(e){status(e.message);}}
+  q('preview-coach').addEventListener('click',()=>previewCoach(true));q('preview-help').addEventListener('click',()=>previewCoach(false));
   q('add').addEventListener('click',()=>{if(labels.length<12){labels.push(`Box ${labels.length+1}`);renderLabels();preview();q('labels').lastElementChild?.querySelector('input')?.focus();}});
   q('remove').addEventListener('click',()=>{if(labels.length>1){labels.pop();renderLabels();preview();}});
   function persist(item){if(!key){status('Sign in to save templates or prompts.');return;}if(!item.name.trim()){status('Enter an activity name first.');return;}const next=[item,...saved.filter(x=>x.kind!==item.kind||x.name!==item.name)].slice(0,50);if(saveSaved(store,key,next)){saved=next;listSaved();q('saved').value='0';status(`Saved ${item.kind} to this browser.`);}else status('Could not save to this browser.');}
@@ -259,6 +276,6 @@ export function openThinkingTemplateStudio({onUse, teacherKey='', storage=global
   q('load').addEventListener('click',()=>{if(q('saved').value==='')return;const item=saved[Number(q('saved').value)];if(item?.kind==='prompt'){q('directions').value=item.directions;preview();}else if(item?.kind==='template')applyConfig(item.config);});
   q('delete').addEventListener('click',()=>{if(q('saved').value==='')return;const next=saved.filter((_,i)=>i!==Number(q('saved').value));if(saveSaved(store,key,next)){saved=next;listSaved();status('Saved item removed.');}else status('Could not remove saved item.');});
   q('use').addEventListener('click',()=>{try{const result=onUse?.(makeThinkingBoard(config()));if(result!==false)d.close();}catch(e){status(e.message);}});
-  q('close').addEventListener('click',()=>d.close());d.addEventListener('close',()=>d.remove(),{once:true});
+  q('close').addEventListener('click',()=>d.close());d.addEventListener('keydown',event=>event.stopPropagation());d.addEventListener('close',()=>d.remove(),{once:true});
   document.body.append(d);listTemplates();selectTemplate(selection);listSaved();d.showModal();return d;
 }

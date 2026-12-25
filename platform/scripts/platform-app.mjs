@@ -18,6 +18,7 @@ import { mountDashboard } from "./teacher-dashboard.mjs";
 import { offerCopy, copiedStepId, changes, mergeChoices } from "./class-changes.mjs";
 import { importWhiteboardDocx } from "./whiteboard-docx-import.mjs";
 import { openThinkingTemplateStudio } from "./thinking-template-studio.mjs";
+import { sanitizeOrganizerCoach, showOrganizerCoach } from "./organizer-coach.mjs";
 import { createSkillPassport, radiusPassportQuestion } from "./skill-passport.mjs";
 import { whiteboardSlidesGif, whiteboardSlidesPdf } from "./whiteboard-slide-export.mjs";
 import { importWhiteboardPptx } from "./whiteboard-pptx-import.mjs";
@@ -5853,7 +5854,7 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
     <section id="platform-classroom-whiteboard" class="platform-classroom-whiteboard" data-page-dock="left"${student ? " data-student-whiteboard" : ""} role="dialog" aria-modal="true" aria-labelledby="classroom-whiteboard-title" tabindex="-1" hidden>
       <header class="platform-whiteboard-header">
         <h2 id="classroom-whiteboard-title"><span class="platform-whiteboard-title-mark" aria-hidden="true">BOB</span>Whiteboard</h2>
-        <div class="platform-whiteboard-header-actions"><button type="button" data-action="whiteboard-toggle-controls" aria-expanded="true">Hide Menus</button><button type="button" data-action="close-whiteboard">Close Whiteboard</button></div>
+        <div class="platform-whiteboard-header-actions">${student ? '<button type="button" data-action="student-organizer-coach" hidden>I need BOB’s help</button>' : ''}<button type="button" data-action="whiteboard-toggle-controls" aria-expanded="true">Hide Menus</button><button type="button" data-action="close-whiteboard">Close Whiteboard</button></div>
       </header>
       <button class="platform-whiteboard-exit-presentation" type="button" data-action="whiteboard-exit-presentation" hidden>Exit Presentation</button>
       ${student ? "" : '<section class="platform-whiteboard-review-overlay" data-whiteboard-review hidden aria-label="Whiteboard class work"></section>'}
@@ -8585,7 +8586,7 @@ function whiteboardStudentDisplayImage(canvas = whiteboardCanvas()) {
 }
 
 async function saveWhiteboardAssignmentForClass(classId, title, snapshot) {
-  const pages = structuredClone(snapshot).map(({ title, objects }) => ({ title, objects }));
+  const pages = structuredClone(snapshot).map(({ title, objects, organizerCoach }) => ({ title, objects, ...(sanitizeOrganizerCoach(organizerCoach) ? { organizerCoach: sanitizeOrganizerCoach(organizerCoach) } : {}) }));
   for (const [index, page] of snapshot.entries()) {
     const backgroundId = await uploadWhiteboardAssignmentImage(await whiteboardAssignmentBackground(page), classId);
     if (backgroundId) pages[index].backgroundId = backgroundId;
@@ -9654,12 +9655,38 @@ function openWhiteboardPage(index, { save = true } = {}) {
   saveWhiteboard();
   updateWhiteboardHistoryControls();
   setWhiteboardStatus(`Showing ${whiteboardPages[index].title}.`);
+  if (studentWhiteboard) updateStudentOrganizerCoach({ initial: true });
 }
 
 function cloneEditableWhiteboardObject(object) {
   if (!object) return null;
   const { element, ...editable } = object;
   return structuredClone(editable);
+}
+
+// Guidance stays in the assignment master, independent of the student's editable objects.
+const organizerCoachIntroductions = new Set();
+function updateStudentOrganizerCoach({ initial = false, requested = false } = {}) {
+  const display = document.querySelector("[data-student-whiteboard]");
+  const button = display?.querySelector('[data-action="student-organizer-coach"]');
+  if (!display || !button || !studentWhiteboard) return;
+  const page = whiteboardPages[whiteboardCurrentPageIndex];
+  const plan = sanitizeOrganizerCoach(page?.organizerCoach);
+  button.hidden = !plan || plan.level === "off";
+  if (button.hidden) return;
+  const active = session.read();
+  const key = JSON.stringify([active.studentId, active.classId, studentWhiteboard.id, whiteboardCurrentPageIndex]);
+  const introduce = initial && !organizerCoachIntroductions.has(key);
+  if (!introduce && !requested) return;
+  const dialog = showOrganizerCoach({ plan, title: page.title, intro: introduce, host: display,
+    bobImage: "./assets/images/whiteboard-bob.webp",
+    onClose: () => { if (button.isConnected && !display.hidden) (requested ? button : whiteboardCanvas())?.focus(); }
+  });
+  if (introduce && dialog) {
+    organizerCoachIntroductions.add(key);
+    // Bound the in-tab cache; no persistent student information or speech content is stored.
+    if (organizerCoachIntroductions.size > 300) organizerCoachIntroductions.delete(organizerCoachIntroductions.values().next().value);
+  }
 }
 
 function studentWhiteboardStatus(message) {
@@ -11579,7 +11606,7 @@ function mountWhiteboard() {
     try {
       const pageState = JSON.parse(window.sessionStorage.getItem(WHITEBOARD_PAGES_SESSION_KEY) ?? "null");
       if (Array.isArray(pageState?.pages) && pageState.pages.length) {
-        whiteboardPages = pageState.pages.map((page, index) => ({ id: page.id || `page-${index}`, title: String(page.title || `Page ${index + 1}`).slice(0, 40), backgroundSrc: page.backgroundSrc, background: page.background, objects: Array.isArray(page.objects) ? page.objects : [] }));
+        whiteboardPages = pageState.pages.map((page, index) => ({ id: page.id || `page-${index}`, title: String(page.title || `Page ${index + 1}`).slice(0, 40), backgroundSrc: page.backgroundSrc, background: page.background, objects: Array.isArray(page.objects) ? page.objects : [], ...(sanitizeOrganizerCoach(page.organizerCoach) ? { organizerCoach: sanitizeOrganizerCoach(page.organizerCoach) } : {}) }));
         whiteboardCurrentPageIndex = Math.min(Math.max(0, Number(pageState.currentPageIndex) || 0), whiteboardPages.length - 1);
         whiteboardObjects = structuredClone(whiteboardPages[whiteboardCurrentPageIndex].objects);
       } else {
@@ -13057,6 +13084,11 @@ async function handleClick(event) {
     studentWhiteboard = { id, revisions: results.map(({ revision }) => revision), saved: results.map(({ page: { title, objects } }) => JSON.stringify({ title, objects })), pending: new Map() };
     studentWhiteboardStatus("Saved");
     display.focus();
+    updateStudentOrganizerCoach({ initial: true });
+    return;
+  }
+  if (action.dataset.action === "student-organizer-coach") {
+    updateStudentOrganizerCoach({ requested: true });
     return;
   }
   if (action.dataset.action === "student-save-whiteboard") {
@@ -13093,6 +13125,9 @@ async function handleClick(event) {
       studentWhiteboard = null;
     }
     if (display) {
+      display.querySelector("dialog.bob-organizer-coach[open]")?.close();
+      const coachButton = display.querySelector('[data-action="student-organizer-coach"]');
+      if (coachButton) coachButton.hidden = true;
       display.hidden = true;
       const review = display.querySelector("[data-whiteboard-review]");
       if (review) review.hidden = true;
@@ -13353,6 +13388,7 @@ async function handleClick(event) {
     if (action.closest("details")) action.closest("details").open = false;
     openThinkingTemplateStudio({
       teacherKey: session.read().teacherId,
+      bobImage: "./assets/images/whiteboard-bob.webp",
       onUse: (board) => {
         if (!whiteboardCanvas()?.isConnected || session.read().role !== PLATFORM_ROLES.TEACHER) return false;
         const hasWork = whiteboardObjects.length || whiteboardPages.length > 1 || whiteboardPages.some(page => page.backgroundSrc || page.background?.type && page.background.type !== "white");
@@ -14578,6 +14614,7 @@ function render() {
   stopThinkeryTime?.();stopThinkeryTime=null;
   clearStudentDashboardDemo?.();
   closeGoogleAssignmentPreview();
+  document.querySelector("dialog.bob-organizer-coach[open]")?.close();
   if (studentWhiteboard) {
     window.clearTimeout(studentWhiteboard.timer);
     studentWhiteboard = null;

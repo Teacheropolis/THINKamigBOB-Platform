@@ -1,4 +1,5 @@
 import { whiteboardBackgroundId, whiteboardBackgroundKey } from "./whiteboard-background-media.mjs";
+import { sanitizeOrganizerCoach } from "../../scripts/organizer-coach.mjs";
 
 const PAGE_LIMIT = 20;
 const PAYLOAD_LIMIT = 24_000;
@@ -44,6 +45,8 @@ export async function classroomWhiteboardAssignments({ db, bucket, session, clas
     const refs = new Set();
     const pages = encode(input.pages.map((page) => {
       const cleaned = validatePage(page);
+      const coach = sanitizeOrganizerCoach(page.organizerCoach);
+      if (coach) cleaned.organizerCoach = coach;
       cleaned.objects = cleaned.objects.map((object) => {
         if (object?.type !== "image" || object.mediaId === undefined) return object;
         if (typeof object.mediaId !== "string" || !whiteboardBackgroundId.test(object.mediaId)) fail(400, "invalid-whiteboard-image");
@@ -133,7 +136,7 @@ export async function classroomWhiteboardAssignments({ db, bucket, session, clas
     }
     const saved = await db.prepare(`SELECT page_json, revision, saved_at AS savedAt FROM platform_whiteboard_student_pages
       WHERE assignment_id = ?1 AND student_id = ?2 AND page_index = ?3`).bind(assignmentId, studentId, index).first();
-    return { page: saved ? { ...pages[index], ...JSON.parse(saved.page_json) } : pages[index], pageCount: pages.length,
+    return { page: saved ? { ...pages[index], ...validatePage(JSON.parse(saved.page_json)) } : pages[index], pageCount: pages.length,
       revision: saved?.revision ?? 0, savedAt: saved?.savedAt ?? null };
   }
 

@@ -32,3 +32,26 @@ test('editable custom headings and separate writing draft do not mutate the prem
   assert.equal(board.pages.length,2);assert.equal(board.title,'My argument');assert.ok(board.pages[0].objects.some(o=>o.text==='My proof'));assert.equal(THINKING_TEMPLATES[0].fields[1],'Evidence');
   const second=makeThinkingBoard({templateId:'cer'});assert.notEqual(board.pages[0].objects[0].id,second.pages[0].objects[0].id);
 });
+
+test('each organizer includes its own outcome goal and starting suggestion, with draft coaching',()=>{
+  for(const t of THINKING_TEMPLATES){
+    const board=makeThinkingBoard({templateId:t.id,includeDraft:Boolean(t.draft)});
+    for(const page of board.pages){
+      const guide=page.organizerCoach;
+      assert.equal(guide.level,'guided',t.id);
+      assert.ok(guide.goal.length>10 && guide.start.length>15 && guide.check.length>10,t.id);
+      assert.equal(guide.hints.length,2,t.id);
+      assert.ok(Buffer.byteLength(JSON.stringify(page))<24000,t.id);
+    }
+  }
+  assert.notEqual(makeThinkingBoard({templateId:'cer'}).pages[0].organizerCoach.start,makeThinkingBoard({templateId:'venn-2'}).pages[0].organizerCoach.start);
+  const draft=makeThinkingBoard({templateId:'cer',includeDraft:true}).pages[1].organizerCoach;
+  assert.match(draft.start,/plan/);
+  assert.match(makeThinkingBoard({templateId:'cer',fields:['My idea','My evidence']}).pages[0].organizerCoach.start,/My idea/);
+});
+
+test('teacher overrides, support level and video note-taking presets are preserved',()=>{
+  const plan=makeThinkingBoard({templateId:'video-career',simple:true,coachLevel:'stepwise',coachGoal:'Explain one career.',coachStart:'Watch for the job name.'}).pages[0].organizerCoach;
+  assert.equal(plan.level,'stepwise');assert.equal(plan.goal,'Explain one career.');assert.equal(plan.start,'Watch for the job name.');
+  assert.equal(makeThinkingBoard({templateId:'blank',coachLevel:'off'}).pages[0].organizerCoach.level,'off');
+});
