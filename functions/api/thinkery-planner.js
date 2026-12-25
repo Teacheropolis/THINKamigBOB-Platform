@@ -1,3 +1,4 @@
+import {recordSubmittedWork} from '../../platform/integrations/cloudflare/work-feedback-store.mjs';
 import {emptyPlan,idOk,normalizePlan,pruneRoster,activatePlan,studentView,completeTask} from "../../platform/scripts/thinkery-planner-core.mjs";
 const reply=(status,value={})=>Response.json(value,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 const classKey=classId=>JSON.stringify(["thinkery-planner-v1",classId,"plan"]);
@@ -82,7 +83,10 @@ export async function onRequest({request,env}){
       try{input=await body(request);if(input.action!=="complete")throw Error("invalid-action");next=completeTask(plan,student.id,data.steps,current.value,input.activityId,now)}
       catch(e){return reply(403,{error:e.message||"activity-not-available"})}
       if(JSON.stringify(next)!==JSON.stringify(current.value)&&!await write(db,key,current.revision,next))return reply(409,{error:"progress-changed"});
-      return reply(200,studentView(plan,student.id,data.steps,next,now));
+      const view=studentView(plan,student.id,data.steps,next,now);
+      const task=view.items.find(t=>t.id===input.activityId);
+      if(task?.complete)try{await recordSubmittedWork(db,student.classId,student.id,{key:'thinktank:'+task.id,type:'activity',title:task.title,goal:task.activity?.directions||'',completed:true,source:'thinktank',sourceRef:task.id},now)}catch{/* Completion remains saved even when optional feedback is unavailable. */}
+      return reply(200,view);
     }
     return reply(401,{error:"sign-in-required"});
   }catch{return reply(503,{error:"secure-planner-unavailable"})}
