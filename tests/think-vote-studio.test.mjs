@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+import {readFileSync} from "node:fs";
+import {normalizeTemplate,toolSet} from "../platform/scripts/think-vote-board-core.mjs";
+const require=createRequire(import.meta.url),B=require("../platform/scripts/think-vote-board.js"),TV=require("../platform/scripts/think-vote-demo.js");
+const saved=new Map(),storage={get length(){return saved.size},key:i=>[...saved.keys()][i],getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)};
+const A=B.localLibrary("teacher-a",storage),B2=B.localLibrary("teacher-b",storage);
+const board={objects:[{id:"t-star",type:"shape",shape:"star",x:20,y:26,w:110,h:100,rotation:30,color:"#167c4d"},{id:"t-line",type:"line",x:10,y:150,w:100,h:30,lx1:0,ly1:25,lx2:100,ly2:25},{id:"t-text",type:"text",text:"<script>harmless text</script>",bold:true,answerable:false},{id:"t-invalid",type:"image",src:"javascript:alert(1)"}],strokes:[{kind:"highlight",points:[[5,5],[15,10]]}]};
+const one=await A.save({name:"Science",board});assert.equal(one.board.objects.length,3);assert.equal(one.board.objects[0].rotation,30);assert.equal(one.board.objects[1].ly1,25);assert.equal(one.board.strokes[0].kind,"highlight");assert.equal((await B2.list()).length,0);assert.rejects(()=>B2.get(one.id));assert.equal((await A.list())[0].id,one.id);
+const two=await A.save({...one,name:"Science updated"});assert.equal(two.rev,2);await assert.rejects(()=>A.save({...one,name:"Stale"}));await A.remove(two.id,two.rev);assert.equal((await A.list()).length,0);
+assert.deepEqual(B.toolSet(["text","line","zoom","highlight","answers"],"quick",2),toolSet(["text","line","zoom","highlight","answers"],"quick",2));
+assert.deepEqual(B.toolSet(["text","line","zoom","highlight","answers"],"full",2),toolSet(["text","line","zoom","highlight","answers"],"full",2));
+const normalized=normalizeTemplate(board);assert.equal(normalized.objects[1].ly1,25);assert.equal(normalized.objects[0].rotation,30);
+const markup=B.boardMarkup(B.cleanTemplate(board));assert.match(markup,/rotate\(30deg\)/);assert.match(markup,/y1="25"/);assert.match(markup,/opacity=".43"/);assert(!markup.includes("<script>"));
+const round=TV.makeSession({prompt:"Use line",criteria:"line",boardMode:"full",toolsVersion:2,tools:["line","highlight"]},[{id:"kai",name:"Kai"}]);assert.equal(round.toolsVersion,2);assert(TV.saveBoard(round,"kai",{objects:[{id:"s-line",type:"line",rotation:90},{id:"s-text",type:"text",text:"forbidden"}],strokes:[{kind:"highlight",points:[[1,2],[2,3]]},{kind:"draw",points:[[1,2],[2,3]]}]}));assert.equal(round.entries[0].board.objects.length,1);assert.equal(round.entries[0].board.objects[0].rotation,0);assert.equal(round.entries[0].board.strokes.length,1);
+const live=readFileSync(new URL("../platform/scripts/think-vote-live.mjs",import.meta.url),"utf8");assert.match(live,/Board\.workspace\(/);assert.match(live,/Board\.openStudio\(/);
+console.log("PASS: practice template save/reopen/update/delete, privacy scope, editable file validation, markup geometry, parity of permission filters and new workspace entry.");
