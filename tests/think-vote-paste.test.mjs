@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+const require=createRequire(import.meta.url);
+const TV=require("../platform/scripts/think-vote-demo.js");
+const photo={type:"image/png",name:"clipboard.png"};
+assert.equal(TV.clipboardImage({clipboardData:{items:[{kind:"string",type:"text/plain"},{kind:"file",type:"image/png",getAsFile:()=>photo}],files:[]}}),photo);
+assert.equal(TV.clipboardImage({clipboardData:{items:[],files:[photo]}}),photo);
+assert.equal(TV.clipboardImage({clipboardData:{items:[{kind:"string",type:"text/html"}],files:[]}}),null);
+assert.equal(TV.clipboardImage({clipboardData:{items:[{kind:"file",type:"video/mp4",getAsFile:()=>({type:"video/mp4"})}]}}),null);
+const s=TV.makeSession({prompt:"Teacher clip",criteria:"Explain",tools:["text","draw","image","video"],media:{video:"https://example.test/teacher.mp4"}},[{id:"s1",name:"Kai"}]);
+assert.deepEqual(s.tools,["text","draw","image"]);
+assert.equal(s.media.video,"https://example.test/teacher.mp4");
+const img="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+TIqUAAAAASUVORK5CYII=";
+assert(TV.saveBoard(s,"s1",{image:img,video:"https://example.test/student.mp4"}));
+assert.equal(s.entries[0].board.image,img);
+assert.equal(s.entries[0].board.video,"");
+console.log("PASS: Ctrl+V file extraction, plain text left alone, videos excluded from boards, teacher prompt video retained, pasted image stored.");

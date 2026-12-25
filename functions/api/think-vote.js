@@ -3,7 +3,7 @@ const reply=(status,value)=>Response.json(value,{status,headers:{"Cache-Control"
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
 const key=(...parts)=>JSON.stringify(["think-vote-live-v1",...parts]);
 const idOk=x=>typeof x==="string"&&x.length>0&&x.length<=120;
-const toolsAllowed=["text","draw","image","video"];
+const toolsAllowed=["text","draw","image"];
 const colors=["#142b47","#146b91","#167c4d","#b02443","#d27c00","#7749b8"];
 const stickers=["💡","🎯","🔍","🧠","🎨","⭐","🤝","📏"];
 const clean=(v,n)=>typeof v==="string"?v.trim().slice(0,n):"";
@@ -11,7 +11,7 @@ const range=(v,min,max,def)=>Number.isFinite(Number(v))?Math.min(max,Math.max(mi
 const blank=()=>({text:"",strokes:[],image:"",video:""});
 function image(v){return typeof v==="string"&&v.length<=180000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v)?v:""}
 function video(v){if(typeof v!=="string"||v.length>245000)return "";if(/^data:video\/(mp4|webm);base64,[A-Za-z0-9+/=]+$/.test(v))return v;try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password&&v.length<=1500?u.href:""}catch{return ""}}
-function board(input,tools){const b=input||{};return {text:tools.includes("text")?clean(b.text,700):"",strokes:tools.includes("draw")&&Array.isArray(b.strokes)?b.strokes.slice(0,100).map(s=>({color:colors.includes(s?.color)?s.color:colors[0],points:Array.isArray(s?.points)?s.points.slice(0,200).filter(p=>Array.isArray(p)&&p.length>=2).map(p=>[range(p[0],0,640,0),range(p[1],0,360,0)]):[]})).filter(s=>s.points.length):[],image:tools.includes("image")?image(b.image):"",video:tools.includes("video")?video(b.video):""}}
+function board(input,tools){const b=input||{};return {text:tools.includes("text")?clean(b.text,700):"",strokes:tools.includes("draw")&&Array.isArray(b.strokes)?b.strokes.slice(0,100).map(s=>({color:colors.includes(s?.color)?s.color:colors[0],points:Array.isArray(s?.points)?s.points.slice(0,200).filter(p=>Array.isArray(p)&&p.length>=2).map(p=>[range(p[0],0,640,0),range(p[1],0,360,0)]):[]})).filter(s=>s.points.length):[],image:tools.includes("image")?image(b.image):"",video:""}}
 const useful=b=>!!(b&&(b.text||b.strokes?.length||b.image||b.video));
 const label=n=>{const p=String(n||"Student").trim().split(/\s+/);return p[0]+(p.length>1?" "+p.at(-1)[0]+".":"")};
 const remaining=(s,now)=>s.paused?s.remaining:Math.max(0,s.deadline-now);
@@ -28,7 +28,7 @@ const entry=(s,rs,id)=>rs[id]?.value||{board:blank(),submitted:false,vote:"",fee
 const visible=(s,rs)=>s.members.filter(m=>!s.hidden.includes(m.alias)&&useful(entry(s,rs,m.id).board));
 function cloud(s,rs,target){const w=new Map(),st=new Map();for(const m of s.members){const f=entry(s,rs,m.id).feedback[target];if(!f||s.hiddenFeedback.includes(m.alias+":"+target)||s.hidden.includes(m.alias))continue;for(const word of f.words){const t=word.toLowerCase();w.set(t,(w.get(t)||0)+1)}for(const x of f.stickers)st.set(x,(st.get(x)||0)+1)}return {words:[...w].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])),stickers:[...st].sort((a,b)=>b[1]-a[1])}}
 function project(s,rs,mode,student,roster,now){if(!s)return {round:null,serverNow:now,studentCount:roster.length};const own=s.members.find(m=>m.id===student), teacher=mode==="teacher", show=s.stage==="results", gallery=visible(s,rs);
- const round={id:s.id,stage:s.stage,prompt:s.prompt,criteria:s.criteria,tools:s.tools,media:s.media,deadline:s.deadline,paused:s.paused,remaining:s.remaining,serverNow:now,total:s.members.length,submitted:s.members.filter(m=>entry(s,rs,m.id).submitted||(s.stage!=="work"&&useful(entry(s,rs,m.id).board))).length,voted:s.members.filter(m=>entry(s,rs,m.id).vote).length};
+ const round={id:s.id,stage:s.stage,prompt:s.prompt,criteria:s.criteria,tools:s.tools.filter(t=>toolsAllowed.includes(t)),media:s.media,deadline:s.deadline,paused:s.paused,remaining:s.remaining,serverNow:now,total:s.members.length,submitted:s.members.filter(m=>entry(s,rs,m.id).submitted||(s.stage!=="work"&&useful(entry(s,rs,m.id).board))).length,voted:s.members.filter(m=>entry(s,rs,m.id).vote).length};
  if(teacher&&["review","moderate"].includes(s.stage)){round.gallery=s.members.filter(m=>useful(entry(s,rs,m.id).board)).map(m=>({alias:m.alias,board:entry(s,rs,m.id).board,label:roster.find(r=>r.id===m.id)?.label||"Student",submitted:entry(s,rs,m.id).submitted,hidden:s.hidden.includes(m.alias)}));if(s.stage==="moderate")round.moderation=s.members.flatMap(m=>Object.entries(entry(s,rs,m.id).feedback).map(([target,f])=>({reviewer:m.alias,target,...f,hidden:s.hiddenFeedback.includes(m.alias+":"+target)})))}
  if(own){const e=entry(s,rs,own.id);round.own={alias:own.alias,board:e.board,submitted:e.submitted,vote:e.vote,feedback:e.feedback}}
  if((s.stage==="vote"&&mode==="student")||show){const cards=gallery.map(m=>({alias:m.alias,board:entry(s,rs,m.id).board,own:m.id===student,...(show?{...cloud(s,rs,m.alias),votes:s.members.filter(v=>!s.hidden.includes(v.alias)&&entry(s,rs,v.id).vote===m.alias).length}:{})}));if(show){cards.sort((a,b)=>b.votes-a.votes||a.alias.localeCompare(b.alias));round.winners=cards.filter(x=>x.votes>0).slice(0,3).map(x=>x.alias);round.results=cards}else round.gallery=cards}

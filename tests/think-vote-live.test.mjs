@@ -14,11 +14,17 @@ async function call(who,method="GET",payload,query=who==="t1"?"?classId=class-a"
 let r=await call("no");assert.equal(r.status,401);
 r=await call("t1","GET",null,"?classId=class-b");assert.equal(r.status,403);
 r=await call("s1","POST",{action:"launch",prompt:"Forbidden"});assert.equal(r.status,403);
-r=await call("t1","POST",{action:"launch",prompt:"Build a bridge",criteria:"Evidence",tools:["text","draw","image","video"],workMinutes:5,voteMinutes:2});assert.equal(r.status,200);let round=r.round.id;
+r=await call("t1","POST",{action:"launch",prompt:"Build a bridge",criteria:"Evidence",tools:["text","draw","image","video"],workMinutes:5,voteMinutes:2,media:{video:"https://example.test/lesson.mp4"}});assert.equal(r.status,200);assert.deepEqual(r.round.tools,["text","draw","image"]);assert.equal(r.round.media.video,"https://example.test/lesson.mp4");let round=r.round.id;
 const a=await call("s1"),b=await call("s2"),c=await call("s3");assert.equal(a.round.id,round);assert.equal(b.round.id,round);assert.equal(a.round.stage,"work");assert(!a.round.gallery);assert(!JSON.stringify(a).includes("Kai Example"));
 r=await call("s9");assert.equal(r.round,null);assert.equal((await call("s9","GET",null,"?classId=class-a")).status,403);
 const A=a.round.own.alias,B=b.round.own.alias,C=c.round.own.alias;
-const submit=(who,text)=>call(who,"POST",{action:"submit",roundId:round,board:{text}});
+const png="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+TIqUAAAAASUVORK5CYII=";
+assert.equal((await call("s1","POST",{action:"submit",roundId:round,board:{video:"https://example.test/student.mp4"}})).status,400);
+const pasted=await call("s1","POST",{action:"save",roundId:round,board:{image:png,video:"https://example.test/student.mp4"}});
+assert.equal(pasted.round.own.board.image,png);
+assert.equal(pasted.round.own.board.video,"");
+assert.equal(pasted.round.media.video,"https://example.test/lesson.mp4");
+const submit=(who,text)=>call(who,"POST",{action:"submit",roundId:round,board:{text,...(who==="s1"?{image:png,video:"https://example.test/student.mp4"}:{})}});
 const submitted=await Promise.all([submit("s1","Bridge folds"),submit("s2","Triangle support")]);assert.deepEqual(submitted.map(x=>x.status),[200,200]);
 r=await call("s3","POST",{action:"save",roundId:round,board:{text:"Saved draft"}});assert.equal(r.status,200);
 r=await call("s1","POST",{action:"save",roundId:round,board:{text:"replace"}});assert.equal(r.status,409);
@@ -29,7 +35,7 @@ r=await call("t1","POST",{action:"pause",roundId:round});assert(!r.round.paused)
 r=await call("t1","POST",{action:"end",roundId:round});assert.equal(r.round.stage,"review");assert.equal(r.round.submitted,3);assert(r.round.gallery.some(x=>x.label==="Avery E."));
 assert.equal((await call("s3","POST",{action:"save",roundId:round,board:{text:"late"}})).status,403);
 r=await call("t1","POST",{action:"voteStart",roundId:round});assert.equal(r.round.stage,"vote");
-r=await call("s1");assert.equal(r.round.gallery.length,3);assert(!r.round.gallery.some(x=>x.label||x.votes!==undefined));
+r=await call("s1");assert.equal(r.round.gallery.length,3);assert(!r.round.gallery.some(x=>x.label||x.votes!==undefined));assert.equal(r.round.gallery.find(x=>x.alias===A).board.image,png);assert.equal(r.round.gallery.find(x=>x.alias===A).board.video,"");
 assert.equal((await call("s1","POST",{action:"vote",roundId:round,target:A})).status,403);
 assert.equal((await call("s1","POST",{action:"vote",roundId:round,target:B})).status,200);
 assert.equal((await call("s2","POST",{action:"vote",roundId:round,target:A})).status,200);
