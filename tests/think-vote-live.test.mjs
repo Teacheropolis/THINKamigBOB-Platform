@@ -5,8 +5,8 @@ const sqlite=new DatabaseSync(":memory:");sqlite.exec("CREATE TABLE bob_looks(ow
 const db={prepare(sql){const st=sqlite.prepare(sql);return {bind(...args){return {first:async()=>st.get(...args),all:async()=>({results:st.all(...args)}),run:async()=>({meta:{changes:Number(st.run(...args).changes)}})}}}}};
 const roster=[{id:"s1",name:"Avery Example",active:true},{id:"s2",name:"Kai Example",active:true},{id:"s3",name:"Sam Example",active:true}];
 const platform={async fetch(req){const cookie=req.headers.get("cookie"),path=new URL(req.url).pathname,room=new URL(req.url).searchParams.get("classId");
- const teacher=cookie==="t1",student=/^s[123]$/.test(cookie||""),outsider=cookie==="s9";if(!teacher&&!student&&!outsider)return Response.json({}, {status:401});
- if(path.endsWith("/session"))return Response.json(teacher?{teacher:{id:"teacher"}}:{student:{id:cookie,classId:outsider?"class-b":"class-a"}});
+ const teacher=/^t[12]$/.test(cookie||""),student=/^s[123]$/.test(cookie||""),outsider=cookie==="s9";if(!teacher&&!student&&!outsider)return Response.json({}, {status:401});
+ if(path.endsWith("/session"))return Response.json(teacher?{teacher:{id:cookie==="t1"?"teacher":"another-teacher"}}:{student:{id:cookie,classId:outsider?"class-b":"class-a"}});
  if(path.endsWith("/roster"))return room==="class-a"&&teacher?Response.json({roster:{classId:room,students:roster}}):Response.json({},{status:403});
  if(path.endsWith("/lesson-steps"))return Response.json({studentLabel:"Student",steps:[]});return Response.json({},{status:404})}};
 const env={BOB_STUDIO:db,PLATFORM_IDENTITY:platform},host="https://example.test";
@@ -85,4 +85,27 @@ assert.equal((await call("s1")).lifelines.remaining,3);assert.equal((await call(
 const current=sqlite.prepare("SELECT owner,look FROM bob_looks WHERE owner LIKE '%active%'").get();const active=JSON.parse(current.look);active.deadline=Date.now()-10;sqlite.prepare("UPDATE bob_looks SET look=? WHERE owner=?").run(JSON.stringify(active),current.owner);
 r=await call("s1");assert.equal(r.round.stage,"review");
 assert.equal((await call("s1","GET",null,"?status=1")).round.stage,"review");
+// Teacher-level reusable library works without a selected class, is private, and preserves advanced geometry.
+const libraryQuery="?templates=1";
+const libraryBoard={objects:[{id:"t-diagram",type:"shape",shape:"star",x:12,y:18,w:100,h:100,rotation:45,color:"#167c4d"},{id:"t-line",type:"line",x:30,y:200,w:140,h:30,lx1:0,ly1:25,lx2:100,ly2:25},{id:"t-answer",type:"label",text:"",answerable:true,x:30,y:80,w:160,h:40,x1:10,y1:10,x2:30,y2:80}],strokes:[{kind:"highlight",color:"#fce6a4",points:[[10,50],[100,50]]}]};
+r=await call("t1","POST",{action:"saveTemplate",name:"Parts of a bridge",board:libraryBoard},libraryQuery);assert.equal(r.status,200);const saved=r.template;
+assert.equal(saved.board.objects[0].rotation,45);assert.equal(saved.board.objects[1].ly1,25);assert.equal(saved.board.strokes[0].kind,"highlight");
+assert.equal((await call("t1","GET",null,libraryQuery)).templates[0].name,"Parts of a bridge");
+assert.equal((await call("s1","GET",null,libraryQuery)).status,403);
+assert.equal((await call("s1","POST",{action:"saveTemplate",name:"Forbidden",board:libraryBoard},libraryQuery)).status,403);
+assert.equal((await call("t2","GET",null,libraryQuery)).templates.length,0);
+assert.equal((await call("t2","GET",null,libraryQuery+"&id="+saved.id)).status,404);
+r=await call("t1","GET",null,libraryQuery+"&id="+saved.id);assert.deepEqual(r.template.board,saved.board);
+r=await call("t1","POST",{action:"saveTemplate",id:saved.id,rev:saved.rev,name:"Bridge diagram",board:libraryBoard},libraryQuery);assert.equal(r.status,200);const updated=r.template;assert.equal(updated.rev,2);
+assert.equal((await call("t1","POST",{action:"saveTemplate",id:saved.id,rev:saved.rev,name:"Stale",board:libraryBoard},libraryQuery)).status,409);
+await call("t1","POST",{action:"skipVote",roundId:round2});await call("t1","POST",{action:"reveal",roundId:round2});
+r=await call("t1","POST",{action:"launch",prompt:"Use the template",criteria:"Use a line and highlight",boardMode:"full",toolsVersion:2,tools:["line","highlight","answers","zoom"],template:updated.board.objects,templateStrokes:updated.board.strokes});assert.equal(r.status,200);const round3=r.round.id;assert.equal(r.round.toolsVersion,2);assert.deepEqual(r.round.tools,["answers","highlight","line","zoom"]);
+const studentBoard={objects:[{id:"s-line",type:"line",x:10,y:10,w:100,h:30,lx1:10,ly1:50,lx2:90,ly2:50,rotation:90},{id:"s-forbidden",type:"text",text:"No text"},{id:"s-shape",type:"shape",shape:"star"}],strokes:[{kind:"highlight",points:[[10,10],[20,20]]},{kind:"draw",points:[[5,5],[25,25]]}],answers:{"t-answer":"Force"}};
+r=await call("s1","POST",{action:"save",roundId:round3,board:studentBoard});assert.equal(r.status,200);assert.deepEqual(r.round.own.board.objects.map(x=>x.type),["line"]);assert.equal(r.round.own.board.objects[0].rotation,undefined);assert.equal(r.round.own.board.objects[0].ly2,50);assert.equal(r.round.own.board.strokes.length,1);assert.equal(r.round.own.board.strokes[0].kind,"highlight");assert.deepEqual(r.round.own.board.answers,{"t-answer":"Force"});assert.equal(r.round.template[0].rotation,45);
+assert.equal((await call("t1","POST",{action:"deleteTemplate",id:updated.id,rev:updated.rev},libraryQuery)).status,200);
+assert.equal((await call("t1","GET",null,libraryQuery)).templates.length,0);
+assert.equal((await call("s1")).round.template[0].rotation,45,"deleting saved template must not mutate launched copy");
+await call("t1","POST",{action:"end",roundId:round3});await call("t1","POST",{action:"skipVote",roundId:round3});await call("t1","POST",{action:"reveal",roundId:round3});
+r=await call("t1","POST",{action:"launch",prompt:"Quick labels only",criteria:"Label it",boardMode:"quick",toolsVersion:2,tools:["bubble","line","rotate","zoom","answers"],template:libraryBoard.objects});assert.equal(r.status,200);assert.deepEqual(r.round.tools,["bubble","answers"]);assert.equal(r.round.template[0].rotation,45,"teacher Full templates remain advanced on Quick student boards");
+console.log("PASS: teacher-owned saved templates, cross-teacher isolation, revision conflict, delete without changing launched rounds, full geometry, highlight, Quick/Full granular student permissions.");
 console.log("PASS: separate teacher and three student cookies, independent writes, class isolation, timer/pause/expiry, submissions, anonymous gallery, no self-vote, moderated word cloud, teacher display, stale round rejection, multiple movable images, template label answers, private live teacher thumbnails/reactions, clear-and-warn epoch guard, weekly Lifelines, negative balances and protected chat.");

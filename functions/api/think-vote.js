@@ -1,4 +1,4 @@
-import {normalizeObjects,normalizeAnswers,usefulObjects,emptyBoard} from "../../platform/scripts/think-vote-board-core.mjs";
+import {normalizeObjects,normalizeAnswers,usefulObjects,emptyBoard,toolSet,FULL_TOOLS,normalizeStrokes,normalizeTemplate} from "../../platform/scripts/think-vote-board-core.mjs";
 // Shared classroom round; existing identity service is authoritative.
 const reply=(status,value)=>Response.json(value,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
@@ -12,7 +12,8 @@ const range=(v,min,max,def)=>Number.isFinite(Number(v))?Math.min(max,Math.max(mi
 const blank=emptyBoard;
 function image(v){return typeof v==="string"&&v.length<=180000&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v)?v:""}
 function video(v){if(typeof v!=="string"||v.length>245000)return "";if(/^data:video\/(mp4|webm);base64,[A-Za-z0-9+/=]+$/.test(v))return v;try{const u=new URL(v);return u.protocol==="https:"&&!u.username&&!u.password&&v.length<=1500?u.href:""}catch{return ""}}
-function board(input,tools,template=[],mode="quick"){const b=input||{};return {text:tools.includes("text")?clean(b.text,700):"",strokes:tools.includes("draw")&&Array.isArray(b.strokes)?b.strokes.slice(0,100).map(s=>({color:colors.includes(s?.color)?s.color:colors[0],points:Array.isArray(s?.points)?s.points.slice(0,200).filter(p=>Array.isArray(p)&&p.length>=2).map(p=>[range(p[0],0,640,0),range(p[1],0,360,0)]):[]})).filter(s=>s.points.length):[],image:tools.includes("image")?image(b.image):"",video:"",objects:normalizeObjects(b.objects,{tools,full:mode==="full"}),answers:normalizeAnswers(b.answers,template)}}
+function board(input,tools,template=[],mode="quick",version=1){const b=input||{},allowed=toolSet(tools,mode,version);return {text:allowed.includes("text")?clean(b.text,700):"",strokes:normalizeStrokes(b.strokes,allowed),image:allowed.includes("image")?image(b.image):"",video:"",objects:normalizeObjects(b.objects,{tools,full:mode==="full",version}),answers:allowed.includes("answers")?normalizeAnswers(b.answers,template):{}}}
+
 const useful=b=>!!(b&&(b.text||b.strokes?.length||b.image||b.video||usefulObjects(b)));
 const label=n=>{const p=String(n||"Student").trim().split(/\s+/);return p[0]+(p.length>1?" "+p.at(-1)[0]+".":"")};
 const remaining=(s,now)=>s.paused?s.remaining:Math.max(0,s.deadline-now);
@@ -30,7 +31,7 @@ const entry=(s,rs,id)=>rs[id]?.value||emptyEntry();
 const visible=(s,rs)=>s.members.filter(m=>!s.hidden.includes(m.alias)&&useful(entry(s,rs,m.id).board));
 function cloud(s,rs,target){const w=new Map(),st=new Map();for(const m of s.members){const f=entry(s,rs,m.id).feedback[target];if(!f||s.hiddenFeedback.includes(m.alias+":"+target)||s.hidden.includes(m.alias))continue;for(const word of f.words){const t=word.toLowerCase();w.set(t,(w.get(t)||0)+1)}for(const x of f.stickers)st.set(x,(st.get(x)||0)+1)}return {words:[...w].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])),stickers:[...st].sort((a,b)=>b[1]-a[1])}}
 function project(s,rs,mode,student,roster,now){if(!s)return {round:null,serverNow:now,studentCount:roster.length};const own=s.members.find(m=>m.id===student), teacher=mode==="teacher", show=s.stage==="results", gallery=visible(s,rs);
- const round={id:s.id,stage:s.stage,prompt:s.prompt,criteria:s.criteria,tools:s.tools.filter(t=>toolsAllowed.includes(t)),media:s.media,boardMode:s.boardMode==="full"?"full":"quick",template:s.template||[],templateStrokes:s.templateStrokes||[],deadline:s.deadline,paused:s.paused,remaining:s.remaining,serverNow:now,total:s.members.length,submitted:s.members.filter(m=>entry(s,rs,m.id).submitted||(s.stage!=="work"&&useful(entry(s,rs,m.id).board))).length,voted:s.members.filter(m=>entry(s,rs,m.id).vote).length};
+ const round={id:s.id,stage:s.stage,prompt:s.prompt,criteria:s.criteria,tools:s.tools.filter(t=>(s.toolsVersion===2?FULL_TOOLS:toolsAllowed).includes(t)),toolsVersion:s.toolsVersion||1,media:s.media,boardMode:s.boardMode==="full"?"full":"quick",template:s.template||[],templateStrokes:s.templateStrokes||[],deadline:s.deadline,paused:s.paused,remaining:s.remaining,serverNow:now,total:s.members.length,submitted:s.members.filter(m=>entry(s,rs,m.id).submitted||(s.stage!=="work"&&useful(entry(s,rs,m.id).board))).length,voted:s.members.filter(m=>entry(s,rs,m.id).vote).length};
  if(teacher&&["work","review","moderate"].includes(s.stage)){round.gallery=s.members.filter(m=>roster.some(r=>r.id===m.id)).map(m=>({alias:m.alias,board:entry(s,rs,m.id).board,label:roster.find(r=>r.id===m.id)?.label||"Student",submitted:entry(s,rs,m.id).submitted,started:useful(entry(s,rs,m.id).board),hidden:s.hidden.includes(m.alias),reaction:entry(s,rs,m.id).reaction||"",warning:entry(s,rs,m.id).warning||""}));if(s.stage==="moderate")round.moderation=s.members.flatMap(m=>Object.entries(entry(s,rs,m.id).feedback).map(([target,f])=>({reviewer:m.alias,target,...f,hidden:s.hiddenFeedback.includes(m.alias+":"+target)})))}
  if(own){const e=entry(s,rs,own.id);round.own={alias:own.alias,board:e.board,submitted:e.submitted,vote:e.vote,feedback:e.feedback,epoch:e.epoch||0,reaction:e.reaction||"",warning:e.warning||""}}
  if((s.stage==="vote"&&mode==="student")||show){const cards=gallery.map(m=>({alias:m.alias,board:entry(s,rs,m.id).board,own:m.id===student,...(show?{...cloud(s,rs,m.alias),votes:s.members.filter(v=>!s.hidden.includes(v.alias)&&entry(s,rs,v.id).vote===m.alias).length}:{})}));if(show){cards.sort((a,b)=>b.votes-a.votes||a.alias.localeCompare(b.alias));round.winners=cards.filter(x=>x.votes>0).slice(0,3).map(x=>x.alias);round.results=cards}else round.gallery=cards}
@@ -47,6 +48,28 @@ async function lifeAction({db,room,mode,student,roster,now,input}){const teacher
  else if(input.action==="awardBoost"&&teacher){v.balance++}
  else{const thread=v.threads.find(x=>x.id===input.threadId);if(!thread||!thread.open)fail(409,"This Lifeline is closed.");if(input.action==="lifelineClose"&&teacher)thread.open=false;else if(input.action==="lifelineReply"||input.action==="lifelineTeacherReply"&&teacher){const text=clean(input.text,350);if(!text)fail(400,"Write a reply first.");if(thread.messages.length>=30)fail(400,"This Lifeline has reached its message limit. Ask your teacher to close it.");thread.messages.push({from:teacher?"teacher":"student",text,at:now})}else fail(403,"That action is not available.")}
  if(requestId)v.seen=[...v.seen,requestId].slice(-60);if(!await write(db,k,cur.rev,v))fail(409,"The Lifeline changed. Try again.")}
+// Each editable template is an independent row owned by the authenticated teacher.
+const libraryPrefix=teacherId=>JSON.stringify(["think-vote-template-v1",teacherId]).slice(0,-1)+",";
+const libraryKey=(teacherId,id)=>libraryPrefix(teacherId)+JSON.stringify(id)+"]";
+const templateIdOk=id=>typeof id==="string"&&/^[a-zA-Z0-9_-]{1,80}$/.test(id);
+async function templateLibrary(request,db,teacher,student,url,now){
+ if(!teacher?.id||student)fail(403,"Only teachers can open their whiteboard library.");
+ const prefix=libraryPrefix(teacher.id);
+ if(request.method==="GET"){
+  const id=url.searchParams.get("id");
+  if(id){if(!templateIdOk(id))fail(400,"Invalid template.");const r=await read(db,libraryKey(teacher.id,id));if(!r.value)fail(404,"Template not found.");return reply(200,{template:{...r.value,rev:r.rev}})}
+  const rows=(await db.prepare("SELECT json_extract(look,'$.id') AS id,json_extract(look,'$.name') AS name,json_extract(look,'$.updated') AS updated,rev FROM bob_looks WHERE substr(owner,1,?)=? ORDER BY updated DESC LIMIT 30").bind(prefix.length,prefix).all()).results||[];
+  return reply(200,{templates:rows});
+ }
+ const raw=await request.text();if(new TextEncoder().encode(raw).length>750000)fail(413,"Use smaller media.");let v;try{v=JSON.parse(raw)}catch{fail(400,"Invalid request.")}
+ if(v.action==="deleteTemplate"){if(!templateIdOk(v.id))fail(400,"Invalid template.");const k=libraryKey(teacher.id,v.id),r=await read(db,k);if(!r.value)fail(404,"Template not found.");if(v.rev!==r.rev)fail(409,"This template changed. Reopen it first.");const result=await db.prepare("DELETE FROM bob_looks WHERE owner=? AND rev=?").bind(k,r.rev).run();if(result.meta.changes!==1)fail(409,"Template changed.");return reply(200,{deleted:true})}
+ if(v.action!=="saveTemplate")fail(400,"Invalid library action.");
+ const name=clean(v.name,90),board=normalizeTemplate(v.board);if(!name||(!board.objects.length&&!board.strokes.length))fail(400,"Name your template and add something to it.");
+ if(v.id&&!templateIdOk(v.id))fail(400,"Invalid template.");const id=v.id||crypto.randomUUID(),k=libraryKey(teacher.id,id),r=await read(db,k);
+ if(v.id&&(!r.value||r.rev!==v.rev))fail(r.value?409:404,"Reopen this template before updating it.");
+ if(!v.id){const count=await db.prepare("SELECT count(*) AS n FROM bob_looks WHERE substr(owner,1,?)=?").bind(prefix.length,prefix).first();if(count.n>=30)fail(400,"You can store up to 30 templates. Export or delete one first.")}
+ const template={id,name,board,updated:now};if(!await write(db,k,r.rev,template))fail(409,"Template changed. Try again.");return reply(200,{template:{...template,rev:r.rev+1}})
+}
 async function refresh(db,k,current,now){for(let n=0;n<3;n++){const s=current.value;if(!timed(s)||s.paused||remaining(s,now)>0)return current;transition(s);if(await write(db,k,current.rev,s))return {rev:current.rev+1,value:s};current=await read(db,k)}fail(409,"The round changed. Try again.")}
 export async function onRequest({request,env}){
  if(!["GET","POST"].includes(request.method))return reply(405,{error:"Method not allowed."});
@@ -55,6 +78,7 @@ export async function onRequest({request,env}){
   if(!env.BOB_STUDIO||!env.PLATFORM_IDENTITY)fail(503,"Think & Vote is not available.");
   const auth=await identity(request,env,"/api/auth/v1/session");if(!auth.ok)fail(auth.status===401?401:503,"Sign in to your classroom first.");
   const {teacher,student}=await auth.json(),url=new URL(request.url),requested=url.searchParams.get("classId"),db=env.BOB_STUDIO,now=Date.now();let room,mode,roster=[];
+  if(url.searchParams.get("templates")==="1")return await templateLibrary(request,db,teacher,student,url,now);
   if(teacher?.id&&!student){room=requested;if(!idOk(room))fail(400,"Select a class first.");const r=await identity(request,env,"/api/classrooms/v1/roster",{classId:room});if(!r.ok)fail(403,"This classroom is not authorized.");const {roster:rr}=await r.json();if(rr?.classId!==room||!Array.isArray(rr.students))fail(403,"This classroom is not authorized.");roster=rr.students.filter(x=>x.active&&idOk(x.id)).map(x=>({id:x.id,label:label(x.name)}));mode=url.searchParams.get("view")==="display"?"display":"teacher"}
   else if(student?.id&&idOk(student.classId)&&!teacher){room=student.classId;if(requested&&requested!==room)fail(403,"This classroom is not authorized.");const r=await identity(request,env,"/api/classrooms/v1/lesson-steps");if(!r.ok)fail(403,"Active student required.");const d=await r.json();if(!d.studentLabel||!Array.isArray(d.steps))fail(403,"Active student required.");mode="student"}
   else fail(401,"Sign in to your classroom first.");
@@ -66,9 +90,9 @@ export async function onRequest({request,env}){
   if(mode==="display")fail(403,"Display is read only.");
   const raw=await request.text();if(new TextEncoder().encode(raw).length>750000)fail(413,"Choose smaller media.");let input;try{input=JSON.parse(raw)}catch{fail(400,"Invalid request.")}
   if(["lifelineStart","lifelineReply","lifelineTeacherReply","lifelineClose","awardBoost"].includes(input.action)){await lifeAction({db,room,mode,student:student?.id,roster,now,input});return response()}
-  if(input.action==="launch"){if(mode!=="teacher")fail(403,"Only teachers launch rounds.");if(s&&s.stage!=="results")fail(409,"Finish the current round first.");if(roster.length===0||roster.length>120)fail(400,"Choose a class with 1–120 active students.");const prompt=clean(input.prompt,500),criteria=clean(input.criteria,240),tools=[...new Set(Array.isArray(input.tools)?input.tools.filter(x=>toolsAllowed.includes(x)):[])];if(!prompt||!criteria||!tools.length)fail(400,"Include a prompt, success criteria and at least one tool.");
+  if(input.action==="launch"){if(mode!=="teacher")fail(403,"Only teachers launch rounds.");if(s&&s.stage!=="results")fail(409,"Finish the current round first.");if(roster.length===0||roster.length>120)fail(400,"Choose a class with 1–120 active students.");const prompt=clean(input.prompt,500),criteria=clean(input.criteria,240),boardMode=input.boardMode==="full"?"full":"quick",toolsVersion=input.toolsVersion===2?2:1,tools=toolsVersion===2?toolSet(input.tools,boardMode,2):[...new Set(Array.isArray(input.tools)?input.tools.filter(x=>toolsAllowed.includes(x)):[])];if(!prompt||!criteria||!tools.length)fail(400,"Include a prompt, success criteria and at least one tool.");
    const members=roster.map(m=>({id:m.id,alias:crypto.randomUUID()})).sort((a,b)=>a.alias.localeCompare(b.alias)).map((m,i)=>({...m,alias:"Work "+String(i+1).padStart(2,"0")}));
-   s={id:crypto.randomUUID(),stage:"work",prompt,criteria,tools,boardMode:input.boardMode==="full"?"full":"quick",template:normalizeObjects(input.template,{teacher:true,full:input.boardMode==="full"}),templateStrokes:board({strokes:input.templateStrokes},["draw"]).strokes,media:{image:image(input.media?.image),video:video(input.media?.video)},members,hidden:[],hiddenFeedback:[],deadline:now+range(input.workMinutes,1,40,5)*60000,remaining:0,paused:false,voteMinutes:range(input.voteMinutes,1,20,3)};
+   s={id:crypto.randomUUID(),stage:"work",prompt,criteria,tools,toolsVersion,boardMode,template:normalizeObjects(input.template,{teacher:true,full:true}),templateStrokes:normalizeStrokes(input.templateStrokes),media:{image:image(input.media?.image),video:video(input.media?.video)},members,hidden:[],hiddenFeedback:[],deadline:now+range(input.workMinutes,1,40,5)*60000,remaining:0,paused:false,voteMinutes:range(input.voteMinutes,1,20,3)};
    if(!await write(db,active,current.rev,s))fail(409,"Another teacher changed this round.");return response(s,{})}
   if(!s||s.id!==input.roundId)fail(409,"This round has changed.");
   if(mode==="teacher"){
@@ -88,7 +112,7 @@ export async function onRequest({request,env}){
    if(!await write(db,active,current.rev,s))fail(409,"The round changed. Try again.");return response()
   }
   const m=s.members.find(x=>x.id===student.id);if(!m)fail(403,"You are not in this round.");const old=rs[student.id]||{rev:0,value:emptyEntry()},e=old.value;
-  if((input.action==="save"||input.action==="submit")&&s.stage==="work"){if(e.submitted)fail(409,"Your board is already submitted.");if((e.epoch||0)!==Number(input.epoch||0))fail(409,"Your teacher cleared this whiteboard. Refresh before making changes.");e.board=board(input.board,s.tools,s.template||[],s.boardMode);if(input.action==="submit"){if(!useful(e.board))fail(400,"Add something to your whiteboard first.");e.submitted=true}}
+  if((input.action==="save"||input.action==="submit")&&s.stage==="work"){if(e.submitted)fail(409,"Your board is already submitted.");if((e.epoch||0)!==Number(input.epoch||0))fail(409,"Your teacher cleared this whiteboard. Refresh before making changes.");e.board=board(input.board,s.tools,s.template||[],s.boardMode,s.toolsVersion||1);if(input.action==="submit"){if(!useful(e.board))fail(400,"Add something to your whiteboard first.");e.submitted=true}}
   else if(input.action==="ackWarning"){e.warning=""}
   else if(["vote","feedback"].includes(input.action)&&s.stage==="vote"){const target=visible(s,rs).find(x=>x.alias===input.target);if(!target||target.id===student.id)fail(403,"Choose a classmate’s visible work.");
    if(input.action==="vote")e.vote=target.alias;
