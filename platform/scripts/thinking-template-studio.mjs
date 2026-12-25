@@ -1,6 +1,7 @@
 // Editable organizer catalog for the existing classroom whiteboard. No student data or network calls.
 import { createWhiteboardObject } from './whiteboard-objects.mjs';
 import { ORGANIZER_COACH_LEVELS, buildOrganizerCoach, showOrganizerCoach } from './organizer-coach.mjs';
+import { STUDIO_IMAGE_LIMIT, studioClipboardImages, studioImageFrame, normalizeStudioImages, moveStudioImage, resizeStudioImage, readStudioImageFile, beginStudioPreview, currentStudioPreview, studioPreviewImage } from './template-studio-images.mjs';
 
 const entry = (id, category, name, prompt, fields, layout = 'grid', extra = {}) => ({ id, category, name, prompt, fields, layout, ...extra });
 export const THINKING_TEMPLATES = Object.freeze([
@@ -146,7 +147,7 @@ function grid(p,fields,x,y,w,h,cols){
 function draftPage(title,topic){const p=page('Writing draft');const y=header(p,'Writing draft',topic,'Use your plan to write your own response.');panel(p,'My writing',24,y,852,HEIGHT-y-20,0,{fill:'#fffef8'});for(let row=y+65;row<HEIGHT-32;row+=30)line(p,40,row,860,row);return p;}
 
 // Native objects remain independently editable (not flattened screenshots); safe for the existing assignment payload.
-export function makeThinkingBoard({templateId, title, topic='', directions, fields, layout, columns=2, videoUrl='', simple=false, includeDraft=false, coachLevel='guided', coachGoal='', coachStart=''}={}){
+export function makeThinkingBoard({templateId, title, topic='', directions, fields, layout, columns=2, videoUrl='', simple=false, includeDraft=false, coachLevel='guided', coachGoal='', coachStart='', images=[]}={}){
   const t=THINKING_TEMPLATES.find(x=>x.id===templateId);if(!t)throw new Error('Choose a template.');
   const name=short(title,60)||t.name;
   const prompts=Array.isArray(fields)?fields:(simple&&t.simple?t.simple:t.fields);
@@ -182,6 +183,7 @@ export function makeThinkingBoard({templateId, title, topic='', directions, fiel
     const cols=labels.length>4?Math.min(4,Math.ceil(labels.length/2)):labels.length,rows=Math.ceil(labels.length/cols),gap=24,cw=(w-(cols-1)*gap)/cols,ch=(h-(rows-1)*gap)/rows;
     labels.forEach((label,i)=>{const a=x+(i%cols)*(cw+gap),b=top+Math.floor(i/cols)*(ch+gap);panel(p,`${i+1}. ${label.replace(/^Step \d+\s*/i, 'Step')}`,a,b,cw,ch,i);if(i%cols<cols-1&&i<labels.length-1)line(p,a+cw+2,b+ch/2,a+cw+gap-2,b+ch/2,'arrow');});
   }else grid(p,labels,x,top,w,h,mode==='rows'?Math.ceil(labels.length/6):Math.max(1,Math.min(4,Number(columns)||2)));
+  for(const {id,src,x,y,width,height} of normalizeStudioImages(images))p.objects.push(make('image',{id,src,x,y,width,height,rotation:0}));
   const defaults=simple&&t.simple?t.simple:t.fields;
   const customized=labels.length!==defaults.length||labels.some((value,i)=>value!==defaults[i])||mode!==t.layout;
   p.organizerCoach=buildOrganizerCoach({templateId:t.id,level:coachLevel,goal:coachGoal,start:coachStart,directions:directions??t.prompt,fields:labels,customized});
@@ -194,14 +196,19 @@ export const TEMPLATE_CANVAS = Object.freeze({width:WIDTH,height:HEIGHT});
 
 // The preview uses the same coordinates and shape/text primitives as the actual board;
 // it deliberately doesn't embed a video until the teacher opens the board.
-export function drawThinkingPreview(canvas, board) {
+export function drawThinkingPreview(canvas, board, {selectedImageId=''}={}) {
+  const token=beginStudioPreview(canvas),pending=[];
   canvas.width=WIDTH;canvas.height=HEIGHT;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,WIDTH,HEIGHT);
   for (const o of board.pages[0].objects) {
     ctx.save();ctx.strokeStyle=o.color||'#718f85';ctx.lineWidth=o.size||2;ctx.fillStyle=o.fillColor||'#243e42';
     if(o.type==='text'){ctx.fillStyle=o.color;ctx.font=`${o.bold?'700':'400'} ${o.fontSize}px Arial`;ctx.fillText(o.text,o.x,o.y+o.height-o.fontSize*.12);}
+    else if(o.type==='image'){const record=studioPreviewImage(canvas,o.src);if(record.loaded)ctx.drawImage(record.image,o.x,o.y,o.width,o.height);else if(!record.failed)pending.push(record.ready);}
     else if(o.type==='youtube'){ctx.fillStyle='#172d35';ctx.fillRect(o.x,o.y,o.width,o.height);ctx.fillStyle='#fff';ctx.font='700 22px Arial';ctx.textAlign='center';ctx.fillText('▶  Teacher-selected video',o.x+o.width/2,o.y+o.height/2);}
     else{ctx.beginPath();if(o.type==='ellipse')ctx.ellipse(o.x+o.width/2,o.y+o.height/2,o.width/2,o.height/2,0,0,Math.PI*2);else if(o.type==='triangle'){ctx.moveTo(o.x+o.width/2,o.y);ctx.lineTo(o.x+o.width,o.y+o.height);ctx.lineTo(o.x,o.y+o.height);ctx.closePath();}else if(o.type==='line'||o.type==='arrow'){ctx.moveTo(o.x,o.y);ctx.lineTo(o.x+o.width,o.y+o.height);if(o.type==='arrow'){const angle=Math.atan2(o.height,o.width);for(const d of [-.55,.55]){ctx.moveTo(o.x+o.width,o.y+o.height);ctx.lineTo(o.x+o.width-12*Math.cos(angle+d),o.y+o.height-12*Math.sin(angle+d));}}}else ctx.rect(o.x,o.y,o.width,o.height);if(o.fillColor)ctx.fill();ctx.stroke();}ctx.restore();
   }
+  const selected=board.pages[0].objects.find(o=>o.type==='image'&&o.id===selectedImageId);
+  if(selected){const {x,y,width,height}=selected;ctx.save();ctx.strokeStyle='#176fbd';ctx.lineWidth=3;ctx.setLineDash([6,3]);ctx.strokeRect(x,y,width,height);ctx.setLineDash([]);ctx.fillStyle='#176fbd';ctx.fillRect(x+width-8,y+height-8,16,16);ctx.strokeStyle='white';ctx.lineWidth=2;ctx.strokeRect(x+width-8,y+height-8,16,16);ctx.restore();}
+  if(pending.length)Promise.all(pending).then(()=>{if(currentStudioPreview(canvas,token))drawThinkingPreview(canvas,board,{selectedImageId});});
 }
 
 const STUDIO_CSS=`
@@ -212,7 +219,7 @@ const STUDIO_CSS=`
 .bob-template-studio header p{color:#f2e7c9;font-size:.86rem}.bob-template-studio button,.bob-template-studio input,.bob-template-studio select,.bob-template-studio textarea{font:inherit;color:#203b3c;border:1px solid #9caeaa;border-radius:7px;background:white;padding:8px;min-width:0;line-height:1.3}
 .bob-template-studio button{cursor:pointer;font-weight:650}.bob-template-studio button:hover{background:#e4eee7}.bob-template-studio button:disabled{opacity:.5;cursor:not-allowed}.bob-template-studio :focus-visible{outline:3px solid #b36d20;outline-offset:2px}.bob-template-studio button.primary{background:#286c4c;color:white;border-color:#286c4c}.bob-template-studio button.primary:hover{background:#1f543b}
 .bob-template-studio label{display:grid;gap:4px;font-size:.88rem;font-weight:650}.bob-template-studio .studio-main{display:grid;grid-template-columns:minmax(275px,360px) minmax(0,1fr);gap:20px;padding:20px}.bob-template-studio .studio-fields,.bob-template-studio .studio-right{display:grid;align-content:start;gap:12px}.bob-template-studio .studio-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bob-template-studio .studio-row>*{flex:1}.bob-template-studio .studio-row>button{flex:0 0 auto}
-.bob-template-studio .studio-preview{background:white;border:1px solid #a9b9af;border-radius:8px;overflow:hidden}.bob-template-studio canvas{display:block;width:100%;height:auto}.bob-template-studio .studio-directions{display:grid;gap:10px;padding:13px;background:#e9f1e9;border:1px solid #a1b7a5;border-radius:8px;min-width:0}.bob-template-studio .studio-directions select,.bob-template-studio .studio-directions textarea{width:100%}.bob-template-studio .studio-directions textarea{font-size:1rem;line-height:1.5}.bob-template-studio .studio-note{font-size:.85rem;color:#52645e}.bob-template-studio textarea{resize:vertical}.bob-template-studio .studio-labels{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}.bob-template-studio .studio-check{display:flex;align-items:center;gap:8px}.bob-template-studio .studio-check input{width:18px;height:18px}.bob-template-studio .studio-bottom{border-top:1px solid #c7d2c8;padding:14px 22px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bob-template-studio .studio-bottom [role=status]{flex:1 1 220px;font-size:.9rem}.bob-template-studio [hidden]{display:none!important}.bob-template-studio .studio-small{font-size:.85rem}
+.bob-template-studio .studio-image-tools{display:grid;gap:8px;padding:11px;background:#e5eef5;border:1px solid #9bb4c8;border-radius:8px}.bob-template-studio .studio-image-tools .studio-row{align-items:end}.bob-template-studio .studio-image-tools input[type=range]{width:100%;padding:4px}.bob-template-studio canvas[data-preview]{touch-action:none;cursor:crosshair}.bob-template-studio canvas[data-preview]:focus-visible{outline:3px solid #176fbd;outline-offset:-3px}.bob-template-studio .studio-preview{background:white;border:1px solid #a9b9af;border-radius:8px;overflow:hidden}.bob-template-studio canvas{display:block;width:100%;height:auto}.bob-template-studio .studio-directions{display:grid;gap:10px;padding:13px;background:#e9f1e9;border:1px solid #a1b7a5;border-radius:8px;min-width:0}.bob-template-studio .studio-directions select,.bob-template-studio .studio-directions textarea{width:100%}.bob-template-studio .studio-directions textarea{font-size:1rem;line-height:1.5}.bob-template-studio .studio-note{font-size:.85rem;color:#52645e}.bob-template-studio textarea{resize:vertical}.bob-template-studio .studio-labels{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}.bob-template-studio .studio-check{display:flex;align-items:center;gap:8px}.bob-template-studio .studio-check input{width:18px;height:18px}.bob-template-studio .studio-bottom{border-top:1px solid #c7d2c8;padding:14px 22px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bob-template-studio .studio-bottom [role=status]{flex:1 1 220px;font-size:.9rem}.bob-template-studio [hidden]{display:none!important}.bob-template-studio .studio-small{font-size:.85rem}
 @media(max-width:730px){.bob-template-studio .studio-main{grid-template-columns:1fr;padding:12px}.bob-template-studio header{padding:12px}.bob-template-studio .studio-bottom{padding:12px}}
 `;
 
@@ -225,7 +232,7 @@ export function openThinkingTemplateStudio({onUse, teacherKey='', bobImage='', s
   if(document.querySelector('.bob-template-studio'))return;
   const key=teacherKey?`thinkamigbob.template-studio.v1.${teacherKey}`:'';
   const store=key?storage:null;
-  let saved=readSaved(store,key), selection=THINKING_TEMPLATES.find(t=>t.id===initialTemplateId)||THINKING_TEMPLATES[0], labels=[];
+  let saved=readSaved(store,key), selection=THINKING_TEMPLATES.find(t=>t.id===initialTemplateId)||THINKING_TEMPLATES[0], labels=[],images=[],selectedImageId='',imagePoint=null,importBusy=false,dragImage=null;
   const d=document.createElement('dialog');d.className='bob-template-studio';d.setAttribute('aria-label',"BOB's Thinking Template Studio");
   d.innerHTML=`<style>${STUDIO_CSS}</style><header><div><h2>BOB’s Thinking Template Studio</h2><p>Choose a template, make it your own, and open it on the whiteboard.</p></div><button type="button" data-close aria-label="Close Template Studio">Close</button></header>
   <div class="studio-main"><section class="studio-fields" aria-label="Template settings">
@@ -243,7 +250,13 @@ export function openThinkingTemplateStudio({onUse, teacherKey='', bobImage='', s
   </section><section class="studio-right" aria-label="Edit and preview organizer">
     <h3>Editable organizer</h3><div class="studio-row"><label>Layout<select data-layout></select></label><label>Columns<select data-columns></select></label></div>
     <div class="studio-row"><strong>Box headings</strong><button type="button" data-add>Add box</button><button type="button" data-remove>Remove last</button></div><div class="studio-labels" data-labels></div>
-    <div class="studio-preview"><canvas data-preview aria-label="Preview of editable organizer"></canvas></div>
+    <section class="studio-image-tools" aria-label="Import image">
+      <div class="studio-row"><button type="button" data-image-import>Import image</button><span class="studio-note">Copy a picture, then press Ctrl+V (⌘+V on Mac).</span></div>
+      <input type="file" data-image-file accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif" multiple hidden>
+      <div class="studio-row" data-image-controls hidden><label>Selected image<select data-image-select aria-label="Selected image"></select></label><label>Size<input type="range" data-image-size min="24" max="900" aria-label="Image size"></label><button type="button" data-image-remove>Remove image</button></div>
+      <p class="studio-note" data-image-status role="status">Click a location in the preview to paste there. Drag the image to move it; drag its blue corner to resize.</p>
+    </section>
+    <div class="studio-preview"><canvas data-preview tabindex="0" aria-label="Editable organizer preview. Paste images here; drag to move or resize."></canvas></div>
     <section class="studio-directions" aria-label="Student directions">
       <h3>Directions for students</h3>
       <label>Ready-to-use directions<select data-prompt></select></label>
@@ -259,17 +272,70 @@ export function openThinkingTemplateStudio({onUse, teacherKey='', bobImage='', s
   const layouts=[['grid','Boxes / grid'],['rows','Stacked rows'],['steps','Visual steps'],['venn','Venn (2 or 3 circles)'],['frayer','Frayer model'],['video','Video and notes'],['tree','Main idea tree'],['house','Main idea house'],['web','Main idea web'],['pyramid','Pyramid'],['sandwich','Sandwich / OREO'],['cornell','Cornell notes']];
   layouts.forEach(([v,n])=>opt(q('layout'),v,n));for(let n=1;n<=4;n++)opt(q('columns'),String(n),String(n));
   function listTemplates(){const cat=q('category').value,search=q('search').value.trim().toLowerCase();const visible=THINKING_TEMPLATES.filter(t=>(cat==='All'||cat===t.category)&&`${t.name} ${t.category} ${t.fields.join(' ')}`.toLowerCase().includes(search));q('template').replaceChildren();if(!visible.length){opt(q('template'),'','No matching templates');q('template').disabled=true;return;}q('template').disabled=false;visible.forEach(t=>opt(q('template'),t.id,t.name));if(visible.includes(selection))q('template').value=selection.id;else selectTemplate(visible[0]);}
-  function listSaved(){q('saved').replaceChildren();opt(q('saved'),'','Select a saved item');saved.forEach((v,i)=>opt(q('saved'),String(i),`${v.kind==='prompt'?'Prompt: ':''}${v.name}`));q('load').disabled=q('delete').disabled=!saved.length;}
+  function listSaved(){q('saved').replaceChildren();opt(q('saved'),'','Select a saved item');saved.forEach((v,i)=>opt(q('saved'),String(i),`${v.kind==='prompt'?'Prompt: ':''}${v.name}`));q('load').disabled=q('delete').disabled=!saved.length||importBusy;}
   function updateOptions(){q('simple-wrap').hidden=!selection.simple;q('video-wrap').hidden=q('layout').value!=='video';q('columns').disabled=q('layout').value!=='grid';q('draft-wrap').hidden=false;q('graph-note').hidden=selection.id!=='data-detective';q('add').disabled=labels.length>=12;q('remove').disabled=labels.length<=1;}
   function renderLabels(){q('labels').replaceChildren();labels.forEach((heading,i)=>{const lab=document.createElement('label');lab.textContent=`Heading ${i+1}`;const inp=document.createElement('input');inp.maxLength=80;inp.value=heading;inp.addEventListener('input',()=>{labels[i]=inp.value;preview();});lab.append(inp);q('labels').append(lab);});updateOptions();}
-  function config(){return {templateId:selection.id,title:q('title').value,topic:q('topic').value,directions:q('directions').value,fields:[...labels],layout:q('layout').value,columns:Number(q('columns').value),videoUrl:q('layout').value==='video'?q('video').value:'',simple:q('simple').checked,includeDraft:q('draft').checked,coachLevel:q('coach-level').value,coachGoal:q('coach-goal').value,coachStart:q('coach-start').value};}
-  function preview(){q('prompt').value=organizerDirectionsChoice(selection.prompt,q('directions').value);const video=q('video').value.trim();q('video-status').textContent=!video?'Paste a video link to enable playback.':approvedYouTubeId(video)?'Link format is valid. Playback also depends on YouTube embedding permissions and school filters.':'Enter a valid YouTube video or share link.';try {const board=makeThinkingBoard(config());drawThinkingPreview(q('preview'),board);const plan=board.pages[0].organizerCoach;
+  function config(){return {templateId:selection.id,title:q('title').value,topic:q('topic').value,directions:q('directions').value,fields:[...labels],layout:q('layout').value,columns:Number(q('columns').value),videoUrl:q('layout').value==='video'?q('video').value:'',simple:q('simple').checked,includeDraft:q('draft').checked,coachLevel:q('coach-level').value,coachGoal:q('coach-goal').value,coachStart:q('coach-start').value,images:images.map(v=>({...v}))};}
+  function preview(){q('prompt').value=organizerDirectionsChoice(selection.prompt,q('directions').value);const video=q('video').value.trim();q('video-status').textContent=!video?'Paste a video link to enable playback.':approvedYouTubeId(video)?'Link format is valid. Playback also depends on YouTube embedding permissions and school filters.':'Enter a valid YouTube video or share link.';try {const board=makeThinkingBoard(config());drawThinkingPreview(q('preview'),board,{selectedImageId});const plan=board.pages[0].organizerCoach;
     q('coach-description').textContent=ORGANIZER_COACH_LEVELS.find(x=>x.id===plan.level).description;
     q('coach-goal').placeholder=plan.goal;q('coach-start').placeholder=plan.start;
     q('coach-goal-wrap').hidden=q('coach-start-wrap').hidden=plan.level==='off';
-    q('preview-coach').disabled=q('preview-help').disabled=plan.level==='off';q('use').disabled=false;status('Ready to open or save.');}catch(e){q('use').disabled=true;q('preview-coach').disabled=q('preview-help').disabled=true;status(e.message);}}
+    q('preview-coach').disabled=q('preview-help').disabled=plan.level==='off';q('use').disabled=importBusy;status(importBusy?'Importing image…':'Ready to open or save.');}catch(e){q('use').disabled=true;q('preview-coach').disabled=q('preview-help').disabled=true;status(e.message);}}
   function selectTemplate(t){selection=t;labels=[...t.fields];q('template').value=t.id;q('title').value=t.name;q('topic').value='';q('directions').value=t.prompt;q('prompt').value='';q('layout').value=t.layout;q('columns').value=t.fields.length===3?'3':'2';q('simple').checked=false;q('draft').checked=Boolean(t.draft);q('video').value='';q('coach-goal').value='';q('coach-start').value='';renderLabels();preview();}
-  function applyConfig(c){const found=THINKING_TEMPLATES.find(t=>t.id===c.templateId);if(!found)return;selectTemplate(found);q('category').value='All';q('search').value='';listTemplates();q('title').value=c.title;q('topic').value=c.topic;q('directions').value=c.directions;labels=c.fields.slice(0,12);q('layout').value=c.layout;q('columns').value=String(c.columns);q('video').value=c.videoUrl;q('draft').checked=Boolean(c.includeDraft);q('simple').checked=Boolean(c.simple);q('coach-level').value=ORGANIZER_COACH_LEVELS.some(x=>x.id===c.coachLevel)?c.coachLevel:'guided';q('coach-goal').value=c.coachGoal||'';q('coach-start').value=c.coachStart||'';renderLabels();preview();}
+  function applyConfig(c){const found=THINKING_TEMPLATES.find(t=>t.id===c.templateId);if(!found)return;selectTemplate(found);q('category').value='All';q('search').value='';listTemplates();q('title').value=c.title;q('topic').value=c.topic;q('directions').value=c.directions;labels=c.fields.slice(0,12);q('layout').value=c.layout;q('columns').value=String(c.columns);q('video').value=c.videoUrl;q('draft').checked=Boolean(c.includeDraft);q('simple').checked=Boolean(c.simple);q('coach-level').value=ORGANIZER_COACH_LEVELS.some(x=>x.id===c.coachLevel)?c.coachLevel:'guided';q('coach-goal').value=c.coachGoal||'';q('coach-start').value=c.coachStart||'';images=normalizeStudioImages(c.images);selectedImageId=images.at(-1)?.id||'';refreshImageControls();imageStatus(images.length?'Saved images restored. Drag to move or resize.':'Click a location in the preview to paste there.');renderLabels();preview();}
+  const imageStatus=(message)=>q('image-status').textContent=message;
+  function selectedImage(){return images.find(o=>o.id===selectedImageId);}
+  function refreshImageControls(){
+    q('image-controls').hidden=!images.length;q('image-select').replaceChildren();
+    images.forEach((o,i)=>opt(q('image-select'),o.id,`${i+1}. ${o.name}`));
+    const image=selectedImage();q('image-select').value=image?.id||'';
+    q('image-remove').disabled=!image;q('image-size').disabled=!image;
+    if(image){q('image-size').max=String(Math.max(24,Math.floor(Math.max(image.width,image.height)*Math.min((WIDTH-image.x)/image.width,(HEIGHT-image.y)/image.height))));q('image-size').value=String(Math.round(Math.max(image.width,image.height)));}
+  }
+  function point(event){const rect=q('preview').getBoundingClientRect();return {x:(event.clientX-rect.left)*WIDTH/rect.width,y:(event.clientY-rect.top)*HEIGHT/rect.height};}
+  function replaceImage(image){images=images.map(o=>o.id===image.id?image:o);refreshImageControls();preview();}
+  async function importFiles(files){
+    if(!files.length)return;if(importBusy){imageStatus('Please wait for the current image to finish importing.');return;}
+    importBusy=true;q('image-import').disabled=q('save').disabled=q('load').disabled=q('delete').disabled=true;preview();
+    let added=0,error='';
+    try{
+      for(const file of files){if(images.length>=STUDIO_IMAGE_LIMIT){error=`This template holds up to ${STUDIO_IMAGE_LIMIT} images. Remove an image to add another.`;break;}
+        try{const decoded=await readStudioImageFile(file,d.ownerDocument);if(!d.isConnected)return;
+          const pos=imagePoint||{x:q('layout').value==='video'?660:450,y:260};
+          const frame=studioImageFrame(decoded.width,decoded.height,pos.x+added*15,pos.y+added*15);
+          const [image]=normalizeStudioImages([{...frame,src:decoded.src,name:decoded.name}]);
+          if(!image)throw new Error('Could not prepare this picture.');
+          images.push(image);selectedImageId=image.id;added++;
+        }catch(e){error=e.message;}
+      }
+    }finally{importBusy=false;q('image-import').disabled=q('save').disabled=false;q('load').disabled=q('delete').disabled=!saved.length;refreshImageControls();preview();}
+    imageStatus(error||(added===1?'Image added. Drag it or use the size slider.':`${added} images added. Drag them or use the size slider.`));
+  }
+  q('image-import').addEventListener('click',()=>q('image-file').click());
+  q('image-file').addEventListener('change',()=>{const files=Array.from(q('image-file').files||[]);q('image-file').value='';void importFiles(files);});
+  d.addEventListener('paste',event=>{const files=studioClipboardImages(event.clipboardData);if(!files.length)return;event.preventDefault();event.stopPropagation();void importFiles(files);},{capture:true});
+  q('image-select').addEventListener('change',()=>{selectedImageId=q('image-select').value;refreshImageControls();preview();});
+  q('image-size').addEventListener('input',()=>{const image=selectedImage();if(image)replaceImage(resizeStudioImage(image,Number(q('image-size').value)/Math.max(image.width,image.height)));});
+  function removeSelected(){if(!selectedImage())return;images=images.filter(o=>o.id!==selectedImageId);selectedImageId=images.at(-1)?.id||'';refreshImageControls();preview();imageStatus('Image removed.');}
+  q('image-remove').addEventListener('click',removeSelected);
+  const previewCanvas=q('preview');
+  previewCanvas.addEventListener('pointerdown',event=>{
+    if(event.button!==undefined&&event.button!==0)return;const p=point(event);imagePoint=p;const current=selectedImage(),handle=current&&Math.abs(p.x-current.x-current.width)<=18&&Math.abs(p.y-current.y-current.height)<=18;
+    const hit=handle?current:[...images].reverse().find(o=>p.x>=o.x&&p.x<=o.x+o.width&&p.y>=o.y&&p.y<=o.y+o.height);
+    if(!hit)return;event.preventDefault();previewCanvas.focus({preventScroll:true});previewCanvas.setPointerCapture?.(event.pointerId);selectedImageId=hit.id;dragImage={original:{...hit},start:p,resize:!!handle};refreshImageControls();preview();
+  });
+  previewCanvas.addEventListener('pointermove',event=>{
+    if(!dragImage)return;const p=point(event),{original,start,resize}=dragImage,dx=p.x-start.x,dy=p.y-start.y;
+    replaceImage(resize?resizeStudioImage(original,Math.max(.01,1+(dx*original.width+dy*original.height)/(original.width**2+original.height**2))):moveStudioImage(original,original.x+dx,original.y+dy));
+  });
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])previewCanvas.addEventListener(name,()=>{dragImage=null;});
+  previewCanvas.addEventListener('keydown',event=>{
+    const image=selectedImage();if(!image)return;
+    const shift=event.shiftKey?15:3,offset={ArrowLeft:[-shift,0],ArrowRight:[shift,0],ArrowUp:[0,-shift],ArrowDown:[0,shift]}[event.key];
+    if(offset){event.preventDefault();replaceImage(moveStudioImage(image,image.x+offset[0],image.y+offset[1]));}
+    else if(event.key==='Delete'||event.key==='Backspace'){event.preventDefault();removeSelected();}
+  });
+  refreshImageControls();
   q('category').addEventListener('change',listTemplates);q('search').addEventListener('input',listTemplates);q('template').addEventListener('change',()=>{const t=THINKING_TEMPLATES.find(x=>x.id===q('template').value);if(t)selectTemplate(t);});
   q('prompt').addEventListener('change',()=>{if(q('prompt').value==='__custom__'){q('directions').focus();return;}q('directions').value=q('prompt').value||selection.prompt;preview();});
   q('simple').addEventListener('change',()=>{labels=[...(q('simple').checked?selection.simple:selection.fields)];renderLabels();preview();});
