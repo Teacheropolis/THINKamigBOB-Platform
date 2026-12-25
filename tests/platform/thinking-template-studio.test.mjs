@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import { THINKING_TEMPLATES, UNIVERSAL_PROMPTS, approvedYouTubeId, makeThinkingBoard, TEMPLATE_CANVAS } from '../../platform/scripts/thinking-template-studio.mjs';
+import { THINKING_TEMPLATES, UNIVERSAL_PROMPTS, organizerDirectionsChoice, approvedYouTubeId, makeThinkingBoard, TEMPLATE_CANVAS } from '../../platform/scripts/thinking-template-studio.mjs';
 import { WHITEBOARD_OBJECT_TYPES, objectBounds } from '../../platform/scripts/whiteboard-objects.mjs';
 
 test('all catalog designs are within the native minimum board and use editable supported objects',()=>{
@@ -54,4 +54,19 @@ test('teacher overrides, support level and video note-taking presets are preserv
   const plan=makeThinkingBoard({templateId:'video-career',simple:true,coachLevel:'stepwise',coachGoal:'Explain one career.',coachStart:'Watch for the job name.'}).pages[0].organizerCoach;
   assert.equal(plan.level,'stepwise');assert.equal(plan.goal,'Explain one career.');assert.equal(plan.start,'Watch for the job name.');
   assert.equal(makeThinkingBoard({templateId:'blank',coachLevel:'off'}).pages[0].organizerCoach.level,'off');
+});
+
+test('directions selection reflects template, ready-to-use prompt, and teacher edits in the board and BOB goal',()=>{
+  const t=THINKING_TEMPLATES.find(t=>t.id==='cer');
+  const [,preset]=UNIVERSAL_PROMPTS[7];
+  const custom=preset+' Use two examples.';
+  assert.equal(organizerDirectionsChoice(t.prompt,t.prompt),'');
+  assert.equal(organizerDirectionsChoice(t.prompt,preset),preset);
+  assert.equal(organizerDirectionsChoice(t.prompt,custom),'__custom__');
+  assert.equal(organizerDirectionsChoice(t.prompt,''),'__custom__');
+  for(const directions of [t.prompt,preset,custom]){
+    const board=makeThinkingBoard({templateId:t.id,directions});
+    assert.ok(board.pages[0].objects.some(o=>o.text===directions));
+    assert.equal(board.pages[0].organizerCoach.goal,directions);
+  }
 });

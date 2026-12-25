@@ -2,7 +2,7 @@
 
 ## Try the existing whiteboard integration
 
-Serve the repository using a local HTTP server. Open `platform/` in the teacher practice environment, open Classroom Whiteboard, choose **File → BOB’s Thinking Template Studio**. Choose a category and template, customize the headings/directions, and select **Open on whiteboard**. Use the existing whiteboard editing tools, **Save Board**, or class assignment controls. The Studio is not offered on the student whiteboard. The generated pages consist of ordinary editable whiteboard objects; no database migration is introduced.
+Serve the repository using a local HTTP server. Open `platform/` in the teacher practice environment, open Classroom Whiteboard, choose **File → BOB’s Thinking Template Studio**. Choose a category and template, customize the headings, then read or edit the full student directions directly under the organizer preview. The ready-to-use directions menu updates this editor and the live preview; select Use template directions to restore the original. Then select **Open on whiteboard**. Use the existing whiteboard editing tools, **Save Board**, or class assignment controls. The Studio is not offered on the student whiteboard. The generated pages consist of ordinary editable whiteboard objects; no database migration is introduced.
 
 The independent `preview/thinking-template-studio.html` is a fictional-teacher preview of the builder (not a live class or a full whiteboard). It can export a native whiteboard JSON document for developer inspection. It does not upload anything or access real accounts.
 

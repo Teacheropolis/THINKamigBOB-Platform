@@ -87,6 +87,11 @@ export const UNIVERSAL_PROMPTS = Object.freeze([
   ['Teach BOB', 'Pretend BOB knows nothing about today’s topic. Teach him what you know.'],
 ]);
 
+export function organizerDirectionsChoice(templatePrompt, directions) {
+  if(directions===templatePrompt)return '';
+  return UNIVERSAL_PROMPTS.some(([,prompt])=>prompt===directions)?directions:'__custom__';
+}
+
 export function approvedYouTubeId(value) {
   if (!String(value ?? '').trim()) return '';
   try {
@@ -207,7 +212,7 @@ const STUDIO_CSS=`
 .bob-template-studio header p{color:#f2e7c9;font-size:.86rem}.bob-template-studio button,.bob-template-studio input,.bob-template-studio select,.bob-template-studio textarea{font:inherit;color:#203b3c;border:1px solid #9caeaa;border-radius:7px;background:white;padding:8px;min-width:0;line-height:1.3}
 .bob-template-studio button{cursor:pointer;font-weight:650}.bob-template-studio button:hover{background:#e4eee7}.bob-template-studio button:disabled{opacity:.5;cursor:not-allowed}.bob-template-studio :focus-visible{outline:3px solid #b36d20;outline-offset:2px}.bob-template-studio button.primary{background:#286c4c;color:white;border-color:#286c4c}.bob-template-studio button.primary:hover{background:#1f543b}
 .bob-template-studio label{display:grid;gap:4px;font-size:.88rem;font-weight:650}.bob-template-studio .studio-main{display:grid;grid-template-columns:minmax(275px,360px) minmax(0,1fr);gap:20px;padding:20px}.bob-template-studio .studio-fields,.bob-template-studio .studio-right{display:grid;align-content:start;gap:12px}.bob-template-studio .studio-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.bob-template-studio .studio-row>*{flex:1}.bob-template-studio .studio-row>button{flex:0 0 auto}
-.bob-template-studio .studio-preview{background:white;border:1px solid #a9b9af;border-radius:8px;overflow:hidden}.bob-template-studio canvas{display:block;width:100%;height:auto}.bob-template-studio .studio-note{font-size:.85rem;color:#52645e}.bob-template-studio textarea{resize:vertical}.bob-template-studio .studio-labels{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}.bob-template-studio .studio-check{display:flex;align-items:center;gap:8px}.bob-template-studio .studio-check input{width:18px;height:18px}.bob-template-studio .studio-bottom{border-top:1px solid #c7d2c8;padding:14px 22px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bob-template-studio .studio-bottom [role=status]{flex:1 1 220px;font-size:.9rem}.bob-template-studio [hidden]{display:none!important}.bob-template-studio .studio-small{font-size:.85rem}
+.bob-template-studio .studio-preview{background:white;border:1px solid #a9b9af;border-radius:8px;overflow:hidden}.bob-template-studio canvas{display:block;width:100%;height:auto}.bob-template-studio .studio-directions{display:grid;gap:10px;padding:13px;background:#e9f1e9;border:1px solid #a1b7a5;border-radius:8px;min-width:0}.bob-template-studio .studio-directions select,.bob-template-studio .studio-directions textarea{width:100%}.bob-template-studio .studio-directions textarea{font-size:1rem;line-height:1.5}.bob-template-studio .studio-note{font-size:.85rem;color:#52645e}.bob-template-studio textarea{resize:vertical}.bob-template-studio .studio-labels{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}.bob-template-studio .studio-check{display:flex;align-items:center;gap:8px}.bob-template-studio .studio-check input{width:18px;height:18px}.bob-template-studio .studio-bottom{border-top:1px solid #c7d2c8;padding:14px 22px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bob-template-studio .studio-bottom [role=status]{flex:1 1 220px;font-size:.9rem}.bob-template-studio [hidden]{display:none!important}.bob-template-studio .studio-small{font-size:.85rem}
 @media(max-width:730px){.bob-template-studio .studio-main{grid-template-columns:1fr;padding:12px}.bob-template-studio header{padding:12px}.bob-template-studio .studio-bottom{padding:12px}}
 `;
 
@@ -227,7 +232,6 @@ export function openThinkingTemplateStudio({onUse, teacherKey='', bobImage='', s
     <label>Collection<select data-category></select></label><label>Find a template<input type="search" data-search placeholder="CER, career, Venn…"></label><label>Template<select data-template></select></label>
     <label>My saved templates / prompts<select data-saved></select></label><div class="studio-row"><button type="button" data-load>Load</button><button type="button" data-delete>Remove saved</button></div>
     <label>Activity name<input maxlength="60" data-title></label><label>Topic (optional)<input maxlength="120" data-topic placeholder="Today’s topic"></label>
-    <label>Ready-to-use directions<select data-prompt></select></label><label>Directions<textarea data-directions rows="3" maxlength="280"></textarea></label>
     <label class="studio-check" data-simple-wrap><input type="checkbox" data-simple> Fewer note-taking boxes (Grade 3 starting point)</label>
     <label data-video-wrap>Teacher-approved YouTube link<input type="url" data-video placeholder="https://www.youtube.com/watch?v=…"></label>
     <label class="studio-check" data-draft-wrap><input type="checkbox" data-draft> Include a separate writing draft page</label>
@@ -240,13 +244,18 @@ export function openThinkingTemplateStudio({onUse, teacherKey='', bobImage='', s
     <h3>Editable organizer</h3><div class="studio-row"><label>Layout<select data-layout></select></label><label>Columns<select data-columns></select></label></div>
     <div class="studio-row"><strong>Box headings</strong><button type="button" data-add>Add box</button><button type="button" data-remove>Remove last</button></div><div class="studio-labels" data-labels></div>
     <div class="studio-preview"><canvas data-preview aria-label="Preview of editable organizer"></canvas></div>
+    <section class="studio-directions" aria-label="Student directions">
+      <h3>Directions for students</h3>
+      <label>Ready-to-use directions<select data-prompt></select></label>
+      <label>Review or edit the directions<textarea data-directions rows="4" maxlength="280"></textarea></label>
+    </section>
     <p class="studio-note">Every heading, text line and shape opens as a native whiteboard object. Use the whiteboard’s Select, Text, Draw, Insert Image and YouTube tools to customize it further. Edit the saved copy, not the original.</p>
     <p class="studio-note" data-graph-note hidden>Graph planning is an editable organizer for now, not the interactive graphing tool.</p>
   </section></div><div class="studio-bottom"><p role="status" data-status>Choose a template to preview it.</p><button type="button" data-save-prompt>Save prompt</button><button type="button" data-save>Save as my template</button><button type="button" class="primary" data-use>Open on whiteboard</button></div>`;
   const q=(sel)=>d.querySelector(`[data-${sel}]`),status=(value)=>q('status').textContent=value;
   ORGANIZER_COACH_LEVELS.forEach(({id,label})=>opt(q('coach-level'),id,label));q('coach-level').value='guided';
   const categories=['All',...new Set(THINKING_TEMPLATES.map(t=>t.category))];categories.forEach(c=>opt(q('category'),c,c));
-  opt(q('prompt'),'','Use template directions');for(const [name,prompt] of UNIVERSAL_PROMPTS)opt(q('prompt'),prompt,name);
+  opt(q('prompt'),'','Use template directions');for(const [name,prompt] of UNIVERSAL_PROMPTS)opt(q('prompt'),prompt,name);opt(q('prompt'),'__custom__','Custom directions');
   const layouts=[['grid','Boxes / grid'],['rows','Stacked rows'],['steps','Visual steps'],['venn','Venn (2 or 3 circles)'],['frayer','Frayer model'],['video','Video and notes'],['tree','Main idea tree'],['house','Main idea house'],['web','Main idea web'],['pyramid','Pyramid'],['sandwich','Sandwich / OREO'],['cornell','Cornell notes']];
   layouts.forEach(([v,n])=>opt(q('layout'),v,n));for(let n=1;n<=4;n++)opt(q('columns'),String(n),String(n));
   function listTemplates(){const cat=q('category').value,search=q('search').value.trim().toLowerCase();const visible=THINKING_TEMPLATES.filter(t=>(cat==='All'||cat===t.category)&&`${t.name} ${t.category} ${t.fields.join(' ')}`.toLowerCase().includes(search));q('template').replaceChildren();if(!visible.length){opt(q('template'),'','No matching templates');q('template').disabled=true;return;}q('template').disabled=false;visible.forEach(t=>opt(q('template'),t.id,t.name));if(visible.includes(selection))q('template').value=selection.id;else selectTemplate(visible[0]);}
@@ -254,7 +263,7 @@ export function openThinkingTemplateStudio({onUse, teacherKey='', bobImage='', s
   function updateOptions(){q('simple-wrap').hidden=!selection.simple;q('video-wrap').hidden=q('layout').value!=='video';q('columns').disabled=q('layout').value!=='grid';q('draft-wrap').hidden=false;q('graph-note').hidden=selection.id!=='data-detective';q('add').disabled=labels.length>=12;q('remove').disabled=labels.length<=1;}
   function renderLabels(){q('labels').replaceChildren();labels.forEach((heading,i)=>{const lab=document.createElement('label');lab.textContent=`Heading ${i+1}`;const inp=document.createElement('input');inp.maxLength=80;inp.value=heading;inp.addEventListener('input',()=>{labels[i]=inp.value;preview();});lab.append(inp);q('labels').append(lab);});updateOptions();}
   function config(){return {templateId:selection.id,title:q('title').value,topic:q('topic').value,directions:q('directions').value,fields:[...labels],layout:q('layout').value,columns:Number(q('columns').value),videoUrl:q('layout').value==='video'?q('video').value:'',simple:q('simple').checked,includeDraft:q('draft').checked,coachLevel:q('coach-level').value,coachGoal:q('coach-goal').value,coachStart:q('coach-start').value};}
-  function preview(){try {const board=makeThinkingBoard(config());drawThinkingPreview(q('preview'),board);const plan=board.pages[0].organizerCoach;
+  function preview(){q('prompt').value=organizerDirectionsChoice(selection.prompt,q('directions').value);try {const board=makeThinkingBoard(config());drawThinkingPreview(q('preview'),board);const plan=board.pages[0].organizerCoach;
     q('coach-description').textContent=ORGANIZER_COACH_LEVELS.find(x=>x.id===plan.level).description;
     q('coach-goal').placeholder=plan.goal;q('coach-start').placeholder=plan.start;
     q('coach-goal-wrap').hidden=q('coach-start-wrap').hidden=plan.level==='off';
@@ -262,7 +271,7 @@ export function openThinkingTemplateStudio({onUse, teacherKey='', bobImage='', s
   function selectTemplate(t){selection=t;labels=[...t.fields];q('template').value=t.id;q('title').value=t.name;q('topic').value='';q('directions').value=t.prompt;q('prompt').value='';q('layout').value=t.layout;q('columns').value=t.fields.length===3?'3':'2';q('simple').checked=false;q('draft').checked=Boolean(t.draft);q('video').value='';q('coach-goal').value='';q('coach-start').value='';renderLabels();preview();}
   function applyConfig(c){const found=THINKING_TEMPLATES.find(t=>t.id===c.templateId);if(!found)return;selectTemplate(found);q('category').value='All';q('search').value='';listTemplates();q('title').value=c.title;q('topic').value=c.topic;q('directions').value=c.directions;labels=c.fields.slice(0,12);q('layout').value=c.layout;q('columns').value=String(c.columns);q('video').value=c.videoUrl;q('draft').checked=Boolean(c.includeDraft);q('simple').checked=Boolean(c.simple);q('coach-level').value=ORGANIZER_COACH_LEVELS.some(x=>x.id===c.coachLevel)?c.coachLevel:'guided';q('coach-goal').value=c.coachGoal||'';q('coach-start').value=c.coachStart||'';renderLabels();preview();}
   q('category').addEventListener('change',listTemplates);q('search').addEventListener('input',listTemplates);q('template').addEventListener('change',()=>{const t=THINKING_TEMPLATES.find(x=>x.id===q('template').value);if(t)selectTemplate(t);});
-  q('prompt').addEventListener('change',()=>{q('directions').value=q('prompt').value||selection.prompt;preview();});
+  q('prompt').addEventListener('change',()=>{if(q('prompt').value==='__custom__'){q('directions').focus();return;}q('directions').value=q('prompt').value||selection.prompt;preview();});
   q('simple').addEventListener('change',()=>{labels=[...(q('simple').checked?selection.simple:selection.fields)];renderLabels();preview();});
   for(const name of ['title','topic','directions','columns','video','draft','coach-level','coach-goal','coach-start'])q(name).addEventListener('input',preview);
   q('layout').addEventListener('change',()=>{updateOptions();preview();});
