@@ -17,6 +17,9 @@ import { maxMinutes, previewTimer, readMinutes, saveMinutes } from "./student-pr
 import { mountDashboard } from "./teacher-dashboard.mjs";
 import { offerCopy, copiedStepId, changes, mergeChoices } from "./class-changes.mjs";
 import { importWhiteboardDocx } from "./whiteboard-docx-import.mjs";
+import { openThinkingTemplateStudio, approvedYouTubeId } from "./thinking-template-studio.mjs";
+import { syncWhiteboardVideoPlayers, clearWhiteboardVideoPlayers } from "./whiteboard-video-overlays.mjs";
+import { sanitizeOrganizerCoach, showOrganizerCoach } from "./organizer-coach.mjs";
 import { createSkillPassport, radiusPassportQuestion } from "./skill-passport.mjs";
 import { whiteboardSlidesGif, whiteboardSlidesPdf } from "./whiteboard-slide-export.mjs";
 import { importWhiteboardPptx } from "./whiteboard-pptx-import.mjs";
@@ -5852,7 +5855,7 @@ function classroomWhiteboardMarkup({ classRecord, className, teacherClasses = []
     <section id="platform-classroom-whiteboard" class="platform-classroom-whiteboard" data-page-dock="left"${student ? " data-student-whiteboard" : ""} role="dialog" aria-modal="true" aria-labelledby="classroom-whiteboard-title" tabindex="-1" hidden>
       <header class="platform-whiteboard-header">
         <h2 id="classroom-whiteboard-title"><span class="platform-whiteboard-title-mark" aria-hidden="true">BOB</span>Whiteboard</h2>
-        <div class="platform-whiteboard-header-actions"><button type="button" data-action="whiteboard-toggle-controls" aria-expanded="true">Hide Menus</button><button type="button" data-action="close-whiteboard">Close Whiteboard</button></div>
+        <div class="platform-whiteboard-header-actions">${student ? '<button type="button" data-action="student-organizer-coach" hidden>I need BOB’s help</button>' : ''}<button type="button" data-action="whiteboard-toggle-controls" aria-expanded="true">Hide Menus</button><button type="button" data-action="close-whiteboard">Close Whiteboard</button></div>
       </header>
       <button class="platform-whiteboard-exit-presentation" type="button" data-action="whiteboard-exit-presentation" hidden>Exit Presentation</button>
       ${student ? "" : '<section class="platform-whiteboard-review-overlay" data-whiteboard-review hidden aria-label="Whiteboard class work"></section>'}
@@ -8584,7 +8587,7 @@ function whiteboardStudentDisplayImage(canvas = whiteboardCanvas()) {
 }
 
 async function saveWhiteboardAssignmentForClass(classId, title, snapshot) {
-  const pages = structuredClone(snapshot).map(({ title, objects }) => ({ title, objects }));
+  const pages = structuredClone(snapshot).map(({ title, objects, organizerCoach }) => ({ title, objects, ...(sanitizeOrganizerCoach(organizerCoach) ? { organizerCoach: sanitizeOrganizerCoach(organizerCoach) } : {}) }));
   for (const [index, page] of snapshot.entries()) {
     const backgroundId = await uploadWhiteboardAssignmentImage(await whiteboardAssignmentBackground(page), classId);
     if (backgroundId) pages[index].backgroundId = backgroundId;
@@ -9653,12 +9656,38 @@ function openWhiteboardPage(index, { save = true } = {}) {
   saveWhiteboard();
   updateWhiteboardHistoryControls();
   setWhiteboardStatus(`Showing ${whiteboardPages[index].title}.`);
+  if (studentWhiteboard) updateStudentOrganizerCoach({ initial: true });
 }
 
 function cloneEditableWhiteboardObject(object) {
   if (!object) return null;
   const { element, ...editable } = object;
   return structuredClone(editable);
+}
+
+// Guidance stays in the assignment master, independent of the student's editable objects.
+const organizerCoachIntroductions = new Set();
+function updateStudentOrganizerCoach({ initial = false, requested = false } = {}) {
+  const display = document.querySelector("[data-student-whiteboard]");
+  const button = display?.querySelector('[data-action="student-organizer-coach"]');
+  if (!display || !button || !studentWhiteboard) return;
+  const page = whiteboardPages[whiteboardCurrentPageIndex];
+  const plan = sanitizeOrganizerCoach(page?.organizerCoach);
+  button.hidden = !plan || plan.level === "off";
+  if (button.hidden) return;
+  const active = session.read();
+  const key = JSON.stringify([active.studentId, active.classId, studentWhiteboard.id, whiteboardCurrentPageIndex]);
+  const introduce = initial && !organizerCoachIntroductions.has(key);
+  if (!introduce && !requested) return;
+  const dialog = showOrganizerCoach({ plan, title: page.title, intro: introduce, host: display,
+    bobImage: "./assets/images/whiteboard-bob.webp",
+    onClose: () => { if (button.isConnected && !display.hidden) (requested ? button : whiteboardCanvas())?.focus(); }
+  });
+  if (introduce && dialog) {
+    organizerCoachIntroductions.add(key);
+    // Bound the in-tab cache; no persistent student information or speech content is stored.
+    if (organizerCoachIntroductions.size > 300) organizerCoachIntroductions.delete(organizerCoachIntroductions.values().next().value);
+  }
 }
 
 function studentWhiteboardStatus(message) {
@@ -10176,14 +10205,7 @@ function drawWhiteboardPath(context, object) {
   traceWhiteboardPath(context, points);
 }
 
-function whiteboardYouTubeId(value) {
-  try {
-    const url = new URL(String(value).trim());
-    const host = url.hostname.replace(/^www\./, "");
-    const candidate = host === "youtu.be" ? url.pathname.slice(1).split("/")[0] : host.endsWith("youtube.com") ? (url.searchParams.get("v") || url.pathname.match(/^\/(?:embed|shorts)\/([^/?#]+)/)?.[1]) : "";
-    return /^[A-Za-z0-9_-]{6,15}$/.test(candidate ?? "") ? candidate : "";
-  } catch { return ""; }
-}
+function whiteboardYouTubeId(value) { return approvedYouTubeId(value); }
 
 function addWhiteboardYouTubeVideo(videoId) {
   const canvas = whiteboardCanvas();
@@ -10197,23 +10219,14 @@ function addWhiteboardYouTubeVideo(videoId) {
 }
 
 function syncWhiteboardYouTubeOverlays(canvas = whiteboardCanvas()) {
-  const surface = canvas?.parentElement;
-  if (!canvas || !surface) return;
-  surface.querySelectorAll("[data-whiteboard-youtube-overlay]").forEach((overlay) => overlay.remove());
-  const scaleX = canvas.clientWidth / canvas.width, scaleY = canvas.clientHeight / canvas.height;
-  whiteboardObjects.filter((object) => object.type === "youtube" && object.videoId).forEach((object) => {
-    const overlay = document.createElement("section"); overlay.className = "platform-whiteboard-youtube-overlay"; overlay.dataset.whiteboardYoutubeOverlay = object.id;
-    const place = () => { overlay.style.left = `${object.x * scaleX}px`; overlay.style.top = `${object.y * scaleY}px`; overlay.style.width = `${object.width * scaleX}px`; overlay.style.height = `${object.height * scaleY}px`; };
-    overlay.innerHTML = `<header data-youtube-drag><strong>YouTube Video</strong><span>Drag to move</span></header><iframe src="https://www.youtube-nocookie.com/embed/${escapeHtml(object.videoId)}" title="YouTube video on the whiteboard" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe><button type="button" data-youtube-resize aria-label="Resize YouTube video"></button>`;
-    if (object.locked || object.groupId) overlay.style.pointerEvents = "none";
-    place(); surface.append(overlay);
-    const begin = (event, mode) => { if (object.locked || object.groupId) return; event.preventDefault(); const start = { x: event.clientX, y: event.clientY, objectX: object.x, objectY: object.y, width: object.width, height: object.height }; event.currentTarget.setPointerCapture(event.pointerId); whiteboardSelectedObjectId = object.id;
-      const move = (moveEvent) => { const dx = (moveEvent.clientX - start.x) / scaleX, dy = (moveEvent.clientY - start.y) / scaleY; if (mode === "move") { object.x = Math.max(0, start.objectX + dx); object.y = Math.max(0, start.objectY + dy); } else { object.width = Math.max(240, start.width + dx); object.height = Math.max(170, start.height + dy); } place(); };
-      const end = () => { event.currentTarget.removeEventListener("pointermove", move); event.currentTarget.removeEventListener("pointerup", end); saveWhiteboard(canvas); renderWhiteboardObjects(canvas); };
-      event.currentTarget.addEventListener("pointermove", move); event.currentTarget.addEventListener("pointerup", end);
-    };
-    overlay.querySelector("[data-youtube-drag]").addEventListener("pointerdown", (event) => begin(event, "move"));
-    overlay.querySelector("[data-youtube-resize]").addEventListener("pointerdown", (event) => begin(event, "resize"));
+  if (!canvas) return;
+  const display = canvas.closest("#platform-classroom-whiteboard");
+  if (display?.hidden) { clearWhiteboardVideoPlayers(canvas); return; }
+  syncWhiteboardVideoPlayers(canvas, whiteboardObjects, {
+    pageKey: whiteboardPages[whiteboardCurrentPageIndex],
+    editable: true,
+    onEditStart: (object) => { pushWhiteboardHistory(); setWhiteboardObjectSelection([object.id]); },
+    onEditEnd: () => { renderWhiteboardObjects(canvas); saveWhiteboard(canvas); updateWhiteboardHistoryControls(); },
   });
 }
 
@@ -11251,6 +11264,7 @@ function applyWhiteboardZoom(canvas = whiteboardCanvas()) {
   if (!canvas) return;
   canvas.style.width = `${whiteboardZoom}%`;
   canvas.style.height = `${whiteboardZoom}%`;
+  syncWhiteboardYouTubeOverlays(canvas);
   const output = document.querySelector("[data-whiteboard-zoom-output]");
   const control = document.querySelector("[data-whiteboard-zoom]");
   if (output) output.textContent = `${whiteboardZoom}%`;
@@ -11378,7 +11392,7 @@ function installCompactWhiteboardToolbar(display) {
       field("title"), field("class"), action("whiteboard-save-named"),
       button("Clear current slide", "whiteboard-clear"),
     ]),
-    fileSection("Open a saved board or template", "library", [field("saved"), action("whiteboard-load")]),
+    fileSection("Open a saved board or template", "library", [button("BOB’s Thinking Template Studio", "whiteboard-thinking-template-studio"), field("saved"), action("whiteboard-load")]),
     fileSection("Import pdf, powerpoint (.pptx), or Word (.docx)", "files",
       [fileImportHelp, field("pdf"), field("pptx"), field("docx"), action("whiteboard-export")], true),
     assignments ? fileSection("Manage class assignments", "assignments", [assignments]) : null,
@@ -11578,7 +11592,7 @@ function mountWhiteboard() {
     try {
       const pageState = JSON.parse(window.sessionStorage.getItem(WHITEBOARD_PAGES_SESSION_KEY) ?? "null");
       if (Array.isArray(pageState?.pages) && pageState.pages.length) {
-        whiteboardPages = pageState.pages.map((page, index) => ({ id: page.id || `page-${index}`, title: String(page.title || `Page ${index + 1}`).slice(0, 40), backgroundSrc: page.backgroundSrc, background: page.background, objects: Array.isArray(page.objects) ? page.objects : [] }));
+        whiteboardPages = pageState.pages.map((page, index) => ({ id: page.id || `page-${index}`, title: String(page.title || `Page ${index + 1}`).slice(0, 40), backgroundSrc: page.backgroundSrc, background: page.background, objects: Array.isArray(page.objects) ? page.objects : [], ...(sanitizeOrganizerCoach(page.organizerCoach) ? { organizerCoach: sanitizeOrganizerCoach(page.organizerCoach) } : {}) }));
         whiteboardCurrentPageIndex = Math.min(Math.max(0, Number(pageState.currentPageIndex) || 0), whiteboardPages.length - 1);
         whiteboardObjects = structuredClone(whiteboardPages[whiteboardCurrentPageIndex].objects);
       } else {
@@ -13056,6 +13070,11 @@ async function handleClick(event) {
     studentWhiteboard = { id, revisions: results.map(({ revision }) => revision), saved: results.map(({ page: { title, objects } }) => JSON.stringify({ title, objects })), pending: new Map() };
     studentWhiteboardStatus("Saved");
     display.focus();
+    updateStudentOrganizerCoach({ initial: true });
+    return;
+  }
+  if (action.dataset.action === "student-organizer-coach") {
+    updateStudentOrganizerCoach({ requested: true });
     return;
   }
   if (action.dataset.action === "student-save-whiteboard") {
@@ -13068,6 +13087,7 @@ async function handleClick(event) {
       whiteboardDisplayTrigger = action;
       display.hidden = false;
       mountWhiteboard();
+      syncWhiteboardYouTubeOverlays();
       display.focus();
       if (action.hasAttribute("data-show-whiteboard-assignments")) openWhiteboardAssignmentMenu(display);
     }
@@ -13092,6 +13112,10 @@ async function handleClick(event) {
       studentWhiteboard = null;
     }
     if (display) {
+      display.querySelector("dialog.bob-organizer-coach[open]")?.close();
+      const coachButton = display.querySelector('[data-action="student-organizer-coach"]');
+      if (coachButton) coachButton.hidden = true;
+      clearWhiteboardVideoPlayers(display.querySelector("[data-whiteboard-canvas]"));
       display.hidden = true;
       const review = display.querySelector("[data-whiteboard-review]");
       if (review) review.hidden = true;
@@ -13343,6 +13367,29 @@ async function handleClick(event) {
       const { title, pages } = result.board;
       offerWhiteboard(classId, title, pages, assignmentId);
     }
+    return;
+  }
+  if (action.dataset.action === "whiteboard-thinking-template-studio") {
+    if (action.closest("[data-student-whiteboard]") || session.read().role !== PLATFORM_ROLES.TEACHER) return;
+    const canvas = whiteboardCanvas();
+    if (!canvas) return;
+    if (action.closest("details")) action.closest("details").open = false;
+    openThinkingTemplateStudio({
+      teacherKey: session.read().teacherId,
+      bobImage: "./assets/images/whiteboard-bob.webp",
+      onUse: (board) => {
+        if (!whiteboardCanvas()?.isConnected || session.read().role !== PLATFORM_ROLES.TEACHER) return false;
+        const hasWork = whiteboardObjects.length || whiteboardPages.length > 1 || whiteboardPages.some(page => page.backgroundSrc || page.background?.type && page.background.type !== "white");
+        if (hasWork && !window.confirm("Open this organizer as a new whiteboard? Save your current board first if you want to keep it.")) return false;
+        openWhiteboardDocument(board);
+        whiteboardUndoStack = [];
+        whiteboardRedoStack = [];
+        updateWhiteboardHistoryControls();
+        refreshWhiteboardLibraryOptions();
+        setWhiteboardStatus("Organizer opened. Edit it, save it for later, or assign it to your class.");
+        return true;
+      },
+    });
     return;
   }
   if (action.dataset.action === "whiteboard-load") {
@@ -14555,6 +14602,7 @@ function render() {
   stopThinkeryTime?.();stopThinkeryTime=null;
   clearStudentDashboardDemo?.();
   closeGoogleAssignmentPreview();
+  document.querySelector("dialog.bob-organizer-coach[open]")?.close();
   if (studentWhiteboard) {
     window.clearTimeout(studentWhiteboard.timer);
     studentWhiteboard = null;
@@ -16054,9 +16102,7 @@ document.addEventListener("keydown", (event) => {
       whiteboard.focus();
     }
     else {
-      whiteboard.hidden = true;
-      whiteboardDisplayTrigger?.focus();
-      whiteboardDisplayTrigger = null;
+      whiteboard.querySelector('[data-action="close-whiteboard"]')?.click();
     }
     return;
   }
