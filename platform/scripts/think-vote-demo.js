@@ -126,8 +126,9 @@ function mount(options){
  const listener=e=>{if(e.key===store.key){if(linked||holder.open)render();options.onStatus?.(get())}};
  global.addEventListener("storage",listener);options.signal?.addEventListener("abort",()=>{clearInterval(timerId);global.removeEventListener("storage",listener);if(modal)holder.remove()});
  if(linked)render(true);
- return {open,close,get,lifeUnread:()=>{const a=lifeRead();return roster().reduce((n,p)=>n+(a[p.id]?.threads||[]).filter(t=>t.unread??(t.open&&t.messages?.at(-1)?.from==="student")).length,0)},clear:()=>store.clear(),destroy:()=>{clearInterval(timerId);global.removeEventListener("storage",listener);if(modal)holder.remove()}};
+ return {open,close,get,launchPreset(step){const s=get();if(s&&s.stage!=="results"&&s.prompt!==step.prompt.slice(0,500))throw Error("Finish the current Think & Vote round first.");if(!s||s.prompt!==step.prompt.slice(0,500)){store.write(makeSession({prompt:step.prompt,criteria:step.criteria,media:{image:step.image},tools:["text","draw","image"],toolsVersion:2,boardMode:"quick",workMinutes:Math.max(1,Math.round(step.seconds/60)||5),voteMinutes:3},roster()))}open("teacher")},lifeUnread:()=>{const a=lifeRead();return roster().reduce((n,p)=>n+(a[p.id]?.threads||[]).filter(t=>t.unread??(t.open&&t.messages?.at(-1)?.from==="student")).length,0)},clear:()=>store.clear(),destroy:()=>{clearInterval(timerId);global.removeEventListener("storage",listener);if(modal)holder.remove()}};
 }
 const api={mount,makeSession,createStore,blank,useful,normalBoard,saveBoard,deck,countVotes,cloud,winners,words,feedback,vote,adjust,pause,remaining,timerText,end,tick,beginVote,seedBoards,seedVotes,boardMarkup,svgStrokes,safeVideo,clipboardImage,promptImageUI,STICKERS};
 global.ThinkVote=api;if(typeof module!=="undefined")module.exports=api;
 })(typeof window!=="undefined"?window:globalThis);
+
