@@ -1,4 +1,6 @@
 import {normalizeObjects,normalizeAnswers,usefulObjects,emptyBoard,toolSet,FULL_TOOLS,normalizeStrokes,normalizeTemplate} from "../../platform/scripts/think-vote-board-core.mjs";
+import "../../platform/scripts/lifelines-core.js";
+const LC=globalThis.LifelinesCore;
 // Shared classroom round; existing identity service is authoritative.
 const reply=(status,value)=>Response.json(value,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
@@ -36,18 +38,43 @@ function project(s,rs,mode,student,roster,now){if(!s)return {round:null,serverNo
  if(own){const e=entry(s,rs,own.id);round.own={alias:own.alias,board:e.board,submitted:e.submitted,vote:e.vote,feedback:e.feedback,epoch:e.epoch||0,reaction:e.reaction||"",warning:e.warning||""}}
  if((s.stage==="vote"&&mode==="student")||show){const cards=gallery.map(m=>({alias:m.alias,board:entry(s,rs,m.id).board,own:m.id===student,...(show?{...cloud(s,rs,m.alias),votes:s.members.filter(v=>!s.hidden.includes(v.alias)&&entry(s,rs,v.id).vote===m.alias).length}:{})}));if(show){cards.sort((a,b)=>b.votes-a.votes||a.alias.localeCompare(b.alias));round.winners=cards.filter(x=>x.votes>0).slice(0,3).map(x=>x.alias);round.results=cards}else round.gallery=cards}
  return {round,serverNow:now,studentCount:roster.length}}
-// Weekly class-scoped Brain Boost ledger. A lifeline opens a private thread; replies do not spend another point.
+// Preserve existing individual Lifeline / Brain Boost ledger rows. The only
+// shared roster record contains authenticated active IDs, never private support levels.
 const lifeKey=(room,id)=>key(room,"lifelines",id);
-function schoolWeek(ms){const parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",year:"numeric",month:"numeric",day:"numeric"}).formatToParts(new Date(ms));const get=t=>Number(parts.find(x=>x.type===t)?.value);const d=new Date(Date.UTC(get("year"),get("month")-1,get("day")));d.setUTCDate(d.getUTCDate()-((d.getUTCDay()+6)%7));return d.toISOString().slice(0,10)}
-function lifeNormalize(v,now){const week=schoolWeek(now),base=v||{};return {week,used:base.week===week?range(base.used,0,3,0):0,balance:Number.isSafeInteger(base.balance)?base.balance:0,threads:Array.isArray(base.threads)?base.threads.slice(-24):[],seen:Array.isArray(base.seen)?base.seen.slice(-60):[]}}
-const lifeView=(v)=>({week:v.week,used:v.used,remaining:Math.max(0,3-v.used),balance:v.balance,threads:v.threads});
-async function lifeProjection(db,room,mode,student,roster,now){if(mode==="display")return null;if(mode==="student"){return lifeView(lifeNormalize((await read(db,lifeKey(room,student))).value,now))}const all=[];for(let i=0;i<roster.length;i+=40){const group=roster.slice(i,i+40),ks=group.map(x=>lifeKey(room,x.id));if(!ks.length)continue;const rows=(await db.prepare("SELECT owner,look,rev FROM bob_looks WHERE owner IN ("+ks.map(()=>"?").join(",")+")").bind(...ks).all()).results||[],map=new Map(rows.map(r=>[JSON.parse(r.owner).at(-1),JSON.parse(r.look)]));for(const p of group)all.push({id:p.id,label:p.label,...lifeView(lifeNormalize(map.get(p.id),now))})}return all}
-async function lifeAction({db,room,mode,student,roster,now,input}){const teacher=mode==="teacher",id=teacher?input.studentId:student;if(!idOk(id)||(teacher&&!roster.some(x=>x.id===id)))fail(403,"Student not in this class.");if(!teacher&&!["lifelineStart","lifelineReply"].includes(input.action))fail(403,"Only your teacher can do that.");
- const k=lifeKey(room,id),cur=await read(db,k),v=lifeNormalize(cur.value,now),requestId=typeof input.requestId==="string"&&input.requestId.length<=80?input.requestId:"";if(requestId&&v.seen.includes(requestId))return;
- if(input.action==="lifelineStart"&&!teacher){if(v.used>=3)fail(403,"You have used all three Lifelines this week.");const text=clean(input.text,350);if(!text)fail(400,"Tell your teacher what you need help with.");v.used++;v.balance--;v.threads.push({id:crypto.randomUUID(),open:true,created:now,week:v.week,messages:[{from:"student",text,at:now}]});v.threads=v.threads.slice(-24)}
- else if(input.action==="awardBoost"&&teacher){v.balance++}
- else{const thread=v.threads.find(x=>x.id===input.threadId);if(!thread||!thread.open)fail(409,"This Lifeline is closed.");if(input.action==="lifelineClose"&&teacher)thread.open=false;else if(input.action==="lifelineReply"||input.action==="lifelineTeacherReply"&&teacher){const text=clean(input.text,350);if(!text)fail(400,"Write a reply first.");if(thread.messages.length>=30)fail(400,"This Lifeline has reached its message limit. Ask your teacher to close it.");thread.messages.push({from:teacher?"teacher":"student",text,at:now})}else fail(403,"That action is not available.")}
- if(requestId)v.seen=[...v.seen,requestId].slice(-60);if(!await write(db,k,cur.rev,v))fail(409,"The Lifeline changed. Try again.")}
+const lifeRosterKey=room=>key(room,"lifeline-roster-v2");
+async function lifeRoster(db,room,roster,mode,student){
+ const k=lifeRosterKey(room);
+ if(mode==="teacher"){
+  const ids=roster.map(x=>x.id).sort();
+  for(let attempt=0;attempt<4;attempt++){const current=await read(db,k);if(JSON.stringify(current.value?.ids)===JSON.stringify(ids))return ids;if(await write(db,k,current.rev,{ids}))return ids}
+  fail(409,"Class roster is updating. Try again.");
+ }
+ const ids=(await read(db,k)).value?.ids;
+ // If no teacher has synced the current roster yet, never guess the class denominator.
+ return Array.isArray(ids)&&ids.length?[...new Set([...ids,student].filter(Boolean))]:[];
+}
+async function lifeLoad(db,room,ids,now){
+ const unique=[...new Set(ids.filter(Boolean))],all=Object.create(null),revs=Object.create(null);
+ for(let i=0;i<unique.length;i+=40){const batch=unique.slice(i,i+40),ks=batch.map(id=>lifeKey(room,id)),rows=(await db.prepare("SELECT owner,look,rev FROM bob_looks WHERE owner IN ("+ks.map(()=>"?").join(",")+")").bind(...ks).all()).results||[],map=new Map(rows.map(r=>[JSON.parse(r.owner).at(-1),r]));for(const id of batch){const r=map.get(id);const v=LC.person(r?JSON.parse(r.look):null,now);all[id]=v;revs[id]={rev:r?.rev||0,prior:JSON.stringify(v)}}}
+ return {all,revs};
+}
+async function lifePersist(db,room,all,revs){let conflict=false;for(const [id,v] of Object.entries(all)){const r=revs[id]||{rev:0,prior:""};if(JSON.stringify(v)===r.prior)continue;if(!await write(db,lifeKey(room,id),r.rev,v))conflict=true}return !conflict}
+async function lifeProjection(db,room,mode,student,roster,now){
+ if(mode==="display")return {lifelines:null};
+ if(mode==="student"){const v=LC.person((await read(db,lifeKey(room,student))).value,now);return {lifelines:LC.view(v)}}
+ const ids=await lifeRoster(db,room,roster,mode,student);
+ for(let n=0;n<4;n++){const {all,revs}=await lifeLoad(db,room,ids,now);LC.reconcile(all,ids,now);if(await lifePersist(db,room,all,revs)){const view=LC.project(all,ids,now,roster,null);return {lifelines:view.students,lifelineClass:{classSize:view.classSize,threshold:view.threshold,groups:view.groups,unread:view.unread}}}}
+ fail(409,"Lifelines changed. Try again.")
+}
+async function lifeAction({db,room,mode,student,roster,now,input}){
+ const ids=await lifeRoster(db,room,roster,mode,student),readIds=[...ids,...(student?[student]:[])];
+ // Every individual update is CAS-guarded; retries recompute grouping and refunds.
+ // Refund markers are per thread, so concurrent requests cannot double-credit.
+ const command={...input,requestId:typeof input.requestId==="string"&&input.requestId.length<=80?input.requestId:crypto.randomUUID()};
+ for(let n=0;n<6;n++){const {all,revs}=await lifeLoad(db,room,readIds,now);LC.action(all,ids,now,mode,student,command,()=>crypto.randomUUID(),true);if(await lifePersist(db,room,all,revs)){await lifeReconcile(db,room,mode,student,roster,now);return}}
+ fail(409,"The Lifeline changed. Try again.")
+}
+async function lifeReconcile(db,room,mode,student,roster,now){const ids=await lifeRoster(db,room,roster,mode,student);if(!ids.length)return;for(let n=0;n<6;n++){const {all,revs}=await lifeLoad(db,room,ids,now);LC.reconcile(all,ids,now);if(await lifePersist(db,room,all,revs))return}}
 // Each editable template is an independent row owned by the authenticated teacher.
 const libraryPrefix=teacherId=>JSON.stringify(["think-vote-template-v1",teacherId]).slice(0,-1)+",";
 const libraryKey=(teacherId,id)=>libraryPrefix(teacherId)+JSON.stringify(id)+"]";
@@ -82,14 +109,15 @@ export async function onRequest({request,env}){
   if(teacher?.id&&!student){room=requested;if(!idOk(room))fail(400,"Select a class first.");const r=await identity(request,env,"/api/classrooms/v1/roster",{classId:room});if(!r.ok)fail(403,"This classroom is not authorized.");const {roster:rr}=await r.json();if(rr?.classId!==room||!Array.isArray(rr.students))fail(403,"This classroom is not authorized.");roster=rr.students.filter(x=>x.active&&idOk(x.id)).map(x=>({id:x.id,label:label(x.name)}));mode=url.searchParams.get("view")==="display"?"display":"teacher"}
   else if(student?.id&&idOk(student.classId)&&!teacher){room=student.classId;if(requested&&requested!==room)fail(403,"This classroom is not authorized.");const r=await identity(request,env,"/api/classrooms/v1/lesson-steps");if(!r.ok)fail(403,"Active student required.");const d=await r.json();if(!d.studentLabel||!Array.isArray(d.steps))fail(403,"Active student required.");mode="student"}
   else fail(401,"Sign in to your classroom first.");
+  if(request.method==="GET"&&url.searchParams.get("lifelinesStatus")==="1"){if(mode!=="teacher")fail(403,"Teacher only.");const v=await lifeProjection(db,room,mode,null,roster,now);return reply(200,{unread:v.lifelineClass.unread,open:v.lifelines.reduce((n,x)=>n+x.threads.filter(t=>t.open).length,0),classSize:v.lifelineClass.classSize})}
   const active=key(room,"active"),current=await refresh(db,active,await read(db,active),now);let s=current.value;
   if(request.method==="GET"&&url.searchParams.get("status")==="1"&&mode==="student")return reply(200,{round:s&&s.members.some(m=>m.id===student.id)?{id:s.id,stage:s.stage}:null,serverNow:now});
   let rs=await records(db,s,room);
-  const response=async (round=s,recs=rs)=>reply(200,{...project(round,recs,mode,student?.id,roster,now),lifelines:await lifeProjection(db,room,mode,student?.id,roster,now)});
+  const response=async (round=s,recs=rs)=>reply(200,{...project(round,recs,mode,student?.id,roster,now),...await lifeProjection(db,room,mode,student?.id,roster,now)});
   if(request.method==="GET"){if(mode==="student"&&s&&!s.members.some(m=>m.id===student.id))return response(null,{});return response()}
   if(mode==="display")fail(403,"Display is read only.");
   const raw=await request.text();if(new TextEncoder().encode(raw).length>750000)fail(413,"Choose smaller media.");let input;try{input=JSON.parse(raw)}catch{fail(400,"Invalid request.")}
-  if(["lifelineStart","lifelineReply","lifelineTeacherReply","lifelineClose","awardBoost"].includes(input.action)){await lifeAction({db,room,mode,student:student?.id,roster,now,input});return response()}
+  if(LC.ACTIONS.includes(input.action)){await lifeAction({db,room,mode,student:student?.id,roster,now,input});return response()}
   if(input.action==="launch"){if(mode!=="teacher")fail(403,"Only teachers launch rounds.");if(s&&s.stage!=="results")fail(409,"Finish the current round first.");if(roster.length===0||roster.length>120)fail(400,"Choose a class with 1–120 active students.");const prompt=clean(input.prompt,500),criteria=clean(input.criteria,240),boardMode=input.boardMode==="full"?"full":"quick",toolsVersion=input.toolsVersion===2?2:1,tools=toolsVersion===2?toolSet(input.tools,boardMode,2):[...new Set(Array.isArray(input.tools)?input.tools.filter(x=>toolsAllowed.includes(x)):[])];if(!prompt||!criteria||!tools.length)fail(400,"Include a prompt, success criteria and at least one tool.");
    const members=roster.map(m=>({id:m.id,alias:crypto.randomUUID()})).sort((a,b)=>a.alias.localeCompare(b.alias)).map((m,i)=>({...m,alias:"Work "+String(i+1).padStart(2,"0")}));
    s={id:crypto.randomUUID(),stage:"work",prompt,criteria,tools,toolsVersion,boardMode,template:normalizeObjects(input.template,{teacher:true,full:true}),templateStrokes:normalizeStrokes(input.templateStrokes),media:{image:image(input.media?.image),video:video(input.media?.video)},members,hidden:[],hiddenFeedback:[],deadline:now+range(input.workMinutes,1,40,5)*60000,remaining:0,paused:false,voteMinutes:range(input.voteMinutes,1,20,3)};
