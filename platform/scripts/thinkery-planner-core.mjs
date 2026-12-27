@@ -51,7 +51,7 @@ export function normalizePlan(input,activeIds,{legacyIds=[],previous=emptyPlan()
     const key=order.day+"|"+order.scope;assert(!seen.has(key),"duplicate-work-order");seen.add(key);
     return {day:order.day,scope:order.scope,mode:order.mode,ids:unique(list(order.ids,450)).filter(id=>allowed.has(id))};
   });
-  return {groups,tasks,orders};
+  return {groups,tasks,orders,...(previous.unified?{unified:previous.unified}:{})};
 }
 export function pruneRoster(plan,ids){
   const set=new Set(ids);
@@ -158,3 +158,4 @@ export function makeGroups(roster,{count,size,apart=[],style="random",skill={},b
   assert(best,"No grouping satisfies the keep-apart constraints. Change the size or pair rules.");
   return best;
 }
+
