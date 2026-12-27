@@ -1,6 +1,6 @@
 /* BOB Live! shared lesson rules. No student identities or answer keys in student projections. */
 (function(g){"use strict";
-const TYPES={present:"Present",poll:"Poll & Predict",cloud:"Word Cloud",quick:"Quick Check",short:"Short Answer",thinkvote:"Think & Vote",video:"Interactive video"};
+const TYPES={present:"Present",poll:"Poll & Predict",cloud:"Word Cloud",quick:"Quick Check",short:"Short Answer",thinkvote:"Think & Vote",bobcade:"BOBcade",video:"Interactive video"};
 const interactive=new Set(["poll","quick","cloud","short","video"]);
 const clean=(v,n)=>typeof v==="string"?v.trim().slice(0,n):"";
 const integer=(v,a,b,d)=>Number.isFinite(Number(v))?Math.max(a,Math.min(b,Math.round(Number(v)))):d;
@@ -28,7 +28,7 @@ function demo(){return lesson({title:"Paper bridge investigation",steps:[
  {id:"show",type:"thinkvote",prompt:"Sketch a strong bridge and show where the weight pushes down.",criteria:"Clear design, labeled supports, and a science-based explanation.",seconds:180},
  {id:"reflect",type:"short",prompt:"What did you learn? Explain one improvement to your design.",body:"Use evidence from your test.",seconds:180}
 ]})}
-function launch(doc,mode,people,now,id){const l=lesson(doc);if(!["teacher","student","display"].includes(mode))error("Choose a lesson delivery mode.");if(mode==="student"&&l.steps.some(s=>s.type==="thinkvote"))error("Think & Vote requires teacher-paced delivery. Choose teacher-paced or remove it.");const members=[...new Set(people.map(p=>p.id).filter(idOk))];if(!members.length||members.length>120)error("Choose a class with 1–120 active students.");return {id,lesson:l,mode,members,index:0,stage:"open",revealed:[],deadline:mode==="teacher"&&interactive.has(l.steps[0].type)&&l.steps[0].seconds?now+l.steps[0].seconds*1000:0,paused:false,remaining:0,started:now}}
+function launch(doc,mode,people,now,id){const l=lesson(doc);if(!["teacher","student","display"].includes(mode))error("Choose a lesson delivery mode.");if(mode==="student"&&l.steps.some(s=>["thinkvote","bobcade"].includes(s.type)))error("Think & Vote and BOBcade require teacher-paced delivery. Choose teacher-paced or remove these steps.");const members=[...new Set(people.map(p=>p.id).filter(idOk))];if(!members.length||members.length>120)error("Choose a class with 1–120 active students.");return {id,lesson:l,mode,members,index:0,stage:"open",revealed:[],deadline:mode==="teacher"&&interactive.has(l.steps[0].type)&&l.steps[0].seconds?now+l.steps[0].seconds*1000:0,paused:false,remaining:0,started:now}}
 const empty=()=>({index:0,answers:{},complete:false});
 function openStep(s,index,now){s.index=index;s.stage="open";s.paused=false;s.remaining=0;const x=s.lesson.steps[index];s.deadline=s.mode==="teacher"&&interactive.has(x.type)&&x.seconds?now+x.seconds*1000:0}
 function tick(s,now){if(s?.stage==="open"&&!s.paused&&s.deadline&&now>=s.deadline){s.stage="review";s.deadline=0;return true}return false}
