@@ -62,3 +62,22 @@
 /* AI review bank studio and long-term discovery collection */
 .bc-ai-studio{border:2px solid #9679c9;background:linear-gradient(145deg,#f0eafa,#fff);border-radius:15px;padding:14px;margin:12px 0 20px}.bc-ai-heading{display:flex;gap:12px;align-items:center;justify-content:space-between}.bc-ai-heading h3{margin:0 0 4px;color:#4d317d}.bc-ai-body{margin-top:12px}.bc-ai-body textarea[readonly]{font-family:ui-monospace,monospace;font-size:.92rem;line-height:1.45;background:#f9f8ff}.bc-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.bc-room label.bc-inline-check{display:flex;flex-direction:row;align-items:flex-start;gap:8px;padding:8px;border-radius:8px;background:#fff;line-height:1.4}.bc-room .bc-inline-check input{width:auto;min-width:18px;min-height:18px;margin:2px 0 0!important}.bc-bank-meta,.bc-diff{margin:14px 0;padding:12px;border:1px solid #8ba9c3;background:#eef5fb;border-radius:10px}.bc-bank-meta summary,.bc-book summary{cursor:pointer;font-weight:750;color:#20495a}.bc-meta-status{font-weight:bold;color:#59408e}.bc-diff-list{max-height:360px;overflow:auto;background:#fff;padding:8px;border-radius:8px}.bc-diff-list label{display:grid;grid-template-columns:minmax(0,1fr) minmax(112px,1fr);gap:6px;align-items:center}.bc-book{padding:12px;margin-top:16px;border-radius:12px;background:#fff7df;border:2px solid #d2b36d}.bc-book h3{color:#755420}.bc-book-collection{margin:8px 0;padding:10px;background:white;border:1px solid #ddcba3;border-radius:10px}.bc-book-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin-top:9px}.bc-discovery-card{padding:8px;background:#e7f5e6;border:1px solid #94c59d;border-radius:8px}.bc-discovery-card summary{color:#245a33}.bc-discovery-card p{font-size:.95rem}.bc-clues{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px;margin:10px 0}.bc-clues>div{background:#f0ebfc;border:1px dashed #a184ca;border-radius:9px;padding:8px}.bc-clues p{font-size:.96rem;margin:.3em 0}.bc-book article{padding:8px;margin:5px 0;background:white;border-radius:9px}.bc-book article p{margin:.3em 0}.bc-room textarea{max-width:100%}.bc-room .bc-ai-studio textarea{overflow-wrap:break-word}
 @media(max-width:600px){.bc-form-grid,.bc-diff-list label{grid-template-columns:1fr}.bc-ai-heading{flex-direction:column;align-items:flex-start}.bc-book-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Unified lesson creator and student hub */
+.ul-room .tv-content{max-width:900px;margin:auto;padding:18px;display:grid;gap:14px}
+.ul-room .ul-section,.ul-room .ul-release,.ul-room .ul-hero{display:grid;gap:10px;padding:16px;border:1px solid #a4c3c5;border-radius:14px;background:#f9fdfc;color:#153842;margin:10px 0}
+.ul-room .ul-hero{background:#e6f5f1;border:2px solid #427f77}
+.ul-room h2,.ul-room h3,.ul-room p{margin:0;white-space:pre-wrap}
+.ul-room .ul-section label,.ul-room .ul-actions label{display:grid;gap:5px;font-weight:650;color:#153842}
+.ul-room .ul-section input:not([type=checkbox]),.ul-room textarea,.ul-room select{width:100%;box-sizing:border-box;border:1px solid #87a3ad;border-radius:7px;background:white;color:#122f3b;padding:9px;font:inherit}
+.ul-room .ul-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.ul-room .ul-actions{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+.ul-room .ul-actions label{flex:1;min-width:180px}
+.ul-room .ul-check{display:flex!important;align-items:center;gap:8px!important}
+.ul-room .ul-check input{width:20px;height:20px;flex:none}
+.ul-room .ul-status{padding:10px;border-radius:8px;background:#e9f4fa;color:#20485e;min-height:36px}
+.ul-room .ul-error{background:#ffecec;color:#8c1725}
+.ul-room [data-act=stop]{background:#b5192d;color:white}
+.ul-room details[open] summary{margin-bottom:10px}
+.ul-room .ul-review{border:2px solid #7a5daa;background:#f6f0ff}
