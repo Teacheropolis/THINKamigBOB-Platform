@@ -1,4 +1,5 @@
 import "../../platform/scripts/bobcade-core.js";
+import {activeCards,DEFAULT_CONFIG,validateConfig} from "../../platform/scripts/brainery-core.mjs";
 const C=globalThis.BobcadeCore;
 const key=(...a)=>JSON.stringify(["bobcade-v1",...a]);
 const libPrefix=id=>JSON.stringify(["bobcade-v1","banks",id]).slice(0,-1)+",";
@@ -7,6 +8,7 @@ const validId=id=>typeof id==="string"&&/^[a-zA-Z0-9_-]{1,100}$/.test(id);
 export async function handleBobcade({request,db,url,room,mode,teacher,student,roster,now,read,write,reply,fail,awardBoost}){
  const studentId=student?.id,active=key(room,"active"),studentKey=id=>key(room,"player",id);
  async function input(){const raw=await request.text();if(new TextEncoder().encode(raw).length>200000)fail(413,"Question bank is too large.");let o;try{o=JSON.parse(raw)}catch{fail(400,"Invalid request.");}if(!o||typeof o!=="object")fail(400,"Invalid request.");return o}
+ if(url.searchParams.get("roster")==="1"){if(mode!=="teacher"||!teacher?.id||request.method!=="GET")fail(403,"Teacher roster only.");return reply(200,{roster:roster.map(({id,label})=>({id,label}))})}
  if(url.searchParams.get("banks")==="1"){
   if(mode!=="teacher"||!teacher?.id)fail(403,"Teacher question bank only.");
   if(request.method==="GET"){const wanted=url.searchParams.get("id");if(wanted){if(!validId(wanted))fail(400,"Invalid bank.");const r=await read(db,bankKey(teacher.id,wanted));if(!r.value)fail(404,"Question bank not found.");return reply(200,{bank:{...r.value,rev:r.rev}})}
@@ -17,7 +19,7 @@ export async function handleBobcade({request,db,url,room,mode,teacher,student,ro
  }
  let current=await read(db,active),s=current.value;for(let i=0;i<4;i++){if(!C.tick(s,now))break;if(await write(db,active,current.rev,s)){current={rev:current.rev+1,value:s};break}current=await read(db,active);s=current.value;if(i===3)fail(409,"The round changed. Try again.")}
  async function records(){const all=Object.create(null);if(!s)return all;const keys=s.members.map(studentKey);for(let i=0;i<keys.length;i+=40){const part=keys.slice(i,i+40),rs=await db.prepare("SELECT owner,look FROM bob_looks WHERE owner IN ("+part.map(()=>"?").join(",")+")").bind(...part).all();for(const row of rs.results||[])all[JSON.parse(row.owner).at(-1)]=JSON.parse(row.look)}return all}
- const project=async()=>reply(200,C.project(s,await records(),mode,studentId,roster,now));
+ const project=async()=>{const v=C.project(s,await records(),mode,studentId,roster,now);if(mode==="student"&&v.round?.game==="alchemy"){try{const row=await read(db,JSON.stringify(["bob-brainery-v1",room,"approved-knowledge"]));const config=row.value?validateConfig(row.value):DEFAULT_CONFIG();v.round.knowledge=C.braineryCards(v.round.own.collection||[],activeCards(config))}catch{v.round.knowledge=[]}}return reply(200,v)};
  if(request.method==="GET"){if(url.searchParams.get("status")==="1"&&mode==="student")return reply(200,{round:s&&s.members.includes(studentId)&&s.stage!=="results"?{id:s.id,game:s.game,stage:s.stage}:null,serverNow:now});return project()}
  if(mode==="display")fail(403,"Display is read only.");const v=await input();
  if(v.action==="launch"){if(mode!=="teacher")fail(403,"Only teachers can launch games.");if(s&&s.stage!=="results")fail(409,"Finish the current game first.");s=C.launch(v,roster,now,crypto.randomUUID());if(!await write(db,active,current.rev,s))fail(409,"Another teacher changed the round.");return project()}

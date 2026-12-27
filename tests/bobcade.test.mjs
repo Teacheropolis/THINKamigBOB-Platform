@@ -64,5 +64,31 @@ assert.equal((await action("s1","guess",{target:alias,secret:"Bridge"})).status,
 assert.equal((await action("s2","guess",{target:alias,secret:"Bridge"})).status,200);
 assert.equal((await action("s2","guess",{target:alias,secret:"Boat"})).status,409);
 await action("t1","end");r=await arc("s2");assert.equal(r.round.gallery[0].secret,"Bridge");assert.equal(r.round.gallery[0].correct,1);assert.equal(r.round.gallery.length,1);
+// Prompt, validation, private differentiation and year-long discovery book.
+const C=globalThis.BobcadeCore;
+const form={state:"Ohio",grade:"5",subject:"Science",topic:"Earth and space",standardsText:"5.ESS.3",source:"https://education.ohio.gov/",count:3,differentiate:true};
+const prompt=C.aiPrompt(form);assert.match(prompt,/Ohio/);assert.match(prompt,/official standards/);assert.match(prompt,/5\.ESS\.3/);assert.match(prompt,/never invent standards/);assert.match(prompt,/Do not request or include student names/);
+assert.throws(()=>C.importBank("Not JSON",form),/not valid JSON/);
+const imported=C.importBank(JSON.stringify({title:"Differentiated Earth review",meta:{source:"https://education.ohio.gov/",alignmentNote:"Teacher must verify",reviewed:true},questions:[{prompt:"Why do we have day and night?",choices:["Earth rotates","The Sun circles Earth"],correct:0,explanation:"Earth rotates.",standards:["5.ESS.3"],variants:{support:{prompt:"Earth turns. Which picture shows night?",choices:["Dark side","Lit side"],correct:0,explanation:"The side away from sunlight has night."},challenge:{prompt:"Why does a marked spot on a globe move into shadow?",choices:["It rotates away from the lamp","The lamp orbits it"],correct:0,explanation:"Earth rotates."}}}]}),form);
+assert.equal(imported.meta.reviewed,false);assert.equal(imported.meta.state,"Ohio");assert.deepEqual(imported.questions[0].standards,["5.ESS.3"]);
+assert.throws(()=>C.importBank(JSON.stringify({title:"Invalid",questions:[{prompt:"Test",choices:["","A","B"],correct:1}]}),form),/distinct choices/);
+assert.equal((await arc("s1","GET",null,"&roster=1")).status,403);
+assert.equal((await arc("t1","GET",null,"&roster=1")).roster.length,3);
+assert.equal((await arc("t1","POST",{action:"launch",game:"alchemy",bank:imported,mode:"class"})).status,400);
+imported.meta.reviewed=true;const savedAI=await arc("t1","POST",{action:"saveBank",bank:imported},"&banks=1");assert.equal(savedAI.status,200);assert.equal(savedAI.bank.meta.reviewed,true);assert.equal(savedAI.bank.meta.state,"Ohio");assert.equal(savedAI.bank.questions[0].variants.support.correct,0);
+r=await arc("t1","POST",{action:"launch",game:"alchemy",bank:imported,mode:"class",collection:"space",levels:{s1:"support",s2:"challenge"}});assert.equal(r.status,200);roundId=r.round.id;assert.equal(r.round.collection,"space");
+r=await arc("s1");assert.match(r.round.question.prompt,/picture/);assert.equal(r.round.question.correct,undefined);assert(!JSON.stringify(r).includes("A marked spot"));assert(!JSON.stringify(r).includes('"levels"'));assert(r.round.own.collection.includes("sprout"));assert(r.round.sharedDiscoveries.includes("plant"));
+r=await arc("s2");assert.match(r.round.question.prompt,/marked spot/);
+r=await arc("s3");assert.match(r.round.question.prompt,/day and night/);
+await master("s1",1,0);r=await action("s1","combine",{a:"earth",b:"sun"});assert(r.round.own.collection.includes("daynight"));assert(r.round.knowledge.some(c=>c.code==="5.ESS.3"));assert.equal(r.round.own.bolts,0);
+await master("s2",1,0);r=await action("s2","combine",{a:"earth",b:"sun"});assert(r.round.own.collection.includes("daynight"));assert.equal(r.round.own.bolts,0);
+assert((await arc("s3")).round.sharedDiscoveries.includes("daynight"));assert(!(await arc("s3")).round.own.collection.includes("daynight"));
+await action("t1","end");
+await launch("alchemy","individual");assert((await arc("s1")).round.own.collection.includes("daynight"));assert(!(await arc("s3")).round.sharedDiscoveries.includes("daynight"));
+await action("t1","end");
+// Cumulative rare milestone is earned from mastery or revision, never a readiness label.
+let cp=C.profile(null),cs=C.launch({game:"alchemy",mode:"individual",bank:{title:"Rare test",questions:Array.from({length:5},(_,i)=>({prompt:"Question "+i,choices:["A","B"],correct:0}))}},[{id:"p",label:"P"}],0,"rare");
+let all={p:cp};for(let i=1;i<=5;i++){if(i===1)C.studentAction(cs,cp,all,"p",{action:"answer",questionId:"q1",choice:1},0);C.studentAction(cs,cp,all,"p",{action:"answer",questionId:"q"+i,choice:0},0);C.studentAction(cs,cp,all,"p",{action:"next",questionId:"q"+i},0)}
+C.studentAction(cs,cp,all,"p",{action:"combine",a:"earth",b:"moon"},0);C.studentAction(cs,cp,all,"p",{action:"combine",a:"stone",b:"sun"},0);C.studentAction(cs,cp,all,"p",{action:"combine",a:"orbit",b:"shadow"},0);assert(cp.alchemy.discoveries.includes("eclipse"));assert.equal(cp.alchemy.mastered,5);assert.equal(cp.alchemy.revised,1);
 assert.equal((await arc("t1","POST",{action:"deleteBank",id:saved.id,rev:saved.rev},"&banks=1")).status,200);
-console.log("PASS: authenticated BOBcade — reusable teacher bank isolation, teacher-only launch and rewards, retry mastery, no speed scoring, idempotent Brain Boost award, tower placement, persistent BOBlings, team discovery isolation, anonymous moderated sandbox gallery and guesses, private results.");
+console.log("PASS: authenticated BOBcade — reusable teacher bank isolation, teacher-only launch and rewards, retry mastery, no speed scoring, idempotent Brain Boost award, tower placement, persistent BOBlings, team discovery isolation, anonymous moderated sandbox gallery and guesses, private results, standards-ready AI import and approval, personalized variants, persistent collections, Brainery explanations, rare achievements.");
