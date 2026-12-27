@@ -109,3 +109,20 @@ await call("t1","POST",{action:"end",roundId:round3});await call("t1","POST",{ac
 r=await call("t1","POST",{action:"launch",prompt:"Quick labels only",criteria:"Label it",boardMode:"quick",toolsVersion:2,tools:["bubble","line","rotate","zoom","answers"],template:libraryBoard.objects});assert.equal(r.status,200);assert.deepEqual(r.round.tools,["bubble","answers"]);assert.equal(r.round.template[0].rotation,45,"teacher Full templates remain advanced on Quick student boards");
 console.log("PASS: teacher-owned saved templates, cross-teacher isolation, revision conflict, delete without changing launched rounds, full geometry, highlight, Quick/Full granular student permissions.");
 console.log("PASS: separate teacher and three student cookies, independent writes, class isolation, timer/pause/expiry, submissions, anonymous gallery, no self-vote, moderated word cloud, teacher display, stale round rejection, multiple movable images, template label answers, private live teacher thumbnails/reactions, clear-and-warn epoch guard, weekly Lifelines, negative balances and protected chat.");
+
+
+// Live authenticated class-wide reconciliation, team join, free access and teacher-only profile.
+const pre1=(await call("s1")).lifelines.balance,pre2=(await call("s2")).lifelines.balance;
+r=await call("s1","POST",{action:"lifelineStart",kind:"coaching",team:true,activity:"Paper bridge",text:"Where does the support go?",requestId:"team-1"});assert.equal(r.status,200);assert.equal(r.lifelines.balance,pre1-1);const code=r.lifelines.threads.at(-1).teamCode;
+r=await call("s2","POST",{action:"lifelineJoin",code,requestId:"team-2"});assert.equal(r.status,200);assert.equal(r.lifelines.balance,pre2);assert.equal((await call("s1")).lifelines.balance,pre1);assert((await call("s1")).lifelines.threads.at(-1).refunded);assert.equal((await call("s2")).lifelines.profile,undefined);
+r=await call("t1","GET",null,"?classId=class-a&lifelinesStatus=1");assert.equal(r.status,200);assert(r.unread>=2);assert.equal(r.classSize,3);
+r=await call("t1");const common=r.lifelineClass.groups.find(g=>g.question==="Where does the support go?");assert.equal(common.count,2);assert(common.classWide);
+r=await call("t1","POST",{action:"lifelineGroupReply",groupId:common.id,text:"Place it below the deck.",requestId:"group-1"});assert.equal(r.status,200);assert.equal((await call("s2")).lifelines.threads.at(-1).messages.at(-1).text,"Place it below the deck.");
+r=await call("t1","POST",{action:"lifelineSupport",studentId:"s3",profile:{level:1,allowance:"unlimited",freeCoaching:true},requestId:"level1"});assert.equal(r.status,200);assert.equal(r.lifelines.find(x=>x.id==="s3").profile.level,1);
+r=await call("s3");assert.equal(r.lifelines.profile,undefined);assert.equal(r.lifelines.allowance,"unlimited");assert(!JSON.stringify(r).includes("Intensive individualized"));
+assert.equal((await call("s3","POST",{action:"lifelineSupport",studentId:"s3",profile:{level:5},requestId:"forged"})).status,403);
+const before=(await call("s3")).lifelines.balance;
+for(const kind of ["accessibility","technology","safety"]){r=await call("s3","POST",{action:"lifelineStart",kind,text:"Private request for "+kind,requestId:"free-"+kind});assert.equal(r.status,200);assert.equal(r.lifelines.balance,before)}
+r=await call("s2");assert(!JSON.stringify(r).includes("Private request for safety"));r=await call("t1");assert(!JSON.stringify(r.lifelineClass.groups).includes("Private request"));
+assert.equal((await call("s1","POST",{action:"lifelineJoin",code,requestId:"team-repeat"})).status,409);
+console.log("PASS: authenticated team code, class-wide refund across student accounts, teacher-only support levels, free essential help, group reply and unread status.");
