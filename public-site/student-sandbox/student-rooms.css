@@ -1,0 +1,51 @@
+/* Student-only room styling. The existing teacher dashboard and progress states are unchanged. */
+#view :is(#show-spark,#show-think,#show-look){--room-ink:#173b4e;--room-paper:#f5f9f8;border:1px solid #b7cfcc;border-radius:22px;overflow:visible;background:var(--room-paper);box-shadow:0 6px 22px #123a4c16;margin-top:12px}
+#view #show-spark{--room-paper:#fffaf0;--room-deep:#775017;--room-light:#b77b19;--room-detail:#ffe6a1}
+#view #show-think{--room-paper:#f0f9f6;--room-deep:#103e4e;--room-light:#166b72;--room-detail:#b9f1db}
+#view #show-look{--room-paper:#faf6ff;--room-deep:#44315f;--room-light:#6b5092;--room-detail:#e7d4ff}
+#view :is(#show-spark,#show-think,#show-look) .stagehead{background:linear-gradient(112deg,var(--room-deep),var(--room-light));color:#fff;border:0;border-bottom:4px solid var(--room-detail);border-radius:21px 21px 0 0;display:flex;align-items:center;gap:16px;padding:20px 24px;min-height:88px}
+#view :is(#show-spark,#show-think,#show-look) .stagehead > span{display:grid;place-items:center;width:56px;height:56px;flex:0 0 56px;border:1px solid #fff8;border-radius:18px;background:#ffffff22;font-size:29px}
+#view :is(#show-spark,#show-think,#show-look) .stagehead h2{color:#fff;font:800 clamp(1.6rem,3vw,2.15rem)/1.12 system-ui,sans-serif;margin:0;letter-spacing:-.025em}
+#view :is(#show-spark,#show-think,#show-look) .stagehead h2 small{display:none}
+#view :is(#show-spark,#show-think,#show-look) .studentbody{padding:clamp(14px,2.4vw,26px);color:var(--room-ink);background:transparent}
+#view :is(#show-spark,#show-think,#show-look) .studentbody .bob-line{border-radius:18px;background:#fff;border:1px solid #c6d7d8;padding:14px 18px;gap:14px}
+#show-spark .spark-room-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin-bottom:18px}
+#show-spark .spark-room-grid section{margin:0;border:1px solid #cfb778;border-radius:17px;padding:20px;background:#fff;min-width:0}
+#show-spark .spark-room-grid .spark-room-goal{background:#fff0c3;border-left:6px solid #d2992a}
+#show-spark .spark-room-grid .spark-room-start{background:#f1faf7;border-color:#add7c8;border-left:6px solid #238575}
+#show-spark .spark-room-grid h3{font:800 1.13rem/1.3 system-ui;margin:0 0 10px}
+#show-spark .spark-room-grid p{font-size:clamp(1.1rem,2vw,1.35rem);line-height:1.55;margin:0;color:#193b48;font-weight:600}
+#show-spark .spark-room-symbols{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+#show-spark .spark-room-symbols:empty{display:none}
+#show-spark .spark-student-controls{border:0;padding:0;background:transparent}
+#show-think .tk-caption{border-radius:13px;background:#d9efe8;padding:12px 15px;border-left:5px solid #268879;gap:10px}
+#show-think .iw-heading{font-weight:800;color:#174955}
+#show-think .iw-card{border-radius:16px}
+#show-think .iw-body h4{font-size:1.18rem;line-height:1.25}
+#show-think .iw-grid{gap:14px}
+#show-look .checkin{border:1px solid #c8b6e3;padding:clamp(14px,2vw,22px);background:#fff;border-radius:18px;margin-top:16px}
+#show-look .checkin fieldset{border:0;margin:12px 0;padding:0;display:grid;gap:10px}
+#show-look .checkin legend{font:800 clamp(1.2rem,2.4vw,1.6rem)/1.35 system-ui;color:#49356e;margin-bottom:12px}
+#show-look .answer{border:1px solid #d2c5e6;padding:13px 15px;border-radius:12px;background:#fbf9ff;font-weight:650;min-height:48px}
+#show-look .answer:has(input:checked){outline:2px solid #7656af;background:#f0e8ff}
+#show-look .checkin textarea{display:block;width:100%;min-height:110px;border-color:#9e83c9;margin-top:7px}
+.student-dialog #ask-open[hidden],.student-dialog [data-guide-task][hidden]{display:none!important}
+.student-dialog .activity-context-help{background:#fff0b9;color:#173b4e;border-color:#b88d3d}
+@media(max-width:640px){#view :is(#show-spark,#show-think,#show-look) .stagehead{padding:14px 16px;min-height:70px;gap:11px}#view :is(#show-spark,#show-think,#show-look) .stagehead >span{width:44px;height:44px;flex-basis:44px;font-size:23px}}
+/* One local reading toggle: it turns red while speaking; the persistent page-level stop stays available. */
+#view :is(#show-spark,#show-think,#show-look) button[data-bob-speaking="true"]{background:#af202a!important;color:#fff!important;border-color:#851622!important}
+#view :is(#show-spark,#show-think,#show-look) button:is([data-spark-stop],[data-section-stop]){display:none!important}
+#view :is(#show-spark,#show-think,#show-look) .stagehead{padding-block:13px;min-height:72px}
+#view :is(#show-spark,#show-think,#show-look) .studentbody{padding-block:14px}
+#show-spark .spark-room-grid section{padding:14px 17px}
+#show-spark .spark-room-grid{margin-bottom:12px}
+#show-look .checkin [data-read-area]{margin-bottom:8px}
+/* The reflection prompt belongs beside BOB on larger student screens, rather than below him. */
+@media(min-width:1000px){
+ #view #show-look .studentbody{display:grid;grid-template-columns:minmax(275px,.75fr) minmax(0,1.25fr);gap:15px;align-items:start}
+ #view #show-look .studentbody>.bob-entry{display:flex;flex-direction:column;align-items:center;margin:0}
+ #view #show-look .studentbody>.bob-entry>div:not(.bob-companion-slot){width:100%;min-width:0}
+ #view #show-look .checkin{margin:0;max-width:none;width:100%;min-width:0}
+}
+
+#view :is(#show-spark,#show-think,#show-look) .stagehead h2,#view :is(#show-spark,#show-think,#show-look) .stagehead h2 *{color:#fff!important}

@@ -1,0 +1,17 @@
+/* Dedicated student activity room; the frame stays mounted when students save evidence or visit their notebook. */
+.student-dialog[data-frame-active="true"] :is(#view,#writing-room){display:none!important}
+#activity-frame-room[hidden]{display:none!important}
+#activity-frame-room{width:100%;max-width:100%;margin:8px 0 0;min-width:0;background:#f1f8f7;border-radius:16px;border:1px solid #a3c3c3;overflow:hidden;display:flex;flex-direction:column}
+#activity-frame-room .frame-room-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px;background:#143b50;color:#fff8e2;border-bottom:3px solid #dbb35a}
+#activity-frame-room h2{font:800 clamp(1.05rem,2.4vw,1.35rem)/1.2 system-ui;margin:0;flex:1;min-width:120px}
+#activity-frame-room [data-frame-back]{background:#23659a;color:#fff;border:1px solid #bad4e7}
+#activity-frame-room [data-frame-help]{background:#ffedbd;color:#253d4b;border-color:#b38a38}
+#activity-frame-room .frame-fallback{color:#193e4c;background:#eaf5f4;padding:7px 14px;line-height:1.35;font-size:.9rem;border-bottom:1px solid #b5d1d0}
+#activity-frame-room .frame-fallback summary{cursor:pointer;font-weight:700;color:#23516e}
+#activity-frame-room .frame-fallback p{margin:6px 0}
+#activity-frame-room [data-frame-external]{background:white;color:#234962;border:1px solid #678b9e}
+#activity-frame-room .frame-status{font-size:.82rem;margin:0;padding:4px 14px;min-height:22px;background:#fff;color:#30576a}
+#activity-frame-room iframe{display:block;box-sizing:border-box;width:100%;height:calc(100dvh - 190px);min-height:440px;background:#fff;border:0}
+#frame-resume,[data-castle-resume]{background:#1c765c!important;color:white!important;border:2px solid #77dc9e!important}
+#frame-resume[hidden],[data-castle-resume][hidden]{display:none!important}
+@media(max-width:650px){#activity-frame-room iframe{height:calc(100dvh - 230px);min-height:360px}#activity-frame-room .frame-room-bar{padding:8px;gap:6px}#activity-frame-room .frame-room-bar button{font-size:.85rem;padding:8px}}
