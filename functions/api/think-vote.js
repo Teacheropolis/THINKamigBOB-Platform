@@ -1,3 +1,4 @@
+import {handleBobsday} from "./bobsday-handler.js";
 import {handleUnified} from "./unified-lesson-handler.js";
 import {handleBobcade} from "./bobcade-handler.js";
 import {handleBobLive} from "./bob-live-handler.js";
@@ -112,6 +113,7 @@ export async function onRequest({request,env}){
   if(teacher?.id&&!student){room=requested;if(!idOk(room))fail(400,"Select a class first.");const r=await identity(request,env,"/api/classrooms/v1/roster",{classId:room});if(!r.ok)fail(403,"This classroom is not authorized.");const {roster:rr}=await r.json();if(rr?.classId!==room||!Array.isArray(rr.students))fail(403,"This classroom is not authorized.");roster=rr.students.filter(x=>x.active&&idOk(x.id)).map(x=>({id:x.id,label:label(x.name)}));mode=url.searchParams.get("view")==="display"?"display":"teacher"}
   else if(student?.id&&idOk(student.classId)&&!teacher){room=student.classId;if(requested&&requested!==room)fail(403,"This classroom is not authorized.");const r=await identity(request,env,"/api/classrooms/v1/lesson-steps");if(!r.ok)fail(403,"Active student required.");const d=await r.json();if(!d.studentLabel||!Array.isArray(d.steps))fail(403,"Active student required.");mode="student"}
   else fail(401,"Sign in to your classroom first.");
+  if(url.searchParams.get("bobsday")==="1")return await handleBobsday({request,db,room,mode,read,write,reply,fail});
   if(url.searchParams.get("unifiedLesson")==="1")return await handleUnified({request,db,url,room,mode,teacher,roster,now,read,write,reply,fail});
   if(url.searchParams.get("bobcade")==="1")return await handleBobcade({request,db,url,room,mode,teacher,student,roster,now,read,write,reply,fail,awardBoost:(id,requestId)=>lifeAction({db,room,mode,student:student?.id,roster,now,input:{action:"awardBoost",studentId:id,requestId}})});
   if(url.searchParams.get("bobLive")==="1")return await handleBobLive({request,db,url,room,mode,teacher,student,roster,now,read,write,reply,fail});

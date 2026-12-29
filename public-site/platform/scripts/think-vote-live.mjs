@@ -127,7 +127,7 @@ function openUnified(mode="teacher",demo=preview()){
  if(mode==="teacher"&&!room){alert("Select a class first.");return}
  const adapter=unifiedAdapter(room,mode,demo);
  unifiedRoom=globalThis.UnifiedLessonUI.open({mode,adapter,className:demo?"Fictional tutorial class":mode==="teacher"?selectedClass():"Your class",onClose:()=>unifiedRoom=null,onJoin:()=>openBobLive(mode,demo),
- onStart:async(r,document)=>{const a=demo?globalThis.BobLiveUI.localAdapter({classKey:room,libraryScope:room,roster:()=>fictional,mode}):globalThis.BobLiveUI.remoteAdapter(room,mode);await a.send({action:"launch",document,mode:"teacher"})},
+ onStart:async(r,document,teachingMode)=>{const a=demo?globalThis.BobLiveUI.localAdapter({classKey:room,libraryScope:room,roster:()=>fictional,mode}):globalThis.BobLiveUI.remoteAdapter(room,mode);await a.send({action:"launch",document,mode:teachingMode})},
  onNavigate:a=>{if(demo){alert("For native ThinkTank and Evidence Vault, use the practice class.");return}if(!openHubTask(a==="tank"?"inventors-workshop":"evidence-vault"))alert("Return to Bobiscool and open "+(a==="tank"?"ThinkTank":"Evidence Vault")+".")}})
 }
 let checkingBobLive=false;

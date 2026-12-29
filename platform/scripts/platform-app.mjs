@@ -5,7 +5,7 @@ import {cameraSave,savedCapture} from './step-capture.mjs';
 import {startTour} from './student-tour.mjs';
 import {teacherTime,studentTime} from './thinkery-time.mjs';
 import {countdown} from './recording-countdown.mjs';
-import { CLASS_APPS, APP_RULES, normalizeAppRules, websiteAccessList, studentAppDecisions, appIdForUrl, CONFIRMATION_DURATION, websiteReminderEnabled, setWebsiteReminderEnabled, currentClassWebsiteResources } from "./class-app-access.mjs";
+import { CLASS_APPS, APP_RULES, normalizeAppRules, websiteAccessList, studentAppDecisions, appIdForUrl, CONFIRMATION_DURATION, websiteReminderEnabled, setWebsiteReminderEnabled, currentClassWebsiteResources, classroomDate } from "./class-app-access.mjs";
 import { THINKERY_ORDERS, CATCH_UP_MODES, normalizeThinkeryPriority, activityPlan, askBobAnswer } from "./thinkery-priorities.mjs";
 import { mountHub, mountStudentCastlePreview, openHubTask } from './class-hub.mjs';
 import { activityLaunchMarkup, activityUrl, installActivityPlayer, launchModeFor, launchModeOptions } from './activity-player.mjs';
@@ -78,6 +78,7 @@ import { createGoogleConnectionPreview, GOOGLE_CONNECTION_PREVIEW_STATUS, GOOGLE
 import { assessGoogleOAuthReadiness, GOOGLE_OAUTH_ENDPOINTS } from "./evidence-google-oauth-readiness.mjs";
 import { createProductionIdentityClient, formatPastedRoster, parseStudentLabels, productionIdentityConfiguration } from "./platform-production-identity.mjs";
 import { createClassroomLessonClient } from "./classroom-lesson-client.mjs";
+import * as Bobsday from "./bobsday.mjs";
 import { generateClassNameBobLimerick, generateStudentNameBobLimerick, randomNameBobChoices } from "./namebob-generator.mjs";
 import { createBrowserMessageLibrary } from "./message-library.mjs";
 import { createBrowserClassSetupProfiles } from "./class-setup-profiles.mjs";
@@ -250,13 +251,14 @@ async function saveLessonStepToService(classId, card) {
 }
 
 const missionWorkspaceByClass = new Map();
+const bobsdayByClass=new Map();
 const pendingMissionWorkKey = "thinkamigbob.pending-mission-work.v1";
 
 function missionSettings(classId) {
   if (!classId) return {};
-  if (missionWorkspaceByClass.has(classId)) return missionWorkspaceByClass.get(classId).settings ?? {};
+  if (missionWorkspaceByClass.has(classId)) return {...missionWorkspaceByClass.get(classId).settings,...bobsdayByClass.get(classId)?.settings};
   const state = session.read();
-  if (productionIdentityConfig.enabled && !state.teacherId?.startsWith("teacher-preview") && !state.studentId?.startsWith("student-preview")) return {};
+  if (productionIdentityConfig.enabled && !state.teacherId?.startsWith("teacher-preview") && !state.studentId?.startsWith("student-preview")) return bobsdayByClass.get(classId)?.settings??{};
   try { return JSON.parse(window.localStorage.getItem(`thinkamigbob.mission-settings.${classId}`) || "{}"); }
   catch { return {}; }
 }
@@ -270,9 +272,46 @@ function classroomControlsAvailable(classId) {
     state.studentId==="student-preview-1" || missionWorkspaceByClass.get(classId)?.classroomControlsVersion===1;
 }
 
+// An older identity service may ignore unknown settings; do not claim a save until
+// it explicitly supports BOBsday. Local fictional previews remain functional.
+function bobsdayAvailable(classId){
+ const state=session.read();
+ return !productionIdentityConfig.enabled || state.teacherId==="teacher-preview-1" || state.studentId==="student-preview-1" || bobsdayByClass.has(classId);
+}
+async function loadBobsday(classId,state=session.read(),patch=null){
+ const teacher=state.role===PLATFORM_ROLES.TEACHER;
+ const path="/api/think-vote?bobsday=1"+(teacher?"&classId="+encodeURIComponent(classId):"");
+ try{
+  const response=await fetch(path,{credentials:"include",cache:"no-store",...(patch?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...patch,rev:bobsdayByClass.get(classId)?.rev??0})}:{})}),v=await response.json(),active=session.read();
+  if(active.teacherId!==state.teacherId||active.studentId!==state.studentId||(teacher?currentTeacherClass(active.teacherId)?.id:active.classId)!==classId)return false;
+  if(!response.ok){if(response.status===409&&!patch)return false;if(response.status===409&&patch)await loadBobsday(classId,state);return false;}
+  if(!v.settings)return false;
+  bobsdayByClass.set(classId,v);return true;
+ }catch{return false}
+}
+function bobsdayDate(classId){return classroomDate(Date.now(),missionSettings(classId).appAccessTimeZone||"America/New_York");}
+function bobsdayEditorMarkup(classId){
+ if(!bobsdayAvailable(classId))return '<p class="bobsday-card">Every Day’s a BOBsday! is awaiting the compatible classroom service. Your current Spark settings are unchanged.</p>';
+ const config=missionSettings(classId).bobsday??{grade:Number(getClassById(classId)?.grade)>=5?"5–6":"3–4"};
+ return Bobsday.settingsMarkup(config,bobsdayDate(classId));
+}
+function bobsdayStudentMarkup(classId,audience){
+ if(!classId||!activeClassroomTools(classId).directions)return "";
+ const html=Bobsday.content(missionSettings(classId).bobsday,audience,bobsdayDate(classId));
+ return audience==="students"&&html?html.replace("</section>",'<button type="button" class="platform-student-listen-button" data-action="read-student-section" aria-pressed="false">Listen</button></section>'):html;
+}
+function bobsdayExtrasMarkup(classId,teacher=false){
+ const items=Bobsday.extraItems(missionSettings(classId).bobsdayExtras);
+ if(!items.length)return "";
+ return teacher?'<section class="bobsday-extra-list"><h4>Assigned BOBsday WhirliBOBs</h4>'+items.map(item=>'<div class="bobsday-part"><strong>'+escapeHtml(item.title)+'</strong><p>'+escapeHtml(item.directions)+'</p><button type="button" data-bobsday-remove="'+escapeHtml(item.id)+'">Remove</button></div>').join("")+'</section>':
+ '<div data-student-side-paths class="iw-grid">'+items.map(item=>'<article class="bobsday-part" data-ask-activity="'+escapeHtml(JSON.stringify({id:item.id,title:item.title,directions:item.directions,optional:true}))+'"><h4>'+escapeHtml(item.title)+'</h4><p>'+escapeHtml(item.directions)+'</p><button type="button" class="platform-student-listen-button" data-action="read-student-section" aria-pressed="false">Listen</button></article>').join("")+'</div>';
+}
 async function saveMissionSettings(classId, patch) {
   if (!classId) return false;
   const state = session.read();
+  if (["bobsday","bobsdayExtras"].some(key=>Object.hasOwn(patch,key))&&productionIdentityConfig.enabled&&state.teacherId!=="teacher-preview-1"){
+    return bobsdayAvailable(classId)&&await loadBobsday(classId,state,patch);
+  }
   if (["thinkeryPriority","appRules","appAccessTimeZone","catchUpWork","appRequirementGrants"].some(key=>Object.hasOwn(patch,key))&&!classroomControlsAvailable(classId)) return false;
   const current = missionSettings(classId);
   const settings = {
@@ -324,7 +363,7 @@ async function loadMissionWorkspace(classId, state) {
   if (!productionIdentityConfig.enabled || !classId || state.teacherId === "teacher-preview-1" || state.studentId === "student-preview-1") return;
   const query = { since: startOfLocalWeek(Date.now()) };
   if (state.role === PLATFORM_ROLES.TEACHER) query.classId = classId;
-  const result = await classroomLesson.workspace(query);
+  const [result] = await Promise.all([classroomLesson.workspace(query),loadBobsday(classId,state)]);
   const active = session.read();
   if (active.role !== state.role || active.teacherId !== state.teacherId || active.studentId !== state.studentId ||
       (state.role === PLATFORM_ROLES.TEACHER ? currentTeacherClass(active.teacherId)?.id : active.classId) !== classId) return;
@@ -2506,7 +2545,7 @@ function quickMarkup(className, classId) {
   <div class="qa-line"><input type="search" class="qa-fill" placeholder="Search activities" aria-label="Search activities">
   <select aria-label="Activity library" data-filter>${["All activities","My Activities","Favorites","Recent","Hands-on","Bob apps","Side Paths","Files"].map(x=>`<option>${x}</option>`).join("")}</select></div>
   <div class="qa-list" data-library></div></section></div>
-  <div data-tb-extra hidden><section data-extra-today><h3>WhirliBOBs</h3><p>Optional extras for this class</p>${appAccessTeacherMarkup(classId)}</section></div>
+  <div data-tb-extra hidden><section data-extra-today><h3>WhirliBOBs</h3><p>Optional extras for this class</p>${appAccessTeacherMarkup(classId)}${bobsdayExtrasMarkup(classId,true)}</section></div>
   <div data-tb-write hidden><details data-prompt-editor><summary>＋ Add new writing prompt</summary>
   <form data-tb-prompt><input name="promptTitle" maxlength="100" aria-label="Prompt title" placeholder="Optional title">
   <textarea name="promptText" required maxlength="1500" rows="4" aria-label="Writing prompt" placeholder="What would you like students to write about?"></textarea>
@@ -2584,7 +2623,7 @@ function mountQuick(classId, teacherId) {
     const lane=area.dataset.tbLane||"core",now=chosen===today(),past=chosen<today();
     const matches=(c,date,key)=>(date===today()||quickEnd(c.id)!==null)&&(key==="write")===isWriting(c)&&(
       date===today()?quickVisible(c)||dateOf(c)===date&&!!scheduledQuickInfo(c.id)&&c.status==="draft":dateOf(c)===date);
-    const extra=activeClassroomTools(classId).extras?(missionSettings(classId).tools??STUDENT_WORKSHOP_TOOLS.map(x=>x.theme)).length+(missionSettings(classId).sidePaths??[]).length:0;
+    const extra=activeClassroomTools(classId).extras?(missionSettings(classId).tools??STUDENT_WORKSHOP_TOOLS.map(x=>x.theme)).length+(missionSettings(classId).sidePaths??[]).length+Bobsday.normalizeExtras(missionSettings(classId).bobsdayExtras).length:0;
     const count=(key,date)=>key==="extra"?(date===today()?extra:0):saved.filter(c=>matches(c,date,key)).length+(key==="core"&&date===today()?boards.filter(b=>!b.status||b.status==="active").length:0);
     for(const k of ["core","extra","write"]){const total=el('[data-total="'+k+'"]');total.dataset.legacyCount=String(count(k,chosen));total.textContent=total.dataset.legacyCount;}
     el("[data-pl-title]").textContent=({core:"Your ThinkerBOBs Schedule",extra:"Your WhirliBOBs Schedule",write:"Your Writing Schedule"})[lane]+(now?"":" · "+pretty(chosen));
@@ -3315,6 +3354,7 @@ function todaysLessonTeacherMarkup(classId, assignedResearch, researchLinkBank, 
   return `<section class="platform-todays-lesson platform-visual-zone platform-zone-create" aria-labelledby="todays-lesson-title"><header class="platform-todays-lesson-heading"><h2 id="todays-lesson-title" tabindex="-1">Plan Ahead</h2><p data-todays-lesson-summary>${state.cards.length} lesson step${state.cards.length === 1 ? "" : "s"} · ${resources} attached activit${resources === 1 ? "y or resource" : "ies and resources"} · ${assignedResearch.links.length} approved research link${assignedResearch.links.length === 1 ? "" : "s"}</p><div class="platform-todays-lesson-actions"><button type="button" data-action="add-lesson-step">+ Add Lesson Step</button><button type="button" data-action="open-class-readiness">${missionSettings(classId).goals?.length ? "Review Today’s Plan" : "Set goals"}</button></div></header><div class="platform-todays-lesson-sections"><details data-lesson-builder="steps"><summary>Lesson Steps, Activities, and Resources</summary>${activityDirectionsTeacherMarkup(classId)}</details><form hidden class="platform-class-readiness-panel" data-form="class-readiness">
             <div class="platform-class-readiness-heading"><div><h3>Goals and Plan Duration</h3></div></div>
             ${todaysGoalInputsMarkup(classId)}
+            ${bobsdayEditorMarkup(classId)}
             <label>Today’s plan<select name="mission" data-readiness-setting="mission"><option value="previous"${readiness.mission === "previous" ? " selected" : ""}>Continue current settings</option><option value="new"${readiness.mission === "new" ? " selected" : ""}>Start a new mission</option><option value="none"${readiness.mission === "none" ? " selected" : ""}>No mission needed today</option></select></label>
             <fieldset class="platform-planning-range"><legend>How long should this plan be used?</legend><label><input type="radio" name="planningRange" value="today"${planningRange === "today" ? " checked" : ""}> Today only</label><label><input type="radio" name="planningRange" value="week"${planningRange === "week" ? " checked" : ""}> This school week (5 days)</label><label><input type="radio" name="planningRange" value="seven-weeks"${planningRange === "seven-weeks" ? " checked" : ""}> Seven school weeks (35 days)</label><p>You can change any day later. Activities and directions may still be added as students learn.</p></fieldset>
             <div class="platform-actions"><button type="button" data-action="save-class-readiness" aria-label="Save Today’s Plan Setting">Save Plan</button></div>
@@ -3474,15 +3514,16 @@ function todaysLessonStudentMarkup(classId, studentId, assignedResearch, locked,
     if (!sidePathsByUrl.has(resource.url)) sidePathsByUrl.set(resource.url, resource);
   }
   const catalogSidePaths = studentCatalogSidePathsMarkup(classId);
+  const bobsdayExtras=tools.extras?bobsdayExtrasMarkup(classId):"";
   const sidePathLaunches = [...sidePathsByUrl.values()].map(resource => `<div data-ask-activity="${escapeHtml(JSON.stringify({id:"side:"+resource.url,title:resource.title||"Side Path",directions:resource.directions||"",optional:true}))}">${activityLaunchMarkup(resource, resource.title || "Side Path", {className: "platform-school-start-launch-link platform-school-start-launch-link-side-path", html: `<strong>${escapeHtml(resource.title || "Side Path")}</strong>`})}</div>`).join("");
   const selectedTools = missionSettings(classId).tools ?? STUDENT_WORKSHOP_TOOLS.map(({ theme }) => theme);
   const researchMarkup = assignedResearch.topic || assignedResearch.links.length ? `<section class="platform-assigned-research platform-assigned-research-student" aria-labelledby="assigned-research-student-title"><p class="platform-student-section-label">Teacher links</p><h3 id="assigned-research-student-title">Research</h3>${assignedResearch.topic ? `<p>${escapeHtml(assignedResearch.topic)}</p>` : ""}${assignedResearch.links.length ? `<div class="platform-assigned-research-links">${assignedResearch.links.map((link) => `<button type="button" data-action="open-assigned-research" data-research-url="${escapeHtml(link.url)}">${escapeHtml(link.title)}</button>`).join("")}</div>` : ""}</section>` : "";
   const quick = activityDirections.read(classId).cards.filter(c=>quickEnd(c.id)!==null&&quickVisible(c));
   const planned = activityDirections.releasedForStudents(classId).some(c=>quickEnd(c.id)===null);
   const choices = tools.extras ? workshopApps(selectedTools) : "";
-  const paths = tools.extras && (catalogSidePaths||sidePathLaunches) ? `<div><h4 id="student-side-paths-title">Side quests</h4>
+  const paths = tools.extras && (catalogSidePaths||sidePathLaunches||bobsdayExtras) ? `<div><h4 id="student-side-paths-title">Side quests</h4>
     ${tools.extras && catalogSidePaths ? `<div data-student-side-paths>${catalogSidePaths}</div>` : ""}
-    ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : ""}</div>` : "";
+    ${sidePathLaunches ? `<div class="platform-school-start-launch-grid" data-student-side-paths>${sidePathLaunches}</div>` : ""}${bobsdayExtras}</div>` : "";
   const {machinesStart:rule,sidePathsStart:pathRule}=missionSettings(classId);
   const assignmentContent=`<div data-quick-student class="iw-grid" aria-live="polite">${quickStudentMarkup(quick,classId)}</div>
     ${planned ? activityDirectionsStudentMarkup(classId) : ""}
@@ -5777,6 +5818,7 @@ function teacherDashboardView(state) {
         <output data-voice-meter-output>0</output>
       </aside>
       <div class="platform-student-display-image-slot" data-student-image-slot hidden></div>
+      <div data-bobsday-board ${bobsdayStudentMarkup(classRecord?.id,"display")?"":"hidden"}>${bobsdayStudentMarkup(classRecord?.id,"display")}</div>
       <div class="platform-student-memo" data-student-memo data-memo-color="${memoState.color}" data-memo-size="${memoState.size}" data-memo-style="${memoState.style}"${showStudentMemo ? "" : " hidden"}>
         <h3 id="student-message-title">Class Message</h3>
         <p data-student-memo-text>${memoSegmentsMarkup(memoState)}</p>
@@ -6278,6 +6320,7 @@ function studentDashboardView(state, { previewClass } = {}) {
           ? missionGoalsMarkup(missionSettings(state.classId).goals)
           : previewClass ? "<p>No mission goal has been shared yet.</p>" : '<div data-pb002j-current-goal><p class="platform-student-empty-state">Checking your goal…</p></div>'}
         </div>
+        <div data-bobsday-student>${bobsdayStudentMarkup(state.classId,"students")}</div>
         ${classroomTools.directions ? weeklyEvidenceMarkup(state, Boolean(previewClass)) : ""}
         <div${classroomTools.reflection ? "" : " hidden"} class="platform-student-captains-log-brief" data-captains-log-obligation="${promptGate ? "due" : "clear"}">
           <h3>Looksee</h3><strong>${reflectionStatus.remaining} prompt${reflectionStatus.remaining === 1 ? "" : "s"} left this week</strong>
@@ -6493,6 +6536,8 @@ function syncStudentTimerPopout() {
 function syncClassroomPresentationWindow() {
   if (!classroomPresentationWindow || classroomPresentationWindow.closed) return;
   const documentRef = classroomPresentationWindow.document;
+  const board=documentRef.querySelector("[data-bobsday-board]");
+  if(board){const html=bobsdayStudentMarkup(currentTeacherClass(session.read().teacherId)?.id,"display");board.hidden=!html;if(board.innerHTML!==html)board.innerHTML=html;}
   const timer = currentScheduledLessonTimerState();
   const visual = presentationTimerVisualState(timer);
   documentRef.querySelectorAll("[data-timer-remaining]").forEach((output) => { output.textContent = formatLessonTime(timer.remainingSeconds); });
@@ -12100,6 +12145,55 @@ async function updateStudentWhiteboardAvailability(launch) {
 }
 
 async function handleClick(event) {
+  const bdAction=event.target.closest("[data-bobsday-save],[data-bobsday-pace],[data-bobsday-assign],[data-bobsday-remove]");
+  if(bdAction){
+    event.preventDefault();
+    const state=session.read(),classId=currentTeacherClass(state.teacherId)?.id,editor=bdAction.closest("[data-bobsday-editor]");
+    if(state.role!==PLATFORM_ROLES.TEACHER||!classId||!bobsdayAvailable(classId)||bdAction.disabled)return;
+    const status=editor?.querySelector("[data-bobsday-status]");
+    bdAction.disabled=true;
+    try{
+      const st=missionSettings(classId);
+      if(bdAction.hasAttribute("data-bobsday-save")||bdAction.hasAttribute("data-bobsday-pace")){
+        const date=bobsdayDate(classId),draft=Bobsday.editorValue(editor,date),value=bdAction.dataset.bobsdayPace?Bobsday.paceAction(draft,bdAction.dataset.bobsdayPace,date):draft;
+        if(!await saveMissionSettings(classId,{bobsday:value}))throw Error("Couldn’t confirm the saved classroom settings. Try again.");
+        if(status)status.textContent=value.enabled?(value.components.length?"Saved for this class.":"Saved. No cards selected."):"BOBsday is off for this class.";
+        Bobsday.updateEditor(editor,value,date);const board=root.querySelector("[data-bobsday-board]");if(board){board.innerHTML=bobsdayStudentMarkup(classId,"display");board.hidden=!board.innerHTML;}
+        syncClassroomPresentationWindow();
+      }else if(bdAction.hasAttribute("data-bobsday-remove")){
+        const items=Bobsday.extraItems(st.bobsdayExtras).filter(item=>item.id!==bdAction.dataset.bobsdayRemove);
+        if(!await saveMissionSettings(classId,{bobsdayExtras:Bobsday.normalizeExtras(items)}))throw Error("Could not remove the enrichment challenge.");
+        const list=bdAction.closest(".bobsday-extra-list"); if(list)list.outerHTML=bobsdayExtrasMarkup(classId,true);
+        root.querySelector("#quick-assign")?.dispatchEvent(new Event("quick-refresh"));
+      }else{
+        const value=Bobsday.editorValue(editor),date=value.date||bobsdayDate(classId),card=Bobsday.assignment({...value,date},date);
+        if(bdAction.dataset.bobsdayAssign==="extra"){
+          const previous=Bobsday.normalizeExtras(st.bobsdayExtras);
+          if(previous.some(x=>x.date===date&&x.grade===value.grade))throw Error("This challenge is already in WhirliBOBs.");
+          if(previous.length>=30)throw Error("Remove an older BOBsday WhirliBOB first.");
+          if(!await saveMissionSettings(classId,{bobsdayExtras:[...previous,{date,grade:value.grade}]}))throw Error("Couldn’t confirm the enrichment assignment.");
+          const extra=root.querySelector("[data-extra-today]"),list=extra?.querySelector(".bobsday-extra-list");
+          if(list)list.outerHTML=bobsdayExtrasMarkup(classId,true);else extra?.insertAdjacentHTML("beforeend",bobsdayExtrasMarkup(classId,true));
+          root.querySelector("#quick-assign")?.dispatchEvent(new Event("quick-refresh"));
+          if(status)status.textContent=activeClassroomTools(classId).extras?"Assigned to WhirliBOBs. Existing access rules still apply.":"Saved as WhirliBOB. Enable extras in Student access when ready.";
+        }else{
+          const cards=activityDirections.read(classId).cards;
+          if(cards.some(c=>quickVisible(c)&&c.title===card.title&&c.directions===card.directions))throw Error("This challenge is already assigned.");
+          const now=Date.now(),newCard={...card,id:"quick-0-bobsday-"+crypto.randomUUID(),status:"released",createdAt:now,updatedAt:now,releasedAt:now};
+          if(onlineClass()){
+            const reply=await classroomLesson.saveStep({classId,step:lessonStepForService(newCard,cards.length)});
+            if(!reply.ok)throw Error("Couldn’t confirm the assignment. Try again.");
+          }
+          if(currentTeacherClass(session.read().teacherId)?.id!==classId)return;
+          activityDirections.replaceCards(classId,[...activityDirections.read(classId).cards,newCard]);
+          root.querySelector("#quick-assign")?.dispatchEvent(new Event("quick-refresh"));updateCurrentClassPlanSummary(classId);
+          if(status)status.textContent="Assigned as a ThinkerBOB for the whole class.";
+        }
+      }
+    }catch(error){if(status)status.textContent=error.message||"Could not save.";else {const msg=document.createElement("p");msg.setAttribute("role","status");msg.textContent=error.message;bdAction.after(msg)}}
+    finally{bdAction.disabled=false}
+    return;
+  }
   const lockedRegion = event.target.closest(".is-captains-log-locked");
   const lockedControl = event.target.closest("a, button, input, select, textarea");
   const lockedAction = lockedControl?.dataset.action ?? "";
@@ -14217,7 +14311,7 @@ async function handleClick(event) {
       switchBobEnabled = false;
     }
     window.sessionStorage.removeItem(BACKUP_ASSIGNMENT_SESSION_KEY);
-    missionWorkspaceByClass.clear();
+    missionWorkspaceByClass.clear();bobsdayByClass.clear();
     evidenceLogOpen = false;
     stopVoiceMeter();
     resetEvidenceDraft();
@@ -15122,6 +15216,8 @@ root.addEventListener("drop", (event) => {
 });
 
 root.addEventListener("change", async (event) => {
+  const bd=event.target.closest("[data-bobsday-editor]");
+  if(bd){const classId=currentTeacherClass(session.read().teacherId)?.id,date=bobsdayDate(classId);if(event.target.name==="bobsday-mode")bd.querySelector('[name="bobsday-released"]').value="false";Bobsday.updateEditor(bd,Bobsday.editorValue(bd,date),date);bd.querySelector("[data-bobsday-status]").textContent="Save your changes when ready.";return;}
   const studentPicker = event.target.closest("[data-entry-student-picker]");
   if (studentPicker) {
     const form = studentPicker.form;
@@ -16218,6 +16314,17 @@ function refreshTeacherWebsiteList() {
 window.addEventListener("focus",refreshTeacherWebsiteList);
 document.addEventListener("visibilitychange",refreshTeacherWebsiteList);
 window.setInterval(refreshTeacherWebsiteList,15000);
+let bobsdayPolling=false;
+async function refreshBobsdayStudent(){
+ const state=session.read(),host=root.querySelector("[data-bobsday-student]");
+ if(bobsdayPolling||document.hidden||!host||state.role!==PLATFORM_ROLES.STUDENT||state.studentId==="student-preview-1"||!productionIdentityConfig.enabled)return;
+ bobsdayPolling=true;try{
+ if(!await loadBobsday(state.classId,state)||!host.isConnected)return;
+ const html=bobsdayStudentMarkup(state.classId,"students");
+ if(host.innerHTML!==html){host.innerHTML=html;installStudentReadAloudControls();}
+ }finally{bobsdayPolling=false}
+}
+window.setInterval(refreshBobsdayStudent,4000);
 window.addEventListener("focus", refreshStudentMissionWorkspace);
 window.addEventListener("online", refreshStudentMissionWorkspace);
 const activityPlayer = installActivityPlayer({
