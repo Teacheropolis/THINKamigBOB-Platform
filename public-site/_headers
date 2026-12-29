@@ -22,3 +22,11 @@
   X-Content-Type-Options: nosniff
   X-Robots-Tag: noindex
 
+/student-sandbox/*
+  Cache-Control: no-store
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src data: blob:; font-src 'self' data:; frame-src 'self' https://bobiscool.thinkamigbob.com; frame-ancestors 'none'; base-uri 'self'; media-src 'self' data: blob:; form-action 'none'; object-src 'none'
+  Permissions-Policy: camera=(), geolocation=(), microphone=(self), payment=(), usb=()
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  X-Robots-Tag: noindex, nofollow, noarchive

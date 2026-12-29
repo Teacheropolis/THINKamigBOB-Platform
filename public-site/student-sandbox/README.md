@@ -1,0 +1,4 @@
+# Student sandbox
+Fictional practice classroom, packaged from the approved practice Site implementation. It is opened in a separate tab via the teacher dashboard; the actual student UI runs against the same local practice adapters. The toolbar switches between fictional students and pre-seeded work stages. There are no live accounts, class APIs, or persistent storage; settings and evidence disappear on reload. External task launches show a mock design and use the native evidence/help flow; the animated Bobiscool castle is loaded only in a credentialless sandboxed frame if supported. If it cannot load, equivalent local navigation is available.
+ 
+Refresh this static snapshot when the practice application changes. Preserve student-sandbox-boot.js, student-sandbox.css and the sandbox feature controls in index.html. Keep the live route's restrictive response headers. Never substitute a real class ID or real student data.
